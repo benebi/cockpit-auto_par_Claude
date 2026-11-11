@@ -1,0 +1,6 @@
+Garage du Centre (exemple fictif)
+FACTURE n° 2026-0031 du 20/03/2026
+Immatriculation : GH-482-KT
+Kilométrage : 88 120 km
+Vidange huile moteur et filtre à huile          89,90 €
+Total TTC : 89,90 €

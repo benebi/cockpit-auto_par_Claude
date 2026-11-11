@@ -1,0 +1,34 @@
+{
+  "id": "fr",
+  "version": "2026.11.0",
+  "pays": "FR",
+  "langue": "fr",
+  "devise": "EUR",
+  "note": "Règles en données, chacune avec sa source et sa nature. Les champs aVerifier=true doivent être relus contre le texte officiel avant toute diffusion.",
+  "regles": {
+    "ct_periodique": {
+      "premierCtAns": 4,
+      "periodiciteAns": 2,
+      "rappelJoursAvant": 90,
+      "nature": "regle_officielle",
+      "source": "Code de la route, art. R323-22 (voitures particulières : premier contrôle avant la 4e année, puis tous les 2 ans)",
+      "aVerifier": true
+    },
+    "contre_visite": {
+      "delaiMois": 2,
+      "nature": "regle_officielle",
+      "source": "Code de la route, art. R323-23 et arrêté du 18 juin 1991 modifié (contre-visite dans les 2 mois)",
+      "aVerifier": true
+    },
+    "defaillance_critique": {
+      "nature": "regle_officielle",
+      "explication": "Avec une défaillance critique, le véhicule n'est autorisé à circuler que le jour du contrôle, pour rejoindre un lieu de réparation.",
+      "source": "Arrêté du 18 juin 1991 modifié (défaillances critiques, depuis le 20 mai 2018)",
+      "aVerifier": true
+    },
+    "fraicheur_kilometrage": {
+      "joursMax": 45,
+      "nature": "conseil_preventif"
+    }
+  }
+}

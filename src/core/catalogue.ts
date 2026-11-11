@@ -1,0 +1,53 @@
+import type { Sensibilite } from './types.js';
+
+export interface DefinitionPredicat {
+  libelle: string;
+  sensibilite: Sensibilite;
+  /** Confiance minimale pour une application automatique. */
+  seuilAuto: number;
+  /** Jamais appliqué automatiquement : exige une preuve contrôlée ou une confirmation. */
+  jamaisAuto?: boolean;
+  /** Une seule valeur courante (identité) ou une série (relevés, montants). */
+  cardinalite: 'unique' | 'multiple';
+}
+
+/**
+ * Catalogue versionné des prédicats. Les identifiants sont neutres ; seuls les
+ * libellés dépendent de la langue. Ajouter un sujet = ajouter une entrée ici,
+ * jamais une table.
+ */
+export const VERSION_CATALOGUE = '2026.11.0';
+
+export const CATALOGUE: Record<string, DefinitionPredicat> = {
+  'vehicule.plaque': { libelle: 'Immatriculation', sensibilite: 'identifiant_vehicule', seuilAuto: 0.95, cardinalite: 'unique' },
+  'vehicule.vin': { libelle: 'Numéro VIN', sensibilite: 'identifiant_vehicule', seuilAuto: 0.95, cardinalite: 'unique' },
+  'vehicule.marque': { libelle: 'Marque', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'unique' },
+  'vehicule.modele': { libelle: 'Modèle', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'unique' },
+  'vehicule.date_premiere_immatriculation': { libelle: '1re immatriculation', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'unique' },
+  'vehicule.energie': { libelle: 'Énergie', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'unique' },
+  'titulaire.nom': { libelle: 'Titulaire', sensibilite: 'identite', seuilAuto: 0.9, cardinalite: 'unique' },
+  'odometre.releve': { libelle: 'Kilométrage', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
+  'document.date': { libelle: 'Date du document', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
+  'atelier.nom': { libelle: 'Atelier', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'cout.facture': { libelle: 'Montant facturé', sensibilite: 'financier', seuilAuto: 0.9, cardinalite: 'multiple' },
+  'cout.devis': { libelle: 'Montant du devis', sensibilite: 'financier', seuilAuto: 0.9, cardinalite: 'multiple' },
+  // « Acquittée » sur une facture reste une déclaration du vendeur, jamais un paiement.
+  'facture.mention_acquittee': { libelle: 'Mention « acquittée »', sensibilite: 'financier', seuilAuto: 0.9, cardinalite: 'multiple' },
+  'paiement.confirme': { libelle: 'Paiement confirmé', sensibilite: 'financier', seuilAuto: 1, jamaisAuto: true, cardinalite: 'multiple' },
+  'operation.realisee': { libelle: 'Opération réalisée', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'recommandation.atelier': { libelle: 'Recommandation atelier', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'ct.date': { libelle: 'Date du contrôle technique', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
+  'ct.resultat': { libelle: 'Résultat du contrôle technique', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
+  'ct.centre': { libelle: 'Centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'ct.defaut': { libelle: 'Défaillance constatée', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
+  'ct.date_limite_contre_visite': { libelle: 'Date limite de contre-visite', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
+  // Une facture peut proposer la clôture d'un défaut, jamais la déclarer seule.
+  'ct.defaut_clos': { libelle: 'Défaillance réparée', sensibilite: 'technique', seuilAuto: 1, jamaisAuto: true, cardinalite: 'multiple' },
+  'observation.symptome': { libelle: 'Symptôme observé', sensibilite: 'technique', seuilAuto: 0.5, cardinalite: 'multiple' },
+};
+
+export function definition(predicat: string): DefinitionPredicat {
+  const def = CATALOGUE[predicat];
+  if (!def) throw new Error(`Prédicat absent du catalogue : ${predicat}`);
+  return def;
+}

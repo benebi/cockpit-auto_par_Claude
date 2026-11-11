@@ -1,0 +1,303 @@
+import { createHash } from 'node:crypto';
+import { definition } from './catalogue.js';
+import { assertionsDe, estActive, identite, projeter, texteValeur, type Etat } from './etat.js';
+import { nouvelId, type Journal } from './journal.js';
+import type { Assertion, DocumentRecu, EtatLot, Methode, TypeDocument, Valeur } from './types.js';
+import { vueDernierCt, vueKilometrage } from './vues.js';
+import { classer } from '../extraction/classifier.js';
+import { extraire, extraireTexteLibre } from '../extraction/extracteurs.js';
+import type { FaitExtrait } from '../extraction/outils.js';
+
+export interface EntreeDocument {
+  nom: string;
+  typeMime: string;
+  /** Octets de l'original, pour l'empreinte. À défaut, l'empreinte porte sur le texte. */
+  octets?: Uint8Array;
+  pages: string[];
+  methode: Methode;
+}
+
+export interface ResultatImport {
+  documentId: string;
+  lotId: string | null;
+  doublon: boolean;
+  type: TypeDocument;
+  etat: EtatLot | null;
+  vehiculeId: string | null;
+  explication: string;
+  contradictions: string[];
+  nbAppliques: number;
+  nbProposes: number;
+}
+
+/**
+ * Point d'entrée du noyau : toutes les écritures passent par ici et deviennent
+ * des entrées du journal. Chaque décision automatique est expliquée et annulable.
+ */
+export class Cockpit {
+  constructor(
+    readonly journal: Journal,
+    private horloge: () => Date = () => new Date(),
+  ) {}
+
+  etat(): Etat {
+    return projeter(this.journal.toutes());
+  }
+
+  aujourdhui(): string {
+    return this.horloge().toISOString().slice(0, 10);
+  }
+
+  importerDocument(entree: EntreeDocument): ResultatImport {
+    const empreinte = createHash('sha256')
+      .update(entree.octets ?? Buffer.from(entree.pages.join('\f'), 'utf8'))
+      .digest('hex');
+    const etat = this.etat();
+    const existant = [...etat.documents.values()].find((d) => d.empreinte === empreinte);
+    if (existant) {
+      return {
+        documentId: existant.id, lotId: null, doublon: true, type: existant.type, etat: null, vehiculeId: null,
+        explication: `Document déjà importé (${existant.nomOriginal}) : rien n'a été ajouté.`,
+        contradictions: [], nbAppliques: 0, nbProposes: 0,
+      };
+    }
+    const { type, confiance } = entree.methode === 'texte_libre' ? { type: 'texte_libre' as const, confiance: 1 } : classer(entree.pages);
+    const document: DocumentRecu = {
+      id: nouvelId('doc'), empreinte, nomOriginal: entree.nom, typeMime: entree.typeMime, type, confianceType: confiance,
+      pages: entree.pages, recuLe: this.horloge().toISOString(),
+    };
+    this.journal.ajouter({ type: 'document', document });
+    const faits = type === 'texte_libre' ? extraireTexteLibre(entree.pages.join('\n'), this.aujourdhui()) : extraire(type, entree.pages);
+    return this.appliquer(document, faits, entree.methode);
+  }
+
+  /** Saisie en langage naturel (« 87 452 km », « vibration au freinage »). */
+  noter(texte: string, vehiculeId?: string): ResultatImport {
+    const etat = this.etat();
+    const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
+    const document: DocumentRecu = {
+      id: nouvelId('note'),
+      empreinte: createHash('sha256').update(`${this.horloge().toISOString()}\n${texte}`).digest('hex'),
+      nomOriginal: 'saisie', typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [texte],
+      recuLe: this.horloge().toISOString(),
+    };
+    this.journal.ajouter({ type: 'document', document });
+    const faits = extraireTexteLibre(texte, this.aujourdhui());
+    return this.appliquer(document, faits, 'texte_libre', cible);
+  }
+
+  private appliquer(document: DocumentRecu, faits: FaitExtrait[], methode: Methode, vehiculeImpose?: string): ResultatImport {
+    const etat = this.etat();
+    const lotId = nouvelId('lot');
+    const base = { documentId: document.id, lotId, doublon: false, type: document.type, nbAppliques: 0, nbProposes: 0 };
+
+    if (document.type === 'inconnu') {
+      const explication = `Type de document non reconnu (confiance ${document.confianceType.toFixed(2)}) : rien n'a été appliqué. Le document reste dans le coffre, à classer.`;
+      this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId: null, etat: 'en_attente', explication, contradictions: [] } });
+      return { ...base, etat: 'en_attente', vehiculeId: null, explication, contradictions: [] };
+    }
+
+    // 1. Identification du véhicule.
+    const valeurs = (p: string) => faits.filter((f) => f.predicat === p && f.valeur.type === 'texte').map((f) => (f.valeur as { texte: string }).texte);
+    const plaques = valeurs('vehicule.plaque');
+    const vins = valeurs('vehicule.vin');
+    const contradictions: string[] = [];
+    let vehiculeId: string | null = vehiculeImpose ?? null;
+    let etatLot: EtatLot = 'en_attente';
+    let explication = '';
+    let creerVehicule = false;
+
+    if (!vehiculeId) {
+      const candidats = [...etat.vehicules.values()].filter((v) => {
+        const id = identite(etat, v.id, true);
+        return (id['vehicule.plaque'] && plaques.includes(id['vehicule.plaque'].valeur)) || (id['vehicule.vin'] && vins.includes(id['vehicule.vin'].valeur));
+      });
+      if (candidats.length === 1) {
+        vehiculeId = candidats[0]!.id;
+      } else if (candidats.length > 1) {
+        explication = `${candidats.length} véhicules correspondent : choisissez celui auquel rattacher ce document.`;
+      } else if (plaques.length || vins.length || etat.vehicules.size === 0) {
+        creerVehicule = true;
+      } else {
+        explication = "Aucune plaque ni VIN lisible sur ce document : choisissez le véhicule concerné.";
+      }
+    }
+
+    if (creerVehicule) {
+      vehiculeId = nouvelId('veh');
+      this.journal.ajouter({ type: 'vehicule_cree', vehiculeId, confirme: false, lotId });
+      explication = 'Nouveau véhicule proposé à partir de ce document : confirmez son identité une seule fois, les documents suivants seront rattachés automatiquement.';
+    } else if (vehiculeId) {
+      const v = etat.vehicules.get(vehiculeId);
+      const id = identite(etat, vehiculeId, true);
+      const vinConnu = id['vehicule.vin']?.valeur;
+      if (vinConnu && vins.length && !vins.includes(vinConnu)) {
+        contradictions.push(`Le VIN du document diffère de celui du véhicule (même plaque).`);
+      }
+      const plaqueConnue = id['vehicule.plaque']?.valeur;
+      if (plaqueConnue && plaques.length && !plaques.includes(plaqueConnue) && vinConnu && vins.includes(vinConnu)) {
+        contradictions.push(`La plaque du document (${plaques[0]}) diffère de la plaque connue (${plaqueConnue}) : changement d'immatriculation ?`);
+      }
+      const km = vueKilometrage(etat, vehiculeId, this.aujourdhui());
+      for (const f of faits) {
+        if (f.predicat !== 'odometre.releve' || f.valeur.type !== 'nombre' || !f.dateEffet) continue;
+        const nouveau = f.valeur.nombre;
+        for (const r of km.releves) {
+          if ((r.date < f.dateEffet && r.km > nouveau) || (r.date > f.dateEffet && r.km < nouveau)) {
+            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${f.dateEffet}, mais ${r.km.toLocaleString('fr-FR')} km le ${r.date}.`);
+            break;
+          }
+        }
+      }
+      if (contradictions.length) {
+        explication = 'Mis en attente : ' + contradictions.join(' ');
+      } else if (!v?.confirme) {
+        explication = "Rattaché au véhicule proposé, en attente de la confirmation de son identité.";
+      } else {
+        etatLot = 'applique';
+        explication = vehiculeImpose
+          ? 'Ajouté au véhicule.'
+          : `Rattaché automatiquement : ${plaques.length && id['vehicule.plaque']?.valeur && plaques.includes(id['vehicule.plaque'].valeur) ? `plaque ${plaques[0]}` : 'VIN'} identique, un seul véhicule candidat, aucune contradiction.`;
+      }
+    }
+
+    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: etatLot, explication, contradictions } });
+
+    // 2. Écriture des assertions. Le statut dépend de la règle propre à chaque prédicat.
+    let nbAppliques = 0;
+    let nbProposes = 0;
+    const maintenant = this.horloge().toISOString();
+    for (const f of faits) {
+      const def = definition(f.predicat);
+      const auto = !def.jamaisAuto && f.confiance >= def.seuilAuto;
+      const assertion: Assertion = {
+        id: nouvelId('as'), lotId, vehiculeId, predicat: f.predicat, valeur: f.valeur, dateEffet: f.dateEffet,
+        nature: f.nature, methode, confiance: f.confiance, statut: auto ? 'auto_appliquee' : 'proposee',
+        sensibilite: def.sensibilite,
+        preuve: f.preuve ? { documentId: document.id, ...f.preuve } : null,
+        enregistreeLe: maintenant,
+      };
+      this.journal.ajouter({ type: 'assertion', assertion });
+      if (auto && etatLot === 'applique') nbAppliques++;
+      else nbProposes++;
+    }
+
+    // 3. Une facture peut proposer la clôture d'une défaillance de CT, jamais la déclarer résolue.
+    if (vehiculeId && document.type === 'facture') {
+      nbProposes += this.proposerClotures(vehiculeId, lotId, document.id, faits);
+    }
+
+    return { ...base, etat: etatLot, vehiculeId, explication, contradictions, nbAppliques, nbProposes };
+  }
+
+  private proposerClotures(vehiculeId: string, lotId: string, documentId: string, faits: FaitExtrait[]): number {
+    const ct = vueDernierCt(this.etat(), vehiculeId);
+    if (!ct) return 0;
+    // Rapprochement prudent par racines de mots (« disque » ~ « disques »), positions exclues.
+    const GENERIQUES = new Set(['avant', 'arrie', 'gauch', 'droit', 'rempl', 'contr', 'verif']);
+    const mots = (s: string) =>
+      new Set((s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').match(/[a-z]{5,}/g) ?? []).map((m) => m.slice(0, 5)).filter((m) => !GENERIQUES.has(m)));
+    let n = 0;
+    for (const d of ct.defauts.filter((x) => !x.clos)) {
+      const md = mots(d.libelle);
+      const op = faits.find((f) => f.predicat === 'operation.realisee' && f.valeur.type === 'operation' && [...mots(f.valeur.libelle)].some((m) => md.has(m)));
+      if (!op || !op.preuve) continue;
+      this.journal.ajouter({
+        type: 'assertion',
+        assertion: {
+          id: nouvelId('as'), lotId, vehiculeId, predicat: 'ct.defaut_clos',
+          valeur: { type: 'texte', texte: `${d.assertion.lotId}:${d.code}` }, dateEffet: op.dateEffet, nature: 'declaration_tiers',
+          methode: 'texte_pdf', confiance: 0.6, statut: 'proposee', sensibilite: 'technique',
+          preuve: { documentId, ...op.preuve }, enregistreeLe: this.horloge().toISOString(),
+        },
+      });
+      n++;
+    }
+    return n;
+  }
+
+  /** L'utilisateur confirme une fois l'identité du véhicule : ses lots en attente sans contradiction s'appliquent. */
+  confirmerVehicule(vehiculeId: string): string[] {
+    const etat = this.etat();
+    if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
+    this.journal.ajouter({ type: 'vehicule_confirme', vehiculeId });
+    const appliques: string[] = [];
+    for (const lot of etat.lots.values()) {
+      if (lot.vehiculeId === vehiculeId && lot.etat === 'en_attente' && lot.contradictions.length === 0) {
+        this.journal.ajouter({ type: 'lot_etat', lotId: lot.id, etat: 'applique', motif: "Appliqué après confirmation de l'identité du véhicule." });
+        appliques.push(lot.id);
+      }
+    }
+    return appliques;
+  }
+
+  /** Rattache un lot en attente à un véhicule choisi par l'utilisateur (contradiction levée par un humain). */
+  rattacherLot(lotId: string, vehiculeId: string): void {
+    const etat = this.etat();
+    const lot = etat.lots.get(lotId);
+    if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
+    if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
+    this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'applique', vehiculeId, motif: "Rattaché par l'utilisateur." });
+  }
+
+  /** Undo : annule tout ce qu'un document a apporté. Rien n'est effacé du journal. */
+  annulerLot(lotId: string): void {
+    const lot = this.etat().lots.get(lotId);
+    if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
+    this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'annule', motif: "Annulé par l'utilisateur." });
+  }
+
+  confirmerAssertion(assertionId: string): void {
+    const a = this.etat().assertions.get(assertionId);
+    if (!a) throw new Error(`Information inconnue : ${assertionId}`);
+    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'confirmee', motif: "Confirmé par l'utilisateur." });
+  }
+
+  /** Correction humaine : une nouvelle assertion remplace l'ancienne, qui reste dans l'historique. */
+  corriger(assertionId: string, valeur: Valeur): string {
+    const a = this.etat().assertions.get(assertionId);
+    if (!a) throw new Error(`Information inconnue : ${assertionId}`);
+    const id = nouvelId('as');
+    this.journal.ajouter({
+      type: 'assertion',
+      assertion: { ...a, id, valeur, statut: 'confirmee', methode: 'humain', confiance: 1, remplace: a.id, enregistreeLe: this.horloge().toISOString() },
+    });
+    this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'corrigee', motif: `Remplacé par ${id}.` });
+    return id;
+  }
+
+  /** Confirmation explicite d'un paiement : seule voie vers « dépense certaine ». */
+  confirmerPaiement(vehiculeId: string, centimes: number, date: string, justificatif: string): string {
+    const document: DocumentRecu = {
+      id: nouvelId('note'), empreinte: createHash('sha256').update(`${date}|${centimes}|${justificatif}|${this.horloge().toISOString()}`).digest('hex'),
+      nomOriginal: 'confirmation de paiement', typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [justificatif],
+      recuLe: this.horloge().toISOString(),
+    };
+    this.journal.ajouter({ type: 'document', document });
+    const lotId = nouvelId('lot');
+    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: 'applique', explication: "Paiement confirmé par l'utilisateur.", contradictions: [] } });
+    const id = nouvelId('as');
+    this.journal.ajouter({
+      type: 'assertion',
+      assertion: {
+        id, lotId, vehiculeId, predicat: 'paiement.confirme', valeur: { type: 'montant', centimes, devise: 'EUR' }, dateEffet: date,
+        nature: 'declaration_utilisateur', methode: 'humain', confiance: 1, statut: 'confirmee', sensibilite: 'financier',
+        preuve: { documentId: document.id, page: 1, extrait: justificatif, debut: 0, fin: justificatif.length }, enregistreeLe: this.horloge().toISOString(),
+      },
+    });
+    return id;
+  }
+
+  /** Lots et informations en attente d'une décision humaine. */
+  enAttente(): { lots: { id: string; explication: string; vehiculeId: string | null }[]; assertions: { id: string; libelle: string; valeur: string; vehiculeId: string | null }[] } {
+    const etat = this.etat();
+    return {
+      lots: [...etat.lots.values()].filter((l) => l.etat === 'en_attente').map((l) => ({ id: l.id, explication: l.explication, vehiculeId: l.vehiculeId })),
+      assertions: [...etat.assertions.values()]
+        .filter((a) => a.statut === 'proposee' && etat.lots.get(a.lotId)?.etat === 'applique')
+        .map((a) => ({ id: a.id, libelle: definition(a.predicat).libelle, valeur: texteValeur(a), vehiculeId: a.vehiculeId })),
+    };
+  }
+}
+
+export { estActive, assertionsDe };

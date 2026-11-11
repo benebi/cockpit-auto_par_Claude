@@ -1,0 +1,6 @@
+Garage du Centre (exemple fictif)
+FACTURE n° 2026-0099 du 01/06/2026
+Immatriculation : GH-482-KT
+Kilométrage : 61 000 km
+Remplacement balais d'essuie-glace               24,00 €
+Total TTC : 24,00 €

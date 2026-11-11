@@ -1,0 +1,14 @@
+Garage du Centre (exemple fictif)
+12 rue des Exemples, 75000 Paris
+FACTURE n° 2025-0142 du 03/02/2025
+Immatriculation : GH-482-KT
+Kilométrage : 78 655 km
+
+Remplacement disques et plaquettes avant      214,60 €
+Main-d'œuvre freinage                          96,00 €
+Recommandation : prévoir remplacement amortisseurs arrière
+
+Total HT    259,00
+TVA 20 %     51,60
+Total TTC : 310,60 €
+Facture acquittée

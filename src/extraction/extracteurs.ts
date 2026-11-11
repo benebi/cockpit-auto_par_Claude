@@ -1,0 +1,218 @@
+import type { TypeDocument } from '../core/types.js';
+import {
+  chercher,
+  chercherTout,
+  lireDate,
+  lireEntier,
+  lireMontant,
+  normaliserPlaque,
+  preuveDe,
+  vinValide,
+  MOTIF_PLAQUE,
+  type FaitExtrait,
+  type Trouvaille,
+} from './outils.js';
+
+/**
+ * Extracteurs déterministes par type de document (pack France).
+ * Règle d'or : chaque valeur pointe vers l'extrait exact qui la justifie.
+ * Une valeur qu'on ne sait pas justifier n'est pas produite.
+ */
+
+const fait = (
+  predicat: string,
+  valeur: FaitExtrait['valeur'],
+  t: Trouvaille,
+  confiance: number,
+  dateEffet: string | null = null,
+  nature: FaitExtrait['nature'] = 'releve',
+): FaitExtrait => ({ predicat, valeur, dateEffet, nature, confiance, preuve: preuveDe(t) });
+
+/** Ligne étiquetée façon carte grise : « D.1 RENAULT ». */
+const champ = (code: string) => new RegExp(`(?:^|\\n)[ \\t]*${code.replace('.', '\\.')}[.:]?[ \\t]+([^\\n]+)`);
+
+function identifiants(pages: string[], dateDoc: string | null): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  const etiquetee = chercher(pages, /immatriculation\s*[:.]?\s*([A-Z]{2}[- ]?\d{3}[- ]?[A-Z]{2})\b/i);
+  const plaque = etiquetee ?? chercher(pages, MOTIF_PLAQUE);
+  const valPlaque = plaque ? normaliserPlaque(etiquetee ? (etiquetee.groupes[0] ?? '') : plaque.extrait) : null;
+  if (plaque && valPlaque) {
+    faits.push(fait('vehicule.plaque', { type: 'texte', texte: valPlaque }, plaque, etiquetee ? 0.97 : 0.8, dateDoc));
+  }
+  const vin = chercher(pages, /(?:vin|n°\s*de\s*s[ée]rie|ch[aâ]ssis)\s*[:.]?\s*([A-HJ-NPR-Z0-9]{17})\b/i);
+  if (vin?.groupes[0] && vinValide(vin.groupes[0].toUpperCase())) {
+    faits.push(fait('vehicule.vin', { type: 'texte', texte: vin.groupes[0].toUpperCase() }, vin, 0.97, dateDoc));
+  }
+  return faits;
+}
+
+function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
+  const t = chercher(pages, /(?:kilom[ée]trage(?:\s+relev[ée])?|km\s+compteur|compteur)\s*[:.]?\s*(\d{1,3}(?:[  .]\d{3})+|\d{1,7})\s*(?:km)?/i);
+  const km = lireEntier(t?.groupes[0]);
+  if (!t || km === null || km > 2_000_000) return [];
+  return [fait('odometre.releve', { type: 'nombre', nombre: km, unite: 'km' }, t, 0.92, dateDoc)];
+}
+
+function extraireCarteGrise(pages: string[]): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  const b = chercher(pages, champ('B'));
+  const dateB = lireDate(b?.groupes[0]);
+  const i = chercher(pages, champ('I'));
+  const dateDoc = lireDate(i?.groupes[0]) ?? dateB;
+  const a = chercher(pages, champ('A'));
+  const plaque = a?.groupes[0] ? normaliserPlaque(a.groupes[0]) : null;
+  if (a && plaque) faits.push(fait('vehicule.plaque', { type: 'texte', texte: plaque }, a, 0.98, dateDoc));
+  const e = chercher(pages, champ('E'));
+  const vin = e?.groupes[0]?.trim().toUpperCase();
+  if (e && vin && vinValide(vin)) faits.push(fait('vehicule.vin', { type: 'texte', texte: vin }, e, 0.98, dateDoc));
+  if (b && dateB) faits.push(fait('vehicule.date_premiere_immatriculation', { type: 'date', date: dateB }, b, 0.95, dateB));
+  const d1 = chercher(pages, champ('D.1'));
+  if (d1?.groupes[0]) faits.push(fait('vehicule.marque', { type: 'texte', texte: d1.groupes[0].trim() }, d1, 0.9, dateDoc));
+  const d3 = chercher(pages, champ('D.3'));
+  if (d3?.groupes[0]) faits.push(fait('vehicule.modele', { type: 'texte', texte: d3.groupes[0].trim() }, d3, 0.9, dateDoc));
+  const p3 = chercher(pages, champ('P.3'));
+  if (p3?.groupes[0]) faits.push(fait('vehicule.energie', { type: 'texte', texte: p3.groupes[0].trim() }, p3, 0.9, dateDoc));
+  const c1 = chercher(pages, champ('C.1'));
+  if (c1?.groupes[0]) faits.push(fait('titulaire.nom', { type: 'texte', texte: c1.groupes[0].trim() }, c1, 0.9, dateDoc));
+  return faits;
+}
+
+const MOTS_OPERATIONS =
+  /vidange|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|liquide de frein|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
+
+function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'recommandation.atelier', dateDoc: string | null): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
+    const ligne = (t.groupes[0] ?? '').trim();
+    if (!MOTS_OPERATIONS.test(ligne)) continue;
+    if (/^(recommandation|[àa] pr[ée]voir|conseil)/i.test(ligne) && predicat === 'operation.realisee') continue;
+    const libelle = ligne.replace(/\s+\d[\d\s .]*,\d{2}\s*(€|eur)?.*$/i, '').trim();
+    if (libelle.length < 4) continue;
+    faits.push(fait(predicat, { type: 'operation', libelle }, t, 0.75, dateDoc));
+  }
+  return faits;
+}
+
+function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  const d = chercher(pages, /\b(?:date(?:\s+de\s+(?:facture|facturation|[ée]mission))?|du)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  const dateDoc = lireDate(d?.groupes[0]);
+  if (d && dateDoc) faits.push(fait('document.date', { type: 'date', date: dateDoc }, d, 0.9, dateDoc));
+  faits.push(...identifiants(pages, dateDoc));
+  faits.push(...kilometrage(pages, dateDoc));
+  const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie)\b[^\n]{0,60})/i);
+  if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: atelier.groupes[0].trim() }, atelier, 0.8, dateDoc));
+  const total = chercher(pages, /total\s+(?:ttc|net\s+[àa]\s+payer|[àa]\s+payer)\s*[:.]?\s*(\d{1,3}(?:[\s .]\d{3})*(?:,\d{2})|\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i);
+  const centimes = lireMontant(total?.groupes[0]);
+  if (total && centimes !== null) {
+    faits.push(fait(estDevis ? 'cout.devis' : 'cout.facture', { type: 'montant', centimes, devise: 'EUR' }, total, 0.93, dateDoc));
+  }
+  if (!estDevis) {
+    const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
+    if (acq) faits.push(fait('facture.mention_acquittee', { type: 'texte', texte: acq.extrait }, acq, 0.9, dateDoc, 'declaration_tiers'));
+    faits.push(...lignesOperations(pages, 'operation.realisee', dateDoc));
+    for (const t of chercherTout(pages, /(?:^|\n)[ \t]*((?:recommandation|[àa] pr[ée]voir|conseil)\s*[:.-]?\s*[^\n]+)/i)) {
+      faits.push(fait('recommandation.atelier', { type: 'operation', libelle: (t.groupes[0] ?? '').trim() }, t, 0.75, dateDoc, 'declaration_tiers'));
+    }
+  } else {
+    faits.push(...lignesOperations(pages, 'recommandation.atelier', dateDoc).map((f) => ({ ...f, nature: 'declaration_tiers' as const })));
+  }
+  return faits;
+}
+
+type GraviteCt = 'mineure' | 'majeure' | 'critique';
+
+function extrairePvCt(pages: string[]): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  const d = chercher(pages, /date\s+(?:du\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  const dateCt = lireDate(d?.groupes[0]);
+  if (d && dateCt) faits.push(fait('ct.date', { type: 'date', date: dateCt }, d, 0.95, dateCt));
+  faits.push(...identifiants(pages, dateCt));
+  faits.push(...kilometrage(pages, dateCt));
+  const centre = chercher(pages, /(?:^|\n)[ \t]*centre\s*(?:de\s+contr[ôo]le)?\s*[:.]\s*([^\n]+)/i);
+  if (centre?.groupes[0]) faits.push(fait('ct.centre', { type: 'texte', texte: centre.groupes[0].trim() }, centre, 0.8, dateCt));
+
+  const res = chercher(pages, /r[ée]sultat\s*[:.]?\s*([^\n]+)/i);
+  if (res?.groupes[0]) {
+    const brut = res.groupes[0].toLowerCase();
+    let resultat: string | null = null;
+    if (/d[ée]favorable.*critique/.test(brut)) resultat = 'defavorable_critique';
+    else if (/d[ée]favorable|contre[- ]visite/.test(brut)) resultat = 'defavorable_majeure';
+    else if (/favorable/.test(brut)) resultat = 'favorable';
+    if (resultat) faits.push(fait('ct.resultat', { type: 'texte', texte: resultat }, res, 0.95, dateCt));
+  }
+
+  // Défaillances : lignes « 1.2.3.a.1 Libellé » rangées sous un intertitre de gravité,
+  // ou portant la gravité sur la ligne elle-même.
+  pages.forEach((texte, p) => {
+    let gravite = null as GraviteCt | null;
+    let position = 0;
+    for (const ligne of texte.split('\n')) {
+      const debut = position;
+      position += ligne.length + 1;
+      const titre = ligne.match(/d[ée]faillances?\s+(mineure|majeure|critique)s?/i);
+      if (titre?.[1]) {
+        gravite = titre[1].toLowerCase() as GraviteCt;
+        continue;
+      }
+      const m = ligne.match(/^\s*(\d+\.\d+(?:\.\d+)*(?:\.[a-z])?(?:\.\d+)?)\s+(.+?)\s*(?:\((mineure|majeure|critique)\))?\s*$/i);
+      if (!m?.[1] || !m[2]) continue;
+      const g = (m[3]?.toLowerCase() as GraviteCt | undefined) ?? gravite;
+      if (!g) continue;
+      faits.push({
+        predicat: 'ct.defaut',
+        valeur: { type: 'defaut_ct', code: m[1], libelle: m[2].trim(), gravite: g },
+        dateEffet: dateCt,
+        nature: 'releve',
+        confiance: 0.9,
+        preuve: { page: p + 1, extrait: ligne.trim(), debut, fin: debut + ligne.length },
+      });
+    }
+  });
+
+  const limite = chercher(pages, /(?:date\s+limite|avant\s+le)[^\n\d]*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  const dateLimite = lireDate(limite?.groupes[0]);
+  if (limite && dateLimite) faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, 0.9, dateCt));
+  return faits;
+}
+
+/** Saisie en langage naturel : « 87 452 km », « vibration au freinage ». */
+export function extraireTexteLibre(texte: string, aujourdhui: string): FaitExtrait[] {
+  const km = texte.match(/(\d{1,3}(?:[\s .]\d{3})+|\d{3,7})\s*km\b/i);
+  const kmVal = lireEntier(km?.[1]);
+  if (km && kmVal !== null) {
+    const debut = km.index ?? 0;
+    return [{
+      predicat: 'odometre.releve',
+      valeur: { type: 'nombre', nombre: kmVal, unite: 'km' },
+      dateEffet: aujourdhui,
+      nature: 'declaration_utilisateur',
+      confiance: 0.9,
+      preuve: { page: 1, extrait: km[0], debut, fin: debut + km[0].length },
+    }];
+  }
+  // Un symptôme reste une observation : aucune cause n'est déduite.
+  return [{
+    predicat: 'observation.symptome',
+    valeur: { type: 'texte', texte: texte.trim() },
+    dateEffet: aujourdhui,
+    nature: 'declaration_utilisateur',
+    confiance: 1,
+    preuve: { page: 1, extrait: texte.trim(), debut: 0, fin: texte.length },
+  }];
+}
+
+export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
+  switch (type) {
+    case 'carte_grise':
+      return extraireCarteGrise(pages);
+    case 'facture':
+      return extraireFactureOuDevis(pages, false);
+    case 'devis':
+      return extraireFactureOuDevis(pages, true);
+    case 'pv_ct':
+      return extrairePvCt(pages);
+    default:
+      return [];
+  }
+}

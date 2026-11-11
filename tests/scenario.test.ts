@@ -1,0 +1,186 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { Cockpit } from '../src/core/cockpit.js';
+import { identite } from '../src/core/etat.js';
+import { JournalMemoire } from '../src/core/journal.js';
+import { vueCouts, vueDernierCt, vueKilometrage } from '../src/core/vues.js';
+import { calculerCockpit } from '../src/rules/moteur.js';
+
+const fixture = (nom: string) => readFileSync(new URL(`./fixtures/${nom}`, import.meta.url), 'utf8');
+
+function nouveauCockpit(date = '2026-04-01T09:00:00Z') {
+  let maintenant = new Date(date);
+  const horloge = () => maintenant;
+  const c = new Cockpit(new JournalMemoire(horloge), horloge);
+  return { c, avancer: (iso: string) => (maintenant = new Date(iso)) };
+}
+
+const importer = (c: Cockpit, nom: string) =>
+  c.importerDocument({ nom, typeMime: 'text/plain', pages: [fixture(nom)], methode: 'texte_pdf' });
+
+describe('premier document', () => {
+  it('propose un véhicule incomplet et attend une confirmation unique', () => {
+    const { c } = nouveauCockpit();
+    const r = importer(c, 'carte-grise.txt');
+    expect(r.type).toBe('carte_grise');
+    expect(r.etat).toBe('en_attente');
+    expect(r.vehiculeId).toBeTruthy();
+    const etat = c.etat();
+    expect(etat.vehicules.get(r.vehiculeId!)?.confirme).toBe(false);
+    // Rien n'est actif tant que l'identité n'est pas confirmée.
+    expect(identite(etat, r.vehiculeId!)['vehicule.plaque']).toBeUndefined();
+    const proposee = identite(etat, r.vehiculeId!, true);
+    expect(proposee['vehicule.plaque']?.valeur).toBe('GH-482-KT');
+    expect(proposee['vehicule.vin']?.valeur).toBe('VF1RH000123456789');
+    expect(proposee['vehicule.marque']?.valeur).toBe('RENAULT');
+    expect(proposee['vehicule.date_premiere_immatriculation']?.valeur).toBe('2017-03-15');
+
+    c.confirmerVehicule(r.vehiculeId!);
+    expect(identite(c.etat(), r.vehiculeId!)['vehicule.plaque']?.valeur).toBe('GH-482-KT');
+  });
+
+  it("conserve la preuve exacte de chaque valeur", () => {
+    const { c } = nouveauCockpit();
+    const r = importer(c, 'carte-grise.txt');
+    const a = identite(c.etat(), r.vehiculeId!, true)['vehicule.vin']!.assertion;
+    const texte = fixture('carte-grise.txt');
+    expect(a.preuve?.documentId).toBe(r.documentId);
+    expect(texte.slice(a.preuve!.debut, a.preuve!.fin)).toContain('VF1RH000123456789');
+    expect(a.methode).toBe('texte_pdf');
+    expect(a.sensibilite).toBe('identifiant_vehicule');
+  });
+});
+
+describe('documents suivants', () => {
+  function vehiculeConfirme() {
+    const env = nouveauCockpit();
+    const r = importer(env.c, 'carte-grise.txt');
+    env.c.confirmerVehicule(r.vehiculeId!);
+    return { ...env, vehiculeId: r.vehiculeId! };
+  }
+
+  it("s'appliquent automatiquement quand la plaque correspond exactement", () => {
+    const { c, vehiculeId } = vehiculeConfirme();
+    const r = importer(c, 'pv-ct-2025.txt');
+    expect(r.etat).toBe('applique');
+    expect(r.vehiculeId).toBe(vehiculeId);
+    expect(r.explication).toContain('plaque GH-482-KT identique');
+    const ct = vueDernierCt(c.etat(), vehiculeId)!;
+    expect(ct.date).toBe('2025-01-14');
+    expect(ct.resultat).toBe('defavorable_majeure');
+    expect(ct.defauts.map((d) => [d.code, d.gravite])).toEqual([
+      ['1.2.1.b.2', 'majeure'],
+      ['5.3.1.a.1', 'mineure'],
+    ]);
+    expect(ct.dateLimiteContreVisite).toBe('2025-03-14');
+  });
+
+  it('une facture propose la clôture d\'une défaillance sans la déclarer résolue', () => {
+    const { c, vehiculeId } = vehiculeConfirme();
+    importer(c, 'pv-ct-2025.txt');
+    importer(c, 'facture-freins.txt');
+    const ct = vueDernierCt(c.etat(), vehiculeId)!;
+    expect(ct.defauts.find((d) => d.code === '1.2.1.b.2')?.clos).toBe(false);
+    const proposition = c.enAttente().assertions.find((a) => a.libelle === 'Défaillance réparée');
+    expect(proposition).toBeTruthy();
+    c.confirmerAssertion(proposition!.id);
+    expect(vueDernierCt(c.etat(), vehiculeId)!.defauts.find((d) => d.code === '1.2.1.b.2')?.clos).toBe(true);
+  });
+
+  it('« acquittée » ne devient jamais un paiement confirmé', () => {
+    const { c, vehiculeId } = vehiculeConfirme();
+    importer(c, 'facture-freins.txt');
+    const couts = vueCouts(c.etat(), vehiculeId);
+    expect(couts.factureCentimes).toBe(31060);
+    expect(couts.mentionsAcquittees).toBe(1);
+    expect(couts.paiementsConfirmesCentimes).toBe(0);
+    c.confirmerPaiement(vehiculeId, 31060, '2025-02-03', 'Relevé bancaire du 05/02/2025');
+    expect(vueCouts(c.etat(), vehiculeId).paiementsConfirmesCentimes).toBe(31060);
+  });
+
+  it('met en attente un kilométrage incohérent au lieu de l\'appliquer', () => {
+    const { c, vehiculeId } = vehiculeConfirme();
+    importer(c, 'facture-vidange.txt');
+    const r = importer(c, 'facture-km-incoherent.txt');
+    expect(r.etat).toBe('en_attente');
+    expect(r.contradictions[0]).toContain('Kilométrage incohérent');
+    expect(vueKilometrage(c.etat(), vehiculeId, '2026-06-02').releves.map((x) => x.km)).toEqual([88120]);
+  });
+
+  it("ignore un document déjà importé", () => {
+    const { c } = vehiculeConfirme();
+    importer(c, 'facture-vidange.txt');
+    const r = importer(c, 'facture-vidange.txt');
+    expect(r.doublon).toBe(true);
+  });
+
+  it("n'applique rien pour un document non reconnu", () => {
+    const { c } = vehiculeConfirme();
+    const r = importer(c, 'autre-document.txt');
+    expect(r.type).toBe('inconnu');
+    expect(r.etat).toBe('en_attente');
+    expect(r.nbAppliques).toBe(0);
+  });
+
+  it('annule tout ce qu\'un document a apporté, sans rien effacer du journal', () => {
+    const { c, vehiculeId } = vehiculeConfirme();
+    const r = importer(c, 'facture-vidange.txt');
+    const avant = c.journal.toutes().length;
+    c.annulerLot(r.lotId!);
+    expect(c.journal.toutes().length).toBe(avant + 1);
+    expect(vueCouts(c.etat(), vehiculeId).factureCentimes).toBe(0);
+    expect(vueKilometrage(c.etat(), vehiculeId, '2026-04-01').dernier).toBeNull();
+  });
+
+  it('une correction remplace la valeur et garde l\'historique', () => {
+    const { c, vehiculeId } = vehiculeConfirme();
+    importer(c, 'facture-vidange.txt');
+    const releve = vueKilometrage(c.etat(), vehiculeId, '2026-04-01').releves[0]!;
+    c.corriger(releve.assertion.id, { type: 'nombre', nombre: 88210, unite: 'km' });
+    const etat = c.etat();
+    expect(vueKilometrage(etat, vehiculeId, '2026-04-01').dernier?.km).toBe(88210);
+    expect(etat.assertions.get(releve.assertion.id)?.statut).toBe('corrigee');
+  });
+});
+
+describe('cockpit', () => {
+  it('donne une action prioritaire expliquée, deux suivantes et les échéances', () => {
+    const { c } = nouveauCockpit('2026-04-01T09:00:00Z');
+    const r = importer(c, 'carte-grise.txt');
+    c.confirmerVehicule(r.vehiculeId!);
+    importer(c, 'pv-ct-2025.txt');
+    importer(c, 'facture-freins.txt');
+    importer(c, 'facture-vidange.txt');
+    const vue = calculerCockpit(c.etat(), r.vehiculeId!, '2026-04-01');
+    // Contre-visite dépassée : c'est la priorité, avec sa source et ce qui la fermera.
+    expect(vue.prioritaire?.id).toBe('contre-visite');
+    expect(vue.prioritaire?.source).toContain('R323-23');
+    expect(vue.prioritaire?.fermeture).toContain('contre-visite favorable');
+    expect(vue.suivantes).toHaveLength(2);
+    expect(vue.echeances.find((e) => e.libelle === 'Prochain contrôle technique')?.date).toBe('2027-01-14');
+    expect(vue.kilometrage.dernier?.km).toBe(88120);
+    expect(vue.resume).toBe('RENAULT CLIO GH-482-KT');
+  });
+
+  it('un symptôme reste une observation, sans diagnostic', () => {
+    const { c } = nouveauCockpit();
+    const r = importer(c, 'carte-grise.txt');
+    c.confirmerVehicule(r.vehiculeId!);
+    const n = c.noter('vibration au freinage à 90 km/h');
+    expect(n.etat).toBe('applique');
+    const obs = [...c.etat().assertions.values()].filter((a) => a.predicat === 'observation.symptome');
+    expect(obs).toHaveLength(1);
+    expect(obs[0]!.nature).toBe('declaration_utilisateur');
+    const vue = calculerCockpit(c.etat(), r.vehiculeId!, '2026-04-01');
+    expect(JSON.stringify(vue)).not.toMatch(/diagnostic|cause probable/i);
+  });
+
+  it('une saisie de kilométrage est un relevé déclaré, pas une estimation', () => {
+    const { c } = nouveauCockpit();
+    const r = importer(c, 'carte-grise.txt');
+    c.confirmerVehicule(r.vehiculeId!);
+    c.noter('compteur à 90 500 km');
+    const km = vueKilometrage(c.etat(), r.vehiculeId!, '2026-04-01');
+    expect(km.dernier).toMatchObject({ km: 90500, nature: 'declaration_utilisateur' });
+  });
+});

@@ -1,0 +1,227 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { assertionsDe, identite, texteValeur, type Etat } from '../core/etat.js';
+import { chronologie, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
+
+/** Nature de l'information présentée : l'application l'affiche toujours. */
+export type NatureConseil = 'regle_officielle' | 'recommandation_constructeur' | 'conseil_preventif' | 'observation_utilisateur' | 'donnees';
+export type Gravite = 'securite' | 'legal' | 'financier' | 'donnees' | 'confort';
+
+export interface Action {
+  id: string;
+  titre: string;
+  pourquoi: string;
+  /** Ce qui fermera l'action automatiquement. */
+  fermeture: string;
+  gravite: Gravite;
+  nature: NatureConseil;
+  source?: string;
+  echeance?: string;
+  joursRestants?: number;
+  /** 1 = une photo ou un clic, 3 = un rendez-vous. */
+  effort: 1 | 2 | 3;
+  score: number;
+}
+
+export interface Pack {
+  id: string;
+  version: string;
+  pays: string;
+  regles: {
+    ct_periodique: { premierCtAns: number; periodiciteAns: number; rappelJoursAvant: number; source: string };
+    contre_visite: { delaiMois: number; source: string };
+    defaillance_critique: { explication: string; source: string };
+    fraicheur_kilometrage: { joursMax: number };
+  };
+}
+
+export function chargerPack(id = 'fr'): Pack {
+  const chemin = fileURLToPath(new URL(`../../packs/${id}/pack.json`, import.meta.url));
+  return JSON.parse(readFileSync(chemin, 'utf8')) as Pack;
+}
+
+const ajouterMois = (date: string, mois: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + mois);
+  return d.toISOString().slice(0, 10);
+};
+const jours = (de: string, a: string) => Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
+const dateFr = (iso: string) => iso.split('-').reverse().join('/');
+
+const POIDS: Record<Gravite, number> = { securite: 100, legal: 80, financier: 45, donnees: 40, confort: 20 };
+
+/** Score transparent : gravité + urgence − effort. Pas de modèle opaque. */
+function noter(a: Omit<Action, 'score'>): Action {
+  let urgence = 0;
+  if (a.joursRestants !== undefined) {
+    if (a.joursRestants < 0) urgence = 70;
+    else if (a.joursRestants <= 30) urgence = 45;
+    else if (a.joursRestants <= 90) urgence = 20;
+    else urgence = -30;
+  }
+  return { ...a, score: POIDS[a.gravite] + urgence - 5 * a.effort };
+}
+
+export interface VueCockpit {
+  vehiculeId: string;
+  confirme: boolean;
+  resume: string;
+  prioritaire: Action | null;
+  suivantes: Action[];
+  autres: Action[];
+  echeances: { libelle: string; date: string; joursRestants: number }[];
+  kilometrage: VueKilometrage;
+  couts: VueCouts;
+  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
+  manques: string[];
+  alertes: string[];
+}
+
+export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: string, pack: Pack = chargerPack()): VueCockpit {
+  const v = etat.vehicules.get(vehiculeId);
+  if (!v) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
+  const id = identite(etat, vehiculeId, !v.confirme);
+  const km = vueKilometrage(etat, vehiculeId, aujourdhui);
+  const couts = vueCouts(etat, vehiculeId);
+  const ct = vueDernierCt(etat, vehiculeId);
+  const actions: Omit<Action, 'score'>[] = [];
+  const echeances: VueCockpit['echeances'] = [];
+  const manques: string[] = [];
+  const alertes: string[] = [];
+  const R = pack.regles;
+
+  if (!v.confirme) {
+    actions.push({
+      id: 'confirmer-vehicule', titre: "Confirmer l'identité du véhicule",
+      pourquoi: `Proposé à partir du premier document : ${[id['vehicule.marque']?.valeur, id['vehicule.modele']?.valeur, id['vehicule.plaque']?.valeur].filter(Boolean).join(' ') || 'identité incomplète'}. Une seule confirmation suffit ; les documents suivants seront rattachés automatiquement.`,
+      fermeture: 'Votre confirmation.', gravite: 'donnees', nature: 'donnees', effort: 1, joursRestants: 0,
+    });
+  }
+
+  const attente = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.statut === 'proposee' && etat.lots.get(a.lotId)?.etat === 'applique');
+  if (attente.length) {
+    actions.push({
+      id: 'verifier-propositions', titre: `Vérifier ${attente.length} information${attente.length > 1 ? 's' : ''} proposée${attente.length > 1 ? 's' : ''}`,
+      pourquoi: "Ces valeurs n'ont pas atteint le seuil de confiance ou exigent une preuve contrôlée : elles ne sont pas prises en compte tant que vous ne les avez pas confirmées.",
+      fermeture: 'Confirmation ou correction de chaque valeur.', gravite: 'donnees', nature: 'donnees', effort: 1,
+    });
+  }
+
+  // Contrôle technique.
+  const premiereImmat = id['vehicule.date_premiere_immatriculation']?.assertion;
+  const datePremiere = premiereImmat?.valeur.type === 'date' ? premiereImmat.valeur.date : null;
+  if (ct) {
+    const ouverts = ct.defauts.filter((d) => !d.clos && d.gravite !== 'mineure');
+    if (ct.resultat === 'defavorable_critique') {
+      alertes.push(`Défaillance critique au contrôle du ${dateFr(ct.date)}. ${R.defaillance_critique.explication}`);
+    }
+    if (ct.resultat === 'defavorable_critique' || ct.resultat === 'defavorable_majeure') {
+      const limite = ct.dateLimiteContreVisite ?? ajouterMois(ct.date, R.contre_visite.delaiMois);
+      const restants = jours(aujourdhui, limite);
+      echeances.push({ libelle: 'Contre-visite', date: limite, joursRestants: restants });
+      actions.push({
+        id: 'contre-visite',
+        titre: restants < 0 ? `Contre-visite non prouvée : échéance du ${dateFr(limite)} dépassée` : `Passer la contre-visite avant le ${dateFr(limite)}`,
+        pourquoi: `Contrôle du ${dateFr(ct.date)} défavorable. Défaillances à faire réparer : ${ouverts.map((d) => `${d.libelle} (${d.gravite})`).join(' ; ') || 'voir le procès-verbal'}.${ct.dateLimiteContreVisite ? '' : ` Date calculée : contrôle + ${R.contre_visite.delaiMois} mois.`}`,
+        fermeture: 'Un procès-verbal de contre-visite favorable.', gravite: ct.resultat === 'defavorable_critique' ? 'securite' : 'legal',
+        nature: 'regle_officielle', source: R.contre_visite.source, echeance: limite, joursRestants: restants, effort: 3,
+      });
+    }
+    const prochain = ajouterMois(ct.date, 12 * R.ct_periodique.periodiciteAns);
+    const restants = jours(aujourdhui, prochain);
+    echeances.push({ libelle: 'Prochain contrôle technique', date: prochain, joursRestants: restants });
+    if (restants <= R.ct_periodique.rappelJoursAvant) {
+      actions.push({
+        id: 'ct-periodique', titre: `Faire le contrôle technique avant le ${dateFr(prochain)}`,
+        pourquoi: `Dernier contrôle connu le ${dateFr(ct.date)} ; périodicité de ${R.ct_periodique.periodiciteAns} ans.`,
+        fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
+        source: R.ct_periodique.source, echeance: prochain, joursRestants: restants, effort: 3,
+      });
+    }
+  } else if (datePremiere) {
+    const premier = ajouterMois(datePremiere, 12 * R.ct_periodique.premierCtAns);
+    const restants = jours(aujourdhui, premier);
+    if (restants < 0) {
+      manques.push('Dernier procès-verbal de contrôle technique');
+      actions.push({
+        id: 'ajouter-pv-ct', titre: 'Ajouter le dernier procès-verbal de contrôle technique',
+        pourquoi: `Le véhicule a plus de ${R.ct_periodique.premierCtAns} ans (1re immatriculation le ${dateFr(datePremiere)}) et aucun contrôle n'est connu : impossible de calculer l'échéance.`,
+        fermeture: 'Un procès-verbal de contrôle technique.', gravite: 'legal', nature: 'donnees', source: R.ct_periodique.source, effort: 1,
+      });
+    } else {
+      echeances.push({ libelle: 'Premier contrôle technique', date: premier, joursRestants: restants });
+      if (restants <= R.ct_periodique.rappelJoursAvant) {
+        actions.push({
+          id: 'ct-premier', titre: `Faire le premier contrôle technique avant le ${dateFr(premier)}`,
+          pourquoi: `1re immatriculation le ${dateFr(datePremiere)}.`, fermeture: 'Un procès-verbal de contrôle technique.',
+          gravite: 'legal', nature: 'regle_officielle', source: R.ct_periodique.source, echeance: premier, joursRestants: restants, effort: 3,
+        });
+      }
+    }
+  }
+
+  if (!datePremiere) {
+    manques.push('Carte grise (date de 1re immatriculation)');
+    actions.push({
+      id: 'ajouter-carte-grise', titre: 'Ajouter la carte grise',
+      pourquoi: 'Sans date de 1re immatriculation, les échéances de contrôle technique ne peuvent pas être calculées.',
+      fermeture: 'Une carte grise lisible.', gravite: 'donnees', nature: 'donnees', effort: 1,
+    });
+  }
+
+  // Kilométrage : une estimation n'est jamais un relevé.
+  if (!km.dernier) {
+    manques.push('Kilométrage');
+    actions.push({
+      id: 'kilometrage', titre: 'Indiquer le kilométrage actuel',
+      pourquoi: 'Aucun relevé connu.', fermeture: 'Une photo du compteur, une saisie ou un document récent.',
+      gravite: 'donnees', nature: 'donnees', effort: 1,
+    });
+  } else if (km.dernier.ageJours > R.fraicheur_kilometrage.joursMax) {
+    actions.push({
+      id: 'kilometrage', titre: 'Mettre à jour le kilométrage',
+      pourquoi: `Dernier relevé : ${km.dernier.km.toLocaleString('fr-FR')} km il y a ${km.dernier.ageJours} jours${km.estimationAujourdhui ? ` (estimation actuelle ≈ ${km.estimationAujourdhui.toLocaleString('fr-FR')} km, non enregistrée)` : ''}.`,
+      fermeture: 'Une photo du compteur, une saisie ou un document récent.', gravite: 'donnees', nature: 'conseil_preventif', effort: 1,
+    });
+  }
+  for (const inc of km.incoherences) alertes.push(`Kilométrage incohérent : ${inc}.`);
+
+  // Recommandations d'atelier non suivies : rappelées, jamais transformées en diagnostic.
+  const recos = assertionsDe(etat, vehiculeId, 'recommandation.atelier');
+  if (recos.length) {
+    actions.push({
+      id: 'recommandations', titre: `${recos.length} recommandation${recos.length > 1 ? 's' : ''} d'atelier à examiner`,
+      pourquoi: recos.map((r) => texteValeur(r)).join(' ; '), fermeture: 'Une facture de réalisation ou votre décision de ne pas la suivre.',
+      gravite: 'confort', nature: 'recommandation_constructeur', effort: 2,
+    });
+  }
+
+  if (couts.mentionsAcquittees > 0 && couts.paiementsConfirmesCentimes === 0) {
+    actions.push({
+      id: 'confirmer-paiements', titre: 'Confirmer le règlement des factures',
+      pourquoi: `${couts.mentionsAcquittees} facture${couts.mentionsAcquittees > 1 ? 's portent' : ' porte'} la mention « acquittée » : c'est une déclaration du garage, le paiement reste inconnu sans preuve.`,
+      fermeture: 'Un relevé ou une confirmation explicite de votre part.', gravite: 'donnees', nature: 'donnees', effort: 1,
+    });
+  }
+
+  const notees = actions.map(noter).sort((a, b) => b.score - a.score);
+  const evts = chronologie(etat, vehiculeId);
+  const recents = [...etat.ordreLots].reverse().map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId).slice(0, 5);
+  return {
+    vehiculeId,
+    confirme: v.confirme,
+    resume: [id['vehicule.marque']?.valeur, id['vehicule.modele']?.valeur, id['vehicule.plaque']?.valeur].filter(Boolean).join(' ') || 'Véhicule sans identité connue',
+    prioritaire: notees[0] ?? null,
+    suivantes: notees.slice(1, 3),
+    autres: notees.slice(3),
+    echeances: echeances.sort((a, b) => a.date.localeCompare(b.date)),
+    kilometrage: km,
+    couts,
+    dernieres: recents.map((l) => {
+      const e = evts.find((x) => x.lotId === l.id);
+      return { titre: e?.titre ?? 'Document', date: e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat };
+    }),
+    manques,
+    alertes,
+  };
+}
