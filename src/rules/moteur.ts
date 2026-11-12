@@ -4,6 +4,7 @@ import { assertionsDe, identite, texteValeur, type Etat } from '../core/etat.js'
 import { composantsDe, vueEntretien, type RepereEntretien } from '../core/composants.js';
 import type { DemarcheVue } from '../core/demarches.js';
 import { vuePneus, type ReglesPneus } from '../core/pneus.js';
+import { libelleMesureFrein, vueFreins, type ReglesFreins } from '../core/freins.js';
 import { chronologie, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
 
 /** Nature de l'information présentée : l'application l'affiche toujours. */
@@ -38,6 +39,7 @@ export interface Pack {
     entretien_reperes?: { source: string; composants: Record<string, RepereEntretien> };
     dossier?: { trouMaxMois: number };
     pneus?: ReglesPneus;
+    freins?: ReglesFreins;
   };
 }
 
@@ -250,6 +252,20 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
         id: 'pneus-surveiller', titre: `Pneu${proches.length > 1 ? 's' : ''} ${proches.map((r) => nom(r.roue)).join(', ')} à faire vérifier`,
         pourquoi: `Votre mesure : ${proches.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm`).join(', ')}, sous le repère de ${R.pneus.conseilMm} mm (le minimum légal est de ${R.pneus.minimumLegalMm.toLocaleString('fr-FR')} mm).`,
         fermeture: 'Une facture de remplacement ou une nouvelle mesure.', gravite: 'confort', nature: 'conseil_preventif', source: R.pneus.sourceConseil, effort: 2,
+      });
+    }
+  }
+
+  // Freins : seuils appliqués aux seules mesures connues.
+  if (R.freins) {
+    for (const m of vueFreins(etat, vehiculeId, R.freins).mesures.filter((x) => x.statut !== 'ok')) {
+      const securite = m.statut === 'sous_minimum';
+      actions.push({
+        id: `freins-${m.element}-${m.essieu}`,
+        titre: `${libelleMesureFrein(m)} : ${securite ? 'sous le minimum du fabricant' : 'à faire vérifier par un professionnel'}`,
+        pourquoi: `Votre mesure du ${dateFr(m.date ?? '')} : ${m.valeur.toLocaleString('fr-FR')} ${m.unite}. ${m.explication}`,
+        fermeture: 'Une facture de remplacement ou une nouvelle mesure.', gravite: securite ? 'securite' : 'confort',
+        nature: securite ? 'recommandation_constructeur' : 'conseil_preventif', source: R.freins.source, effort: securite ? 3 : 2,
       });
     }
   }

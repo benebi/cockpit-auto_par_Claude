@@ -153,6 +153,12 @@ export const texteValeur = (a: Assertion): string => {
       const prix = v.centimes !== null ? ` · ${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €` : '';
       return `${v.unite === 'kWh' ? 'Recharge' : v.complet ? 'Plein' : 'Appoint'} ${q}${prix}`;
     }
+    case 'frein': {
+      const n = v.valeur.toLocaleString('fr-FR');
+      if (v.element === 'liquide') return `Liquide de frein : ${n} % d'eau`;
+      const ou = v.essieu === 'tous' ? '' : ` ${LIBELLES_POSITIONS[v.essieu]}`;
+      return `${v.element === 'plaquettes' ? 'Plaquettes' : 'Disques'}${ou} : ${n} mm${v.minimum ? ` (minimum ${v.minimum.toLocaleString('fr-FR')} mm)` : ''}`;
+    }
     case 'pneu': {
       const ou = LIBELLES_POSITIONS[v.position];
       if (v.mesure === 'montage') return `Pneus ${SAISONS[v.saison ?? 'ete']} montés${v.position === 'tous' ? '' : ` (${ou})`}`;

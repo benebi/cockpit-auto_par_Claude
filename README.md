@@ -15,6 +15,8 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Entretien** : chaque organe (freins, pneus, vidange, distribution…) daté par sa dernière facture ; recommandations d'atelier closes par une facture postérieure ; repères généraux larges, le carnet du constructeur faisant foi.
 - **Contrôle du dossier** : identité, contradictions, kilométrage, périodes sans document, régularité des contrôles techniques. Il porte sur les documents, jamais sur l'état du véhicule.
 - **Pneus** : profondeur et pression saisies en langage naturel (« profondeur pneus AVG 3 mm », « pression avant 2,4 bar »), vue de dessus du véhicule, minimum légal appliqué à vos mesures, saison montée et période de la loi Montagne.
+- **Freins** : épaisseur des plaquettes et des disques (avec le minimum gravé), teneur en eau du liquide, saisies en langage naturel et comparées à des repères sourcés.
+- **Mon garage** : tous les véhicules d'un coup d'œil, le plus urgent en premier.
 - **Démarches guidées** : vente, achat d'occasion, changement d'adresse. Une étape n'est « prouvée » qu'avec un document ; l'application n'effectue aucune démarche.
 - **Agenda** : les échéances s'exportent en fichier `.ics`, avec un rappel 14 jours avant.
 - **Thème** clair, sombre ou celui du système.

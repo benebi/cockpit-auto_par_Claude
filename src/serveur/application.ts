@@ -12,6 +12,7 @@ import { controlerDossier } from '../core/coherence.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
+import { vueFreins } from '../core/freins.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
@@ -153,6 +154,37 @@ export class Application {
   controle(vehiculeId: string) {
     this.verifierVehicule(vehiculeId);
     return controlerDossier(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.dossier?.trouMaxMois);
+  }
+
+  /** Vue d'ensemble de tous les véhicules : de quoi choisir où agir en premier. */
+  garage() {
+    const etat = this.cockpit.etat();
+    const aujourdhui = this.cockpit.aujourdhui();
+    const ilYAUnAn = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) - 365 * 86_400_000).toISOString().slice(0, 10);
+    return this.vehicules().map((v) => {
+      const d = this.tableauDeBord(v.id);
+      const dep = vueDepenses(etat, v.id);
+      const prochaine = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0] ?? null;
+      return {
+        ...v,
+        resume: d.resume,
+        kilometrage: d.kilometrage.dernier,
+        prioritaire: d.prioritaire && { titre: d.prioritaire.titre, gravite: d.prioritaire.gravite, joursRestants: d.prioritaire.joursRestants ?? null },
+        nbActions: (d.prioritaire ? 1 : 0) + d.suivantes.length + d.autres.length,
+        prochaine,
+        depenses12Mois: dep.lignes.filter((l) => l.statut !== 'devis' && (l.date ?? '') >= ilYAUnAn).reduce((s, l) => s + l.centimes, 0),
+        consommation: d.energie.consommation[0] ?? null,
+        enAttente: d.enAttente,
+        alertes: d.alertes.length,
+      };
+    });
+  }
+
+  freins(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const r = this.pack.regles.freins;
+    if (!r) throw new ErreurUtilisateur('Règles freins absentes du pack.');
+    return vueFreins(this.cockpit.etat(), vehiculeId, r);
   }
 
   pneus(vehiculeId: string) {

@@ -243,6 +243,23 @@ export interface Pneus {
   regles: { minimumLegalMm: number; sourceMinimum: string; conseilMm: number; sourceConseil: string };
 }
 
+export interface Freins {
+  mesures: { element: 'plaquettes' | 'disques' | 'liquide'; essieu: 'avant' | 'arriere' | 'tous'; valeur: number; unite: 'mm' | '%'; minimum: number | null; date: string | null; assertionId: string; documentId: string | null; statut: 'sous_minimum' | 'a_surveiller' | 'ok'; explication: string }[];
+  regles: { plaquettesConseilMm: number; liquideEauMaxPourcent: number; source: string };
+}
+
+export interface VehiculeGarage extends Vehicule {
+  resume: string;
+  kilometrage: { date: string; km: number; ageJours: number; nature: string } | null;
+  prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null } | null;
+  nbActions: number;
+  prochaine: { libelle: string; date: string; joursRestants: number } | null;
+  depenses12Mois: number;
+  consommation: { unite: string; parCent: number } | null;
+  enAttente: number;
+  alertes: number;
+}
+
 export class ErreurApi extends Error {
   constructor(message: string, readonly code?: string) {
     super(message);
@@ -268,11 +285,13 @@ export const api = {
   depenses: (id: string) => requete<Depenses>(`/vehicules/${id}/depenses`),
   entretien: (id: string) => requete<Entretien>(`/vehicules/${id}/entretien`),
   controle: (id: string) => requete<ControleDossier>(`/vehicules/${id}/controle`),
+  freins: (id: string) => requete<Freins>(`/vehicules/${id}/freins`),
   pneus: (id: string) => requete<Pneus>(`/vehicules/${id}/pneus`),
   demarches: (id: string) => requete<Demarche[]>(`/vehicules/${id}/demarches`),
   agirDemarche: (id: string, demarche: string, action: 'ouvrir' | 'declarer' | 'prouver', etape?: string, documentId?: string) =>
     post<{ lotId: string }>(`/vehicules/${id}/demarches/${demarche}`, { action, etape, documentId }),
   dossier: (id: string) => requete<DocumentResume[]>(`/vehicules/${id}/dossier`),
+  garage: () => requete<VehiculeGarage[]>('/garage'),
   attente: () => requete<Attente>('/attente'),
   journal: () => requete<{ seq: number; le: string; type: string; resume: string }[]>('/journal'),
   document: (id: string) => requete<DocumentDetail>(`/documents/${id}`),

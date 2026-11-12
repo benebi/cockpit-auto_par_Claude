@@ -51,7 +51,7 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitE
   const kmVal = lireEntier(km?.[1]);
 
   // Pneus : mesures et montage saisonnier, avant tout le reste (« pneus avant 3 mm » n'est pas un kilométrage).
-  const pneus = extrairePneus(t, base);
+  const pneus = [...extrairePneus(t, base), ...extraireFreins(t, base)];
   faits.push(...pneus);
 
   if (pneus.length) {
@@ -119,6 +119,45 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
       if ((unite === 'mm' && (v < 0 || v > 12)) || (unite === 'bar' && (v < 0.8 || v > 5))) continue;
       faits.push({ ...base, predicat: 'pneu.mesure', confiance: 0.9, valeur: { type: 'pneu', mesure: unite === 'mm' ? 'profondeur' : 'pression', position: derniere, valeur: v, unite } });
     }
+  }
+  return faits;
+}
+
+/** « plaquettes avant 4 mm », « disques avant 24,5 mm mini 22 mm », « liquide de frein 2 % d'eau ». */
+function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'valeur' | 'confiance'>): FaitExtrait[] {
+  if (!/plaquette|disque|liquide de frein/.test(texte)) return [];
+  const t = texte.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b/g, (m) => ' '.repeat(m.length));
+  const faits: FaitExtrait[] = [];
+  const essieu = (s: string) => (/\b(arriere|ar)\b/.test(s) ? 'arriere' : /\b(avant|av)\b/.test(s) ? 'avant' : null);
+  const liquide = t.match(/liquide de frein[^\d]{0,30}(\d+(?:[.,]\d+)?)\s*%/);
+  if (liquide) {
+    const v = Number(liquide[1]!.replace(',', '.'));
+    if (v >= 0 && v <= 10) faits.push({ ...base, predicat: 'frein.mesure', confiance: 0.9, valeur: { type: 'frein', element: 'liquide', essieu: 'tous', valeur: v, unite: '%' } });
+  }
+  // Chaque épaisseur est rattachée à l'élément et à l'essieu cités depuis la valeur précédente ;
+  // « mini 22 mm » complète la mesure de disque qui précède.
+  let element: 'plaquettes' | 'disques' | null = null;
+  let ou: 'avant' | 'arriere' | 'tous' = 'tous';
+  let fin = 0;
+  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*mm\b/g)) {
+    const segment = t.slice(fin, m.index);
+    fin = m.index! + m[0].length;
+    const v = Number(m[1]!.replace(',', '.'));
+    const precedent = faits.at(-1);
+    if (/\bmin(i|imum)?\b/.test(segment) && precedent?.valeur.type === 'frein' && precedent.valeur.element === 'disques') {
+      precedent.valeur.minimum = v;
+      continue;
+    }
+    const cite = segment.match(/plaquettes?|disques?/g)?.at(-1);
+    if (cite) {
+      element = cite.startsWith('plaquette') ? 'plaquettes' : 'disques';
+      ou = 'tous';
+    }
+    ou = essieu(segment) ?? ou;
+    if (!element || /liquide/.test(segment)) continue;
+    const plausible = element === 'plaquettes' ? v >= 0 && v <= 20 : v >= 5 && v <= 40;
+    if (!plausible) continue;
+    faits.push({ ...base, predicat: 'frein.mesure', confiance: 0.9, valeur: { type: 'frein', element, essieu: ou, valeur: v, unite: 'mm' } });
   }
   return faits;
 }

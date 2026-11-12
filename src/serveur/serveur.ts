@@ -105,6 +105,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         case 'controle': return json(res, 200, app.controle(id));
         case 'demarches': return json(res, 200, app.demarches(id));
         case 'pneus': return json(res, 200, app.pneus(id));
+        case 'freins': return json(res, 200, app.freins(id));
         case 'agenda.ics': {
           res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances.ics"`, 'Cache-Control': 'no-store' });
           res.end(app.agenda(id));
@@ -121,6 +122,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         }
       }
     }
+    if (p[0] === 'garage') return json(res, 200, app.garage());
     if (p[0] === 'attente') return json(res, 200, app.attente());
     if (p[0] === 'journal') return json(res, 200, app.journalVue());
     if (p[0] === 'documents' && p[1] && p[2] === 'caviarde') {

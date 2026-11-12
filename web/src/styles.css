@@ -338,3 +338,15 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .pastille-pneu.a_surveiller { background: var(--attention); }
 .pastille-pneu.sous_minimum { background: var(--danger); }
 @media (max-width: 720px) { .vue-dessus .caisse { min-height: 180px; } .roue { width: 88px; } }
+
+/* Mon garage */
+.grille-garage { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.carte-vehicule { text-align: left; cursor: pointer; font: inherit; color: inherit; display: flex; flex-direction: column; gap: 14px; transition: border-color .15s, transform .15s; }
+.carte-vehicule:hover { border-color: var(--accent); transform: translateY(-1px); }
+.carte-vehicule.ajout { align-items: center; justify-content: center; text-align: center; border-style: dashed; color: var(--texte-2); min-height: 220px; gap: 8px; }
+.icone-vehicule { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-doux); color: var(--accent-texte); flex-shrink: 0; }
+.plaque { display: inline-block; margin-top: 4px; padding: 1px 8px; border: 1.5px solid var(--bord-fort); border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; }
+.prioritaire-garage { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--surface-2); }
+.faits-garage { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; color: var(--texte-2); }
+.faits-garage span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+@media (max-width: 720px) { .grille-garage { grid-template-columns: 1fr; } .faits-garage { grid-template-columns: 1fr; } }

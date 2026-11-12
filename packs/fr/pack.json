@@ -60,6 +60,13 @@
       },
       "nature": "regle_officielle",
       "aVerifier": true
+    },
+    "freins": {
+      "plaquettesConseilMm": 3,
+      "liquideEauMaxPourcent": 3,
+      "nature": "conseil_preventif",
+      "source": "Repères préventifs courants : garniture de plaquette sous 3 mm, liquide de frein à 3 % d'eau ou plus. L'épaisseur minimale d'un disque est celle gravée par le fabricant.",
+      "aVerifier": true
     }
   }
 }

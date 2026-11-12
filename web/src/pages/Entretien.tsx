@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { api, dateFr, kmFr, type Composant, type Entretien } from '../api';
 import { useApp } from '../contexte';
 import { CartePneus } from '../composants/CartePneus';
+import { CarteFreins } from '../composants/CarteFreins';
 
 const FAMILLES: Record<Composant['famille'], { libelle: string; icone: ReactNode }> = {
   moteur: { libelle: 'Moteur', icone: <Cog size={16} /> },
@@ -86,6 +87,7 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
       </div>
 
       <CartePneus vehiculeId={vehiculeId} />
+      <CarteFreins vehiculeId={vehiculeId} />
 
       {familles.map((f) => (
         <div key={f} className="carte">

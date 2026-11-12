@@ -51,6 +51,7 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'demarche.etape_prouvee': { libelle: 'Étape prouvée par un document', sensibilite: 'administratif', seuilAuto: 1, cardinalite: 'multiple' },
   'pneu.mesure': { libelle: 'Mesure de pneu', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
   'pneu.montage': { libelle: 'Montage de pneus', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
+  'frein.mesure': { libelle: 'Mesure de freinage', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
   'observation.symptome': { libelle: 'Symptôme observé', sensibilite: 'technique', seuilAuto: 0.5, cardinalite: 'multiple' },
 };
 

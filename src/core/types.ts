@@ -56,7 +56,19 @@ export type Valeur =
       valeur: number | null;
       unite: 'mm' | 'bar' | null;
       saison?: 'ete' | 'hiver' | 'toutes_saisons';
+    }
+  | {
+      type: 'frein';
+      element: ElementFrein;
+      essieu: 'avant' | 'arriere' | 'tous';
+      /** Épaisseur en mm, ou teneur en eau du liquide en %. */
+      valeur: number;
+      unite: 'mm' | '%';
+      /** Épaisseur minimale gravée sur le disque, quand l'utilisateur la donne. */
+      minimum?: number;
     };
+
+export type ElementFrein = 'plaquettes' | 'disques' | 'liquide';
 
 export type PositionPneu = 'avant' | 'arriere' | 'avant_gauche' | 'avant_droit' | 'arriere_gauche' | 'arriere_droit' | 'tous';
 

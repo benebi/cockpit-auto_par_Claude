@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, ClipboardCheck, Monitor, Moon, Stamp, Sun, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
+import { BookOpenText, Car, ClipboardCheck, Warehouse, Monitor, Moon, Stamp, Sun, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useApp } from './contexte';
 import { importerFichiers, libelleType, type SuiviImport } from './importation';
@@ -11,10 +11,12 @@ import { PageEntretien } from './pages/Entretien';
 import { PageEnergie } from './pages/Energie';
 import { PageDossier } from './pages/Dossier';
 import { PageDemarches } from './pages/Demarches';
+import { PageGarage } from './pages/Garage';
 import { PageValidation } from './pages/Validation';
 import { PageJournal } from './pages/Journal';
 
 const PAGES = [
+  { cle: 'garage', libelle: 'Mon garage', icone: Warehouse },
   { cle: 'cockpit', libelle: 'Cockpit', icone: Gauge },
   { cle: 'historique', libelle: 'Historique', icone: History },
   { cle: 'entretien', libelle: 'Entretien', icone: ClipboardCheck },
@@ -24,7 +26,7 @@ const PAGES = [
   { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
 ] as const;
 
-const TITRES: Record<string, string> = { cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
+const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -166,7 +168,9 @@ function Accueil({ importer }: { importer: () => void }) {
 export function App() {
   const { version, rafraichir } = useApp();
   const [vehicules, setVehicules] = useState<Vehicule[] | null>(null);
-  const [vehiculeId, setVehiculeId] = useState<string | undefined>(() => localStorage.getItem('vehicule') ?? undefined);
+  const [vehiculeId, setVehiculeId] = useState<string | undefined>(() => {
+    try { return localStorage.getItem('vehicule') ?? undefined; } catch { return undefined; }
+  });
   const [page, setPage] = useState(lireHash()[0] ?? 'cockpit');
   const [attente, setAttente] = useState(0);
   const [suivis, setSuivis] = useState<SuiviImport[] | null>(null);
@@ -223,6 +227,7 @@ export function App() {
   const contenu = () => {
     if (page === 'validation') return <PageValidation vehicules={vehicules ?? []} />;
     if (page === 'journal') return <PageJournal />;
+    if (page === 'garage') return <PageGarage choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} importer={choisirFichiers} />;
     if (!vehiculeId) return null;
     switch (page) {
       case 'historique': return <PageHistorique vehiculeId={vehiculeId} />;
@@ -272,9 +277,10 @@ export function App() {
               <div className="ligne-espacee" style={{ marginBottom: 18 }}>
                 <div>
                   <h1>{TITRES[page] ?? 'Cockpit'}</h1>
-                  {vehicule && page !== 'journal' && page !== 'validation' && (
+                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'garage' && (
                     <div className="muet">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · VIN ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
+                  {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
               </div>
               {contenu()}

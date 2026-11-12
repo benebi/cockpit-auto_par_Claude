@@ -126,6 +126,8 @@ Total TTC : 289,00 €`);
   app.cockpit.noter(`pneus hiver montés le ${fr('2026-11-02')}`, v1);
   app.cockpit.noter(`profondeur pneus AVG 3,2 mm AVD 3,4 mm ARG 2,6 mm ARD 2,8 mm le ${fr('2026-11-05')}`, v1);
   app.cockpit.noter(`pression avant 2,4 arrière 2,2 bar le ${fr('2026-11-05')}`, v1);
+  app.cockpit.noter(`contrôle freins : plaquettes avant 6 mm arrière 2,8 mm, disques avant 24,5 mm mini 22 mm le ${fr('2026-11-05')}`, v1);
+  app.cockpit.noter(`liquide de frein 2 % d'eau le ${fr('2026-11-05')}`, v1);
   app.cockpit.noter(`bruit de roulement à l'avant droit au-delà de 90 km/h, depuis ${fr('2026-10-20')}`, v1);
   // Un paiement confirmé par relevé, l'autre facture reste « acquittée » déclarée seulement.
   const etat = app.cockpit.etat();
