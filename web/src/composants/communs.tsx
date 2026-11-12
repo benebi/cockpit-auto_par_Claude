@@ -75,7 +75,8 @@ export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, 
     const origine = document.activeElement as HTMLElement | null;
     const boite = ref.current;
     if (focusInitial && boite && !boite.contains(document.activeElement)) {
-      const premier = boite.querySelector<HTMLElement>(FOCALISABLES);
+      // Une feuille de saisie s'ouvre sur son champ (clavier prêt), pas sur « Fermer ».
+      const premier = boite.querySelector<HTMLElement>('[data-focus-initial], input:not([type=hidden]):not([type=file]):not([disabled]), textarea:not([disabled])') ?? boite.querySelector<HTMLElement>(FOCALISABLES);
       (premier ?? boite).focus();
     }
     const clavier = (e: KeyboardEvent) => {

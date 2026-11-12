@@ -6,8 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  * - « iphone »  : WebKit (le moteur de Safari) avec le profil iPhone 14.
  * L'application construite (npm run build:telephone) est servie par vite preview, comme en production.
  * PROJETS=android limite aux projets disponibles (par exemple sans WebKit installé).
+ * PORT_E2E change le port du serveur (4173 par défaut), quand un autre build occupe déjà celui-ci.
  */
-// PORT_E2E : un autre port si 4173 sert déjà un autre build.
 const PORT = Number(process.env.PORT_E2E) || 4173;
 const tous = [
   { name: 'android', use: { ...devices['Pixel 7'] } },

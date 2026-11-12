@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, CircleHelp, Droplets, Fuel, Landmark, Package, ParkingMeter, Plus, Receipt, ShieldCheck, Wallet, Wrench, Stamp } from 'lucide-react';
 import { api, euros, type Depenses } from '../api';
 import { useApp } from '../contexte';
@@ -26,8 +26,11 @@ function FormulairePaiement({ vehiculeId, montantInitial, fermer }: { vehiculeId
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [justificatif, setJustificatif] = useState('');
   // Vraie fenêtre : Échap la ferme, le focus y reste, les lecteurs d'écran l'annoncent.
+  // Fonction stable : le dialogue ne se réinstalle pas (et ne déplace pas le focus) à chaque rendu de la page.
   const boite = useRef<HTMLDivElement>(null);
-  useDialogue(boite, true, fermer);
+  const fermerRef = useRef(fermer);
+  fermerRef.current = fermer;
+  useDialogue(boite, true, useCallback(() => fermerRef.current(), []));
   return (
     <div className="voile modale-centre" onClick={fermer}>
       <div ref={boite} className="modale" role="dialog" aria-modal="true" aria-labelledby="titre-paiement" onClick={(e) => e.stopPropagation()}>
@@ -101,7 +104,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
     <div className="pile">
       <div className="segments" role="tablist" aria-label="Vues des coûts">
         {ONGLETS.map((o) => (
-          <button key={o.cle} role="tab" id={`onglet-${o.cle}`} aria-selected={onglet === o.cle} aria-controls="panneau-couts" onClick={() => setOnglet(o.cle)}>{o.libelle}</button>
+          <button key={o.cle} role="tab" id={`onglet-${o.cle}`} aria-selected={onglet === o.cle} tabIndex={onglet === o.cle ? 0 : -1} aria-controls="panneau-couts" onClick={() => setOnglet(o.cle)}>{o.libelle}</button>
         ))}
       </div>
 
@@ -147,7 +150,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
                       return (
                         <li key={l.assertionId}>
                           {doc
-                            ? <button className="ligne-liste" onClick={() => ouvrirDocument(doc, l.assertionId)} aria-label={`${l.libelle}, ${euros(l.centimes)} : voir le document`}>{corps}</button>
+                            ? <button className="ligne-liste" onClick={() => ouvrirDocument(doc, l.assertionId)} >{corps}<span className="visuellement-cache"> : voir le document</span></button>
                             : <div className="ligne-liste">{corps}</div>}
                           {l.paiement !== 'sans_objet' && (
                             <div className="ligne" style={{ gap: 8, flexWrap: 'wrap', margin: '-4px 0 10px 48px' }}>

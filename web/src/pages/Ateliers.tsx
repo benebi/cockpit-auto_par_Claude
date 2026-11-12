@@ -68,7 +68,7 @@ export function PageAteliers({ importer }: { importer: () => void }) {
                     <ul className="visites-atelier">
                       {visites.map((v) => (
                         <li key={v.lotId}>
-                          <button type="button" className="ligne-visite" onClick={() => ouvrirDocument(v.documentId)} aria-label={`Ouvrir le document du ${dateFr(v.date)}`}>
+                          <button type="button" className="ligne-visite" onClick={() => ouvrirDocument(v.documentId)}>
                             <span className="visite-date">{dateFr(v.date)}</span>
                             <span className="visite-texte">
                               <span>{v.resume.join(' ; ')}</span>
@@ -77,6 +77,7 @@ export function PageAteliers({ importer }: { importer: () => void }) {
                               </span>
                             </span>
                             <span className="visite-montant">{v.montantCentimes !== null ? <>{euros(v.montantCentimes)}{v.nature === 'devis' && <span className="muet petit"> devis</span>}</> : ''}</span>
+                            <span className="visuellement-cache"> : voir le document</span>
                           </button>
                         </li>
                       ))}

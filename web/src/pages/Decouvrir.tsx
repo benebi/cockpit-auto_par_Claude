@@ -15,7 +15,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
       titre: 'Ajouter des informations',
       fonctions: [
         { icone: <Upload size={18} />, titre: 'Déposer des documents', texte: `Carte grise, factures, devis, contrôles techniques, attestation d'assurance, tickets, CSV. Un dossier entier peut être déposé d'un coup. Photos et scans sont lus sur ${APPAREIL} ; chaque information garde sa preuve surlignée.`, action: { libelle: 'Choisir des fichiers', faire: importer } },
-        { icone: <MessageSquareText size={18} />, titre: 'Écrire comme on parle', texte: "La barre en haut comprend les pleins, kilométrages, dépenses, pneus, freins et observations. Une observation reste une observation : jamais de diagnostic. Cliquez un exemple ci-dessous pour le placer dans la barre, puis validez." },
+        { icone: <MessageSquareText size={18} />, titre: 'Écrire comme on parle', texte: "Le bouton + puis « Noter » comprend les pleins, kilométrages, dépenses, pneus, freins et observations, écrits comme vous parlez. Une observation reste une observation : jamais de diagnostic. Quelques exemples ci-dessous." },
       ],
     },
     {

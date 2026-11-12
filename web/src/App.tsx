@@ -4,6 +4,7 @@ import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, ty
 import { EcranSecours } from './composants/Secours';
 import { SuitePremierDocument } from './composants/SuitePremierDocument';
 import { useDialogue } from './composants/communs';
+import { useAccessibiliteApp } from './composants/accessibilite';
 import { useApp } from './contexte';
 import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
@@ -245,7 +246,7 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
               <div className="ligne-espacee">
                 <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={s.nom}>{s.nom}</strong>
                 {s.etape === 'attente' && <span className="badge">{fini ? 'Non traité' : 'En file'}</span>}
-                {s.etape === 'ignore' && <span className="badge">Ignoré</span>}
+                {s.etape === 'ignore' && <span className="badge">Non lu</span>}
                 {s.etape === 'envoi' && <span className="badge"><Loader2 size={12} className="tourne" /> Lecture…</span>}
                 {s.etape === 'ocr' && <span className="badge accent"><Loader2 size={12} className="tourne" /> Lecture optique locale…</span>}
                 {s.etape === 'erreur' && <span className="badge danger">Non importé</span>}
@@ -255,6 +256,7 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
                   </span>
                 )}
               </div>
+              {s.etape === 'ignore' && <div className="petit second">Ce fichier n’a pas été ajouté : seuls les photos, PDF, CSV et TXT sont lus.</div>}
               {s.erreur && <div className="petit" style={{ color: 'var(--danger)' }}>{s.erreur}</div>}
               {s.resultat && (
                 <div className="petit second">
@@ -453,6 +455,7 @@ export function App() {
   useEffect(() => setMenuOuvert(false), [page]);
   const navigation = useRef<HTMLElement>(null);
   useDialogue(navigation, menuOuvert, () => setMenuOuvert(false));
+  useAccessibiliteApp(menuOuvert, setMenuOuvert);
 
   const lancerImport = useCallback(async (tous: File[]) => {
     if (!tous.length) return;
