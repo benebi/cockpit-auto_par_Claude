@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 40, application locale installable
+## État : phase 41, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
@@ -60,6 +60,8 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - le moteur OCR et le modèle français sont servis avec l'application (`/ocr/`) : aucune image et aucun document ne partent sur le réseau ;
 - le service worker garde l'interface pour fonctionner hors ligne, et relaie au moteur de la page les images et les liens `/api/` (originaux, exports, pages imprimables), sans jamais mettre leur réponse en cache ;
 - le partage par lien reste réservé à l'ordinateur, faute de serveur pour répondre.
+
+Hébergement (Cloudflare Pages, choisi par Ben) : branche publiée `telephone`, commande de build `npm run build:telephone`, dossier de sortie `web/dist-telephone`, Node 22 (`.nvmrc`). Les en-têtes de sécurité (CSP sans aucune ressource tierce, `noindex`) sont dans `web/public/_headers`.
 
 Pour l'essayer : `npm run dev:telephone`, puis ouvrir http://localhost:5174. Pour l'utiliser sur un téléphone, les fichiers de `web/dist-telephone/` doivent être hébergés en HTTPS. Ce sont uniquement le code et le modèle OCR, jamais vos données.
 

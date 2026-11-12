@@ -247,9 +247,12 @@ mark.preuve { background: #ffe58a; color: #172033; border-radius: 3px; padding: 
   .barre-laterale.ouverte .nav-lien { font-size: 16px; padding: 12px; }
   .fermer-menu { display: inline-flex; position: absolute; top: 12px; right: 12px; }
   .barre-mobile {
-    display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--bord);
   }
+  /* En-tête du panneau de document : le titre garde toute la largeur, les boutons passent dessous. */
+  .panneau-entete { flex-wrap: wrap; gap: 8px; }
+  .panneau-entete > .ligne:first-child { flex: 1 1 100%; }
   .barre-mobile button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; background: none; color: var(--texte-2); font: inherit; font-size: 11px; cursor: pointer; border-radius: 10px; }
   .barre-mobile button.actif { color: var(--accent-texte); font-weight: 600; }
   .barre-mobile button.photo { align-self: center; justify-self: center; width: 56px; height: 56px; min-height: 0; border-radius: 50%; justify-content: center; background: var(--accent); color: var(--sur-accent); box-shadow: 0 4px 12px rgb(0 0 0 / .18); margin-top: -18px; }
