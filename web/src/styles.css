@@ -311,3 +311,8 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .bascule-theme { display: flex; gap: 2px; padding: 3px; margin: 0 6px 6px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--bord); }
 .bascule-theme button { flex: 1; border: 0; background: none; color: var(--texte-3); padding: 5px; border-radius: 6px; cursor: pointer; display: grid; place-items: center; }
 .bascule-theme button.actif { background: var(--surface); color: var(--texte); box-shadow: var(--ombre); }
+
+/* Sélecteur segmenté */
+.segments { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--bord); }
+.segments button { border: 0; background: none; color: var(--texte-2); padding: 4px 10px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px; }
+.segments button.actif { background: var(--surface); color: var(--texte); box-shadow: var(--ombre); font-weight: 600; }

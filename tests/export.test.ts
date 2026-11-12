@@ -33,7 +33,27 @@ describe('export', () => {
     expect(faits).not.toContain('VF1RH000123456789');
     expect(faits).not.toContain('acquitt');
     expect(faits).toContain('310');
-    expect(readdirSync(path.join(cible, 'originaux'))).toHaveLength(0);
+    expect(readdirSync(cible)).not.toContain('originaux');
+    // La carte grise n'est jamais partagée, même caviardée ; la facture l'est, sans données personnelles.
+    const caviardes = readdirSync(path.join(cible, 'originaux-caviardes'));
+    expect(caviardes.some((f) => f.includes('carte_grise'))).toBe(false);
+    expect(caviardes.some((f) => f.includes('facture'))).toBe(true);
+  });
+
+  it('caviarde nom, adresse, VIN et téléphone dans les originaux du dossier vendeur', () => {
+    const { c, coffre, vehiculeId } = preparer();
+    const texte = `Garage Exemple\nClient : M. MARTIN Camille\n3 avenue des Tilleuls\n69000 Lyon\nTél. 06 12 34 56 78\nFACTURE n° 7 du 10/03/2025\nImmatriculation : GH-482-KT\nVIN VF1RH000123456789\nKilométrage : 80 100 km\nVidange moteur    120,00 €\nTotal TTC : 120,00 €`;
+    const r = c.importerDocument({ nom: 'facture-client.txt', typeMime: 'text/plain', pages: [texte], methode: 'texte_pdf' });
+    writeFileSync(path.join(coffre, `${c.etat().documents.get(r.documentId)!.empreinte}.txt`), texte);
+    const cible = path.join(mkdtempSync(path.join(tmpdir(), 'export-')), 'vendeur');
+    exporter(c.etat(), vehiculeId, coffre, cible, 'vendeur', '2026-04-01');
+    const dossier = path.join(cible, 'originaux-caviardes');
+    const tout = readdirSync(dossier).map((f) => readFileSync(path.join(dossier, f), 'utf8')).join('\n');
+    for (const secret of ['MARTIN', 'Tilleuls', '69000', 'VF1RH000123456789', '06 12 34 56 78']) expect(tout).not.toContain(secret);
+    // Ce qui fait la valeur du dossier reste lisible.
+    expect(tout).toContain('Vidange moteur');
+    expect(tout).toContain('80 100 km');
+    expect(tout).toContain('GH-482-KT');
   });
 
   it("l'export complet contient les originaux et un manifest d'empreintes vérifiable", async () => {

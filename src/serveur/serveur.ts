@@ -122,6 +122,10 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
     }
     if (p[0] === 'attente') return json(res, 200, app.attente());
     if (p[0] === 'journal') return json(res, 200, app.journalVue());
+    if (p[0] === 'documents' && p[1] && p[2] === 'caviarde') {
+      const d = app.documentCaviarde(p[1]);
+      return d ? json(res, 200, d) : json(res, 404, { erreur: 'Document inconnu.' });
+    }
     if (p[0] === 'documents' && p[1]) {
       const d = app.document(p[1]);
       return d ? json(res, 200, d) : json(res, 404, { erreur: 'Document inconnu.' });

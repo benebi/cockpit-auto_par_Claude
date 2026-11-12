@@ -24,11 +24,14 @@
   "dependencies": {
     "@tesseract.js-data/fra": "^1.0.0",
     "fflate": "^0.8.3",
+    "jpeg-js": "^0.4.4",
     "pdfjs-dist": "^5.4.296",
+    "pngjs": "^7.0.0",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.18.13",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",

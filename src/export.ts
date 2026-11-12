@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { caviarderDocument } from './caviardage.js';
 import { controlerDossier } from './core/coherence.js';
 import { vueEntretien } from './core/composants.js';
 import { zipSync } from 'fflate';
@@ -43,7 +44,7 @@ function rapportHtml(etat: Etat, vehiculeId: string, assertions: Assertion[], mo
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${echapper(mode === 'vendeur' ? 'Dossier vendeur' : 'Dossier complet')} — ${echapper(titre)}</title>
 <style>body{font:14px/1.5 system-ui,sans-serif;max-width:860px;margin:32px auto;padding:0 16px;color:#1d2433}h1{font-size:22px}h2{font-size:16px;margin-top:28px;border-bottom:1px solid #d9dee8;padding-bottom:4px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #eef1f6;vertical-align:top}small{color:#5b6475}</style></head><body>
 <h1>${echapper(titre || 'Véhicule')}</h1>
-<small>${mode === 'vendeur' ? "Dossier vendeur : sans données personnelles du propriétaire ; VIN partiel ; originaux non inclus (empreintes dans faits.json)." : 'Dossier complet.'} Généré le ${aujourdhui.split('-').reverse().join('/')} par Cockpit automobile. Chaque ligne renvoie à un document dont l'empreinte SHA-256 figure dans manifest.json ou faits.json.</small>
+<small>${mode === 'vendeur' ? "Dossier vendeur : sans données personnelles du propriétaire ; VIN partiel ; originaux caviardés (nom, adresse, VIN, coordonnées masqués), carte grise exclue." : 'Dossier complet.'} Généré le ${aujourdhui.split('-').reverse().join('/')} par Cockpit automobile. Chaque ligne renvoie à un document dont l'empreinte SHA-256 figure dans manifest.json ou faits.json.</small>
 <h2>Identité</h2><table>${['vehicule.marque', 'vehicule.modele', 'vehicule.plaque', 'vehicule.vin', 'vehicule.date_premiere_immatriculation', 'vehicule.energie'].map((p) => val(p)).filter(Boolean).map((a) => `<tr><th>${echapper(definition(a!.predicat).libelle)}</th><td>${echapper(texteValeur(a!))}</td></tr>`).join('')}</table>
 <h2>Historique</h2><table><tr><th>Date</th><th>Document</th><th>Contenu</th></tr>${evts}</table>
 <h2>Kilométrages</h2><table>${km || '<tr><td>Aucun relevé</td></tr>'}</table>
@@ -76,15 +77,26 @@ export function construireExport(etat: Etat, vehiculeId: string, coffre: string,
     return a;
   });
 
-  // Originaux : tant que le caviardage des PDF n'existe pas, le dossier vendeur n'en contient aucun
-  // (une facture porte souvent le nom et l'adresse du propriétaire). Seules leurs empreintes sont listées.
+  // Originaux : le dossier complet les contient tels quels. Le dossier vendeur n'en contient que des versions
+  // caviardées (nom, adresse, VIN, IBAN, téléphone, e-mail recouverts), jamais la carte grise ni les notes personnelles.
   const docsUtiles = new Set(assertions.map((a) => a.preuve?.documentId).filter(Boolean));
-  const documents = mode === 'vendeur' ? [] : [...etat.documents.values()].filter((d) => docsUtiles.has(d.id));
+  const documents = [...etat.documents.values()].filter((d) => docsUtiles.has(d.id));
   const contenuCoffre = existsSync(coffre) ? readdirSync(coffre) : [];
-  for (const d of documents) {
-    const source = contenuCoffre.find((f) => f.startsWith(d.empreinte));
-    if (!source) continue;
-    ecrire(`originaux/${source}`, readFileSync(path.join(coffre, source)));
+  if (mode === 'complet') {
+    for (const d of documents) {
+      for (const source of contenuCoffre.filter((f) => f.startsWith(d.empreinte))) ecrire(`originaux/${source}`, readFileSync(path.join(coffre, source)));
+    }
+  } else {
+    let n = 0;
+    for (const d of documents.filter((x) => x.type !== 'carte_grise' && x.type !== 'texte_libre')) {
+      n++;
+      const base = `originaux-caviardes/${String(n).padStart(2, '0')}-${d.type}`;
+      const pages = caviarderDocument(etat, coffre, d);
+      for (const p of pages) {
+        if (p.image) ecrire(`${base}-p${p.page}.png`, p.image);
+      }
+      ecrire(`${base}.txt`, pages.map((p) => (pages.length > 1 ? `--- page ${p.page} ---\n` : '') + p.texte).join('\n\n'));
+    }
   }
 
   const preuves = [...docsUtiles].map((id) => etat.documents.get(id as string)).filter((d) => d !== undefined).map((d) => ({ id: d.id, type: d.type, sha256: d.empreinte }));
@@ -100,9 +112,12 @@ export function construireExport(etat: Etat, vehiculeId: string, coffre: string,
 
 export function exporter(etat: Etat, vehiculeId: string, coffre: string, cible: string, mode: ModeExport, aujourdhui: string): string[] {
   if (existsSync(cible) && readdirSync(cible).length) throw new Error(`Le dossier ${cible} existe et n'est pas vide.`);
-  mkdirSync(path.join(cible, 'originaux'), { recursive: true });
+  mkdirSync(cible, { recursive: true });
   const fichiers = construireExport(etat, vehiculeId, coffre, mode, aujourdhui);
-  for (const [nom, octets] of fichiers) writeFileSync(path.join(cible, nom), octets);
+  for (const [nom, octets] of fichiers) {
+    mkdirSync(path.dirname(path.join(cible, nom)), { recursive: true });
+    writeFileSync(path.join(cible, nom), octets);
+  }
   return [...fichiers.keys()];
 }
 

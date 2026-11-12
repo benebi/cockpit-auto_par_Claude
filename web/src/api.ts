@@ -266,6 +266,8 @@ export const api = {
   attente: () => requete<Attente>('/attente'),
   journal: () => requete<{ seq: number; le: string; type: string; resume: string }[]>('/journal'),
   document: (id: string) => requete<DocumentDetail>(`/documents/${id}`),
+  documentCaviarde: (id: string) =>
+    requete<{ exclu: boolean; raison: string | null; pages: { page: number; texte: string; nbMasques: number; image: string | null }[] }>(`/documents/${id}/caviarde`),
   importer: (fichier: File, vehiculeId?: string) =>
     requete<ResultatImport>('/import', {
       method: 'POST',

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, FileText, Pencil, Undo2, X } from 'lucide-react';
+import { Check, EyeOff, FileText, Pencil, Undo2, X } from 'lucide-react';
 import { api, dateFr, type AssertionVue, type DocumentDetail } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
@@ -83,12 +83,19 @@ export function PanneauDocument() {
   const { document: ouvert, fermerDocument, version, rafraichir, notifier } = useApp();
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
   const [choix, setChoix] = useState<string | undefined>(undefined);
+  const [vue, setVue] = useState<'original' | 'partage'>('original');
+  const [cav, setCav] = useState<Awaited<ReturnType<typeof api.documentCaviarde>> | null>(null);
 
   useEffect(() => {
     if (!ouvert) return;
     setChoix(ouvert.assertionId);
     api.document(ouvert.id).then(setDoc).catch(() => setDoc(null));
   }, [ouvert, version]);
+
+  useEffect(() => {
+    setCav(null);
+    if (ouvert && vue === 'partage') api.documentCaviarde(ouvert.id).then(setCav).catch(() => setCav(null));
+  }, [ouvert, vue, version]);
 
   useEffect(() => {
     const echap = (e: KeyboardEvent) => e.key === 'Escape' && fermerDocument();
@@ -128,11 +135,34 @@ export function PanneauDocument() {
         {!doc ? <div className="vide">Chargement…</div> : (
           <div className="panneau-corps">
             <div>
-              {doc.pages.length > 1 && <div className="muet petit" style={{ marginBottom: 6 }}>Page {page} sur {doc.pages.length}</div>}
-              {image && doc.mots ? (
-                <ImageAvecPreuve src={`/api/coffre/${image}`} mots={doc.mots[page - 1] ?? []} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
+              <div className="ligne-espacee" style={{ marginBottom: 8 }}>
+                <div className="segments" role="tablist" aria-label="Version affichée">
+                  <button role="tab" aria-selected={vue === 'original'} className={vue === 'original' ? 'actif' : ''} onClick={() => setVue('original')}>Original</button>
+                  <button role="tab" aria-selected={vue === 'partage'} className={vue === 'partage' ? 'actif' : ''} onClick={() => setVue('partage')}><EyeOff size={13} /> Version partagée</button>
+                </div>
+                {doc.pages.length > 1 && <span className="muet petit">Page {page} sur {doc.pages.length}</span>}
+              </div>
+              {vue === 'original' ? (
+                image && doc.mots ? (
+                  <ImageAvecPreuve src={`/api/coffre/${image}`} mots={doc.mots[page - 1] ?? []} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
+                ) : (
+                  <TexteAvecPreuve texte={doc.pages[page - 1] ?? ''} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
+                )
+              ) : !cav ? (
+                <div className="vide">Préparation de la version caviardée…</div>
+              ) : cav.exclu ? (
+                <div className="carte" style={{ boxShadow: 'none', background: 'var(--surface-2)' }}><EyeOff size={16} /> {cav.raison}</div>
               ) : (
-                <TexteAvecPreuve texte={doc.pages[page - 1] ?? ''} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
+                <>
+                  <div className="petit second" style={{ marginBottom: 6 }}>
+                    Ce que recevrait un acheteur dans le dossier vendeur : {cav.pages[page - 1]?.nbMasques ?? 0} zone{(cav.pages[page - 1]?.nbMasques ?? 0) > 1 ? 's' : ''} masquée{(cav.pages[page - 1]?.nbMasques ?? 0) > 1 ? 's' : ''} (nom, adresse, VIN, coordonnées).
+                  </div>
+                  {cav.pages[page - 1]?.image ? (
+                    <div className="image-preuve"><img src={cav.pages[page - 1]!.image!} alt="Version caviardée du document" /></div>
+                  ) : (
+                    <pre className="page-texte">{cav.pages[page - 1]?.texte ?? ''}</pre>
+                  )}
+                </>
               )}
             </div>
             <div>

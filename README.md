@@ -18,7 +18,8 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Agenda** : les échéances s'exportent en fichier `.ics`, avec un rappel 14 jours avant.
 - **Thème** clair, sombre ou celui du système.
 - **Validation** : file des documents et informations en attente, rattachement à un véhicule, annulation d'un document en un clic.
-- **Pas encore** : pays autres que la France, notifications, caviardage des originaux pour le dossier vendeur.
+- **Dossier vendeur caviardé** : nom, adresse, VIN, IBAN, téléphone et e-mail sont recouverts sur les originaux (pixels remplacés sur les photos) ; un aperçu « Version partagée » montre ce que recevra l'acheteur. La carte grise n'est jamais incluse.
+- **Pas encore** : pays autres que la France, notifications.
 
 ## Démarrer
 

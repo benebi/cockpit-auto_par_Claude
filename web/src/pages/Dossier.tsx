@@ -30,7 +30,7 @@ export function PageDossier({ vehiculeId, importer }: { vehiculeId: string; impo
           <ul className="petit second" style={{ margin: '0 0 12px', paddingLeft: 18 }}>
             <li>Nom du titulaire et carte grise exclus</li>
             <li>VIN partiel, mention « acquittée » et paiements exclus</li>
-            <li>Originaux non inclus tant que le caviardage n'existe pas</li>
+            <li>Originaux caviardés : nom, adresse, VIN et coordonnées masqués</li>
           </ul>
           <a className="bouton" href={`/api/vehicules/${vehiculeId}/export?mode=vendeur`}><EyeOff size={14} /> Télécharger le dossier vendeur</a>
         </div>

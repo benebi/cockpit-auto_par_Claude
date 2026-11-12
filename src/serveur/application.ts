@@ -7,6 +7,7 @@ import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } f
 import { JournalSqlite } from '../core/journal.js';
 import type { Assertion, Valeur } from '../core/types.js';
 import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
+import { caviarderDocument } from '../caviardage.js';
 import { controlerDossier } from '../core/coherence.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
@@ -221,6 +222,18 @@ export class Application {
         sensible: d.type === 'carte_grise',
       }))
       .sort((a, b) => b.recuLe.localeCompare(a.recuLe));
+  }
+
+  /** Aperçu de ce qu'un acheteur recevrait dans le dossier vendeur. */
+  documentCaviarde(documentId: string) {
+    const etat = this.cockpit.etat();
+    const d = etat.documents.get(documentId);
+    if (!d) return null;
+    if (d.type === 'carte_grise' || d.type === 'texte_libre') return { exclu: true, raison: d.type === 'carte_grise' ? "La carte grise n'est jamais incluse dans le dossier vendeur." : 'Vos notes personnelles ne sont pas incluses dans le dossier vendeur.', pages: [] };
+    return {
+      exclu: false, raison: null,
+      pages: caviarderDocument(etat, this.coffre, d).map((p) => ({ page: p.page, texte: p.texte, nbMasques: p.nbMasques, image: p.image ? `data:image/png;base64,${Buffer.from(p.image).toString('base64')}` : null })),
+    };
   }
 
   document(documentId: string) {
