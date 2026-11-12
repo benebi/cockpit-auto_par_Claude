@@ -28,7 +28,7 @@ describe('agenda du garage', () => {
   it('un pense-bête daté apparaît dans l’agenda du garage', () => {
     const v = app.vehicules().find((x) => x.plaque === 'FN-318-QR')!;
     app.cockpit.noterPenseBete(v.id, 'Changer les essuie-glaces', '2027-09-01', null);
-    expect(app.rappels(730).some((r) => r.libelle === 'Pense-bête : Changer les essuie-glaces' && r.date === '2027-09-01')).toBe(true);
+    expect(app.rappels(730).some((r) => r.libelle === 'Note : Changer les essuie-glaces' && r.date === '2027-09-01')).toBe(true);
     expect(app.rappels().some((r) => r.libelle.includes('essuie-glaces'))).toBe(false); // au-delà de 6 mois
   });
 });

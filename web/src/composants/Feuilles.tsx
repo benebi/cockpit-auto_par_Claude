@@ -60,7 +60,7 @@ export function FeuilleAjout({ titre = 'Ajouter', aide, photographier, choisir, 
         {noter && (
           <button className="choix-grand" onClick={() => { fermer(); noter(); }}>
             <span className="choix-icone"><PenLine size={24} /></span>
-            <span><strong>Noter un plein, des km, une remarque</strong><span className="petit">En une phrase, sans document</span></span>
+            <span><strong>Écrire une note</strong><span className="petit">Une remarque, des km, un plein : en une phrase</span></span>
           </button>
         )}
       </div>

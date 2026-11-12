@@ -7,6 +7,8 @@ import { vueKilometrage } from './vues.js';
  */
 export interface PenseBete {
   id: string;
+  /** note : pense-bête écrit comme tel ; remarque : observation saisie dans « Noter » (« bruit en freinant »). */
+  origine: 'note' | 'remarque';
   lotId: string;
   texte: string;
   date: string | null;
@@ -23,10 +25,10 @@ export function vuePenseBetes(etat: Etat, vehiculeId: string, aujourdhui: string
   const kmActuel = vueKilometrage(etat, vehiculeId, aujourdhui).dernier?.km ?? null;
   const faits = new Map<string, { le: string | null; lotId: string }>();
   for (const f of assertionsDe(etat, vehiculeId, 'pense_bete.fait')) {
-    if (f.valeur.type === 'pense_bete' && f.valeur.ref) faits.set(f.valeur.ref, { le: f.dateEffet, lotId: f.lotId });
+    if (f.valeur.type === 'pense_bete' && f.valeur.ref && !faits.has(f.valeur.ref)) faits.set(f.valeur.ref, { le: f.dateEffet, lotId: f.lotId });
   }
   const ordre = { du: 0, a_venir: 1, sans_echeance: 2, fait: 3 } as const;
-  return assertionsDe(etat, vehiculeId, 'pense_bete.note')
+  const notes = assertionsDe(etat, vehiculeId, 'pense_bete.note')
     .filter((a) => a.valeur.type === 'pense_bete')
     .map((a): PenseBete => {
       const v = a.valeur as Extract<typeof a.valeur, { type: 'pense_bete' }>;
@@ -35,9 +37,20 @@ export function vuePenseBetes(etat: Etat, vehiculeId: string, aujourdhui: string
       const fait = faits.get(a.id) ?? null;
       const du = (joursRestants !== null && joursRestants <= 0) || (kmRestants !== null && kmRestants <= 0);
       return {
-        id: a.id, lotId: a.lotId, texte: v.texte, date: v.date, km: v.km, noteLe: a.dateEffet, fait, joursRestants, kmRestants,
+        id: a.id, origine: 'note', lotId: a.lotId, texte: v.texte, date: v.date, km: v.km, noteLe: a.dateEffet, fait, joursRestants, kmRestants,
         etat: fait ? 'fait' : du ? 'du' : v.date || v.km !== null ? 'a_venir' : 'sans_echeance',
       };
-    })
+    });
+  // Les remarques libres rejoignent les notes : sans échéance, fermées seulement par l'utilisateur.
+  const remarques = assertionsDe(etat, vehiculeId, 'observation.symptome')
+    .filter((a) => a.valeur.type === 'texte')
+    .map((a): PenseBete => {
+      const fait = faits.get(a.id) ?? null;
+      return {
+        id: a.id, origine: 'remarque', lotId: a.lotId, texte: (a.valeur as { texte: string }).texte, date: null, km: null, noteLe: a.dateEffet,
+        fait, joursRestants: null, kmRestants: null, etat: fait ? 'fait' : 'sans_echeance',
+      };
+    });
+  return [...notes, ...remarques]
     .sort((x, y) => ordre[x.etat] - ordre[y.etat] || (x.date ?? '9999').localeCompare(y.date ?? '9999') || (x.km ?? 1e12) - (y.km ?? 1e12) || (y.noteLe ?? '').localeCompare(x.noteLe ?? ''));
 }

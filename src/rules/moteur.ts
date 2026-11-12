@@ -291,13 +291,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   }
   // Pense-bêtes : notes de l'utilisateur, rappelées à leur échéance ; seul l'utilisateur les marque faits.
   for (const p of vuePenseBetes(etat, vehiculeId, aujourdhui).filter((x) => x.etat !== 'fait')) {
-    if (p.date) echeances.push({ libelle: `Pense-bête : ${p.texte}`, date: p.date, joursRestants: p.joursRestants! });
+    if (p.date) echeances.push({ libelle: `Note : ${p.texte}`, date: p.date, joursRestants: p.joursRestants! });
     if (p.etat === 'du') {
       const kmAtteint = p.kmRestants !== null && p.kmRestants <= 0;
       actions.push({
-        id: `pense-bete-${p.id}`, titre: `Pense-bête : ${p.texte}`,
+        id: `pense-bete-${p.id}`, titre: `Note : ${p.texte}`,
         pourquoi: kmAtteint ? `Vous l'aviez prévu à ${p.km!.toLocaleString('fr-FR')} km ; le dernier kilométrage connu l'atteint.` : `Vous l'aviez prévu pour le ${dateFr(p.date!)}.`,
-        fermeture: 'Marquez-le fait sur la carte Pense-bêtes (annulable).',
+        fermeture: 'Marquez-la faite dans vos notes, sur le cockpit (annulable).',
         // Sans urgence calculée : un pense-bête personnel ne passe jamais devant un constat du véhicule.
         gravite: 'confort', nature: 'observation_utilisateur', effort: 3,
       });
@@ -327,12 +327,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
 
   // Symptômes déclarés : rappelés tels quels pour le prochain passage chez un professionnel, sans interprétation.
   const derniereFacture = assertionsDe(etat, vehiculeId, 'cout.facture').map((a) => a.dateEffet ?? '').sort().at(-1) ?? '';
-  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture);
+  const reglees = new Set(vuePenseBetes(etat, vehiculeId, aujourdhui).filter((p) => p.origine === 'remarque' && p.fait).map((p) => p.id));
+  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id));
   if (symptomes.length) {
     actions.push({
       id: 'symptomes', titre: `Signaler ${symptomes.length > 1 ? `${symptomes.length} observations` : 'votre observation'} à un professionnel`,
       pourquoi: `${symptomes.map((s) => { const t = texteValeur(s); const d = dateFr(s.dateEffet ?? ''); return t.includes(d) ? `« ${t} »` : `« ${t} » (${d})`; }).join(' ; ')}. L'application ne pose aucun diagnostic, seul un professionnel peut établir une cause.`,
-      fermeture: 'Une facture ou un compte rendu postérieur à l’observation.', gravite: 'confort', nature: 'observation_utilisateur', effort: 2,
+      fermeture: 'Une facture ou un compte rendu postérieur à l’observation, ou la remarque marquée faite dans vos notes.', gravite: 'confort', nature: 'observation_utilisateur', effort: 2,
     });
   }
 

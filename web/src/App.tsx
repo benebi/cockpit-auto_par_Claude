@@ -110,7 +110,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
     }
     try {
       const r = await api.noter(texte, vehiculeId);
-      notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Ajouté' : 'En attente', texte: r.explication, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
+      notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Noté' : 'En attente', texte: r.explication, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
       setTexte('');
       rafraichir();
       apres?.();
@@ -129,7 +129,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
   };
   return (
     <form className={`saisie-rapide ${className}`} onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
-      <input ref={champ} className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Noter un plein, des km, une remarque…" title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" autoFocus={autoFocus} />
+      <input ref={champ} className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Une remarque, des km, un plein…" title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" autoFocus={autoFocus} />
       {Reco && <button type="button" className={`bouton ${ecoute ? 'primaire' : ''}`} onClick={dicter} title="Dicter (utilise la reconnaissance vocale du navigateur)"><Mic size={15} /></button>}
       <button type="submit" className="bouton"><Send size={15} /> Noter</button>
     </form>
@@ -381,7 +381,7 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
 
 export function App() {
   const { version, rafraichir } = useApp();
-  const { actif } = useModules();
+  const { actif, profil } = useModules();
   const [vehicules, setVehicules] = useState<Vehicule[] | null>(null);
   const [vehiculeId, setVehiculeId] = useState<string | undefined>(() => {
     try { return localStorage.getItem('vehicule') ?? undefined; } catch { return undefined; }
@@ -493,6 +493,16 @@ export function App() {
   const photographier = () => entreePhoto.current?.click();
   const choisirDossier = () => entreeDossier.current?.click();
   const vehicule = vehicules?.find((v) => v.id === vehiculeId);
+  const titrePage = page === 'personnaliser' && profil === 'simple' ? 'Plus de fonctions' : page === 'cockpit' && vehicule ? `Cockpit · ${nomVehicule(vehicule)}` : TITRES[page] ?? 'Cockpit';
+  // Changement de page annoncé : titre de l'onglet à jour, et le focus passe au titre (la navigation par hash ne le déplace pas).
+  const premierePage = useRef(true);
+  useEffect(() => {
+    document.title = `${titrePage} · Cockpit automobile`;
+  }, [titrePage]);
+  useEffect(() => {
+    if (premierePage.current) { premierePage.current = false; return; }
+    document.getElementById('titre-page')?.focus({ preventScroll: true });
+  }, [page]);
 
   const contenu = () => {
     if (page === 'validation') return <PageValidation vehicules={vehicules ?? []} />;
@@ -535,11 +545,11 @@ export function App() {
           <nav ref={navigation} className={`barre-laterale ${menuOuvert ? 'ouverte' : ''}`} aria-label="Navigation principale" id="navigation-principale">
             <button className="bouton discret petit fermer-menu" onClick={() => setMenuOuvert(false)} aria-label="Fermer le menu"><X size={18} /></button>
             <div className="marque"><img src="/icone.svg" alt="" /> Cockpit automobile</div>
-            {GROUPES_MENU.map((g) => ({ ...g, cles: g.cles.filter(actif) })).filter((g) => g.cles.length).map((g) => (
+            {GROUPES_MENU.map((g) => ({ ...g, cles: g.cles.filter((c) => actif(c) && (c !== 'validation' || profil !== 'simple' || attente > 0)) })).filter((g) => g.cles.length).map((g) => (
               <div key={g.titre} className="nav-groupe" role="group" aria-label={g.titre}>
-                {g.titre && <div className="nav-titre">{g.titre}</div>}
+                {g.titre && profil !== 'simple' && <div className="nav-titre">{g.titre}</div>}
                 {g.cles.map((cle) => {
-                  const e = ENTREES_MENU[cle]!;
+                  const e = cle === 'personnaliser' && profil === 'simple' ? { libelle: 'Plus de fonctions', icone: SlidersHorizontal } : ENTREES_MENU[cle]!;
                   return (
                     <button key={cle} className={`nav-lien ${page === cle ? 'actif' : ''}`} aria-current={page === cle ? 'page' : undefined} onClick={() => aller(cle)}>
                       <e.icone size={17} /> {e.libelle} {cle === 'validation' && attente > 0 && actif('compteur-validation') && <span className="pastille">{attente}</span>}
@@ -567,11 +577,11 @@ export function App() {
               {appareilPhoto && <button className="bouton cache-mobile" onClick={photographier}><Camera size={15} /> Photographier</button>}
             </header>
             <div className="contenu">
-              <div className={`ligne-espacee titre-page ${page === 'cockpit' ? 'cache-barre' : ''}`} style={{ marginBottom: 18 }}>
+              <div className={`ligne-espacee titre-page ${page === 'cockpit' ? 'titre-cache-barre' : ''}`} style={{ marginBottom: 18 }}>
                 <div>
-                  <h1>{TITRES[page] ?? 'Cockpit'}</h1>
+                  <h1 tabIndex={-1} id="titre-page">{titrePage}</h1>
                   {vehicule && page !== 'journal' && page !== 'validation' && page !== 'personnaliser' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && page !== 'ateliers' && page !== 'agenda' && (
-                    <div className="muet cache-barre">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · VIN ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
+                    <div className="muet cache-barre">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · n° de série ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
                   {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
@@ -582,7 +592,7 @@ export function App() {
                   <button className="lien-demo" onClick={() => setQuitterDemo(true)}><LogOut size={15} /> Quitter la démo</button>
                 </div>
               )}
-              {page === 'cockpit' && !enDemo() && <BandeauDecouvrir aller={aller} />}
+              {page === 'cockpit' && !enDemo() && actif('decouvrir') && <BandeauDecouvrir aller={aller} />}
               {contenu()}
             </div>
           </main>
@@ -597,11 +607,11 @@ export function App() {
         </div>
       )}
       {feuilleNoter && (
-        <Feuille titre="Noter" fermer={() => { setFeuilleNoter(false); setTexteNoter(""); }}>
-          <p className="second feuille-aide">Écrivez comme vous parlez : l’appli range l’information au bon endroit{vehicule ? ` pour ${nomVehicule(vehicule)}` : ''}.</p>
+        <Feuille titre="Écrire une note" fermer={() => { setFeuilleNoter(false); setTexteNoter(""); }}>
+          <p className="second feuille-aide">Écrivez comme vous parlez{vehicule ? `, pour ${nomVehicule(vehicule)}` : ''}. Une remarque s’affiche dans vos notes, sur le cockpit ; un kilométrage ou un plein est rangé tout seul.</p>
           <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
-            {['plein 42 L 76,50 € à 88 500 km', '91 200 km', 'bruit à l’avant en freinant'].map((x) => (
+            {['bruit à l’avant en freinant', '91 200 km', 'plein 42 L 76,50 € à 88 500 km'].map((x) => (
               <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
             ))}
           </div>
