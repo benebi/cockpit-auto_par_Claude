@@ -35,6 +35,11 @@ async function revenir(page: Page, cle: string) {
 
 /** Touche un bouton ; renvoie un défaut s'il ne se passe rien, et si une fenêtre s'est ouverte. */
 async function toucher(page: Page, b: Locator, nom: string) {
+  // Un exemple à toucher dont le texte est déjà celui du champ (feuille « Noter » ouverte par ce même exemple) : rien à changer.
+  const dejaSaisi = await b.evaluate((el) => {
+    const champ = el.closest('[role="dialog"]')?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input:not([type=hidden]), textarea');
+    return !!champ && champ.value.trim() !== '' && champ.value.trim() === (el.textContent ?? '').trim();
+  }).catch(() => false);
   const etat = { pressed: await b.getAttribute('aria-pressed'), selected: await b.getAttribute('aria-selected'), checked: await b.getAttribute('aria-checked'), current: await b.getAttribute('aria-current') };
   const dialoguesAvant = await page.getByRole('dialog').count();
   const avant = await empreinte(page);
@@ -58,7 +63,7 @@ async function toucher(page: Page, b: Locator, nom: string) {
   else await b.click({ force: true, timeout: 3_000 }).catch((e) => { defaut = `« ${nom} » : impossible à toucher (${(e as Error).message.split('\n')[0]})`; });
   await page.waitForTimeout(250);
   page.off('filechooser', marquer); page.off('download', marquer); page.off('popup', marquer);
-  if (!defaut && !evenement && !SANS_EFFET_NORMAL(etat) && (await empreinte(page)) === avant) defaut = `« ${nom} » : aucun effet visible`;
+  if (!defaut && !evenement && !dejaSaisi && !SANS_EFFET_NORMAL(etat) && (await empreinte(page)) === avant) defaut = `« ${nom} » : aucun effet visible`;
   const ouvreFenetre = (await page.getByRole('dialog').count()) > dialoguesAvant;
   // Une fenêtre sans rôle « dialog » : ni Échap ni Retour ne la ferment, les lecteurs d'écran ne la voient pas.
   if (!defaut && (await page.locator('.voile:not(:has([role="dialog"]))').count())) defaut = `« ${nom} » : ouvre une fenêtre qui n'est pas un vrai dialogue (Échap sans effet)`;

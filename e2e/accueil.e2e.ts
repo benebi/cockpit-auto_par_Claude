@@ -26,13 +26,14 @@ test.describe('Accueil d’un appareil vierge', () => {
     } else {
       const choix = page.getByRole('dialog');
       await expect(choix).toBeVisible();
-      const n = await choix.getByRole('button').filter({ hasNotText: /Fermer|Annuler/ }).count();
+      const n = await choix.getByRole('button', { name: /^(?!Fermer|Annuler)/ }).count();
       expect(n).toBeGreaterThan(0);
       for (let i = 0; i < n; i++) {
         if (!(await page.getByRole('dialog').count())) await tuile.click();
-        const b = page.getByRole('dialog').getByRole('button').filter({ hasNotText: /Fermer|Annuler/ }).nth(i);
-        const a = await attributsSelecteur(page, b);
-        attributs.push({ nom: (await b.textContent().catch(() => '')) || `choix ${i}`, ...a });
+        const b = page.getByRole('dialog').getByRole('button', { name: /^(?!Fermer|Annuler)/ }).nth(i);
+        // Le nom est lu avant de toucher : la feuille se referme en ouvrant le sélecteur.
+        const nom = ((await b.textContent()) ?? '').trim() || `choix ${i}`;
+        attributs.push({ nom, ...(await attributsSelecteur(page, b)) });
       }
     }
     for (const a of attributs) {
