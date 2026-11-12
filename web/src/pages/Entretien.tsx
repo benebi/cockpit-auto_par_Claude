@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BatteryCharging, BellRing, BookOpen, Cog, Disc3, ExternalLink, FileText, Info, Sofa, Wrench } from 'lucide-react';
+import { BatteryCharging, BellRing, BookOpen, ChevronDown, Cog, Disc3, ExternalLink, FileText, Info, Sofa, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { api, dateFr, kmFr, type Composant, type Entretien } from '../api';
 import { useApp } from '../contexte';
@@ -79,16 +79,18 @@ function RappelComposant({ c, vehiculeId }: { c: Composant; vehiculeId: string }
   );
 }
 
-function TuileComposant({ c, vehiculeId }: { c: Composant; vehiculeId: string }) {
+function TuileComposant({ c, vehiculeId, sansEntete }: { c: Composant; vehiculeId: string; sansEntete?: boolean }) {
   const { ouvrirDocument } = useApp();
   const s = STATUTS[c.statut];
   const av = avancement(c);
   return (
-    <div className={`tuile-composant ${c.statut}`}>
-      <div className="ligne-espacee">
-        <strong>{c.libelle}</strong>
-        <span className={`badge ${s.classe}`}>{s.libelle}</span>
-      </div>
+    <div className={sansEntete ? 'detail-composant' : `tuile-composant ${c.statut}`}>
+      {!sansEntete && (
+        <div className="ligne-espacee">
+          <strong>{c.libelle}</strong>
+          <span className={`badge ${s.classe}`}>{s.libelle}</span>
+        </div>
+      )}
       {c.derniere ? (
         <div className="petit second" style={{ marginTop: 6 }}>
           Dernière intervention le {dateFr(c.derniere.date)}{c.derniere.km !== null ? ` à ${kmFr(c.derniere.km)}` : ''}
@@ -116,6 +118,30 @@ function TuileComposant({ c, vehiculeId }: { c: Composant; vehiculeId: string })
   );
 }
 
+/** Un organe en une ligne ; le détail (rappel, preuve) s'ouvre au toucher. */
+function LigneComposant({ c, vehiculeId }: { c: Composant; vehiculeId: string }) {
+  const av = avancement(c);
+  const sous = c.derniere
+    ? `${dateFr(c.derniere.date)}${c.derniere.km !== null ? ` · ${kmFr(c.derniere.km)}` : ''}`
+    : c.repere ? `Rappel tous les ${texteRepere(c.repere)}` : 'Aucune facture';
+  return (
+    <li>
+      <details className="repli ligne-composant">
+        <summary>
+          <span className="ligne-liste-icone" aria-hidden="true">{FAMILLES[c.famille].icone}</span>
+          <span className="ligne-liste-corps">
+            <span className="ligne-liste-titre" style={{ display: 'block' }}>{c.libelle}</span>
+            <span className="ligne-liste-sous" style={{ display: 'block' }}>{sous}</span>
+            {av !== null && <span className="jauge" style={{ display: 'block', marginTop: 6 }}><span className={`jauge-remplie ${av > 1 ? 'depasse' : av > 0.8 ? 'proche' : ''}`} style={{ display: 'block', width: `${Math.min(100, av * 100)}%` }} /></span>}
+          </span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <TuileComposant c={c} vehiculeId={vehiculeId} sansEntete />
+      </details>
+    </li>
+  );
+}
+
 export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
   const { version } = useApp();
   const [e, setE] = useState<Entretien | null>(null);
@@ -124,39 +150,52 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
   }, [vehiculeId, version]);
   if (!e) return <div className="vide">Chargement…</div>;
 
-  const compte = (s: Composant['statut']) => e.composants.filter((c) => c.statut === s).length;
-  const familles = (Object.keys(FAMILLES) as Composant['famille'][]).filter((f) => e.composants.some((c) => c.famille === f));
+  const ordreFamille = Object.keys(FAMILLES);
+  const trier = (l: Composant[]) => [...l].sort((a, b) => ordreFamille.indexOf(a.famille) - ordreFamille.indexOf(b.famille));
+  const aVerifier = e.composants.filter((c) => c.statut === 'a_verifier');
+  const prouves = trier(e.composants.filter((c) => c.statut === 'a_jour'));
+  const sansPreuve = trier(e.composants.filter((c) => c.statut === 'inconnu'));
 
   return (
     <div className="pile">
-      <div className="grille g3">
-        <div className="carte kpi"><div className="etiquette">À vérifier</div><div className="valeur" style={{ color: compte('a_verifier') ? 'var(--attention)' : undefined }}>{compte('a_verifier')}</div><div className="sous">recommandation, défaillance ou repère dépassé</div></div>
-        <div className="carte kpi"><div className="etiquette">Interventions prouvées</div><div className="valeur">{compte('a_jour')}</div><div className="sous">organes avec au moins une facture</div></div>
-        <div className="carte kpi"><div className="etiquette">Sans preuve</div><div className="valeur">{compte('inconnu')}</div><div className="sous">ajoutez les factures anciennes pour compléter</div></div>
-      </div>
-
-      <div className="carte ligne-espacee" style={{ flexWrap: 'wrap', gap: 12 }}>
-        <div className="ligne" style={{ minWidth: 0 }}>
-          <BookOpen size={18} />
-          <div>
-            <strong>Carnet d'entretien imprimable</strong>
-            <div className="petit muet">Interventions, contrôles techniques et échéances sur une page, à imprimer ou enregistrer en PDF. Des lignes vierges permettent de le compléter au garage.</div>
+      <div className="carte">
+        {aVerifier.length > 0 ? (
+          <>
+            <h2 style={{ margin: 0 }}>{aVerifier.length === 1 ? '1 point à regarder' : `${aVerifier.length} points à regarder`}</h2>
+            <div className="petit second" style={{ marginTop: 4 }}>{prouves.length} organe{prouves.length > 1 ? 's' : ''} suivi{prouves.length > 1 ? 's' : ''} par facture, {sansPreuve.length} sans facture.</div>
+          </>
+        ) : (
+          <>
+            <h2 style={{ margin: 0 }}>Rien à regarder d’après vos factures</h2>
+            <div className="petit second" style={{ marginTop: 4 }}>{prouves.length} organe{prouves.length > 1 ? 's' : ''} suivi{prouves.length > 1 ? 's' : ''} par facture, {sansPreuve.length} sans facture. L’appli ne pose aucun diagnostic.</div>
+          </>
+        )}
+        {aVerifier.length > 0 && (
+          <div className="grille-composants" style={{ marginTop: 14 }}>
+            {aVerifier.map((c) => <TuileComposant key={c.id} c={c} vehiculeId={vehiculeId} />)}
           </div>
-        </div>
-        <a className="bouton" href={`/api/vehicules/${vehiculeId}/carnet.html`} target="_blank" rel="noopener"><ExternalLink size={14} /> Ouvrir le carnet</a>
+        )}
       </div>
 
       <CartePneus vehiculeId={vehiculeId} />
       <CarteFreins vehiculeId={vehiculeId} />
 
-      {familles.map((f) => (
-        <div key={f} className="carte">
-          <div className="carte-titre"><h2>{FAMILLES[f].icone} {FAMILLES[f].libelle}</h2></div>
-          <div className="grille-composants">
-            {e.composants.filter((c) => c.famille === f).map((c) => <TuileComposant key={c.id} c={c} vehiculeId={vehiculeId} />)}
-          </div>
+      {prouves.length > 0 && (
+        <div className="carte">
+          <div className="carte-titre"><h2><FileText size={16} /> Suivis par facture</h2></div>
+          <ul className="liste-lignes">{prouves.map((c) => <LigneComposant key={c.id} c={c} vehiculeId={vehiculeId} />)}</ul>
         </div>
-      ))}
+      )}
+
+      {sansPreuve.length > 0 && (
+        <details className="carte repli">
+          <summary>
+            <span>{sansPreuve.length === 1 ? '1 organe sans facture' : `${sansPreuve.length} organes sans facture`}<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>Ajoutez vos anciennes factures pour les suivre.</span></span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </summary>
+          <ul className="liste-lignes">{sansPreuve.map((c) => <LigneComposant key={c.id} c={c} vehiculeId={vehiculeId} />)}</ul>
+        </details>
+      )}
 
       {e.autres.length > 0 && (
         <div className="carte">
@@ -164,6 +203,15 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
           <ul className="liste">{e.autres.map((o) => <li key={o.assertionId}>{o.libelle} <span className="muet petit">· {dateFr(o.date)}</span></li>)}</ul>
         </div>
       )}
+
+      <a className="carte ligne-liste lien-carte" href={`/api/vehicules/${vehiculeId}/carnet.html`} target="_blank" rel="noopener">
+        <span className="ligne-liste-icone" aria-hidden="true"><BookOpen size={17} /></span>
+        <span className="ligne-liste-corps">
+          <span className="ligne-liste-titre" style={{ display: 'block' }}>Carnet d’entretien à imprimer</span>
+          <span className="ligne-liste-sous" style={{ display: 'block' }}>Tout sur une page, avec des lignes vierges pour le garage</span>
+        </span>
+        <ExternalLink size={16} aria-hidden="true" />
+      </a>
 
       <div className="muet petit ligne"><Info size={13} /> Le suivi repose uniquement sur les interventions prouvées par facture. Il ne suppose aucune usure : seules vos mesures de pneus sont comparées aux seuils{e.electrique ? '' : ' ; les repères généraux sont volontairement larges et le carnet du constructeur fait foi'}.</div>
     </div>

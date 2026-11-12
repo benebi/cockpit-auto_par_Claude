@@ -5,28 +5,10 @@ import { BlocCritair } from '../composants/Critair';
 import { BlocAssurance } from '../composants/BlocAssurance';
 import { useApp } from '../contexte';
 import { Courbe } from '../composants/graphiques';
-import { BadgeGravite, Delai, LIBELLES_NATURE } from '../composants/communs';
+import { Delai } from '../composants/communs';
+import { CarteAction } from '../composants/CarteAction';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
-
-function CarteAction({ action, principale }: { action: Action; principale?: boolean }) {
-  return (
-    <div className={`carte ${principale ? `action-principale ${action.gravite}` : 'action-secondaire'}`}>
-      <div className="ligne" style={{ flexWrap: 'wrap' }}>
-        {principale && <span className="badge accent">Action prioritaire</span>}
-        <BadgeGravite gravite={action.gravite} />
-        {action.joursRestants !== undefined && action.echeance && <Delai jours={action.joursRestants} />}
-      </div>
-      <h2 className="titre-action">{action.titre}</h2>
-      <div className="raison">{action.pourquoi}</div>
-      <div className="meta-action">
-        <span><CheckCircle2 size={13} /> Se ferme avec : {action.fermeture}</span>
-        <span>Nature : {LIBELLES_NATURE[action.nature] ?? action.nature}</span>
-        {action.source && <span title={action.source}>Source : {action.source}</span>}
-      </div>
-    </div>
-  );
-}
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ClipboardCheck, FileText, Fuel, IdCard, MessageSquareText, Receipt, ScrollText, ShieldCheck, Stamp, Wrench } from 'lucide-react';
-import { api, dateFr, type EvenementHistorique } from '../api';
+import { ChevronDown, ClipboardCheck, FileText, Fuel, IdCard, MessageSquareText, Receipt, ScrollText, ShieldCheck, Stamp, Wrench } from 'lucide-react';
+import { api, type EvenementHistorique } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
 
+const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+
 const ICONES: Record<string, ReactNode> = {
-  carte_grise: <IdCard size={13} />, facture: <Wrench size={13} />, devis: <ScrollText size={13} />, pv_ct: <ClipboardCheck size={13} />, attestation_assurance: <ShieldCheck size={13} />, avis_contravention: <Stamp size={13} />,
-  ticket_energie: <Fuel size={13} />, releve_csv: <Fuel size={13} />, texte_libre: <MessageSquareText size={13} />, inconnu: <FileText size={13} />,
+  carte_grise: <IdCard size={17} />, facture: <Wrench size={17} />, devis: <ScrollText size={17} />, pv_ct: <ClipboardCheck size={17} />, attestation_assurance: <ShieldCheck size={17} />, avis_contravention: <Stamp size={17} />,
+  ticket_energie: <Fuel size={17} />, releve_csv: <Fuel size={17} />, texte_libre: <MessageSquareText size={17} />, inconnu: <FileText size={17} />,
 };
 
 const FILTRES: { cle: string; libelle: string; types: string[] }[] = [
@@ -39,55 +41,57 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
   let anneeCourante = '';
   return (
     <div className="pile">
-      <div className="ligne-espacee" style={{ flexWrap: 'wrap' }}>
-        <div className="onglets" style={{ marginBottom: 0, borderBottom: 0, flexWrap: 'wrap' }}>
-          {FILTRES.map((f) => <button key={f.cle} className={`onglet ${filtre === f.cle ? 'actif' : ''}`} onClick={() => setFiltre(f.cle)}>{f.libelle}</button>)}
-        </div>
-        <input className="champ" placeholder="Rechercher (pneus, vidange, 2025…)" value={recherche} onChange={(e) => setRecherche(e.target.value)} style={{ width: 260 }} />
+      <input className="champ champ-recherche" type="search" placeholder="Rechercher : pneus, vidange, 2025…" aria-label="Rechercher dans l’historique" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+      <div className="puces" role="group" aria-label="Filtrer l’historique">
+        {FILTRES.map((f) => <button key={f.cle} aria-pressed={filtre === f.cle} onClick={() => setFiltre(f.cle)}>{f.libelle}</button>)}
       </div>
-      {!visibles.length && <Vide titre="Aucun événement" texte="Ajoutez des documents ou une note pour construire l'historique." />}
-      <div className="chrono">
-        {visibles.map((e) => {
-          const annee = (e.date ?? '').slice(0, 4) || 'Sans date';
-          const entete = annee !== anneeCourante ? <div className="chrono-annee">{annee}</div> : null;
-          anneeCourante = annee;
-          const visiblesFaits = e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
-          return (
-            <div key={e.lotId}>
-              {entete}
-              <div className="chrono-item">
-                <div className="chrono-point">{ICONES[e.type] ?? <Receipt size={13} />}</div>
-                <div className="carte">
-                  <div className="ligne-espacee">
-                    <div>
-                      <strong>{e.titre}</strong> <span className="muet">· {dateFr(e.date)}</span>
-                      {e.etat === 'en_attente' && <span className="badge attention" style={{ marginLeft: 8 }}>En attente</span>}
-                    </div>
-                    {e.documentId && e.type !== 'texte_libre' && <button className="bouton discret petit" onClick={() => ouvrirDocument(e.documentId!)}><FileText size={13} /> Document</button>}
+      {!visibles.length && <Vide titre={evts.length ? 'Rien ne correspond' : 'L’historique est vide'} texte={evts.length ? 'Essayez un autre mot ou le filtre « Tout ».' : 'Photographiez une facture ou notez un plein : chaque ajout apparaît ici, avec sa preuve.'} />}
+      {visibles.length > 0 && (
+        <div className="carte" style={{ paddingTop: 6, paddingBottom: 6 }}>
+          {visibles.map((e) => {
+            const annee = (e.date ?? '').slice(0, 4) || 'Sans date';
+            const entete = annee !== anneeCourante ? <h3 className="titre-mois">{annee}</h3> : null;
+            anneeCourante = annee;
+            const visiblesFaits = e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
+            const resume = e.details.filter(Boolean).slice(0, 2).join(' · ') || (visiblesFaits.length ? `${visiblesFaits.length} information${visiblesFaits.length > 1 ? 's' : ''}` : e.type === 'carte_grise' ? 'Identité du véhicule' : '');
+            const limite = ouverts.has(e.lotId) ? visiblesFaits.length : 12;
+            return (
+              <div key={e.lotId}>
+                {entete}
+                <details className="repli ligne-composant evenement">
+                  <summary>
+                    <span className="ligne-liste-icone" aria-hidden="true">{ICONES[e.type] ?? <Receipt size={17} />}</span>
+                    <span className="ligne-liste-corps">
+                      <span className="ligne-liste-titre" style={{ display: 'block' }}>{e.titre}</span>
+                      <span className="ligne-liste-sous" style={{ display: 'block' }}>
+                        {e.date ? jourFr(e.date) : 'Date inconnue'}{resume ? ` · ${resume}` : ''}
+                      </span>
+                      {e.etat === 'en_attente' && <span className="badge attention" style={{ marginTop: 4 }}>À valider</span>}
+                      {e.contradictions.length > 0 && <span className="badge danger" style={{ marginTop: 4 }}>Information contradictoire</span>}
+                    </span>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </summary>
+                  <div className="detail-composant">
+                    {e.contradictions.map((c) => <div key={c} className="petit" style={{ color: 'var(--danger)', marginBottom: 6 }}>{c}</div>)}
+                    {visiblesFaits.length > 0 && (
+                      <dl className="faits-evenement">
+                        {visiblesFaits.slice(0, limite).map((a) => (
+                          <div key={a.id} className={a.active ? '' : 'propose'}>
+                            <dt>{a.libelle}</dt>
+                            <dd>{a.documentId ? <button className="lien" onClick={() => ouvrirDocument(a.documentId!, a.id)} aria-label={`${a.libelle} : ${a.valeur}, voir la preuve`}>{a.valeur}</button> : a.valeur}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                    {visiblesFaits.length > limite && <button className="bouton discret petit" onClick={() => setOuverts((o) => new Set(o).add(e.lotId))}>Afficher les {visiblesFaits.length} lignes</button>}
+                    {e.documentId && e.type !== 'texte_libre' && <button className="bouton petit" style={{ marginTop: 8 }} onClick={() => ouvrirDocument(e.documentId!)}><FileText size={14} /> Voir le document</button>}
                   </div>
-                  {e.contradictions.map((c) => <div key={c} className="petit" style={{ color: 'var(--danger)' }}>{c}</div>)}
-                  {visiblesFaits.length > 12 && (
-                    <div className="second petit" style={{ marginTop: 6 }}>
-                      {visiblesFaits.filter((a) => a.predicat === 'energie.plein').length} pleins ou recharges, {visiblesFaits.filter((a) => a.predicat === 'odometre.releve').length} kilométrages
-                    </div>
-                  )}
-                  <div className="faits" style={visiblesFaits.length > 12 && !ouverts.has(e.lotId) ? { maxHeight: 64, overflow: 'hidden' } : undefined}>
-                    {visiblesFaits.map((a) => (
-                      <button key={a.id} className={`fait ${a.active ? '' : 'propose'}`} title={`${a.libelle} — cliquez pour voir la preuve`} onClick={() => a.documentId && ouvrirDocument(a.documentId, a.id)}>
-                        <span className="muet petit">{a.libelle}</span> {a.valeur}
-                      </button>
-                    ))}
-                    {!visiblesFaits.length && e.type === 'carte_grise' && <span className="muet petit">Identité du véhicule</span>}
-                  </div>
-                  {visiblesFaits.length > 12 && (
-                    <button className="bouton discret petit" style={{ marginTop: 6 }} onClick={() => setOuverts((o) => new Set(o).add(e.lotId))} hidden={ouverts.has(e.lotId)}>Afficher les {visiblesFaits.length} lignes</button>
-                  )}
-                </div>
+                </details>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

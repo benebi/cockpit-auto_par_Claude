@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, CircleHelp, Plus, Receipt, Wallet } from 'lucide-react';
-import { api, dateFr, euros, type Depenses, type Possession } from '../api';
+import { BadgeCheck, CircleHelp, Droplets, Fuel, Landmark, Package, ParkingMeter, Plus, Receipt, ShieldCheck, Wallet, Wrench } from 'lucide-react';
+import { api, euros, type Depenses } from '../api';
 import { useApp } from '../contexte';
 import { BarresEmpilees, couleurCategorie, ORDRE_CATEGORIES, Repartition } from '../composants/graphiques';
 import { CarteBudget } from '../composants/CarteBudget';
@@ -8,6 +8,7 @@ import { CartePossession } from '../composants/CartePossession';
 import { CarteBilan } from '../composants/CarteBilan';
 import { Vide } from '../composants/communs';
 import { BoutonRapprochement } from '../composants/Rapprochement';
+import { dateLongue } from '../composants/dates';
 
 const ORDRE = ORDRE_CATEGORIES;
 const couleur = couleurCategorie;
@@ -31,7 +32,7 @@ function FormulairePaiement({ vehiculeId, montantInitial, fermer }: { vehiculeId
         <p className="second">Un paiement devient une « dépense certaine » seulement avec un justificatif : relevé bancaire, reçu de carte, virement.</p>
         <div className="colonne">
           <label>Montant (€)<input className="champ" style={{ width: '100%' }} value={montant} onChange={(e) => setMontant(e.target.value)} /></label>
-          <label>Date du paiement<input className="champ" type="date" style={{ width: '100%' }} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          <label>Date du paiement<input className="champ" type="date" lang="fr" style={{ width: '100%' }} value={date} onChange={(e) => setDate(e.target.value)} />{date && <span className="date-lisible">{dateLongue(date)}</span>}</label>
           <label>Justificatif<input className="champ" style={{ width: '100%' }} placeholder="Ex. relevé bancaire d'avril, ligne CB GARAGE…" value={justificatif} onChange={(e) => setJustificatif(e.target.value)} /></label>
         </div>
         <div className="ligne" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
@@ -52,95 +53,130 @@ function FormulairePaiement({ vehiculeId, montantInitial, fermer }: { vehiculeId
   );
 }
 
-function KpiPossession({ vehiculeId }: { vehiculeId: string }) {
-  const { version } = useApp();
-  const [p, setP] = useState<Possession | null>(null);
-  useEffect(() => {
-    api.possession(vehiculeId).then(setP).catch(() => setP(null));
-  }, [vehiculeId, version]);
-  return (
-    <div className="carte kpi">
-      <div className="etiquette">Coût total au kilomètre</div>
-      {p?.coutParKm != null ? (
-        <><div className="valeur">{p.coutParKm.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</div><div className="sous">achat, dépenses{p.revente ? ' et revente estimée' : ''}, depuis l'achat</div></>
-      ) : (
-        <><div className="valeur" style={{ fontSize: 16, marginTop: 6 }}>Incomplet</div><div className="sous">{p?.manque.length ? `Il manque ${p.manque[0]}.` : 'Kilométrage insuffisant depuis l’achat.'}</div></>
-      )}
-    </div>
-  );
-}
+const ONGLETS = [
+  { cle: 'depenses', libelle: 'Dépenses' },
+  { cle: 'budget', libelle: 'Budget' },
+  { cle: 'possession', libelle: 'Possession' },
+  { cle: 'bilan', libelle: 'Bilan' },
+] as const;
+type Onglet = (typeof ONGLETS)[number]['cle'];
+
+const moisFr = (iso: string) => {
+  const t = new Date(`${iso.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const ICONES_CATEGORIE: Record<string, typeof Receipt> = { energie: Fuel, entretien: Wrench, assurance: ShieldCheck, taxes: Landmark, peage_stationnement: ParkingMeter, accessoires: Package, lavage: Droplets };
+/** Le montant est déjà à droite : on le retire de la fin du libellé (« Plein 42 L · 72,42 € »). */
+const sansMontant = (t: string) => t.replace(/\s*·\s*[\d\s\u00a0\u202f.,]+\s?€\s*$/u, '');
+const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
 export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
   const { version, ouvrirDocument } = useApp();
   const [d, setD] = useState<Depenses | null>(null);
   const [paiement, setPaiement] = useState<string | null>(null);
   const [docs, setDocs] = useState<Record<string, string>>({});
+  const [onglet, setOnglet] = useState<Onglet>(() => {
+    try { return (sessionStorage.getItem('onglet-couts') as Onglet | null) ?? 'depenses'; } catch { return 'depenses'; }
+  });
+  useEffect(() => { try { sessionStorage.setItem('onglet-couts', onglet); } catch { /* stockage indisponible */ } }, [onglet]);
   useEffect(() => {
     api.depenses(vehiculeId).then(setD).catch(() => setD(null));
     api.historique(vehiculeId).then((h) => setDocs(Object.fromEntries(h.filter((e) => e.documentId).map((e) => [e.lotId, e.documentId!])))).catch(() => {});
   }, [vehiculeId, version]);
   if (!d) return <div className="vide">Chargement…</div>;
-  if (!d.lignes.length) return <Vide icone={<Wallet size={28} />} titre="Aucune dépense connue" texte="Ajoutez une facture, un ticket de carburant, ou tapez « assurance 540 € » dans la barre de saisie." />;
+  if (!d.lignes.length) return <Vide icone={<Wallet size={28} />} titre="Aucune dépense pour l’instant" texte="Photographiez une facture ou un ticket de carburant, ou notez « assurance 540 € » avec le bouton +." />;
 
   const annees = [...new Set(d.parAnCategorie.map((x) => x.annee))];
   const categories = ORDRE.filter((c) => d.parCategorie.some((x) => x.categorie === c));
   const factures = d.lignes.filter((l) => l.statut === 'facture');
   const confirmees = factures.filter((l) => l.paiement === 'confirme').reduce((s, l) => s + l.centimes, 0);
   const totalFactures = factures.reduce((s, l) => s + l.centimes, 0);
+  const parMois = new Map<string, typeof d.lignes>();
+  for (const l of d.lignes) { const m = l.date ? l.date.slice(0, 7) : ''; parMois.set(m, [...(parMois.get(m) ?? []), l]); }
 
   return (
     <div className="pile">
-      <div className="grille g4">
-        <div className="carte kpi"><div className="etiquette">Total connu</div><div className="valeur">{euros(d.totalCentimes, 0)}</div><div className="sous">factures, énergie et dépenses déclarées</div></div>
-        <div className="carte kpi"><div className="etiquette">Factures payées (prouvé)</div><div className="valeur">{euros(confirmees, 0)}</div><div className="sous">sur {euros(totalFactures, 0)} facturés</div></div>
-        <div className="carte kpi"><div className="etiquette">Coût au kilomètre (12 mois)</div><div className="valeur">{d.coutParKm !== null ? `${d.coutParKm.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : '—'}</div><div className="sous">{d.distance ? `dépenses connues sur ${d.distance.toLocaleString('fr-FR')} km parcourus` : 'Kilométrage insuffisant'}</div></div>
-        <KpiPossession vehiculeId={vehiculeId} />
+      <div className="segments" role="tablist" aria-label="Vues des coûts">
+        {ONGLETS.map((o) => (
+          <button key={o.cle} role="tab" id={`onglet-${o.cle}`} aria-selected={onglet === o.cle} aria-controls="panneau-couts" onClick={() => setOnglet(o.cle)}>{o.libelle}</button>
+        ))}
       </div>
 
-      <CarteBudget vehiculeId={vehiculeId} />
-      <CartePossession vehiculeId={vehiculeId} />
-      <CarteBilan vehiculeId={vehiculeId} />
+      <div id="panneau-couts" role="tabpanel" aria-labelledby={`onglet-${onglet}`} className="pile">
+        {onglet === 'depenses' && (
+          <>
+            <div className="carte">
+              <div className="etiquette petit muet">Total connu</div>
+              <div className="chiffre-vedette">{euros(d.totalCentimes, 0)}</div>
+              <div className="petit second" style={{ marginTop: 4 }}>
+                {[d.coutParKm !== null && `${d.coutParKm.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € par km sur 12 mois`,
+                  totalFactures > 0 && `${euros(confirmees, 0)} payés avec preuve sur ${euros(totalFactures, 0)} facturés`].filter(Boolean).join(' · ')}
+              </div>
+              <div style={{ marginTop: 14 }}>
+                <Repartition elements={d.parCategorie.map((c) => ({ libelle: d.libelles[c.categorie] ?? c.categorie, valeur: c.centimes, couleur: couleur(c.categorie) }))} format={(v) => euros(v, 0)} />
+              </div>
+            </div>
 
-      <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
-        <div className="carte">
-          <div className="carte-titre"><h2>Dépenses par année</h2></div>
-          <BarresEmpilees periodes={annees} series={categories.map((c) => ({ cle: c, libelle: d.libelles[c] ?? c, couleur: couleur(c) }))}
-            valeurs={(p, s) => d.parAnCategorie.find((x) => x.annee === p && x.categorie === s)?.centimes ?? 0} format={(v) => euros(v, 0)} />
-          <div className="legende">{categories.map((c) => <span key={c}><i style={{ background: couleur(c) }} />{d.libelles[c]}</span>)}</div>
-        </div>
-        <div className="carte">
-          <div className="carte-titre"><h2>Répartition</h2></div>
-          <Repartition elements={d.parCategorie.map((c) => ({ libelle: d.libelles[c.categorie] ?? c.categorie, valeur: c.centimes, couleur: couleur(c.categorie) }))} format={(v) => euros(v, 0)} />
-        </div>
-      </div>
-
-      <div className="carte">
-        <div className="carte-titre">
-          <h2><Receipt size={16} /> Toutes les dépenses</h2>
-          <div className="ligne" style={{ gap: 6, flexWrap: 'wrap' }}>
-            <BoutonRapprochement />
-            <button className="bouton petit" onClick={() => setPaiement('')}><Plus size={13} /> Confirmer un paiement</button>
-          </div>
-        </div>
-        <div className="tableau-defilant">
-          <table className="tableau">
-            <thead><tr><th>Date</th><th>Catégorie</th><th>Détail</th><th className="droite">Montant</th><th>Paiement</th><th><span className="visuellement-cache">Preuve</span></th></tr></thead>
-            <tbody>
-              {d.lignes.map((l) => (
-                <tr key={l.assertionId} className={docs[l.lotId] ? 'cliquable' : ''} tabIndex={docs[l.lotId] ? 0 : undefined} onClick={() => docs[l.lotId] && ouvrirDocument(docs[l.lotId]!, l.assertionId)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && docs[l.lotId]) { e.preventDefault(); ouvrirDocument(docs[l.lotId]!, l.assertionId); } }}>
-                  <td>{dateFr(l.date)}</td>
-                  <td><span className="ligne"><i style={{ width: 8, height: 8, borderRadius: 2, background: couleur(l.categorie), display: 'inline-block' }} />{d.libelles[l.categorie]}</span></td>
-                  <td>{l.libelle}</td>
-                  <td className="droite chiffre">{euros(l.centimes)}</td>
-                  <td><BadgePaiement p={l.paiement} /></td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    {l.statut === 'facture' && l.paiement !== 'confirme' && <button className="bouton discret petit" onClick={() => setPaiement((l.centimes / 100).toFixed(2).replace('.', ','))}>Prouver le paiement</button>}
-                  </td>
-                </tr>
+            <div className="carte">
+              <div className="carte-titre">
+                <h2><Receipt size={16} /> Toutes les dépenses</h2>
+              </div>
+              <div className="ligne" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                <BoutonRapprochement />
+                <button className="bouton" onClick={() => setPaiement('')}><Plus size={14} /> Prouver un paiement</button>
+              </div>
+              {[...parMois].map(([mois, lignes]) => (
+                <section key={mois || 'sans-date'}>
+                  <h3 className="titre-mois">{mois ? moisFr(mois) : 'Sans date'}</h3>
+                  <ul className="liste-lignes">
+                    {lignes.map((l) => {
+                      const doc = docs[l.lotId];
+                      const corps = (
+                        <>
+                          <span className="ligne-liste-icone" style={{ background: `color-mix(in srgb, ${couleur(l.categorie)} 16%, transparent)`, color: couleur(l.categorie) }} aria-hidden="true">{(() => { const I = ICONES_CATEGORIE[l.categorie] ?? Receipt; return <I size={17} />; })()}</span>
+                          <span className="ligne-liste-corps">
+                            <span className="ligne-liste-titre" style={{ display: 'block' }}>{sansMontant(l.libelle)}</span>
+                            <span className="ligne-liste-sous" style={{ display: 'block' }}>{d.libelles[l.categorie] ?? l.categorie}{l.date ? ` · ${jourFr(l.date)}` : ''}</span>
+                          </span>
+                          <span className="ligne-liste-valeur">{euros(l.centimes)}</span>
+                        </>
+                      );
+                      return (
+                        <li key={l.assertionId}>
+                          {doc
+                            ? <button className="ligne-liste" onClick={() => ouvrirDocument(doc, l.assertionId)} aria-label={`${l.libelle}, ${euros(l.centimes)} : voir le document`}>{corps}</button>
+                            : <div className="ligne-liste">{corps}</div>}
+                          {l.paiement !== 'sans_objet' && (
+                            <div className="ligne" style={{ gap: 8, flexWrap: 'wrap', margin: '-4px 0 10px 48px' }}>
+                              <BadgePaiement p={l.paiement} />
+                              {l.statut === 'facture' && l.paiement !== 'confirme' && <button className="bouton discret petit" onClick={() => setPaiement((l.centimes / 100).toFixed(2).replace('.', ','))}>Prouver le paiement</button>}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </>
+        )}
+
+        {onglet === 'budget' && <CarteBudget vehiculeId={vehiculeId} />}
+        {onglet === 'possession' && <CartePossession vehiculeId={vehiculeId} />}
+        {onglet === 'bilan' && (
+          <>
+            {annees.length > 0 && (
+              <div className="carte">
+                <div className="carte-titre"><h2>Dépenses par année</h2></div>
+                <BarresEmpilees periodes={annees} series={categories.map((c) => ({ cle: c, libelle: d.libelles[c] ?? c, couleur: couleur(c) }))}
+                  valeurs={(p, s) => d.parAnCategorie.find((x) => x.annee === p && x.categorie === s)?.centimes ?? 0} format={(v) => euros(v, 0)} />
+                <div className="legende">{categories.map((c) => <span key={c}><i style={{ background: couleur(c) }} />{d.libelles[c]}</span>)}</div>
+              </div>
+            )}
+            <CarteBilan vehiculeId={vehiculeId} />
+          </>
+        )}
       </div>
       {paiement !== null && <FormulairePaiement vehiculeId={vehiculeId} montantInitial={paiement} fermer={() => setPaiement(null)} />}
     </div>
