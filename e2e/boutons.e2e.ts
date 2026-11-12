@@ -43,6 +43,8 @@ async function toucher(page: Page, b: Locator, nom: string) {
   page.on('filechooser', marquer); page.on('download', marquer); page.on('popup', marquer);
   let defaut: string | null = null;
   // Comme un doigt : on fait défiler jusqu'à avoir le bouton au milieu de l'écran, puis on touche.
+  // Une feuille qui monte encore du bas (animation de 0,2 s) n'est pas encore sous le doigt : on attend qu'elle soit posée.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))).catch(() => undefined);
   await b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' })).catch(() => undefined);
   // Ce qu'un doigt toucherait réellement au centre du bouton : le bouton lui-même, ou autre chose posé dessus.
   const dessus = await b.evaluate((el) => {
