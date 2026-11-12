@@ -165,8 +165,10 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                   <strong>{x.titre} · {dateFr(x.date)}</strong>
                   {x.etat !== 'annule' && (
                     <button className="bouton discret petit" aria-label={`Retirer ce qu’a apporté : ${x.titre} du ${dateFr(x.date)}`} onClick={async () => {
-                      await api.annulerLot(x.lotId);
-                      notifier({ type: 'ok', titre: 'Retiré', texte: 'Ce que cet ajout avait apporté n’est plus pris en compte. Le document reste gardé.', action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } });
+                      const r = (await api.annulerLot(x.lotId)) as { vehiculesRetires?: string[] } | undefined;
+                      // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
+                      const retablissable = !r?.vehiculesRetires?.length;
+                      notifier({ type: 'ok', titre: 'Retiré', texte: 'Ce que cet ajout avait apporté n’est plus pris en compte. Le document reste gardé.', ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
                       rafraichir();
                     }}><Undo2 size={13} /> Retirer</button>
                   )}
