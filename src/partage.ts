@@ -1,6 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { base64url, egalConstant, hex, octetsAleatoires, sha256Hex } from './plateforme/empreinte.js';
+import { ecrireJson, lireJson, type Depot } from './plateforme/depot.js';
 import type { VueCarnet } from './core/carnet.js';
 import { date, echapper, euros, km, STYLE_DOCUMENT } from './carnet.js';
 
@@ -40,27 +39,19 @@ export const etatPartage = (p: Partage, maintenant: string): EtatPartage => (p.r
 /** Codes de la rubrique P.3 de la carte grise, en clair pour un destinataire non initié. */
 const ENERGIES: Record<string, string> = { GO: 'Gazole', ES: 'Essence', EL: 'Électrique', EE: 'Hybride essence', GL: 'Hybride gazole', GP: 'GPL', GN: 'GNV', FE: 'Superéthanol E85', H2: 'Hydrogène' };
 
-const empreinte = (t: string) => createHash('sha256').update(t).digest();
+const empreinte = (t: string) => sha256Hex(t);
+const FICHIER = 'partages.json';
 
 export class Partages {
-  private fichier: string;
-  constructor(racine: string, private horloge: () => Date) {
-    this.fichier = path.join(racine, 'partages.json');
-  }
+  constructor(private readonly depot: Depot, private horloge: () => Date) {}
 
   private lire(): Partage[] {
-    if (!existsSync(this.fichier)) return [];
-    try {
-      return JSON.parse(readFileSync(this.fichier, 'utf8')) as Partage[];
-    } catch {
-      return [];
-    }
+    const l = lireJson<Partage[]>(this.depot, FICHIER);
+    return Array.isArray(l) ? l : [];
   }
 
   private ecrire(l: Partage[]) {
-    const tmp = `${this.fichier}.tmp`;
-    writeFileSync(tmp, JSON.stringify(l, null, 1));
-    renameSync(tmp, this.fichier);
+    ecrireJson(this.depot, FICHIER, l);
   }
 
   private maintenant() {
@@ -78,8 +69,8 @@ export class Partages {
   creer(vehiculeId: string, sections: SectionPartage[], jours: number, libelle = ''): Partage {
     const debut = this.horloge();
     const p: Partage = {
-      id: randomBytes(6).toString('hex'),
-      jeton: randomBytes(24).toString('base64url'),
+      id: hex(octetsAleatoires(6)),
+      jeton: base64url(octetsAleatoires(24)),
       vehiculeId,
       sections: [...new Set(sections)],
       libelle: libelle.trim().slice(0, 60),
@@ -114,7 +105,7 @@ export class Partages {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(jeton)) return null;
     const cible = empreinte(jeton);
     const l = this.lire();
-    const p = l.find((x) => timingSafeEqual(empreinte(x.jeton), cible));
+    const p = l.find((x) => egalConstant(empreinte(x.jeton), cible));
     if (!p) return null;
     const m = this.maintenant();
     const etat = etatPartage(p, m);

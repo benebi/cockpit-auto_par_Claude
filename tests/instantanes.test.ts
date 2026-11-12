@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NB_INSTANTANES } from '../src/instantanes.js';
 import { lireSauvegarde } from '../src/sauvegarde.js';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 describe('instantanés automatiques', () => {
   let dossier: string;

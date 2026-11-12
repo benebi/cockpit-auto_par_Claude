@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 const horloge = () => new Date('2026-11-12T10:00:00Z');
 
@@ -28,7 +28,7 @@ describe('sauvegarde complète et restauration', () => {
     const cible = nouveau();
     const r = cible.restaurer(zip);
     expect(r.nbEntrees).toBe(source.journal.toutes().length);
-    expect(r.nbFichiers).toBe(readdirSync(source.coffre).length);
+    expect(r.nbFichiers).toBe(source.coffre.noms().length);
     expect(cible.garage()).toEqual(source.garage());
     const v = source.vehicules()[0]!;
     expect(cible.dossier(v.id)).toEqual(source.dossier(v.id));
@@ -49,7 +49,7 @@ describe('sauvegarde complète et restauration', () => {
     const cible = nouveau();
     expect(() => cible.restaurer(zipSync(contenu))).toThrow(/altérée/);
     expect(cible.estVide()).toBe(true);
-    expect(readdirSync(cible.coffre)).toEqual([]);
+    expect(cible.coffre.noms()).toEqual([]);
   });
 
   it('refuse un export de véhicule, un chemin dangereux ou un fichier qui n’est pas un ZIP', () => {

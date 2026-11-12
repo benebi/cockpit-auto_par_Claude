@@ -4,10 +4,13 @@ import path from 'node:path';
 import { Cockpit, type ResultatImport } from './core/cockpit.js';
 import { definition } from './core/catalogue.js';
 import { identite, texteValeur } from './core/etat.js';
-import { JournalSqlite } from './core/journal.js';
+import { JournalSqlite } from './plateforme/journalSqlite.js';
 import { chronologie, vueCouts } from './core/vues.js';
-import { exporter, type ModeExport } from './export.js';
-import { FormatNonPrisEnCharge, lireFichier } from './extraction/lecture.js';
+import type { ModeExport } from './export.js';
+import { exporter } from './plateforme/exportDisque.js';
+import { DepotDisque } from './plateforme/depotDisque.js';
+import { FormatNonPrisEnCharge } from './extraction/lecture.js';
+import { lireFichier } from './plateforme/lecteurNode.js';
 import { lireMontant, masquerVin } from './extraction/outils.js';
 import { calculerCockpit, type Action } from './rules/moteur.js';
 
@@ -208,7 +211,7 @@ async function main() {
       }
       case 'exporter': {
         const mode: ModeExport = opts.vendeur ? 'vendeur' : 'complet';
-        const fichiers = exporter(etat(), vehiculeCible(), coffre, path.resolve(args[0] ?? 'export'), mode, c.aujourdhui());
+        const fichiers = exporter(etat(), vehiculeCible(), new DepotDisque(coffre), path.resolve(args[0] ?? 'export'), mode, c.aujourdhui());
         console.log(`Export ${mode} : ${fichiers.length} fichier(s) dans ${args[0] ?? 'export'}.`);
         break;
       }

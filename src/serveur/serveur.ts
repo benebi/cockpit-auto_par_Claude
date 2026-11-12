@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Application, ErreurUtilisateur, FormatNonPrisEnCharge } from './application.js';
-import { chargerDemo } from './demo.js';
+import { chargerDemo } from '../app/demo.js';
 
 const RACINE_WEB = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 const TYPES: Record<string, string> = {

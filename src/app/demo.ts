@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
-import path from 'node:path';
-import type { Application } from './application.js';
+import { sha256Hex } from '../plateforme/empreinte.js';
+import { extension } from '../plateforme/depot.js';
+import type { ApplicationCommune } from './application.js';
 
 /**
  * Données de démonstration entièrement fictives : deux véhicules, leurs documents
@@ -9,7 +8,7 @@ import type { Application } from './application.js';
  */
 const REFERENCE = Date.parse('2026-11-12T00:00:00Z');
 
-export function chargerDemo(app: Application) {
+export function chargerDemo(app: ApplicationCommune) {
   const decalage = Date.parse(`${app.cockpit.aujourdhui()}T00:00:00Z`) - REFERENCE;
   const iso = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + decalage).toISOString().slice(0, 10);
   const fr = (d: string) => iso(d).split('-').reverse().join('/');
@@ -17,8 +16,7 @@ export function chargerDemo(app: Application) {
   const importer = (nom: string, texte: string, vehiculeId?: string) => {
     const octets = new TextEncoder().encode(texte);
     const r = app.cockpit.importerDocument({ nom, typeMime: nom.endsWith('.csv') ? 'text/csv' : 'text/plain', octets, pages: [texte], methode: 'texte_pdf', ...(vehiculeId ? { vehiculeId } : {}) });
-    const empreinte = createHash('sha256').update(octets).digest('hex');
-    writeFileSync(path.join(app.coffre, `${empreinte}${path.extname(nom)}`), octets);
+    app.coffre.ecrire(`${sha256Hex(octets)}${extension(nom)}`, octets);
     return r;
   };
 

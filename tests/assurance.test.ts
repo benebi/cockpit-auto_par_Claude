@@ -9,7 +9,7 @@ import { classer } from '../src/extraction/classifier.js';
 import { extraire } from '../src/extraction/extracteurs.js';
 import { calculerCockpit, chargerPack } from '../src/rules/moteur.js';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 const pack = chargerPack();
 const regles = pack.regles.assurance!;

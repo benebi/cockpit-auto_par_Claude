@@ -7,7 +7,7 @@ import { vueCritair } from '../src/core/critair.js';
 import { JournalMemoire } from '../src/core/journal.js';
 import { chargerPack } from '../src/rules/moteur.js';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 const regles = chargerPack().regles.critair!;
 

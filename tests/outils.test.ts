@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { JournalSqlite } from '../src/core/journal.js';
+import { JournalSqlite } from '../src/plateforme/journalSqlite.js';
 import { classer } from '../src/extraction/classifier.js';
 import { lireDate, lireEntier, lireMontant, masquerVin, normaliserPlaque, vinValide } from '../src/extraction/outils.js';
 

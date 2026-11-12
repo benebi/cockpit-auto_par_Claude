@@ -4,7 +4,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Cockpit } from '../src/core/cockpit.js';
 import { JournalMemoire } from '../src/core/journal.js';
-import { exporter } from '../src/export.js';
+import { exporter } from '../src/plateforme/exportDisque.js';
+import { DepotDisque } from '../src/plateforme/depotDisque.js';
 
 const fixture = (nom: string) => readFileSync(new URL(`./fixtures/${nom}`, import.meta.url), 'utf8');
 
@@ -27,7 +28,7 @@ describe('export', () => {
   it('le dossier vendeur exclut identité, mention acquittée, VIN complet et originaux', () => {
     const { c, coffre, vehiculeId } = preparer();
     const cible = path.join(mkdtempSync(path.join(tmpdir(), 'export-')), 'vendeur');
-    exporter(c.etat(), vehiculeId, coffre, cible, 'vendeur', '2026-04-01');
+    exporter(c.etat(), vehiculeId, new DepotDisque(coffre), cible, 'vendeur', '2026-04-01');
     const faits = readFileSync(path.join(cible, 'faits.json'), 'utf8');
     expect(faits).not.toContain('MARTIN');
     expect(faits).not.toContain('VF1RH000123456789');
@@ -46,7 +47,7 @@ describe('export', () => {
     const r = c.importerDocument({ nom: 'facture-client.txt', typeMime: 'text/plain', pages: [texte], methode: 'texte_pdf' });
     writeFileSync(path.join(coffre, `${c.etat().documents.get(r.documentId)!.empreinte}.txt`), texte);
     const cible = path.join(mkdtempSync(path.join(tmpdir(), 'export-')), 'vendeur');
-    exporter(c.etat(), vehiculeId, coffre, cible, 'vendeur', '2026-04-01');
+    exporter(c.etat(), vehiculeId, new DepotDisque(coffre), cible, 'vendeur', '2026-04-01');
     const dossier = path.join(cible, 'originaux-caviardes');
     const tout = readdirSync(dossier).map((f) => readFileSync(path.join(dossier, f), 'utf8')).join('\n');
     for (const secret of ['MARTIN', 'Tilleuls', '69000', 'VF1RH000123456789', '06 12 34 56 78']) expect(tout).not.toContain(secret);
@@ -59,7 +60,7 @@ describe('export', () => {
   it("l'export complet contient les originaux et un manifest d'empreintes vérifiable", async () => {
     const { c, coffre, vehiculeId } = preparer();
     const cible = path.join(mkdtempSync(path.join(tmpdir(), 'export-')), 'complet');
-    exporter(c.etat(), vehiculeId, coffre, cible, 'complet', '2026-04-01');
+    exporter(c.etat(), vehiculeId, new DepotDisque(coffre), cible, 'complet', '2026-04-01');
     const manifest = JSON.parse(readFileSync(path.join(cible, 'manifest.json'), 'utf8')) as { fichiers: { chemin: string; sha256: string }[] };
     const { createHash } = await import('node:crypto');
     for (const f of manifest.fichiers) {

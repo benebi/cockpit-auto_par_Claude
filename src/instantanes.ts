@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { ecrireJson, lireJson, type Depot } from './plateforme/depot.js';
 import { creerSauvegarde } from './sauvegarde.js';
 import type { Journal } from './core/journal.js';
 
@@ -24,31 +23,23 @@ export interface Instantane {
 }
 
 export class Instantanes {
-  readonly dossier: string;
   private dernier = 0;
 
-  constructor(racine: string, private readonly journal: Journal, private readonly coffre: string, private readonly horloge: () => Date = () => new Date()) {
-    this.dossier = path.join(racine, 'instantanes');
-  }
+  constructor(private readonly depot: Depot, private readonly journal: Journal, private readonly coffre: Depot, private readonly horloge: () => Date = () => new Date()) {}
 
   lister(): Instantane[] {
-    if (!existsSync(this.dossier)) return [];
-    return readdirSync(this.dossier)
+    return this.depot.noms()
       .filter((f) => NOM.test(f))
       .sort()
       .reverse()
       .map((nom) => {
         const meta = this.meta(nom);
-        return { nom, jour: NOM.exec(nom)![1]!, creeLe: meta?.creeLe ?? '', nbEntrees: meta?.nbEntrees ?? 0, octets: statSync(path.join(this.dossier, nom)).size };
+        return { nom, jour: NOM.exec(nom)![1]!, creeLe: meta?.creeLe ?? '', nbEntrees: meta?.nbEntrees ?? 0, octets: this.depot.lire(nom)?.length ?? 0 };
       });
   }
 
   private meta(nom: string): { creeLe: string; nbEntrees: number } | null {
-    try {
-      return JSON.parse(readFileSync(path.join(this.dossier, nom.replace(/\.zip$/, '.json')), 'utf8'));
-    } catch {
-      return null;
-    }
+    return lireJson<{ creeLe: string; nbEntrees: number }>(this.depot, nom.replace(/\.zip$/, '.json'));
   }
 
   /**
@@ -64,12 +55,8 @@ export class Instantanes {
     if (!forcer && recent && recent.nbEntrees === nbEntrees) return null;
     const jour = maintenant.toISOString().slice(0, 10);
     const nom = `${jour}.zip`;
-    mkdirSync(this.dossier, { recursive: true });
-    const zip = creerSauvegarde(this.journal, this.coffre, jour);
-    const tmp = path.join(this.dossier, `.${nom}.tmp`);
-    writeFileSync(tmp, zip);
-    renameSync(tmp, path.join(this.dossier, nom));
-    writeFileSync(path.join(this.dossier, `${jour}.json`), JSON.stringify({ creeLe: maintenant.toISOString(), nbEntrees }));
+    this.depot.ecrire(nom, creerSauvegarde(this.journal, this.coffre, jour));
+    ecrireJson(this.depot, `${jour}.json`, { creeLe: maintenant.toISOString(), nbEntrees });
     this.dernier = maintenant.getTime();
     for (const vieux of this.lister().slice(NB_INSTANTANES)) this.retirer(vieux.nom);
     return this.lister().find((i) => i.nom === nom) ?? null;
@@ -84,22 +71,19 @@ export class Instantanes {
     }
   }
 
-  fichier(nom: string): Buffer | null {
-    if (!NOM.test(nom)) return null;
-    const chemin = path.join(this.dossier, nom);
-    return existsSync(chemin) ? readFileSync(chemin) : null;
+  fichier(nom: string): Uint8Array | null {
+    return NOM.test(nom) ? this.depot.lire(nom) : null;
   }
 
   private retirer(nom: string) {
-    rmSync(path.join(this.dossier, nom), { force: true });
-    rmSync(path.join(this.dossier, nom.replace(/\.zip$/, '.json')), { force: true });
+    this.depot.supprimer(nom);
+    this.depot.supprimer(nom.replace(/\.zip$/, '.json'));
   }
 
   /** Supprime tous les instantanés (après un effacement définitif) et renvoie combien restent : 0 attendu. */
   toutEffacer(): { effaces: number; restants: number } {
     const avant = this.lister();
     for (const i of avant) this.retirer(i.nom);
-    if (existsSync(this.dossier)) for (const f of readdirSync(this.dossier).filter((x) => x.endsWith('.tmp'))) rmSync(path.join(this.dossier, f), { force: true });
     return { effaces: avant.length, restants: this.lister().length };
   }
 }

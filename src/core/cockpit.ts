@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '../plateforme/empreinte.js';
 import { definition } from './catalogue.js';
 import { assertionsDe, estActive, identite, projeter, texteValeur, type Etat } from './etat.js';
 import { nouvelId, type Journal } from './journal.js';
@@ -57,9 +57,7 @@ export class Cockpit {
   }
 
   importerDocument(entree: EntreeDocument): ResultatImport {
-    const empreinte = createHash('sha256')
-      .update(entree.octets ?? Buffer.from(entree.pages.join('\f'), 'utf8'))
-      .digest('hex');
+    const empreinte = sha256Hex(entree.octets ?? entree.pages.join('\f'));
     const etat = this.etat();
     const existant = [...etat.documents.values()].find((d) => d.empreinte === empreinte);
     if (existant) {
@@ -94,7 +92,7 @@ export class Cockpit {
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
     const document: DocumentRecu = {
       id: nouvelId('note'),
-      empreinte: createHash('sha256').update(`${this.horloge().toISOString()}\n${texte}`).digest('hex'),
+      empreinte: sha256Hex(`${this.horloge().toISOString()}\n${texte}`),
       nomOriginal: 'saisie', typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [texte],
       recuLe: this.horloge().toISOString(),
     };
@@ -370,7 +368,7 @@ export class Cockpit {
   /** Confirmation explicite d'un paiement : seule voie vers « dépense certaine ». */
   confirmerPaiement(vehiculeId: string, centimes: number, date: string, justificatif: string): string {
     const document: DocumentRecu = {
-      id: nouvelId('note'), empreinte: createHash('sha256').update(`${date}|${centimes}|${justificatif}|${this.horloge().toISOString()}`).digest('hex'),
+      id: nouvelId('note'), empreinte: sha256Hex(`${date}|${centimes}|${justificatif}|${this.horloge().toISOString()}`),
       nomOriginal: 'confirmation de paiement', typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [justificatif],
       recuLe: this.horloge().toISOString(),
     };
@@ -406,7 +404,7 @@ export class Cockpit {
     if (documentPreuve && !docPreuve) throw new Error('Document de preuve inconnu.');
     const maintenant = this.horloge().toISOString();
     const note: DocumentRecu = {
-      id: nouvelId('note'), empreinte: createHash('sha256').update(`${predicat}|${cle}|${maintenant}`).digest('hex'),
+      id: nouvelId('note'), empreinte: sha256Hex(`${predicat}|${cle}|${maintenant}`),
       nomOriginal: 'démarche', typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [explication], recuLe: maintenant,
     };
     this.journal.ajouter({ type: 'document', document: note });
@@ -435,7 +433,7 @@ export class Cockpit {
     const maintenant = this.horloge().toISOString();
     const texte = `Annonce : ${[centimes !== null ? `${(centimes / 100).toLocaleString('fr-FR')} €` : '', km !== null ? `${km.toLocaleString('fr-FR')} km` : ''].filter(Boolean).join(', ')}${source ? ` (${source})` : ''}`;
     const note: DocumentRecu = {
-      id: nouvelId('note'), empreinte: createHash('sha256').update(`annonce|${texte}|${maintenant}`).digest('hex'),
+      id: nouvelId('note'), empreinte: sha256Hex(`annonce|${texte}|${maintenant}`),
       nomOriginal: 'annonce', typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [texte], recuLe: maintenant,
     };
     this.journal.ajouter({ type: 'document', document: note });
@@ -462,7 +460,7 @@ export class Cockpit {
     if (!this.etat().vehicules.has(vehiculeId)) throw new Error('Véhicule inconnu.');
     const maintenant = this.horloge().toISOString();
     const note: DocumentRecu = {
-      id: nouvelId('note'), empreinte: createHash('sha256').update(`${nom}|${texte}|${maintenant}`).digest('hex'),
+      id: nouvelId('note'), empreinte: sha256Hex(`${nom}|${texte}|${maintenant}`),
       nomOriginal: nom, typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [texte], recuLe: maintenant,
     };
     this.journal.ajouter({ type: 'document', document: note });

@@ -1,7 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
+import type { Depot } from './plateforme/depot.js';
 import jpeg from 'jpeg-js';
-import { PNG } from 'pngjs';
+import { ecrirePng, estPng, lirePng } from './plateforme/png.js';
 import type { Etat } from './core/etat.js';
 import type { DocumentRecu, MotOcr } from './core/types.js';
 import { vinValide } from './extraction/outils.js';
@@ -83,13 +82,12 @@ export function imageCaviardee(octets: Uint8Array, mots: MotOcr[], plages: Plage
   let largeur: number;
   let hauteur: number;
   let pixels: Uint8Array;
-  const tampon = Buffer.from(octets);
-  if (tampon.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
-    const png = PNG.sync.read(tampon);
-    ({ width: largeur, height: hauteur } = png);
-    pixels = png.data;
-  } else if (tampon[0] === 0xff && tampon[1] === 0xd8) {
-    const j = jpeg.decode(tampon, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 512 });
+  if (estPng(octets)) {
+    const png = lirePng(octets);
+    if (!png) return null;
+    ({ largeur, hauteur, pixels } = png);
+  } else if (octets[0] === 0xff && octets[1] === 0xd8) {
+    const j = jpeg.decode(octets, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 512 });
     ({ width: largeur, height: hauteur } = j);
     pixels = j.data;
   } else {
@@ -109,15 +107,13 @@ export function imageCaviardee(octets: Uint8Array, mots: MotOcr[], plages: Plage
       }
     }
   }
-  const sortie = new PNG({ width: largeur, height: hauteur });
-  sortie.data = Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength);
-  return new Uint8Array(PNG.sync.write(sortie));
+  return ecrirePng({ largeur, hauteur, pixels });
 }
 
 /** Fichier image de chaque page dans le coffre, s'il existe. */
-export function imagesDuDocument(coffre: string, doc: DocumentRecu): (string | null)[] {
-  if (!doc.mots || !existsSync(coffre)) return doc.pages.map(() => null);
-  const fichiers = readdirSync(coffre).filter((f) => f.startsWith(doc.empreinte));
+export function imagesDuDocument(coffre: Depot, doc: DocumentRecu): (string | null)[] {
+  if (!doc.mots) return doc.pages.map(() => null);
+  const fichiers = coffre.noms().filter((f) => f.startsWith(doc.empreinte));
   return doc.pages.map((_, i) => fichiers.find((f) => f.endsWith(`.page${i + 1}.png`)) ?? (i === 0 ? fichiers.find((f) => /\.(jpe?g|png|webp)$/i.test(f)) : undefined) ?? null);
 }
 
@@ -130,13 +126,14 @@ export interface PageCaviardee {
 }
 
 /** Version partageable d'un document : chaque page caviardée en image (si possible) et en texte. */
-export function caviarderDocument(etat: Etat, coffre: string, doc: DocumentRecu): PageCaviardee[] {
+export function caviarderDocument(etat: Etat, coffre: Depot, doc: DocumentRecu): PageCaviardee[] {
   const connues = valeursIdentite(etat, doc.id);
   const images = imagesDuDocument(coffre, doc);
   return doc.pages.map((texte, i) => {
     const plages = plagesSensibles(texte, connues);
     const fichier = images[i];
-    const image = fichier && doc.mots?.[i] ? imageCaviardee(readFileSync(path.join(coffre, fichier)), doc.mots[i]!, plages) : null;
+    const octets = fichier && doc.mots?.[i] ? coffre.lire(fichier) : null;
+    const image = octets ? imageCaviardee(octets, doc.mots![i]!, plages) : null;
     return { page: i + 1, image, texte: texteCaviarde(texte, plages), nbMasques: plages.length };
   });
 }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 describe("rappels d'entretien personnalisés", () => {
   let dossier: string;

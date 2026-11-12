@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 36, application locale installable
+## État : phase 37, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
@@ -91,6 +91,7 @@ npm run cockpit -- aide
 | Dossier vendeur sans identité, VIN partiel, originaux caviardés ; carte grise et attestation d'assurance exclues | `src/export.ts`, `src/caviardage.ts` |
 | Sauvegarde vérifiable par empreintes, restauration sans écrasement | `src/sauvegarde.ts` |
 | Instantanés quotidiens locaux, purgés à chaque effacement | `src/instantanes.ts` |
+| Cœur portable (ordinateur et téléphone) : stockage, empreintes, PNG et lecture des documents fournis par la plateforme ; un test vérifie qu'il se construit pour le navigateur | `src/app/`, `src/plateforme/` |
 
 Les règles du pack France portent `aVerifier: true` : leurs références doivent être relues contre les textes officiels avant toute diffusion.
 

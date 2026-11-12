@@ -53,7 +53,7 @@ describe('bilan imprimable', () => {
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
     const { Application } = await import('../src/serveur/application.js');
-    const { chargerDemo } = await import('../src/serveur/demo.js');
+    const { chargerDemo } = await import('../src/app/demo.js');
     const dossier = mkdtempSync(join(tmpdir(), 'cockpit-bilan-html-'));
     try {
       const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));

@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import DEMARCHES_FR from '../../packs/fr/demarches.json' with { type: 'json' };
 import { controlerDossier } from './coherence.js';
 import { assertionsDe, type Etat } from './etat.js';
 import { vueDernierCt } from './vues.js';
@@ -35,9 +34,9 @@ export interface DefinitionDemarche {
   etapes: DefinitionEtape[];
 }
 
-export function chargerDemarches(pays = 'fr'): DefinitionDemarche[] {
-  const chemin = fileURLToPath(new URL(`../../packs/${pays}/demarches.json`, import.meta.url));
-  return (JSON.parse(readFileSync(chemin, 'utf8')) as { demarches: DefinitionDemarche[] }).demarches;
+/** Démarches du pays (seul « fr » existe), embarquées dans le code. */
+export function chargerDemarches(_pays = 'fr'): DefinitionDemarche[] {
+  return (structuredClone(DEMARCHES_FR) as unknown as { demarches: DefinitionDemarche[] }).demarches;
 }
 
 export type StatutEtape = 'a_faire' | 'declaree' | 'prouvee' | 'verifiee';

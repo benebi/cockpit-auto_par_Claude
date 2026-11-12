@@ -8,7 +8,7 @@ import { JournalMemoire } from '../src/core/journal.js';
 import { extraireLangageNaturel } from '../src/extraction/langage.js';
 import { calculerCockpit, chargerPack } from '../src/rules/moteur.js';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 const regles = chargerPack().regles.freins!;
 const mesures = (t: string) => extraireLangageNaturel(t, '2026-11-12').filter((f) => f.predicat === 'frein.mesure').map((f) => f.valeur);

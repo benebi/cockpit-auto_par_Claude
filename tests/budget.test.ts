@@ -7,7 +7,7 @@ import { Cockpit } from '../src/core/cockpit.js';
 import { JournalMemoire } from '../src/core/journal.js';
 import { chargerPack } from '../src/rules/moteur.js';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 const pack = chargerPack();
 const regles = { assurance: pack.regles.assurance!, ct: pack.regles.ct_periodique };

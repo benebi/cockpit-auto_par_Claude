@@ -7,7 +7,7 @@ import { Cockpit } from '../src/core/cockpit.js';
 import { assertionsDe } from '../src/core/etat.js';
 import { JournalMemoire } from '../src/core/journal.js';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 const FACTURE = "FACTURE N° 2026-118\nGarage du Pont Fictif\nImmatriculation : GH-482-KT\nDate : 12/03/2026\nKilométrage : 61 250 km\nVidange moteur et filtre à huile 129,00 €\nTotal TTC : 129,00 €";
 

@@ -1,6 +1,4 @@
 import { vuePenseBetes } from '../core/pensebetes.js';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { assertionsDe, identite, texteValeur, type Etat } from '../core/etat.js';
 import { composantsDe, vueEntretien, type RepereEntretien } from '../core/composants.js';
 import type { DemarcheVue } from '../core/demarches.js';
@@ -31,7 +29,9 @@ export interface Action {
 import type { ReglesCritair } from '../core/critair.js';
 import { vueAssurance, type ReglesAssurance } from '../core/assurance.js';
 import { usageDe } from '../core/achat.js';
+import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
 import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
+
 
 export interface Pack {
   id: string;
@@ -52,9 +52,9 @@ export interface Pack {
   };
 }
 
-export function chargerPack(id = 'fr'): Pack {
-  const chemin = fileURLToPath(new URL(`../../packs/${id}/pack.json`, import.meta.url));
-  return JSON.parse(readFileSync(chemin, 'utf8')) as Pack;
+/** Pack de règles du pays (seul « fr » existe), embarqué dans le code : aucun fichier lu à l'exécution. */
+export function chargerPack(_id = 'fr'): Pack {
+  return structuredClone(PACK_FR) as unknown as Pack;
 }
 
 const ajouterMois = (date: string, mois: number) => {

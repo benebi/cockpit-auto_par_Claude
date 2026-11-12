@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { lireMontantReleve, lireReleve, masquerLibelle } from '../src/core/rapprochement.js';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 
 describe('lecture des relevés bancaires', () => {
   it('lit les montants français et anglais, débits négatifs', () => {

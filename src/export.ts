@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { sha256Hex } from './plateforme/empreinte.js';
+import type { Depot } from './plateforme/depot.js';
 import { caviarderDocument } from './caviardage.js';
 import { controlerDossier } from './core/coherence.js';
 import { vueEntretien } from './core/composants.js';
 import { zipSync } from 'fflate';
-import path from 'node:path';
 import { VERSION_CATALOGUE, definition } from './core/catalogue.js';
 import { assertionsDe, texteValeur, type Etat } from './core/etat.js';
 import type { Assertion, Sensibilite } from './core/types.js';
@@ -21,7 +20,7 @@ const AUTORISE: Record<ModeExport, Sensibilite[]> = {
 
 const PREDICATS_EXCLUS_VENDEUR = new Set(['titulaire.nom', 'paiement.confirme', 'facture.mention_acquittee']);
 
-const sha256 = (contenu: string | Buffer) => createHash('sha256').update(contenu).digest('hex');
+const sha256 = (contenu: string | Uint8Array) => sha256Hex(contenu);
 const csv = (lignes: (string | number)[][]) => lignes.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n') + '\n';
 
 const echapper = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -59,13 +58,13 @@ function rapportHtml(etat: Etat, vehiculeId: string, assertions: Assertion[], mo
  * Export portable : JSON des faits, CSV, rapport HTML, originaux et manifest d'empreintes.
  * Le même format sert à la sauvegarde, au dossier garage et au dossier vendeur.
  */
-export function construireExport(etat: Etat, vehiculeId: string, coffre: string, mode: ModeExport, aujourdhui: string): Map<string, Uint8Array> {
+export function construireExport(etat: Etat, vehiculeId: string, coffre: Depot, mode: ModeExport, aujourdhui: string): Map<string, Uint8Array> {
   const sortie = new Map<string, Uint8Array>();
   const fichiers: { chemin: string; sha256: string }[] = [];
   const ecrire = (nom: string, contenu: string | Uint8Array) => {
     const octets = typeof contenu === 'string' ? new TextEncoder().encode(contenu) : contenu;
     sortie.set(nom, octets);
-    fichiers.push({ chemin: nom, sha256: sha256(Buffer.from(octets)) });
+    fichiers.push({ chemin: nom, sha256: sha256(octets) });
   };
 
   const garder = (a: Assertion) => AUTORISE[mode].includes(a.sensibilite) && !(mode === 'vendeur' && PREDICATS_EXCLUS_VENDEUR.has(a.predicat));
@@ -81,10 +80,10 @@ export function construireExport(etat: Etat, vehiculeId: string, coffre: string,
   // caviardées (nom, adresse, VIN, IBAN, téléphone, e-mail recouverts), jamais la carte grise ni les notes personnelles.
   const docsUtiles = new Set(assertions.map((a) => a.preuve?.documentId).filter(Boolean));
   const documents = [...etat.documents.values()].filter((d) => docsUtiles.has(d.id) && !d.efface && d.empreinte);
-  const contenuCoffre = existsSync(coffre) ? readdirSync(coffre) : [];
+  const contenuCoffre = coffre.noms();
   if (mode === 'complet') {
     for (const d of documents) {
-      for (const source of contenuCoffre.filter((f) => f.startsWith(d.empreinte))) ecrire(`originaux/${source}`, readFileSync(path.join(coffre, source)));
+      for (const source of contenuCoffre.filter((f) => f.startsWith(d.empreinte))) { const o = coffre.lire(source); if (o) ecrire(`originaux/${source}`, o); }
     }
   } else {
     let n = 0;
@@ -110,17 +109,6 @@ export function construireExport(etat: Etat, vehiculeId: string, coffre: string,
   return sortie;
 }
 
-export function exporter(etat: Etat, vehiculeId: string, coffre: string, cible: string, mode: ModeExport, aujourdhui: string): string[] {
-  if (existsSync(cible) && readdirSync(cible).length) throw new Error(`Le dossier ${cible} existe et n'est pas vide.`);
-  mkdirSync(cible, { recursive: true });
-  const fichiers = construireExport(etat, vehiculeId, coffre, mode, aujourdhui);
-  for (const [nom, octets] of fichiers) {
-    mkdirSync(path.dirname(path.join(cible, nom)), { recursive: true });
-    writeFileSync(path.join(cible, nom), octets);
-  }
-  return [...fichiers.keys()];
-}
-
-export function exporterZip(etat: Etat, vehiculeId: string, coffre: string, mode: ModeExport, aujourdhui: string): Uint8Array {
+export function exporterZip(etat: Etat, vehiculeId: string, coffre: Depot, mode: ModeExport, aujourdhui: string): Uint8Array {
   return zipSync(Object.fromEntries(construireExport(etat, vehiculeId, coffre, mode, aujourdhui)));
 }

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { extraireCsvEnergie, extraireLangageNaturel } from '../src/extraction/langage.js';
 import { Application } from '../src/serveur/application.js';
-import { chargerDemo } from '../src/serveur/demo.js';
+import { chargerDemo } from '../src/app/demo.js';
 import { creerServeur } from '../src/serveur/serveur.js';
 
 describe('langage naturel', () => {

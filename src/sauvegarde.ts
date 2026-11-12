@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { sha256Hex } from './plateforme/empreinte.js';
+import type { Depot } from './plateforme/depot.js';
 import { unzipSync, zipSync } from 'fflate';
 import { VERSION_CATALOGUE } from './core/catalogue.js';
 import type { Journal } from './core/journal.js';
@@ -13,7 +12,7 @@ import type { EntreeJournal } from './core/types.js';
 
 export const FORMAT_SAUVEGARDE = 'cockpit-automobile/sauvegarde@1';
 const NOM_COFFRE = /^[a-f0-9]{64}(\.page\d+\.png|\.[a-z0-9]{1,5})?$/;
-const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+const sha256 = (b: Uint8Array) => sha256Hex(b);
 
 export interface Manifest {
   format: string;
@@ -23,7 +22,7 @@ export interface Manifest {
   fichiers: { chemin: string; sha256: string; octets: number }[];
 }
 
-export function creerSauvegarde(journal: Journal, coffre: string, maintenant: string): Uint8Array {
+export function creerSauvegarde(journal: Journal, coffre: Depot, maintenant: string): Uint8Array {
   const contenu: Record<string, Uint8Array> = {};
   const fichiers: Manifest['fichiers'] = [];
   const ajouter = (chemin: string, octets: Uint8Array) => {
@@ -32,8 +31,9 @@ export function creerSauvegarde(journal: Journal, coffre: string, maintenant: st
   };
   const entrees = journal.toutes();
   ajouter('journal.jsonl', new TextEncoder().encode(entrees.map((e) => JSON.stringify(e)).join('\n')));
-  for (const f of existsSync(coffre) ? readdirSync(coffre).filter((x) => NOM_COFFRE.test(x)).sort() : []) {
-    ajouter(`coffre/${f}`, new Uint8Array(readFileSync(path.join(coffre, f))));
+  for (const f of coffre.noms().filter((x) => NOM_COFFRE.test(x))) {
+    const octets = coffre.lire(f);
+    if (octets) ajouter(`coffre/${f}`, octets);
   }
   const manifest: Manifest = { format: FORMAT_SAUVEGARDE, creeLe: maintenant, versionCatalogue: VERSION_CATALOGUE, nbEntrees: entrees.length, fichiers };
   contenu['manifest.json'] = new TextEncoder().encode(JSON.stringify(manifest, null, 2));
@@ -83,7 +83,7 @@ export function lireSauvegarde(zip: Uint8Array): { manifest: Manifest; entrees: 
 }
 
 /** Restaure une sauvegarde vérifiée dans un espace vide. */
-export function restaurerSauvegarde(journal: Journal, coffre: string, zip: Uint8Array): { nbEntrees: number; nbFichiers: number; creeLe: string } {
+export function restaurerSauvegarde(journal: Journal, coffre: Depot, zip: Uint8Array): { nbEntrees: number; nbFichiers: number; creeLe: string } {
   if (journal.toutes().length) throw new SauvegardeInvalide("La restauration ne se fait que dans un espace vide, pour ne rien écraser.");
   const { manifest, entrees, fichiers } = lireSauvegarde(zip);
   try {
@@ -94,7 +94,7 @@ export function restaurerSauvegarde(journal: Journal, coffre: string, zip: Uint8
   let n = 0;
   for (const [chemin, octets] of fichiers) {
     if (!chemin.startsWith('coffre/')) continue;
-    writeFileSync(path.join(coffre, chemin.slice(7)), octets);
+    coffre.ecrire(chemin.slice(7), octets);
     n++;
   }
   return { nbEntrees: entrees.length, nbFichiers: n, creeLe: manifest.creeLe };
