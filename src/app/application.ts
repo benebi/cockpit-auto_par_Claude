@@ -641,6 +641,14 @@ export class ApplicationCommune {
     return this.verifierEffacement(r, 1);
   }
 
+  /** Abandonne un document tout juste importé : effacé, avec le véhicule qu'il avait seul fait proposer. */
+  abandonnerImport(documentId: string) {
+    const d = this.cockpit.etat().documents.get(documentId);
+    if (!d || d.efface) throw new ErreurUtilisateur('Document introuvable ou déjà retiré.');
+    const r = this.cockpit.abandonnerDocument(documentId);
+    return { ...this.verifierEffacement(r, 1), vehiculesRetires: r.vehiculesRetires };
+  }
+
   /** Supprime un véhicule et efface définitivement tous ses documents. */
   supprimerVehicule(vehiculeId: string) {
     this.verifierVehicule(vehiculeId);

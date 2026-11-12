@@ -525,6 +525,7 @@ export const api = {
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
   restaurer: (fichier: File) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
+  abandonnerImport: (id: string) => post<RapportEffacement & { vehiculesRetires: string[] }>(`/documents/${id}/abandonner`),
   effacerDocument: (id: string) => post<RapportEffacement>(`/documents/${id}/effacer`, { confirmation: true }),
   supprimerVehicule: (id: string) => post<RapportEffacement>(`/vehicules/${id}/supprimer`, { confirmation: 'SUPPRIMER' }),
   attente: () => requete<Attente>('/attente'),

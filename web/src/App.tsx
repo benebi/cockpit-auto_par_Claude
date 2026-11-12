@@ -139,7 +139,6 @@ interface SpeechReco { lang: string; start(): void; onresult: (e: { results: { [
 
 function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { suivis: SuiviImport[]; enCours: boolean; arreter: () => void; fermer: () => void; aller: (p: string) => void; ajouter: () => void }) {
   const { ouvrirDocument, rafraichir, notifier } = useApp();
-  const [annule, setAnnule] = useState(false);
   const traites = suivis.filter((s) => s.etape === 'fini' || s.etape === 'erreur').length;
   const aImporter = suivis.filter((s) => s.etape !== 'ignore').length;
   const fini = !enCours;
@@ -151,26 +150,42 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
   const ignores = suivis.filter((s) => s.etape === 'ignore').length;
   const nonTraites = suivis.filter((s) => s.etape === 'attente').length;
   const infos = res.filter((r) => !r.doublon).reduce((t, r) => t + r.nbAppliques + r.nbProposes, 0);
-  const lots = res.filter((r) => r.lotId && !r.doublon).map((r) => r.lotId!);
   const grand = suivis.length > 6;
   const boite = useRef<HTMLDivElement>(null);
   useDialogue(boite, true, fini ? fermer : undefined);
 
-  const toutAnnuler = async () => {
-    for (const id of lots) await api.annulerLot(id);
-    setAnnule(true);
-    notifier({ type: 'info', titre: `${lots.length} import${lots.length > 1 ? 's' : ''} annulé${lots.length > 1 ? 's' : ''}`, texte: 'Les documents restent dans le journal ; leurs informations ne sont plus prises en compte.' });
+  // « Retirer » : le document est abandonné pour de bon (lecture ratée, mauvais fichier), sans rien laisser derrière lui.
+  const [retires, setRetires] = useState<Set<string>>(new Set());
+  const retirer = async (documentIds: string[]) => {
+    const faits: string[] = [];
+    try {
+      for (const id of documentIds) {
+        if (retires.has(id)) continue;
+        await api.abandonnerImport(id);
+        faits.push(id);
+      }
+    } catch (e) {
+      notifier({ type: 'danger', titre: 'Retrait impossible', texte: (e as Error).message });
+    }
+    if (!faits.length) return;
+    const tous = new Set([...retires, ...faits]);
+    setRetires(tous);
+    notifier({ type: 'info', titre: faits.length > 1 ? `${faits.length} documents retirés` : 'Document retiré', texte: 'Rien n’a été gardé : vous pouvez reprendre la photo.' });
     rafraichir();
+    if (documentsImportes.every((id) => tous.has(id))) fermer();
   };
+  const documentsImportes = res.filter((r) => !r.doublon).map((r) => r.documentId);
+  const annule = documentsImportes.length > 0 && documentsImportes.every((id) => retires.has(id));
+  const toutAnnuler = () => retirer(documentsImportes);
 
   // Un véhicule nouveau est apparu (premier document, ou plaque inconnue) : on le propose tout de suite, prérempli.
   const [detail, setDetail] = useState(false);
-  const nouveau = fini && !annule ? res.find((r): r is ResultatImport & { vehicule: ResumeVehicule } => !r.doublon && !!r.vehicule?.nouveau && !r.vehicule.confirme) : undefined;
+  const nouveau = fini && !annule ? res.find((r): r is ResultatImport & { vehicule: ResumeVehicule } => !r.doublon && !retires.has(r.documentId) && !!r.vehicule?.nouveau && !r.vehicule.confirme) : undefined;
   if (nouveau && !detail) {
     return (
       <div className="voile modale-centre">
         <div ref={boite} className="modale" role="dialog" aria-modal="true" aria-labelledby="titre-import" tabIndex={-1}>
-          <SuitePremierDocument resultat={nouveau} ajouter={ajouter} accueil={() => aller('cockpit')} fermer={fermer} />
+          <SuitePremierDocument resultat={nouveau} ajouter={ajouter} accueil={() => aller('cockpit')} fermer={fermer} retirer={() => retirer([nouveau.documentId])} />
           {suivis.length > 1 && <div className="suite-doc"><button className="lien petit" onClick={() => setDetail(true)}>Détail des {aImporter} documents importés</button></div>}
         </div>
       </div>
@@ -201,8 +216,8 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
             </p>
             <div className="actions-recap">
               {enAttente > 0 && <button className="bouton petit primaire" onClick={() => { fermer(); aller('validation'); }}>Valider les {enAttente} document{enAttente > 1 ? 's' : ''} en attente</button>}
-              {lots.length > 1 && !annule && <button className="bouton petit" onClick={() => void toutAnnuler()}>Annuler tout cet import</button>}
-              {annule && <span className="badge">Import annulé</span>}
+              {documentsImportes.length > 1 && !annule && <button className="bouton petit" onClick={() => void toutAnnuler()}>Retirer tout cet import</button>}
+              {annule && <span className="badge">Import retiré</span>}
             </div>
           </div>
         )}
@@ -229,7 +244,7 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
                   {!s.resultat.doublon && <> · {s.resultat.nbAppliques} appliquée{s.resultat.nbAppliques > 1 ? 's' : ''}, {s.resultat.nbProposes} à vérifier</>}
                   <div className="ligne" style={{ marginTop: 6 }}>
                     <button className="bouton petit" onClick={() => ouvrirDocument(s.resultat!.documentId)}>Voir les preuves</button>
-                    {s.resultat.lotId && !s.resultat.doublon && !annule && <button className="bouton discret petit" onClick={async () => { await api.annulerLot(s.resultat!.lotId!); rafraichir(); }}>Annuler</button>}
+                    {!s.resultat.doublon && (retires.has(s.resultat.documentId) ? <span className="badge">Retiré</span> : <button className="bouton discret petit" onClick={() => void retirer([s.resultat!.documentId])} title="Lecture ratée ou mauvais fichier : le document est retiré sans rien laisser">Retirer</button>)}
                   </div>
                 </div>
               )}

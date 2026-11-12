@@ -715,3 +715,4 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .plaque-mini { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; border: 1.5px solid currentColor; border-radius: 4px; padding: 0 5px; }
 @keyframes suite-apparait { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .suite-doc-icone { animation: none; } }
+.suite-doc-liens { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; }

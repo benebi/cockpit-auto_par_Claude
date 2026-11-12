@@ -79,3 +79,25 @@ describe('premier document : le véhicule est proposé tout de suite', () => {
     expect(() => app.identifierVehicule(r.vehiculeId!, '#')).toThrow(/Plaque illisible/);
   });
 });
+
+describe('retirer un document mal lu', () => {
+  it("ne laisse rien : ni document, ni véhicule proposé, et la même photo peut être réimportée", async () => {
+    const { app, importer } = application({ 'flou.jpg': 'FACTURE\nDate : 18/O6/2026\nTotal TTC : 4l2 € illisible' });
+    const r = await importer('flou.jpg');
+    expect(app.vehicules()).toHaveLength(1);
+    const rapport = app.abandonnerImport(r.documentId);
+    expect(rapport.vehiculesRetires).toEqual([r.vehiculeId]);
+    expect(app.vehicules()).toHaveLength(0);
+    const r2 = await importer('flou.jpg');
+    expect(r2.doublon).toBe(false);
+  });
+
+  it("garde le véhicule s'il a d'autres documents", async () => {
+    const { app, importer } = application({ 'avis.jpg': contravention, 'flou.jpg': 'illisible' });
+    const r = await importer('avis.jpg');
+    app.identifierVehicule(r.vehiculeId!, 'FG-417-RM');
+    const r2 = await importer('flou.jpg');
+    expect(app.abandonnerImport(r2.documentId).vehiculesRetires).toEqual([]);
+    expect(app.vehicules()).toHaveLength(1);
+  });
+});

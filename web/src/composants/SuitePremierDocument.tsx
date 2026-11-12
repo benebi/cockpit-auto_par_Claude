@@ -12,11 +12,13 @@ const nom = (v: Pick<ResumeVehicule, 'marque' | 'modele'>) => [v.marque, v.model
  * il est considéré comme le vôtre, « à l'étude avant achat » reste une option discrète.
  * Ensuite : ajouter un autre document, ou aller à l'accueil.
  */
-export function SuitePremierDocument({ resultat, ajouter, accueil, fermer }: {
+export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retirer }: {
   resultat: ResultatImport & { vehicule: ResumeVehicule };
   ajouter: () => void;
   accueil: () => void;
   fermer: () => void;
+  /** Lecture ratée : le document est retiré sans rien laisser. */
+  retirer: () => Promise<void>;
 }) {
   const { rafraichir, notifier, ouvrirDocument } = useApp();
   const v = resultat.vehicule;
@@ -98,7 +100,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer }: {
       </label>
       {v.plaque && <p className="petit second" style={{ margin: 0 }}>Vérifiez la plaque : touchez-la pour la corriger.</p>}
       {(v.marque || v.modele || v.vin) && (
-        <p className="suite-doc-texte">{nom(v)}{v.vin ? <span className="petit second"> · VIN {v.vin}</span> : null}</p>
+        <p className="suite-doc-texte">{nom(v)}{v.vin ? <span className="petit second">{nom(v) ? " · " : ""}VIN {v.vin}</span> : null}</p>
       )}
       {erreur && <p className="petit" style={{ color: 'var(--danger)', margin: 0 }}>{erreur}</p>}
       <div className="suite-doc-actions">
@@ -110,7 +112,10 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer }: {
         <input type="checkbox" checked={etude} onChange={(e) => setEtude(e.target.checked)} />
         Je l’étudie avant de l’acheter (achat d’occasion)
       </label>
-      <button type="button" className="lien petit second" onClick={() => void nePasCreer()}>Ne pas créer de véhicule</button>
+      <div className="suite-doc-liens">
+        <button type="button" className="lien petit second" onClick={() => void retirer()}>Lecture ratée ? Retirer ce document</button>
+        <button type="button" className="lien petit second" onClick={() => void nePasCreer()}>Garder le document sans véhicule</button>
+      </div>
     </form>
   );
 }

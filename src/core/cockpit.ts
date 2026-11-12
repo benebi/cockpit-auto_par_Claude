@@ -403,6 +403,21 @@ export class Cockpit {
     return { ...r, nbDocuments: docs.length };
   }
 
+  /**
+   * Abandon d'un document qu'on vient d'importer (lecture ratée, mauvais fichier) : rien n'en reste.
+   * Le document est effacé définitivement, et le véhicule qu'il avait fait proposer disparaît aussi
+   * s'il n'a aucun autre document.
+   */
+  abandonnerDocument(documentId: string): ReturnType<Cockpit['effacerDocuments']> & { vehiculesRetires: string[] } {
+    const etat = this.etat();
+    const lots = new Set([...etat.lots.values()].filter((l) => l.documentId === documentId).map((l) => l.id));
+    const crees = this.journal.toutes().flatMap((e) => (e.type === 'vehicule_cree' && lots.has(e.lotId) ? [e.vehiculeId] : []));
+    const vehiculesRetires = crees.filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && !lots.has(l.id) && l.etat !== 'annule'));
+    const r = this.effacerDocuments([documentId], "Import abandonné par l'utilisateur.");
+    for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
+    return { ...r, vehiculesRetires };
+  }
+
   /** Undo : annule tout ce qu'un document a apporté. Rien n'est effacé du journal. */
   annulerLot(lotId: string): void {
     const lot = this.etat().lots.get(lotId);
