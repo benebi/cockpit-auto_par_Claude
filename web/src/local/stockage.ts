@@ -108,6 +108,10 @@ export class StockageLocal {
   }
 
   /** Efface tout l'espace de l'appareil (réinitialisation demandée par l'utilisateur). */
+  static effacerSansOuvrir(): Promise<void> {
+    return new Promise<void>((ok, ko) => { const r = indexedDB.deleteDatabase(BASE); r.onsuccess = () => ok(); r.onerror = () => ko(r.error); r.onblocked = () => ok(); });
+  }
+
   async toutEffacer(): Promise<void> {
     await this.file;
     this.db.close();

@@ -1,0 +1,103 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { Camera, Download, FileUp, Loader2, LogOut, Trash2, X } from 'lucide-react';
+import { api, APPAREIL, texteRapportCourt } from '../api';
+import { useApp } from '../contexte';
+import { useDialogue } from './communs';
+
+/** Feuille qui monte du bas de l'écran sur téléphone (fenêtre centrée sur ordinateur). */
+export function Feuille({ titre, fermer, children }: { titre: string; fermer: () => void; children: ReactNode }) {
+  const boite = useRef<HTMLDivElement>(null);
+  useDialogue(boite, true, fermer);
+  return (
+    <div className="voile voile-feuille" onClick={(e) => { if (e.target === e.currentTarget) fermer(); }}>
+      <div ref={boite} className="feuille" role="dialog" aria-modal="true" aria-label={titre}>
+        <div className="feuille-poignee" aria-hidden="true" />
+        <div className="feuille-entete">
+          <h2>{titre}</h2>
+          <button className="bouton fermer-feuille" onClick={fermer} aria-label="Fermer"><X size={18} /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Choix d'ajout : scanner avec l'appareil photo, ou choisir une photo ou un fichier déjà sur l'appareil. */
+export function FeuilleAjout({ titre = 'Ajouter un document', aide, photographier, choisir, fermer }: { titre?: string; aide?: string; photographier: () => void; choisir: () => void; fermer: () => void }) {
+  return (
+    <Feuille titre={titre} fermer={fermer}>
+      {aide && <p className="second feuille-aide">{aide}</p>}
+      <div className="feuille-choix">
+        <button className="choix-grand primaire" onClick={() => { fermer(); photographier(); }}>
+          <span className="choix-icone"><Camera size={24} /></span>
+          <span><strong>Scanner avec l’appareil photo</strong><span className="petit">Carte grise, facture, ticket, contrôle technique…</span></span>
+        </button>
+        <button className="choix-grand" onClick={() => { fermer(); choisir(); }}>
+          <span className="choix-icone"><FileUp size={24} /></span>
+          <span><strong>Choisir une photo ou un PDF</strong><span className="petit">Déjà dans la galerie, les fichiers ou reçu par e-mail</span></span>
+        </button>
+      </div>
+    </Feuille>
+  );
+}
+
+/** Suppression d'un véhicule : conséquences dites clairement, copie proposée, puis confirmation en un geste. */
+export function FeuilleSuppression({ vehicule, fermer, apres }: { vehicule: { id: string; nom: string; demo?: boolean }; fermer: () => void; apres?: () => void }) {
+  const { rafraichir, notifier } = useApp();
+  const [enCours, setEnCours] = useState(false);
+  const supprimer = async () => {
+    setEnCours(true);
+    try {
+      const r = await api.supprimerVehicule(vehicule.id);
+      notifier({ type: r.verifie ? 'ok' : 'danger', titre: `${vehicule.nom} supprimé`, texte: texteRapportCourt(r) });
+      fermer();
+      apres?.();
+      rafraichir();
+    } catch (err) {
+      notifier({ type: 'danger', titre: 'Suppression impossible', texte: (err as Error).message });
+      setEnCours(false);
+    }
+  };
+  return (
+    <Feuille titre={`Supprimer ${vehicule.nom} ?`} fermer={fermer}>
+      <p className="second feuille-aide">
+        {vehicule.demo
+          ? 'Ce véhicule de démonstration et ses documents fictifs seront retirés.'
+          : `Le véhicule et tous ses documents seront effacés définitivement de ${APPAREIL} : photos, texte lu, informations et notes. Cette action ne peut pas être annulée.`}
+      </p>
+      {!vehicule.demo && (
+        <a className="bouton feuille-bouton" href={`/api/vehicules/${vehicule.id}/export?mode=complet`} download><Download size={16} /> Garder une copie avant (ZIP)</a>
+      )}
+      <button className="bouton danger-plein feuille-bouton" onClick={() => void supprimer()} disabled={enCours}>
+        {enCours ? <Loader2 size={16} className="tourne" /> : <Trash2 size={16} />} Supprimer définitivement
+      </button>
+      <button className="bouton feuille-bouton" onClick={fermer}>Annuler</button>
+    </Feuille>
+  );
+}
+
+/** Quitter la démonstration : efface tout et revient à l'accueil pour commencer avec sa propre voiture. */
+export function FeuilleQuitterDemo({ fermer }: { fermer: () => void }) {
+  const { notifier } = useApp();
+  const [enCours, setEnCours] = useState(false);
+  const quitter = async () => {
+    setEnCours(true);
+    try {
+      await api.toutEffacer();
+      window.location.hash = '';
+      window.location.reload();
+    } catch (err) {
+      notifier({ type: 'danger', titre: 'Effacement impossible', texte: (err as Error).message });
+      setEnCours(false);
+    }
+  };
+  return (
+    <Feuille titre="Quitter la démo ?" fermer={fermer}>
+      <p className="second feuille-aide">Tout est effacé : les voitures fictives et ce que vous avez ajouté pendant la démo. Vous revenez à l’accueil pour ajouter votre propre voiture.</p>
+      <button className="bouton primaire feuille-bouton" onClick={() => void quitter()} disabled={enCours}>
+        {enCours ? <Loader2 size={16} className="tourne" /> : <LogOut size={16} />} Quitter la démo et commencer
+      </button>
+      <button className="bouton feuille-bouton" onClick={fermer}>Rester dans la démo</button>
+    </Feuille>
+  );
+}

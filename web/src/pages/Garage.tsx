@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BatteryCharging, CalendarClock, CalendarRange, Car, Fuel, Gauge, Inbox, Plus, Wallet } from 'lucide-react';
-import { api, dateFr, euros, kmFr, type VehiculeGarage } from '../api';
+import { AlertTriangle, BatteryCharging, CalendarClock, CalendarRange, Camera, Car, Fuel, Gauge, Inbox, Plus, Trash2, Wallet } from 'lucide-react';
+import { api, dateFr, enDemo, euros, kmFr, type VehiculeGarage } from '../api';
+import { FeuilleAjout, FeuilleSuppression } from '../composants/Feuilles';
 import { useApp } from '../contexte';
 import { BadgeGravite, Delai } from '../composants/communs';
 import { PastilleCritair } from '../composants/Critair';
 import { CarteRappels } from '../composants/Rappels';
 
 /** Tous les véhicules d'un coup d'œil, triés par urgence de leur action prioritaire. */
-export function PageGarage({ choisir, importer }: { choisir: (id: string) => void; importer: () => void }) {
+export function PageGarage({ choisir, importer, photographier }: { choisir: (id: string) => void; importer: () => void; photographier: () => void }) {
   const { version } = useApp();
   const [liste, setListe] = useState<VehiculeGarage[] | null>(null);
+  const [ajout, setAjout] = useState(false);
+  const [aSupprimer, setASupprimer] = useState<{ id: string; nom: string } | null>(null);
+  const nom = (v: VehiculeGarage) => [v.marque, v.modele].filter(Boolean).join(' ') || v.plaque || 'ce véhicule';
   useEffect(() => {
     api.garage().then(setListe).catch(() => setListe([]));
   }, [version]);
@@ -30,7 +34,8 @@ export function PageGarage({ choisir, importer }: { choisir: (id: string) => voi
       <CarteRappels choisir={choisir} />
       <div className="grille-garage">
         {tries.map((v) => (
-          <button key={v.id} className="carte carte-vehicule" onClick={() => choisir(v.id)}>
+          <div key={v.id} className="vehicule-garage">
+          <button className="carte carte-vehicule" onClick={() => choisir(v.id)}>
             <div className="ligne-espacee">
               <div className="ligne" style={{ minWidth: 0 }}>
                 <div className="icone-vehicule">{v.energie === 'EL' ? <BatteryCharging size={20} /> : <Car size={20} />}</div>
@@ -59,13 +64,17 @@ export function PageGarage({ choisir, importer }: { choisir: (id: string) => voi
               <span><Fuel size={13} /> {v.consommation ? `${v.consommation.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${v.consommation.unite}/100 km` : 'consommation inconnue'}</span>
             </div>
           </button>
+          <button className="bouton supprimer-vehicule" onClick={() => setASupprimer({ id: v.id, nom: nom(v) })} aria-label={`Supprimer ${nom(v)}`}><Trash2 size={15} /> Supprimer</button>
+          </div>
         ))}
-        <button className="carte carte-vehicule ajout" onClick={importer}>
-          <Plus size={22} />
+        <button className="carte carte-vehicule ajout" onClick={() => setAjout(true)}>
+          <span className="ajout-rond"><Plus size={24} /></span>
           <strong>Ajouter un véhicule</strong>
-          <span className="petit muet">Déposez sa carte grise ou une facture : le véhicule est proposé automatiquement.</span>
+          <span className="petit muet"><Camera size={13} style={{ verticalAlign: '-2px' }} /> Scannez sa carte grise : la voiture est créée toute seule.</span>
         </button>
       </div>
+      {ajout && <FeuilleAjout titre="Ajouter un véhicule" aide="Scannez sa carte grise (ou une facture) : la voiture est proposée automatiquement, vous la confirmez ensuite." photographier={photographier} choisir={importer} fermer={() => setAjout(false)} />}
+      {aSupprimer && <FeuilleSuppression vehicule={{ ...aSupprimer, demo: enDemo() }} fermer={() => setASupprimer(null)} />}
     </div>
   );
 }

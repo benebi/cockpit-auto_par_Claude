@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
-import { api, APPAREIL, LOCAL, type Vehicule } from './api';
+import { BookOpenText, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { api, APPAREIL, enDemo, LOCAL, type Vehicule } from './api';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
 import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
@@ -24,6 +24,7 @@ import { PageComparer } from './pages/Comparer';
 import { PageAteliers } from './pages/Ateliers';
 import { PageAgenda } from './pages/Agenda';
 import { surveillerEcheances, verifierEcheances } from './notifications';
+import { FeuilleAjout, FeuilleQuitterDemo } from './composants/Feuilles';
 
 const PAGES = [
   { cle: 'garage', libelle: 'Mon garage', icone: Warehouse },
@@ -258,9 +259,9 @@ function BasculeTheme() {
 }
 
 const ETAPES_ACCUEIL = [
-  { icone: Camera, titre: 'Une photo', texte: 'carte grise, facture, ticket…' },
-  { icone: Sparkles, titre: 'L’appli range tout', texte: 'dates, km, montants, avec la preuve.' },
-  { icone: CalendarDays, titre: 'Elle vous prévient', texte: 'contrôle technique, entretien…' },
+  { icone: Camera, titre: 'Une photo' },
+  { icone: Sparkles, titre: 'L’appli range tout' },
+  { icone: CalendarDays, titre: 'Elle vous prévient' },
 ] as const;
 
 function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { photographier: () => void; importer: () => void; importerDossier: () => void; appareilPhoto: boolean }) {
@@ -281,25 +282,39 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
       </div>
       <h1>Votre voiture,<br />sans la paperasse</h1>
       <p className="accueil-accroche">Prenez vos papiers en photo. L’appli s’occupe du reste.</p>
+      <div className="accueil-tuiles">
+        {appareilPhoto ? (
+          <button className="accueil-tuile" onClick={photographier}>
+            <span className="accueil-tuile-icone"><Camera size={28} /></span>
+            <strong>Photographier un document</strong>
+            <span className="petit">avec l’appareil photo</span>
+          </button>
+        ) : (
+          <button className="accueil-tuile" onClick={importerDossier}>
+            <span className="accueil-tuile-icone"><FolderOpen size={28} /></span>
+            <strong>Choisir un dossier</strong>
+            <span className="petit">tous ses documents d’un coup</span>
+          </button>
+        )}
+        <button className="accueil-tuile" onClick={importer}>
+          <span className="accueil-tuile-icone"><Upload size={28} /></span>
+          <strong>Charger un document</strong>
+          <span className="petit">depuis la galerie ou les fichiers</span>
+        </button>
+      </div>
+      <p className="accueil-indice">Carte grise, facture d’entretien, contrôle technique, ticket de carburant… L’appli reconnaît le document toute seule.</p>
       <ol className="accueil-etapes">
-        {ETAPES_ACCUEIL.map(({ icone: Icone, titre, texte }, i) => (
+        {ETAPES_ACCUEIL.map(({ icone: Icone, titre }, i) => (
           <li key={titre} style={{ animationDelay: `${120 + i * 120}ms` }}>
-            <span className="accueil-pastille"><Icone size={20} /></span>
-            <span><strong>{titre}</strong> <span className="second">{texte}</span></span>
+            <span className="accueil-pastille"><Icone size={18} /></span>
+            <span className="petit">{titre}</span>
           </li>
         ))}
       </ol>
-      <div className="accueil-actions">
-        <button className="bouton primaire accueil-principal" onClick={appareilPhoto ? photographier : importer}>
-          {appareilPhoto ? <Camera size={20} /> : <Upload size={20} />} {appareilPhoto ? 'Photographier ma carte grise' : 'Ajouter ma carte grise'}
-        </button>
-        <button className="bouton accueil-secondaire" onClick={() => void essayer()} disabled={demo}>
-          {demo ? <Loader2 size={18} className="tourne" /> : <Car size={18} />} Essayer avec une voiture de démo
-        </button>
-      </div>
       <div className="accueil-liens">
-        <button className="lien" onClick={importer}>{appareilPhoto ? 'Choisir une photo ou un PDF' : 'Choisir des fichiers'}</button>
-        {!appareilPhoto && <button className="lien" onClick={importerDossier}>Choisir un dossier</button>}
+        <button className="lien" onClick={() => void essayer()} disabled={demo}>
+          {demo ? <Loader2 size={15} className="tourne" /> : <Car size={15} />} Essayer avec une voiture de démo
+        </button>
         <BoutonRestaurer />
       </div>
       <p className="accueil-confiance"><span aria-hidden="true">🔒</span> Tout reste sur {APPAREIL}. Rien n’est envoyé.</p>
@@ -352,6 +367,8 @@ export function App() {
   const aller = useCallback((p: string) => { window.location.hash = `/${p}`; }, []);
   // Téléphone : la navigation complète s'ouvre en panneau depuis la barre du bas, et se referme au changement de page.
   const [menuOuvert, setMenuOuvert] = useState(false);
+  const [feuilleAjout, setFeuilleAjout] = useState(false);
+  const [quitterDemo, setQuitterDemo] = useState(false);
   useEffect(() => setMenuOuvert(false), [page]);
   const navigation = useRef<HTMLElement>(null);
   useDialogue(navigation, menuOuvert, () => setMenuOuvert(false));
@@ -402,7 +419,7 @@ export function App() {
     if (page === 'comparer') return <PageComparer vehicules={vehicules ?? []} choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} />;
     if (page === 'agenda') return <PageAgenda vehicules={vehicules ?? []} choisir={(id, p) => { setVehiculeId(id); aller(p); }} />;
     if (page === 'ateliers') return <PageAteliers importer={choisirFichiers} />;
-    if (page === 'garage') return <PageGarage choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} importer={choisirFichiers} />;
+    if (page === 'garage') return <PageGarage choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} importer={choisirFichiers} photographier={photographier} />;
     if (!vehiculeId) return null;
     switch (page) {
       case 'historique': return <PageHistorique vehiculeId={vehiculeId} />;
@@ -471,6 +488,12 @@ export function App() {
                   {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
               </div>
+              {enDemo() && (
+                <div className="bandeau-demo" role="status">
+                  <span><strong>Mode démo</strong> · voitures et documents fictifs</span>
+                  <button className="bouton" onClick={() => setQuitterDemo(true)}><LogOut size={15} /> Quitter la démo</button>
+                </div>
+              )}
               {page !== 'decouvrir' && <BandeauDecouvrir aller={aller} />}
               {contenu()}
             </div>
@@ -479,12 +502,14 @@ export function App() {
             {([['garage', 'Garage', Warehouse], ['cockpit', 'Cockpit', Gauge]] as const).map(([cle, libelle, Icone]) => (
               <button key={cle} className={page === cle ? 'actif' : ''} aria-current={page === cle ? 'page' : undefined} onClick={() => aller(cle)}><Icone size={20} /><span>{libelle}</span></button>
             ))}
-            <button className="ajouter" onClick={choisirFichiers}><span className="rond"><Plus size={26} /></span><span>Ajouter</span></button>
+            <button className="ajouter" onClick={() => setFeuilleAjout(true)}><span className="rond"><Plus size={26} /></span><span>Ajouter</span></button>
             <button className={page === 'agenda' ? 'actif' : ''} aria-current={page === 'agenda' ? 'page' : undefined} onClick={() => aller('agenda')}><CalendarDays size={20} /><span>Agenda</span></button>
             <button onClick={() => setMenuOuvert(true)} aria-expanded={menuOuvert} aria-controls="navigation-principale"><Menu size={20} /><span>Menu{attente > 0 ? ` (${attente})` : ''}</span></button>
           </nav>
         </div>
       )}
+      {feuilleAjout && <FeuilleAjout aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={choisirFichiers} fermer={() => setFeuilleAjout(false)} />}
+      {quitterDemo && <FeuilleQuitterDemo fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} />}
       {recherche && vehicules && vehicules.length > 0 && (

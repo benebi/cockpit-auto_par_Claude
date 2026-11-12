@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Archive, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Trash2, Upload, FolderOpen } from 'lucide-react';
-import { api, APPAREIL, dateFr, texteRapport, type ControleDossier, type DocumentResume } from '../api';
+import { api, APPAREIL, dateFr, enDemo, type ControleDossier, type DocumentResume } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
 import { CartePartage } from '../composants/CartePartage';
+import { FeuilleSuppression } from '../composants/Feuilles';
 
 export function PageDossier({ vehiculeId, importer, importerDossier }: { vehiculeId: string; importer: () => void; importerDossier: () => void }) {
   const { version, ouvrirDocument } = useApp();
@@ -76,28 +77,22 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
 }
 
 function CarteSuppression({ vehiculeId, nbDocuments }: { vehiculeId: string; nbDocuments: number }) {
-  const { rafraichir, notifier } = useApp();
-  const [saisie, setSaisie] = useState('');
+  const [ouvert, setOuvert] = useState(false);
+  const [nom, setNom] = useState('ce véhicule');
+  useEffect(() => {
+    api.vehicules().then(({ vehicules }) => {
+      const v = vehicules.find((x) => x.id === vehiculeId);
+      if (v) setNom([v.marque, v.modele].filter(Boolean).join(' ') || v.plaque || 'ce véhicule');
+    }).catch(() => undefined);
+  }, [vehiculeId]);
   return (
     <div className="carte zone-danger">
       <div className="carte-titre"><h2><Trash2 size={16} /> Supprimer ce véhicule</h2></div>
       <p className="second" style={{ marginTop: 0 }}>
-        Ses {nbDocuments} document{nbDocuments > 1 ? 's' : ''} sont effacés définitivement de {APPAREIL} : originaux, texte lu, informations extraites et notes. Une vérification confirme ensuite qu'il n'en reste aucune trace. Téléchargez l'export complet avant si vous voulez garder une copie.
+        Ses {nbDocuments} document{nbDocuments > 1 ? 's' : ''} sont effacés définitivement de {APPAREIL} : originaux, texte lu, informations extraites et notes. Une vérification confirme ensuite qu'il n'en reste aucune trace.
       </p>
-      <form className="ligne" style={{ gap: 8, flexWrap: 'wrap' }} onSubmit={async (e) => {
-        e.preventDefault();
-        try {
-          const r = await api.supprimerVehicule(vehiculeId);
-          notifier({ type: r.verifie ? 'ok' : 'danger', titre: 'Véhicule supprimé', texte: texteRapport(r) });
-          window.location.hash = '/garage';
-          rafraichir();
-        } catch (err) {
-          notifier({ type: 'danger', titre: 'Suppression impossible', texte: (err as Error).message });
-        }
-      }}>
-        <input className="champ" style={{ width: 220 }} value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="Tapez SUPPRIMER" aria-label="Tapez SUPPRIMER pour confirmer" autoComplete="off" />
-        <button className="bouton danger-plein" type="submit" disabled={saisie.trim() !== 'SUPPRIMER'}><Trash2 size={14} /> Supprimer définitivement</button>
-      </form>
+      <button className="bouton danger-plein" onClick={() => setOuvert(true)}><Trash2 size={14} /> Supprimer ce véhicule…</button>
+      {ouvert && <FeuilleSuppression vehicule={{ id: vehiculeId, nom, demo: enDemo() }} fermer={() => setOuvert(false)} apres={() => { window.location.hash = '/garage'; }} />}
     </div>
   );
 }

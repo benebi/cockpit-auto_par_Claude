@@ -59,6 +59,14 @@ export function moteurLocal(): Promise<Moteur> {
   return moteur;
 }
 
+/** Supprime toute la base de l'appareil ; le moteur repart d'une base vide au prochain appel. */
+export async function effacerToutLocal(): Promise<void> {
+  const courant = moteur;
+  moteur = null;
+  if (courant) await (await courant).stockage.toutEffacer();
+  else await StockageLocal.effacerSansOuvrir();
+}
+
 /** Répond aux requêtes que le service worker relaie (images du coffre, téléchargements, pages imprimables). */
 export function servirLeServiceWorker() {
   navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {

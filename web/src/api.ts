@@ -87,8 +87,13 @@ export interface RapportEffacement { nbDocuments: number; entreesReecrites: numb
 export interface Instantane { nom: string; jour: string; creeLe: string; nbEntrees: number; octets: number }
 
 export const texteRapport = (r: RapportEffacement) =>
-  `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}, ${r.fichiersSupprimes} fichier${r.fichiersSupprimes > 1 ? 's' : ''} original${r.fichiersSupprimes > 1 ? 'aux' : ''} supprimé${r.fichiersSupprimes > 1 ? 's' : ''}, ${r.entreesReecrites} entrées du journal réécrites${r.instantanesEffaces ? `, ${r.instantanesEffaces} instantané${r.instantanesEffaces > 1 ? 's' : ''} automatique${r.instantanesEffaces > 1 ? 's' : ''} supprimé${r.instantanesEffaces > 1 ? 's' : ''} puis refait${r.instantanesEffaces > 1 ? 's' : ''} sans ce contenu` : ''}. ` +
+  `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}, ${r.fichiersSupprimes} fichier${r.fichiersSupprimes > 1 ? 's originaux' : ' original'} supprimé${r.fichiersSupprimes > 1 ? 's' : ''}, ${r.entreesReecrites} entrées du journal réécrites${r.instantanesEffaces ? `, ${r.instantanesEffaces} instantané${r.instantanesEffaces > 1 ? 's' : ''} automatique${r.instantanesEffaces > 1 ? 's' : ''} supprimé${r.instantanesEffaces > 1 ? 's' : ''} puis refait${r.instantanesEffaces > 1 ? 's' : ''} sans ce contenu` : ''}. ` +
   (r.verifie ? (r.portee === 'enregistrements' ? `Vérification : aucune trace retrouvée dans les données de l'application (${r.temoinsCherches} extraits recherchés) ; le navigateur peut garder des copies internes jusqu'à son propre nettoyage.` : `Vérification : aucune trace retrouvée dans la base (${r.temoinsCherches} extraits recherchés).`) : `Vérification : ${r.temoinsTrouves} extrait(s) et ${r.fichiersRestants} fichier(s) subsistent.`);
+
+/** Version courte pour un message éphémère : le détail reste dans le journal. */
+export const texteRapportCourt = (r: RapportEffacement) =>
+  `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}. ` +
+  (r.verifie ? 'Vérification faite : aucune trace ne reste.' : `Attention : ${r.temoinsTrouves + r.fichiersRestants} trace(s) subsistent, voir le journal.`);
 
 export interface LigneBudget { id: string; categorie: 'entretien' | 'energie' | 'assurance'; libelle: string; centimes: number | null; mois: string | null; base: 'document' | 'historique' | 'non_chiffre'; explication: string; documentId: string | null }
 export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' }
@@ -441,6 +446,10 @@ export const LOCAL = import.meta.env.VITE_LOCAL === '1';
 /** Désignation de l'appareil dans les textes : les données sont « sur ce téléphone » ou « sur cet ordinateur ». */
 export const APPAREIL = LOCAL ? 'cet appareil' : 'cet ordinateur';
 
+/** Mémorise, pour cet appareil seulement, que les données affichées sont celles de la démonstration. */
+export const enDemo = () => { try { return localStorage.getItem('demo') === '1'; } catch { return false; } };
+const marquerDemo = (oui: boolean) => { try { if (oui) localStorage.setItem('demo', '1'); else localStorage.removeItem('demo'); } catch { /* stockage indisponible */ } };
+
 const appeler = (url: string, init: RequestInit): Promise<Response> =>
   LOCAL ? import('./local/moteur').then((m) => m.moteurLocal()).then((m) => m.traiter(new Request(new URL(url, location.origin), init))) : fetch(url, init);
 
@@ -515,7 +524,22 @@ export const api = {
   confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
   corriger: (id: string, valeur: string) => post(`/assertions/${id}/corriger`, { valeur }),
   paiement: (vehiculeId: string, montant: string, date: string, justificatif: string) => post('/paiements', { vehiculeId, montant, date, justificatif }),
-  demo: () => post('/demo'),
+  demo: async () => { const r = await post('/demo'); marquerDemo(true); return r; },
+  /**
+   * Efface tout ce qui est enregistré dans l'application. Sur téléphone, la base de l'appareil est supprimée
+   * entièrement ; sur ordinateur, chaque véhicule est supprimé avec ses documents (effacement vérifié).
+   */
+  toutEffacer: async (): Promise<void> => {
+    if (LOCAL) {
+      const m = await import('./local/moteur');
+      await m.effacerToutLocal();
+    } else {
+      const { vehicules } = await requete<{ vehicules: Vehicule[] }>('/vehicules');
+      for (const v of vehicules) await post(`/vehicules/${v.id}/supprimer`, { confirmation: 'SUPPRIMER' });
+    }
+    marquerDemo(false);
+    try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ }
+  },
 };
 
 export const euros = (centimes: number, decimales = 2) =>
