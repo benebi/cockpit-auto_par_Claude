@@ -1,3 +1,5 @@
+import { vueCarnet } from '../core/carnet.js';
+import { carnetHtml } from '../carnet.js';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -201,6 +203,14 @@ export class Application {
     this.verifierVehicule(vehiculeId);
     const R = this.pack.regles;
     return vueEntretien(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), R.entretien_reperes?.composants, R.entretien_reperes?.source);
+  }
+
+  /** Carnet d'entretien imprimable : page HTML autonome, générée localement. */
+  carnet(vehiculeId: string): string {
+    this.verifierVehicule(vehiculeId);
+    const R = this.pack.regles;
+    const vue = vueCarnet(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), masquerVin, R.entretien_reperes?.composants, R.entretien_reperes?.source);
+    return carnetHtml(vue, this.tableauDeBord(vehiculeId).echeances, this.cockpit.aujourdhui());
   }
 
   controle(vehiculeId: string) {

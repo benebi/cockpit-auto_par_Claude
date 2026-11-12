@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BatteryCharging, Cog, Disc3, FileText, Info, Sofa, Wrench } from 'lucide-react';
+import { BatteryCharging, BookOpen, Cog, Disc3, ExternalLink, FileText, Info, Sofa, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { api, dateFr, kmFr, type Composant, type Entretien } from '../api';
 import { useApp } from '../contexte';
@@ -84,6 +84,17 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
         <div className="carte kpi"><div className="etiquette">À vérifier</div><div className="valeur" style={{ color: compte('a_verifier') ? 'var(--attention)' : undefined }}>{compte('a_verifier')}</div><div className="sous">recommandation, défaillance ou repère dépassé</div></div>
         <div className="carte kpi"><div className="etiquette">Interventions prouvées</div><div className="valeur">{compte('a_jour')}</div><div className="sous">organes avec au moins une facture</div></div>
         <div className="carte kpi"><div className="etiquette">Sans preuve</div><div className="valeur">{compte('inconnu')}</div><div className="sous">ajoutez les factures anciennes pour compléter</div></div>
+      </div>
+
+      <div className="carte ligne-espacee" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div className="ligne" style={{ minWidth: 0 }}>
+          <BookOpen size={18} />
+          <div>
+            <strong>Carnet d'entretien imprimable</strong>
+            <div className="petit muet">Interventions, contrôles techniques et échéances sur une page, à imprimer ou enregistrer en PDF. Des lignes vierges permettent de le compléter au garage.</div>
+          </div>
+        </div>
+        <a className="bouton" href={`/api/vehicules/${vehiculeId}/carnet.html`} target="_blank" rel="noopener"><ExternalLink size={14} /> Ouvrir le carnet</a>
       </div>
 
       <CartePneus vehiculeId={vehiculeId} />

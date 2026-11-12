@@ -116,6 +116,11 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
           res.end(app.agenda(id));
           return;
         }
+        case 'carnet.html': {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(app.carnet(id));
+          return;
+        }
         case 'dossier': return json(res, 200, app.dossier(id));
         case 'attente': return json(res, 200, app.attente(id));
         case 'export': {
