@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 32, application locale installable
+## État : phase 33, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
@@ -41,6 +41,7 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Bilan annuel imprimable** : depuis la carte Bilan (page Coûts), une page autonome à enregistrer en PDF ; postes comparés à l'année précédente, interventions, contrôles.
 - **Rapprochement bancaire** : un relevé CSV (formats français et anglais, en-têtes variés) est comparé aux factures sans paiement prouvé ; l'utilisateur confirme chaque ligne. Le relevé n'est ni écrit sur disque ni journalisé ; seul un libellé masqué est gardé pour la ligne confirmée.
 - **Agenda du garage** : calendrier mensuel de toutes les échéances des véhicules possédés (2 ans), liste accessible du mois, export .ics.
+- **Notifications locales** (sur demande, page Agenda) : échéance à 7 jours puis dépassée, une fois chacune ; seulement le libellé et le modèle du véhicule, sans plaque ; aucun service externe.
 - **Pense-bêtes** : notes datées ou à un kilométrage, dans les échéances et l'agenda ; marquées faites par vous seul, annulables.
 - **Version mobile** : la navigation reste en haut de l'écran et les colonnes s'empilent.
 - **Thème** clair, sombre ou celui du système.

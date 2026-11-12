@@ -45,3 +45,16 @@ self.addEventListener('fetch', (e) => {
   // Le reste (icônes, manifeste) : le réseau, puis le cache.
   e.respondWith(fetch(e.request).catch(() => caches.match(e.request).then((r) => r ?? Response.error())));
 });
+
+// Clic sur une notification d'échéance : on revient sur l'agenda, dans une fenêtre déjà ouverte si possible.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const cible = (e.notification.data && e.notification.data.url) || '/#/agenda';
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((fenetres) => {
+      const f = fenetres.find((c) => new URL(c.url).origin === self.location.origin);
+      if (f) return f.focus().then(() => f.navigate(cible)).catch(() => self.clients.openWindow(cible));
+      return self.clients.openWindow(cible);
+    }),
+  );
+});

@@ -23,6 +23,7 @@ import { PageDecouvrir } from './pages/Decouvrir';
 import { PageComparer } from './pages/Comparer';
 import { PageAteliers } from './pages/Ateliers';
 import { PageAgenda } from './pages/Agenda';
+import { surveillerEcheances, verifierEcheances } from './notifications';
 
 const PAGES = [
   { cle: 'garage', libelle: 'Mon garage', icone: Warehouse },
@@ -290,6 +291,9 @@ export function App() {
   const [glisse, setGlisse] = useState(false);
   const entree = useRef<HTMLInputElement>(null);
   const entreeDossier = useRef<HTMLInputElement>(null);
+  // Notifications locales des échéances proches, seulement si l'utilisateur les a activées.
+  useEffect(() => surveillerEcheances(), []);
+  useEffect(() => { if (version) void verifierEcheances().catch(() => undefined); }, [version]);
   const arretDemande = useRef(false);
   const [importEnCours, setImportEnCours] = useState(false);
   // Sélection d'un dossier entier : attribut non standard, posé hors de React.

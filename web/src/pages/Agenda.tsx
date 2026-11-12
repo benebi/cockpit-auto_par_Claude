@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Bell, BellOff, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { activerNotifications, desactiverNotifications, notificationsActives, permission } from '../notifications';
 import { api, dateFr, type Rappel, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { Vide } from '../composants/communs';
@@ -91,6 +92,8 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
         )}
       </div>
 
+      <CarteNotifications />
+
       <div className="carte">
         <div className="carte-titre"><h2>Échéances de {nomMois(courant)}</h2><span className="muet petit">{duMois.length}</span></div>
         {!duMois.length && <p className="muet" style={{ margin: 0 }}>Rien ce mois-ci.</p>}
@@ -107,6 +110,35 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
           ))}
         </ul>
       </div>
+    </div>
+  );
+}
+
+/** Activation des notifications sur cet ordinateur : opt-in explicite, réversible, sans service externe. */
+function CarteNotifications() {
+  const { notifier } = useApp();
+  const [actives, setActives] = useState(notificationsActives());
+  const p = permission();
+  if (p === 'indisponible') return null;
+  return (
+    <div className="carte ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ flex: '1 1 320px' }}>
+        <h2 className="ligne" style={{ margin: 0, fontSize: 15 }}>{actives ? <Bell size={16} /> : <BellOff size={16} />} Me prévenir sur cet ordinateur</h2>
+        <p className="second petit" style={{ margin: '4px 0 0' }}>
+          {p === 'denied'
+            ? "Les notifications sont bloquées pour ce site dans le navigateur : autorisez-les dans les réglages du site (icône à gauche de l'adresse), puis revenez ici."
+            : "Une notification quand une échéance arrive dans les 7 jours, puis si elle est dépassée. Elle ne montre que l'échéance et le modèle du véhicule, sans plaque ; rien ne passe par Internet. La vérification a lieu à l'ouverture de l'application, puis toutes les 6 heures tant qu'elle reste ouverte."}
+        </p>
+      </div>
+      {actives ? (
+        <button className="bouton" onClick={() => { desactiverNotifications(); setActives(false); }}><BellOff size={14} /> Désactiver</button>
+      ) : (
+        <button className="bouton primaire" disabled={p === 'denied'} onClick={async () => {
+          const ok = await activerNotifications();
+          setActives(ok);
+          notifier(ok ? { type: 'ok', titre: 'Notifications activées', texte: 'Les échéances proches s’afficheront sur cet ordinateur.' } : { type: 'attention', titre: 'Notifications non autorisées', texte: 'Le navigateur a refusé ; rien ne change.' });
+        }}><Bell size={14} /> Activer</button>
+      )}
     </div>
   );
 }
