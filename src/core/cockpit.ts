@@ -418,11 +418,21 @@ export class Cockpit {
     return { ...r, vehiculesRetires };
   }
 
-  /** Undo : annule tout ce qu'un document a apporté. Rien n'est effacé du journal. */
-  annulerLot(lotId: string): void {
-    const lot = this.etat().lots.get(lotId);
+  /**
+   * Undo : annule tout ce qu'un document a apporté. Rien n'est effacé du journal.
+   * Si ce document avait fait créer un véhicule qui ne repose sur rien d'autre, le véhicule part avec lui :
+   * sinon il resterait un « Véhicule » vide, et le bouton Annuler semblerait ne rien faire.
+   */
+  annulerLot(lotId: string): { vehiculesRetires: string[] } {
+    const etat = this.etat();
+    const lot = etat.lots.get(lotId);
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
+    if (lot.etat === 'annule') return { vehiculesRetires: [] };
+    const crees = this.journal.toutes().flatMap((e) => (e.type === 'vehicule_cree' && e.lotId === lotId ? [e.vehiculeId] : []));
+    const vehiculesRetires = crees.filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && l.id !== lotId && l.etat !== 'annule'));
     this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'annule', motif: "Annulé par l'utilisateur." });
+    for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
+    return { vehiculesRetires };
   }
 
   confirmerAssertion(assertionId: string): void {

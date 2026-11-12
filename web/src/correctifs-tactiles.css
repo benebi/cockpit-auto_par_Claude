@@ -1,0 +1,16 @@
+/*
+ * Correctifs trouvés par les tests téléphone (e2e/mise-en-page.e2e.ts).
+ * Chaque règle répond à un défaut mesuré ; le test correspondant échoue si elle disparaît.
+ */
+
+/* Barre du bas fixe : ce qu'on fait défiler jusqu'à l'écran (focus, ancre, lien « voir ») s'arrête au-dessus d'elle. */
+@media (max-width: 820px) {
+  html { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); scroll-padding-top: 12px; }
+}
+
+/* Écran tactile : Safari iOS agrandit toute la page quand on touche un champ de moins de 16 px. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea { font-size: 16px; }
+  /* Bascule de thème du menu : boutons de 24 px de haut, trop petits pour un doigt. */
+  .bascule-theme button { min-height: 44px; min-width: 44px; }
+}

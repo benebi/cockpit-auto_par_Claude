@@ -112,7 +112,7 @@ export interface EvenementChronologie {
   etat: string;
 }
 
-const TITRES: Record<string, string> = {
+export const TITRES: Record<string, string> = {
   carte_grise: 'Carte grise',
   facture: 'Facture',
   devis: 'Devis',

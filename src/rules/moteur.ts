@@ -4,7 +4,7 @@ import { composantsDe, vueEntretien, type RepereEntretien } from '../core/compos
 import type { DemarcheVue } from '../core/demarches.js';
 import { vuePneus, type ReglesPneus } from '../core/pneus.js';
 import { libelleMesureFrein, vueFreins, type ReglesFreins } from '../core/freins.js';
-import { chronologie, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
+import { chronologie, TITRES, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
 
 /** Nature de l'information présentée : l'application l'affiche toujours. */
 export type NatureConseil = 'regle_officielle' | 'recommandation_constructeur' | 'conseil_preventif' | 'observation_utilisateur' | 'donnees';
@@ -408,6 +408,11 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     couts,
     dernieres: recents.map((l) => {
       const e = evts.find((x) => x.lotId === l.id);
+      // Un document annulé garde son nom (« Carte grise annulée »), jamais un « Document · date inconnue » anonyme.
+      if (l.etat === 'annule') {
+        const type = etat.documents.get(l.documentId)?.type ?? 'inconnu';
+        return { titre: `${TITRES[type] ?? 'Document'} · annulé`, date: null, explication: 'Tout ce que ce document avait apporté est retiré.', lotId: l.id, etat: l.etat };
+      }
       return { titre: e?.titre ?? 'Document', date: e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat };
     }),
     manques,

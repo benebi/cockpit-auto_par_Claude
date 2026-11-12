@@ -1,0 +1,43 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * Tests de bout en bout de la version téléphone, dans de vrais moteurs de navigateur :
+ * - « android » : Chromium avec le profil Pixel 7 (écran, tactile, user agent Chrome Android) ;
+ * - « iphone »  : WebKit (le moteur de Safari) avec le profil iPhone 14.
+ * L'application construite (npm run build:telephone) est servie par vite preview, comme en production.
+ * PROJETS=android limite aux projets disponibles (par exemple sans WebKit installé).
+ */
+const PORT = 4173;
+const tous = [
+  { name: 'android', use: { ...devices['Pixel 7'] } },
+  { name: 'iphone', use: { ...devices['iPhone 14'] } },
+];
+const voulus = process.env.PROJETS?.split(',');
+
+export default defineConfig({
+  testDir: 'e2e',
+  testMatch: '**/*.e2e.ts',
+  outputDir: 'e2e/resultats',
+  timeout: 90_000,
+  expect: { timeout: 10_000 },
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  workers: process.env.CI ? 2 : undefined,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'e2e/rapport' }], ['github']] : [['list']],
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    locale: 'fr-FR',
+    timezoneId: 'Europe/Paris',
+    trace: 'off',
+    screenshot: 'only-on-failure',
+    serviceWorkers: 'allow',
+  },
+  projects: voulus ? tous.filter((p) => voulus.includes(p.name)) : tous,
+  webServer: {
+    command: `npx vite preview --config web/vite.config.ts --mode telephone --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}`,
+    reuseExistingServer: !process.env.CI,
+    timeout: 60_000,
+  },
+});

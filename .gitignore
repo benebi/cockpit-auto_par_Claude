@@ -3,3 +3,7 @@ node_modules/
 *.log
 web/dist/
 web/dist-telephone/
+
+# Tests navigateur
+e2e/resultats/
+e2e/rapport/

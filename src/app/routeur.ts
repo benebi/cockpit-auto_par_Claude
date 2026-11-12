@@ -241,8 +241,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'confirmer') return json(200, { appliques: c.confirmerVehicule(p[1]) });
     if (p[0] === 'lots' && p[1] && p[2] === 'annuler') {
-      c.annulerLot(p[1]);
-      return json(200, { ok: true });
+      return json(200, { ok: true, ...c.annulerLot(p[1]) });
     }
     if (p[0] === 'lots' && p[1] && p[2] === 'rattacher') {
       const corps = await corpsJson();

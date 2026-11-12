@@ -1,0 +1,100 @@
+import { test, expect, entrerDemo } from './outils.js';
+import type { Locator, Page } from '@playwright/test';
+
+/**
+ * Chaque bouton de chaque page, en démo, puis chaque bouton des fenêtres et feuilles qu'ils ouvrent :
+ * un toucher doit produire un effet visible (contenu modifié, navigation, fenêtre, sélecteur de fichier,
+ * téléchargement, nouvel onglet). Sinon c'est un « bouton mort ».
+ */
+const PAGES = ['garage', 'cockpit', 'agenda', 'historique', 'entretien', 'couts', 'energie', 'dossier', 'demarches', 'achat', 'comparer', 'ateliers', 'validation', 'journal', 'personnaliser', 'decouvrir'];
+
+/** Boutons qui ne doivent pas être touchés à l'aveugle : testés dans leurs propres parcours. */
+const EXCLUS = /Quitter la démo|Effacer tout|Supprimer définitivement|Restaurer|Tout effacer/i;
+/** Effet nul attendu : onglet ou choix déjà actif. */
+const SANS_EFFET_NORMAL = (b: { pressed: string | null; selected: string | null; checked: string | null; current: string | null }) =>
+  b.pressed === 'true' || b.selected === 'true' || b.checked === 'true' || !!b.current;
+
+const empreinte = (page: Page) => page.evaluate(() => {
+  const s = document.body.innerHTML;
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return `${location.hash}|${s.length}|${h}|${document.activeElement?.outerHTML.slice(0, 80)}`;
+});
+
+const nomDe = async (b: Locator, i: number) =>
+  ((await b.getAttribute('aria-label')) || (await b.innerText().catch(() => '')).trim() || (await b.getAttribute('title')) || `bouton ${i}`).replace(/\s+/g, ' ').slice(0, 70);
+
+async function revenir(page: Page, cle: string) {
+  for (let i = 0; i < 4 && (await page.getByRole('dialog').count()); i++) await page.keyboard.press('Escape');
+  if (!page.url().endsWith(`#/${cle}`)) await page.goto(`/#/${cle}`);
+  await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+}
+
+/** Touche un bouton ; renvoie un défaut s'il ne se passe rien, et si une fenêtre s'est ouverte. */
+async function toucher(page: Page, b: Locator, nom: string) {
+  const etat = { pressed: await b.getAttribute('aria-pressed'), selected: await b.getAttribute('aria-selected'), checked: await b.getAttribute('aria-checked'), current: await b.getAttribute('aria-current') };
+  const dialoguesAvant = await page.getByRole('dialog').count();
+  const avant = await empreinte(page);
+  let evenement = false;
+  const marquer = () => { evenement = true; };
+  page.on('filechooser', marquer); page.on('download', marquer); page.on('popup', marquer);
+  let defaut: string | null = null;
+  await b.scrollIntoViewIfNeeded().catch(() => undefined);
+  await b.click({ timeout: 5_000 }).catch((e) => { defaut = `« ${nom} » : impossible à toucher (${(e as Error).message.split('\n')[0]})`; });
+  await page.waitForTimeout(400);
+  page.off('filechooser', marquer); page.off('download', marquer); page.off('popup', marquer);
+  if (!defaut && !evenement && !SANS_EFFET_NORMAL(etat) && (await empreinte(page)) === avant) defaut = `« ${nom} » : aucun effet visible`;
+  const ouvreFenetre = (await page.getByRole('dialog').count()) > dialoguesAvant;
+  return { defaut, ouvreFenetre };
+}
+
+for (const cle of PAGES) {
+  test(`page ${cle} : aucun bouton mort, fenêtres comprises`, async ({ page, context }) => {
+    test.setTimeout(360_000);
+    context.on('page', (p) => void p.close().catch(() => undefined));
+    await entrerDemo(page);
+    await page.goto(`/#/${cle}`);
+    await page.waitForTimeout(500);
+    const zone = page.locator('#contenu-principal .contenu');
+    const n = await zone.getByRole('button').count();
+    const defauts: string[] = [];
+    const vus = new Set<string>();
+    const ouvreurs: string[] = [];
+    for (let i = 0; i < n; i++) {
+      await revenir(page, cle);
+      const b = zone.getByRole('button').nth(i);
+      if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled())) continue;
+      const nom = await nomDe(b, i);
+      if (EXCLUS.test(nom) || vus.has(nom)) continue;
+      vus.add(nom);
+      const r = await toucher(page, b, nom);
+      if (r.defaut) defauts.push(r.defaut);
+      if (r.ouvreFenetre) ouvreurs.push(nom);
+    }
+
+    // Deuxième niveau : les boutons à l'intérieur de chaque fenêtre ou feuille ouverte depuis la page.
+    for (const ouvreur of ouvreurs) {
+      const ouvrir = async () => {
+        await revenir(page, cle);
+        await zone.getByRole('button', { name: ouvreur, exact: true }).first().click({ timeout: 5_000 });
+        await expect(page.getByRole('dialog').last()).toBeVisible();
+      };
+      await ouvrir().catch(() => undefined);
+      if (!(await page.getByRole('dialog').count())) continue;
+      const m = await page.getByRole('dialog').last().getByRole('button').count();
+      const vusFenetre = new Set<string>();
+      for (let j = 0; j < m; j++) {
+        if (!(await page.getByRole('dialog').count())) await ouvrir().catch(() => undefined);
+        const b = page.getByRole('dialog').last().getByRole('button').nth(j);
+        if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled())) continue;
+        const nom = await nomDe(b, j);
+        if (EXCLUS.test(nom) || vusFenetre.has(nom)) continue;
+        vusFenetre.add(nom);
+        const r = await toucher(page, b, `${ouvreur} › ${nom}`);
+        if (r.defaut) defauts.push(r.defaut);
+        await revenir(page, cle);
+      }
+    }
+    expect(defauts, `boutons sans effet sur la page ${cle}`).toEqual([]);
+  });
+}
