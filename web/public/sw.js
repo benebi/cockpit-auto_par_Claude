@@ -22,8 +22,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  // API et coffre : toujours le réseau, jamais de cache.
-  if (url.pathname.startsWith('/api/')) return;
+  // API, coffre et pages partagées : toujours le réseau, jamais de cache (un lien coupé l'est aussitôt).
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/partage/')) return;
 
   // Navigation : le réseau d'abord (l'interface la plus récente), sinon la page « serveur arrêté ».
   if (e.request.mode === 'navigate') {

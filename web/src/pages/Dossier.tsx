@@ -4,6 +4,7 @@ import { api, dateFr, texteRapport, type ControleDossier, type DocumentResume } 
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
+import { CartePartage } from '../composants/CartePartage';
 
 export function PageDossier({ vehiculeId, importer, importerDossier }: { vehiculeId: string; importer: () => void; importerDossier: () => void }) {
   const { version, ouvrirDocument } = useApp();
@@ -43,6 +44,8 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
           </div>
         </div>
       </div>
+
+      <CartePartage vehiculeId={vehiculeId} />
 
       {controle && <CarteControle controle={controle} />}
 

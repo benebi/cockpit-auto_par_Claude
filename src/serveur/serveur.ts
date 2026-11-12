@@ -55,6 +55,18 @@ export function creerServeur(app: Application, port: number) {
         await routeApi(app, req, res, url);
         return;
       }
+      if (url.pathname.startsWith('/partage/') && req.method === 'GET') {
+        // Consultation partagée : page sans script, non indexée, jamais mise en cache.
+        const html = app.pagePartage(url.pathname.slice('/partage/'.length));
+        res.writeHead(html ? 200 : 410, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        });
+        res.end(html ?? Application.pageIndisponible());
+        return;
+      }
       servirStatique(res, url.pathname);
     } catch (e) {
       if (e instanceof FormatNonPrisEnCharge) json(res, 422, { erreur: e.message, code: e.code });
@@ -124,6 +136,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
           return;
         }
         case 'dossier': return json(res, 200, app.dossier(id));
+        case 'partages': return json(res, 200, app.listePartages(id));
         case 'attente': return json(res, 200, app.attente(id));
         case 'export': {
           const mode = url.searchParams.get('mode') === 'vendeur' ? 'vendeur' : 'complet';
@@ -213,6 +226,14 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
     if (p[0] === 'vehicules' && p[1] && p[2] === 'intervalles') {
       const corps = await corpsJson();
       return json(res, 200, { lotId: app.definirIntervalle(p[1], String(corps.composant ?? ''), String(corps.mois ?? ''), String(corps.km ?? '')) });
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'partages') {
+      const corps = await corpsJson();
+      return json(res, 200, app.creerPartage(p[1], corps.sections, corps.jours, corps.libelle));
+    }
+    if (p[0] === 'partages' && p[1] && p[2] === 'revoquer') {
+      app.revoquerPartage(p[1]);
+      return json(res, 200, { ok: true });
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'revente') {
       const corps = await corpsJson();

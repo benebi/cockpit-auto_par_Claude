@@ -334,6 +334,19 @@ export interface LigneComparaison {
   nbActions: number;
 }
 
+export interface Partage {
+  id: string;
+  lien: string;
+  sections: string[];
+  libelle: string;
+  creeLe: string;
+  expireLe: string;
+  revoqueLe: string | null;
+  consultations: number;
+  derniereConsultation: string | null;
+  etat: 'actif' | 'expire' | 'revoque';
+}
+
 export interface Bilan {
   annee: number;
   anneesDisponibles: number[];
@@ -427,6 +440,9 @@ export const api = {
   budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),
+  partages: (id: string) => requete<{ partages: Partage[]; sections: Record<string, string>; durees: number[] }>(`/vehicules/${id}/partages`),
+  creerPartage: (id: string, sections: string[], jours: number, libelle: string) => post<Partage>(`/vehicules/${id}/partages`, { sections, jours, libelle }),
+  revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
   restaurer: (fichier: File) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),

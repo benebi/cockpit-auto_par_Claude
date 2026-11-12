@@ -14,10 +14,10 @@ describe('application installable', () => {
     for (const s of m.shortcuts) expect(s.url).toMatch(/^\/#\//);
   });
 
-  it("le service worker ne met jamais l'API en cache", () => {
+  it("le service worker ne met jamais l'API ni les pages partagées en cache", () => {
     const sw = lire('sw.js');
-    // La règle d'exclusion de l'API précède toute mise en cache.
-    const exclusion = sw.indexOf("url.pathname.startsWith('/api/')) return;");
+    // La règle d'exclusion de l'API et des pages partagées précède toute mise en cache.
+    const exclusion = sw.indexOf("if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/partage/')) return;");
     expect(exclusion).toBeGreaterThan(0);
     expect(exclusion).toBeLessThan(sw.indexOf('caches.open(CACHE).then((c) => c.put'));
     expect(sw).not.toMatch(/\/api\/.*put/);

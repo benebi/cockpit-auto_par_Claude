@@ -3,6 +3,7 @@ import { COMPOSANTS } from '../core/composants.js';
 import { vueBilan } from '../core/bilan.js';
 import { vueCarnet } from '../core/carnet.js';
 import { carnetHtml } from '../carnet.js';
+import { DUREES_PARTAGE, Partages, partageHtml, partageIndisponibleHtml, SECTIONS_PARTAGE, type SectionPartage } from '../partage.js';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -39,6 +40,7 @@ export class Application {
   readonly journal: JournalSqlite;
   readonly coffre: string;
   readonly cacheOcr: string;
+  readonly partages: Partages;
   private pack = chargerPack();
   private definitionsDemarches = chargerDemarches();
 
@@ -49,6 +51,7 @@ export class Application {
     mkdirSync(this.coffre, { recursive: true });
     this.journal = new JournalSqlite(path.join(racine, 'journal.db'), horloge);
     this.cockpit = new Cockpit(this.journal, horloge);
+    this.partages = new Partages(racine, horloge);
   }
 
   fermer() {
@@ -214,6 +217,43 @@ export class Application {
     const R = this.pack.regles;
     const vue = vueCarnet(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), masquerVin, R.entretien_reperes?.composants, R.entretien_reperes?.source);
     return carnetHtml(vue, this.tableauDeBord(vehiculeId).echeances, this.cockpit.aujourdhui());
+  }
+
+  /** Partages de consultation d'un véhicule, actifs ou non (le propriétaire voit tout l'historique). */
+  listePartages(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    return {
+      partages: this.partages.lister(vehiculeId).map((p) => ({ ...p, lien: `/partage/${p.jeton}` })),
+      sections: SECTIONS_PARTAGE,
+      durees: DUREES_PARTAGE,
+    };
+  }
+
+  creerPartage(vehiculeId: string, sections: unknown, jours: unknown, libelle: unknown) {
+    this.verifierVehicule(vehiculeId);
+    const liste = Array.isArray(sections) ? sections.filter((s): s is SectionPartage => typeof s === 'string' && s in SECTIONS_PARTAGE) : [];
+    if (!liste.length) throw new ErreurUtilisateur('Choisissez au moins une section à partager.');
+    if (!DUREES_PARTAGE.includes(Number(jours) as (typeof DUREES_PARTAGE)[number])) throw new ErreurUtilisateur('Durée de validité non prévue.');
+    const p = this.partages.creer(vehiculeId, liste, Number(jours), typeof libelle === 'string' ? libelle : '');
+    return { ...p, lien: `/partage/${p.jeton}` };
+  }
+
+  revoquerPartage(id: string) {
+    if (!this.partages.revoquer(id)) throw new ErreurUtilisateur('Partage inconnu.');
+  }
+
+  /** Page de consultation d'un lien partagé ; null si le lien est inconnu, expiré ou coupé. */
+  pagePartage(jeton: string): string | null {
+    const r = this.partages.consulter(jeton);
+    if (!r || r.etat !== 'actif' || !this.cockpit.etat().vehicules.has(r.partage.vehiculeId)) return null;
+    const id = r.partage.vehiculeId;
+    const R = this.pack.regles;
+    const vue = vueCarnet(this.cockpit.etat(), id, this.cockpit.aujourdhui(), masquerVin, R.entretien_reperes?.composants, R.entretien_reperes?.source);
+    return partageHtml(vue, r.partage, this.kilometrage(id).releves, this.cockpit.aujourdhui());
+  }
+
+  static pageIndisponible() {
+    return partageIndisponibleHtml();
   }
 
   /** Règle (ou rétablit, avec mois et km vides) le rappel d'entretien d'un organe suivi. */
@@ -501,6 +541,7 @@ export class Application {
   supprimerVehicule(vehiculeId: string) {
     this.verifierVehicule(vehiculeId);
     const r = this.cockpit.supprimerVehicule(vehiculeId);
+    this.partages.effacerVehicule(vehiculeId);
     return this.verifierEffacement(r, r.nbDocuments);
   }
 
