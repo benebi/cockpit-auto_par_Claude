@@ -6,6 +6,7 @@ import { BlocAssurance } from '../composants/BlocAssurance';
 import { useApp } from '../contexte';
 import { Courbe } from '../composants/graphiques';
 import { BadgeGravite, Delai, LIBELLES_NATURE } from '../composants/communs';
+import { CartePenseBetes } from '../composants/CartePenseBetes';
 
 function CarteAction({ action, principale }: { action: Action; principale?: boolean }) {
   return (
@@ -134,6 +135,8 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
           {d.critair && <BlocCritair c={d.critair} />}
         </div>
       </div>
+
+      {d.usage !== 'etude' && <CartePenseBetes vehiculeId={vehiculeId} />}
 
       <div className="grille g2">
         <div className="carte">

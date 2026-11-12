@@ -489,6 +489,24 @@ export class Cockpit {
     ]);
   }
 
+  /** Pense-bête libre, avec une date et/ou un kilométrage d'échéance, ou sans échéance. */
+  noterPenseBete(vehiculeId: string, texte: string, date: string | null, km: number | null): string {
+    const valeur = { type: 'pense_bete' as const, texte, date, km };
+    const resume = `Pense-bête : ${texte}`;
+    return this.declarer(vehiculeId, 'pense-bête', resume, `Pense-bête noté par vous : ${texte}.`, [
+      { predicat: 'pense_bete.note', valeur, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
+    ]);
+  }
+
+  /** Marque un pense-bête comme fait : un lot séparé, donc annulable sans perdre le pense-bête. */
+  marquerPenseBeteFait(vehiculeId: string, noteId: string): string {
+    const note = this.etat().assertions.get(noteId);
+    if (!note || note.vehiculeId !== vehiculeId || note.predicat !== 'pense_bete.note' || note.valeur.type !== 'pense_bete') throw new Error('Pense-bête inconnu.');
+    return this.declarer(vehiculeId, 'pense-bête', `Fait : ${note.valeur.texte}`, `Pense-bête « ${note.valeur.texte} » marqué fait par vous.`, [
+      { predicat: 'pense_bete.fait', valeur: { type: 'pense_bete', texte: note.valeur.texte, date: null, km: null, ref: noteId }, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
+    ]);
+  }
+
   /** Achat déclaré : prix, date et, si connu, kilométrage au compteur ce jour-là. */
   declarerAchat(vehiculeId: string, centimes: number, date: string, km: number | null): string {
     const texte = `Achat : ${(centimes / 100).toLocaleString('fr-FR')} € le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;

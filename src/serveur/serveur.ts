@@ -137,6 +137,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         }
         case 'dossier': return json(res, 200, app.dossier(id));
         case 'partages': return json(res, 200, app.listePartages(id));
+        case 'pense-betes': return json(res, 200, app.penseBetes(id));
         case 'attente': return json(res, 200, app.attente(id));
         case 'export': {
           const mode = url.searchParams.get('mode') === 'vendeur' ? 'vendeur' : 'complet';
@@ -227,6 +228,13 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
     if (p[0] === 'vehicules' && p[1] && p[2] === 'intervalles') {
       const corps = await corpsJson();
       return json(res, 200, { lotId: app.definirIntervalle(p[1], String(corps.composant ?? ''), String(corps.mois ?? ''), String(corps.km ?? '')) });
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'pense-betes' && p[3] && p[4] === 'fait') {
+      return json(res, 200, { lotId: app.penseBeteFait(p[1], p[3]) });
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'pense-betes') {
+      const corps = await corpsJson();
+      return json(res, 200, { lotId: app.noterPenseBete(p[1], String(corps.texte ?? ''), String(corps.date ?? ''), String(corps.km ?? '')) });
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'partages') {
       const corps = await corpsJson();

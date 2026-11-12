@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 24, application locale installable
+## État : phase 29, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
@@ -35,6 +35,10 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Guide « Découvrir »** : chaque fonctionnalité présentée avec un bouton pour l'essayer.
 - **Accessibilité** : audit axe-core sans violation sur toutes les pages en thème clair et sombre, navigation complète au clavier (lien d'évitement, boîtes de dialogue avec Échap et focus confiné).
 - **Application installable** (Chrome, Edge) : icône, fenêtre dédiée, raccourcis. Le service worker ne met en cache que l'interface, jamais les données ; si le serveur local est arrêté, une page explique comment le démarrer.
+- **Énergie** : consommation habituelle (médiane), pleins inhabituels signalés sans diagnostic, prix payé, dépenses sur 12 mois.
+- **Partage de consultation** : lien en lecture seule, sections choisies, expiration et coupure d'un clic ; ni VIN ni original ; seul le nombre de consultations est noté.
+- **Mes ateliers** : garages et centres de contrôle tirés des documents, visites, travaux et montants facturés, sans avis ni classement.
+- **Pense-bêtes** : notes datées ou à un kilométrage, dans les échéances et l'agenda ; marquées faites par vous seul, annulables.
 - **Version mobile** : la navigation reste en haut de l'écran et les colonnes s'empilent.
 - **Thème** clair, sombre ou celui du système.
 - **Validation** : file des documents et informations en attente, rattachement à un véhicule, annulation d'un document en un clic.

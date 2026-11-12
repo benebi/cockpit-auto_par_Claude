@@ -59,6 +59,7 @@ export type Valeur =
     }
   /** Rappel d'entretien réglé par l'utilisateur ; mois et km nuls = retour au repère général. */
   | { type: 'intervalle'; composant: string; libelle: string; mois: number | null; km: number | null }
+  | { type: 'pense_bete'; texte: string; date: string | null; km: number | null; /** Sur « pense_bete.fait » : l'assertion du pense-bête concerné. */ ref?: string }
   | {
       type: 'frein';
       element: ElementFrein;

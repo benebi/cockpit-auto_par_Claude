@@ -2,6 +2,7 @@ import { analyserEnergie } from '../core/energie.js';
 import { COMPOSANTS } from '../core/composants.js';
 import { vueBilan } from '../core/bilan.js';
 import { vueAteliers } from '../core/ateliers.js';
+import { vuePenseBetes } from '../core/pensebetes.js';
 import { vueCarnet } from '../core/carnet.js';
 import { carnetHtml } from '../carnet.js';
 import { DUREES_PARTAGE, Partages, partageHtml, partageIndisponibleHtml, SECTIONS_PARTAGE, type SectionPartage } from '../partage.js';
@@ -218,6 +219,32 @@ export class Application {
     const R = this.pack.regles;
     const vue = vueCarnet(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), masquerVin, R.entretien_reperes?.composants, R.entretien_reperes?.source);
     return carnetHtml(vue, this.tableauDeBord(vehiculeId).echeances, this.cockpit.aujourdhui());
+  }
+
+  penseBetes(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    return vuePenseBetes(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui());
+  }
+
+  noterPenseBete(vehiculeId: string, texte: string, date: string, km: string) {
+    this.verifierVehicule(vehiculeId);
+    const t = texte.replace(/\s+/g, ' ').trim();
+    if (!t) throw new ErreurUtilisateur('Écrivez le pense-bête.');
+    if (t.length > 140) throw new ErreurUtilisateur('Pense-bête trop long (140 caractères au plus).');
+    const d = date.trim();
+    if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d)))) throw new ErreurUtilisateur('Date invalide.');
+    const k = km.replace(/[\s.]/g, '');
+    if (k && !/^\d{1,7}$/.test(k)) throw new ErreurUtilisateur('Kilométrage invalide.');
+    return this.cockpit.noterPenseBete(vehiculeId, t, d || null, k ? Number(k) : null);
+  }
+
+  penseBeteFait(vehiculeId: string, noteId: string) {
+    this.verifierVehicule(vehiculeId);
+    try {
+      return this.cockpit.marquerPenseBeteFait(vehiculeId, noteId);
+    } catch (e) {
+      throw new ErreurUtilisateur((e as Error).message);
+    }
   }
 
   /** Partages de consultation d'un véhicule, actifs ou non (le propriétaire voit tout l'historique). */

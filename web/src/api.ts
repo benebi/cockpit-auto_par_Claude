@@ -334,6 +334,19 @@ export interface LigneComparaison {
   nbActions: number;
 }
 
+export interface PenseBete {
+  id: string;
+  lotId: string;
+  texte: string;
+  date: string | null;
+  km: number | null;
+  noteLe: string | null;
+  fait: { le: string | null; lotId: string } | null;
+  etat: 'du' | 'a_venir' | 'sans_echeance' | 'fait';
+  joursRestants: number | null;
+  kmRestants: number | null;
+}
+
 export interface Atelier {
   cle: string;
   nom: string;
@@ -454,6 +467,9 @@ export const api = {
   budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),
+  penseBetes: (id: string) => requete<PenseBete[]>(`/vehicules/${id}/pense-betes`),
+  noterPenseBete: (id: string, texte: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes`, { texte, date, km }),
+  penseBeteFait: (id: string, noteId: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes/${encodeURIComponent(noteId)}/fait`),
   ateliers: () => requete<Atelier[]>('/ateliers'),
   partages: (id: string) => requete<{ partages: Partage[]; sections: Record<string, string>; durees: number[] }>(`/vehicules/${id}/partages`),
   creerPartage: (id: string, sections: string[], jours: number, libelle: string) => post<Partage>(`/vehicules/${id}/partages`, { sections, jours, libelle }),

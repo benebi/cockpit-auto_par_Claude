@@ -1,3 +1,4 @@
+import { vuePenseBetes } from '../core/pensebetes.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { assertionsDe, identite, texteValeur, type Etat } from '../core/etat.js';
@@ -249,6 +250,20 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Rappels réglés par l'utilisateur : leur échéance datée rejoint les autres (agenda, notifications, carnet).
   for (const c of entretien.composants.filter((x) => x.repere?.personnel && x.prochaine?.date)) {
     echeances.push({ libelle: `${c.libelle} (votre rappel)`, date: c.prochaine!.date!, joursRestants: Math.round((Date.parse(c.prochaine!.date!) - Date.parse(aujourdhui)) / 86_400_000) });
+  }
+  // Pense-bêtes : notes de l'utilisateur, rappelées à leur échéance ; seul l'utilisateur les marque faits.
+  for (const p of vuePenseBetes(etat, vehiculeId, aujourdhui).filter((x) => x.etat !== 'fait')) {
+    if (p.date) echeances.push({ libelle: `Pense-bête : ${p.texte}`, date: p.date, joursRestants: p.joursRestants! });
+    if (p.etat === 'du') {
+      const kmAtteint = p.kmRestants !== null && p.kmRestants <= 0;
+      actions.push({
+        id: `pense-bete-${p.id}`, titre: `Pense-bête : ${p.texte}`,
+        pourquoi: kmAtteint ? `Vous l'aviez prévu à ${p.km!.toLocaleString('fr-FR')} km ; le dernier kilométrage connu l'atteint.` : `Vous l'aviez prévu pour le ${dateFr(p.date!)}.`,
+        fermeture: 'Marquez-le fait sur la carte Pense-bêtes (annulable).',
+        // Sans urgence calculée : un pense-bête personnel ne passe jamais devant un constat du véhicule.
+        gravite: 'confort', nature: 'observation_utilisateur', effort: 3,
+      });
+    }
   }
   for (const c of entretien.composants.filter((x) => x.statut === 'a_verifier' && x.repere && !x.recommandations.length && !x.defautsCt.some((d) => d.gravite !== 'mineure'))) {
     actions.push({

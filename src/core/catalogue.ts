@@ -62,6 +62,8 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'pneu.montage': { libelle: 'Montage de pneus', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
   'frein.mesure': { libelle: 'Mesure de freinage', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
   'entretien.intervalle': { libelle: "Rappel d'entretien personnalisé", sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
+  'pense_bete.note': { libelle: 'Pense-bête', sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
+  'pense_bete.fait': { libelle: 'Pense-bête fait', sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
   'vehicule.usage': { libelle: 'Statut du véhicule', sensibilite: 'administratif', seuilAuto: 1, cardinalite: 'multiple' },
   'annonce.prix': { libelle: "Prix demandé dans l'annonce", sensibilite: 'financier', seuilAuto: 1, cardinalite: 'multiple' },
   'annonce.kilometrage': { libelle: "Kilométrage annoncé par le vendeur", sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
