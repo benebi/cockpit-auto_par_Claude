@@ -28,6 +28,8 @@ export default defineConfig({
   workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'e2e/rapport' }], ['github']] : [['list']],
   use: {
+    // Aucune action ne doit attendre un élément disparu jusqu'à la fin du test : 15 s au plus.
+    actionTimeout: 15_000,
     baseURL: `http://localhost:${PORT}`,
     locale: 'fr-FR',
     timezoneId: 'Europe/Paris',

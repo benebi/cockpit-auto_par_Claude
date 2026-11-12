@@ -85,7 +85,7 @@ for (const cle of PAGES) {
     for (let i = 0; i < n; i++) {
       await revenir(page, cle);
       const b = zone.getByRole('button').nth(i);
-      if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled()) || (await replie(b))) continue;
+      if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled({ timeout: 2_000 }).catch(() => false)) || (await replie(b))) continue;
       const nom = await nomDe(b, i);
       if (EXCLUS.test(nom) || vus.has(nom)) continue;
       vus.add(nom);
@@ -108,7 +108,7 @@ for (const cle of PAGES) {
       for (let j = 0; j < m; j++) {
         if (!(await page.getByRole('dialog').count())) await ouvrir().catch(() => undefined);
         const b = page.getByRole('dialog').last().getByRole('button').nth(j);
-        if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled())) continue;
+        if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled({ timeout: 2_000 }).catch(() => false))) continue;
         const nom = await nomDe(b, j);
         if (EXCLUS.test(nom) || vusFenetre.has(nom)) continue;
         vusFenetre.add(nom);
