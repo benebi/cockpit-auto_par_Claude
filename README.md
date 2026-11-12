@@ -4,11 +4,11 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 2, application locale avec interface
+## État : phase 13, application locale avec interface
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
-- **Documents reconnus** : carte grise française, facture d'atelier, devis, procès-verbal de contrôle technique et de contre-visite, ticket de carburant ou de recharge, relevé CSV de pleins. PDF texte, PDF scanné, photo (JPEG, PNG, WebP) ou `.txt`.
+- **Documents reconnus** : carte grise française, facture d'atelier, devis, procès-verbal de contrôle technique et de contre-visite, attestation d'assurance, ticket de carburant ou de recharge, relevé CSV de pleins. PDF texte, PDF scanné, photo (JPEG, PNG, WebP) ou `.txt`.
 - **Lecture optique locale** (Tesseract, français) : chaque information lue sur une photo est encadrée sur l'image d'origine, et sa confiance est réduite selon la qualité de lecture.
 - **Saisie en langage naturel**, au clavier ou en dictée du navigateur : « plein 42 L 76,50 € à 88 500 km », « péage 23,40 € », « 91 200 km », « bruit à l'avant en tournant » (gardé comme observation, jamais diagnostiqué).
 - **Espaces principaux** : Cockpit (action prioritaire expliquée, échéances, kilométrage, KPI), Historique (frise filtrable, chaque fait ouvre sa preuve surlignée), Coûts (par catégorie et par année, paiements confirmés distincts des « acquittée »), Énergie (consommation plein-à-plein, prix), Dossier (export ZIP complet ou vendeur).
@@ -19,11 +19,16 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Mon garage** : tous les véhicules d'un coup d'œil, le plus urgent en premier.
 - **Achat d'occasion** : un véhicule « à l'étude » à partir des documents du vendeur, avec le kilométrage annoncé confronté aux relevés, les questions à poser, les travaux déjà chiffrés, le coût total et la comparaison des annonces ; « Je l'ai acheté » ouvre la démarche d'achat.
 - **Démarches guidées** : vente, achat d'occasion, changement d'adresse. Une étape n'est « prouvée » qu'avec un document ; l'application n'effectue aucune démarche.
-- **Agenda** : les échéances s'exportent en fichier `.ics`, avec un rappel 14 jours avant.
+- **Rappels et agenda** : les échéances de tout le garage sont regroupées dans Mon garage. Elles s'exportent en fichier `.ics`, avec un rappel 14 jours avant, par véhicule ou pour tout le garage. Une notification locale du navigateur peut être activée.
+- **Assurance** : l'attestation donne l'assureur, le contrat (masqué) et la période. Une attestation expirée appelle la suivante, sans affirmer que le véhicule n'est plus assuré.
+- **Crit'Air** : la classe probable est déduite de la carte grise (énergie, norme Euro V.9, date). L'application s'abstient si l'énergie est inconnue et rappelle que seule la vignette officielle fait foi.
+- **Effacement définitif vérifiable** : un document ou un véhicule entier peut être effacé. Les originaux sont supprimés et le contenu est réécrit dans le journal. Une recherche dans les octets de la base confirme qu'il n'en reste rien.
+- **Sauvegarde complète** : le journal et les originaux sont réunis dans un ZIP avec les empreintes SHA-256. La restauration se fait dans un espace vide, après vérification de chaque empreinte.
+- **Version mobile** : la navigation reste en haut de l'écran et les colonnes s'empilent.
 - **Thème** clair, sombre ou celui du système.
 - **Validation** : file des documents et informations en attente, rattachement à un véhicule, annulation d'un document en un clic.
 - **Dossier vendeur caviardé** : nom, adresse, VIN, IBAN, téléphone et e-mail sont recouverts sur les originaux (pixels remplacés sur les photos) ; un aperçu « Version partagée » montre ce que recevra l'acheteur. La carte grise n'est jamais incluse.
-- **Pas encore** : pays autres que la France, notifications.
+- **Pas encore** : pays autres que la France, interface en anglais.
 
 ## Démarrer
 
@@ -54,7 +59,7 @@ npm run cockpit -- aide
 | Principe | Où |
 | --- | --- |
 | Chaque information est une assertion datée avec preuve, méthode, confiance et statut | `src/core/types.ts` |
-| Journal append-only : l'undo ajoute une entrée, rien n'est effacé (verrouillé par des triggers SQLite) | `src/core/journal.ts` |
+| Journal append-only : l'undo ajoute une entrée (verrouillé par des triggers SQLite) ; seule exception, l'effacement définitif demandé par l'utilisateur, tracé et vérifié | `src/core/journal.ts`, `Cockpit.effacerDocuments` |
 | L'état affiché est recalculé à partir du journal | `src/core/etat.ts`, `src/core/vues.ts` |
 | Premier document → véhicule proposé, confirmé une seule fois ; ensuite rattachement automatique si plaque ou VIN identique, un seul candidat, aucune contradiction | `src/core/cockpit.ts` |
 | Seuil d'application automatique par prédicat ; paiements et clôtures de défauts jamais automatiques | `src/core/catalogue.ts` |
@@ -63,7 +68,8 @@ npm run cockpit -- aide
 | Une estimation de kilométrage n'est jamais enregistrée | `vueKilometrage` |
 | Règles par pays en données versionnées, avec source et nature | `packs/fr/pack.json`, `src/rules/moteur.ts` |
 | Abstention : document non reconnu → rien n'est appliqué | `src/extraction/classifier.ts` |
-| Dossier vendeur sans identité, VIN partiel, sans originaux tant que le caviardage n'existe pas | `src/export.ts` |
+| Dossier vendeur sans identité, VIN partiel, originaux caviardés ; carte grise et attestation d'assurance exclues | `src/export.ts`, `src/caviardage.ts` |
+| Sauvegarde vérifiable par empreintes, restauration sans écrasement | `src/sauvegarde.ts` |
 
 Les règles du pack France portent `aVerifier: true` : leurs références doivent être relues contre les textes officiels avant toute diffusion.
 

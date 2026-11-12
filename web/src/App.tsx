@@ -13,6 +13,7 @@ import { PageDossier } from './pages/Dossier';
 import { PageDemarches } from './pages/Demarches';
 import { PageGarage } from './pages/Garage';
 import { useNotificationsRappels } from './composants/Rappels';
+import { BoutonRestaurer } from './composants/Sauvegarde';
 import { PageAchat } from './pages/Achat';
 import { PageValidation } from './pages/Validation';
 import { PageJournal } from './pages/Journal';
@@ -29,7 +30,7 @@ const PAGES = [
   { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
 ] as const;
 
-const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
+const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal et sauvegarde' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -158,9 +159,10 @@ function Accueil({ importer }: { importer: () => void }) {
         <h2 style={{ margin: '10px 0 4px' }}>Glissez vos documents ici</h2>
         <div className="muet">PDF, photos (JPG, PNG), scans, CSV. Commencez par la carte grise si vous l'avez.</div>
       </div>
-      <div className="ligne" style={{ marginTop: 18, justifyContent: 'center' }}>
+      <div className="ligne" style={{ marginTop: 18, justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
         <span className="muet">ou</span>
-        <button className="bouton" onClick={async () => { await api.demo(); notifier({ type: 'ok', titre: 'Démonstration chargée', texte: 'Deux véhicules fictifs avec leurs documents.' }); rafraichir(); }}>
+        <BoutonRestaurer />
+        <button className="bouton" onClick={async () => { await api.demo(); notifier({ type: 'ok', titre: 'Démonstration chargée', texte: 'Trois véhicules fictifs avec leurs documents.' }); rafraichir(); }}>
           <Car size={15} /> Essayer avec des données de démonstration
         </button>
       </div>

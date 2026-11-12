@@ -11,6 +11,16 @@ export interface Journal {
   ajouter(entree: NouvelleEntree): EntreeJournal;
   toutes(): readonly EntreeJournal[];
   purger(remplacements: ReadonlyMap<number, EntreeJournal>, trace: NouvelleEntree): EntreeJournal;
+  /** Recharge un journal sauvegardé, à l'identique (numéros et dates). Seulement dans un journal vide. */
+  restaurer(entrees: readonly EntreeJournal[]): void;
+}
+
+/** Contrôle qu'une suite d'entrées forme un journal valide : numéros 1..n continus, types connus. */
+export function verifierSuite(entrees: readonly EntreeJournal[]): void {
+  const types = new Set(['document', 'vehicule_cree', 'vehicule_confirme', 'lot', 'lot_etat', 'assertion', 'assertion_statut', 'effacement', 'vehicule_supprime']);
+  entrees.forEach((e, i) => {
+    if (!e || typeof e !== 'object' || e.seq !== i + 1 || typeof e.le !== 'string' || !types.has(e.type)) throw new Error(`Entrée ${i + 1} invalide.`);
+  });
 }
 
 export class JournalMemoire implements Journal {
@@ -30,6 +40,12 @@ export class JournalMemoire implements Journal {
   purger(remplacements: ReadonlyMap<number, EntreeJournal>, trace: NouvelleEntree): EntreeJournal {
     for (const [seq, e] of remplacements) this.entrees[seq - 1] = Object.freeze({ ...e, seq, le: this.entrees[seq - 1]!.le });
     return this.ajouter(trace);
+  }
+
+  restaurer(entrees: readonly EntreeJournal[]): void {
+    if (this.entrees.length) throw new Error('Le journal doit être vide pour une restauration.');
+    verifierSuite(entrees);
+    this.entrees = entrees.map((e) => Object.freeze({ ...e }));
   }
 }
 
@@ -91,6 +107,21 @@ export class JournalSqlite implements Journal {
     for (const e of reecrites) this.cache[e.seq - 1] = e;
     this.cache.push(complete);
     return complete;
+  }
+
+  restaurer(entrees: readonly EntreeJournal[]): void {
+    if (this.cache.length) throw new Error('Le journal doit être vide pour une restauration.');
+    verifierSuite(entrees);
+    const ins = this.db.prepare('INSERT INTO journal (seq, le, type, contenu) VALUES (?, ?, ?, ?)');
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const e of entrees) ins.run(e.seq, e.le, e.type, JSON.stringify(e));
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+    this.cache = [...entrees];
   }
 
   fermer(): void {

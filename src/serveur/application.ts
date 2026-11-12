@@ -17,6 +17,7 @@ import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueAssurance } from '../core/assurance.js';
 import { exporterZip, type ModeExport } from '../export.js';
+import { creerSauvegarde, restaurerSauvegarde, SauvegardeInvalide } from '../sauvegarde.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
 import { calculerCockpit, chargerPack } from '../rules/moteur.js';
@@ -477,6 +478,21 @@ export class Application {
 
   exportZip(vehiculeId: string, mode: ModeExport) {
     return exporterZip(this.cockpit.etat(), vehiculeId, this.coffre, mode, this.cockpit.aujourdhui());
+  }
+
+  /** Sauvegarde complète de l'espace (journal + coffre), vérifiable par empreintes. */
+  sauvegarde(): Uint8Array {
+    return creerSauvegarde(this.journal, this.coffre, this.cockpit.aujourdhui());
+  }
+
+  /** Restaure une sauvegarde complète, seulement dans un espace vide. */
+  restaurer(zip: Uint8Array) {
+    try {
+      return restaurerSauvegarde(this.journal, this.coffre, zip);
+    } catch (e) {
+      if (e instanceof SauvegardeInvalide) throw new ErreurUtilisateur(e.message);
+      throw e;
+    }
   }
 
   estVide() {

@@ -14,12 +14,14 @@ const TYPES: Record<string, string> = {
 
 const LIMITE_OCTETS = 40 * 1024 * 1024;
 
-async function lireCorps(req: IncomingMessage): Promise<Buffer> {
+const LIMITE_SAUVEGARDE = 1024 * 1024 * 1024;
+
+async function lireCorps(req: IncomingMessage, limite = LIMITE_OCTETS): Promise<Buffer> {
   const morceaux: Buffer[] = [];
   let taille = 0;
   for await (const m of req) {
     taille += (m as Buffer).length;
-    if (taille > LIMITE_OCTETS) throw new ErreurUtilisateur('Fichier trop volumineux (40 Mo maximum).');
+    if (taille > limite) throw new ErreurUtilisateur(limite === LIMITE_OCTETS ? 'Fichier trop volumineux (40 Mo maximum).' : 'Sauvegarde trop volumineuse (1 Go maximum).');
     morceaux.push(m as Buffer);
   }
   return Buffer.concat(morceaux);
@@ -125,6 +127,12 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
     }
     if (p[0] === 'garage') return json(res, 200, app.garage());
     if (p[0] === 'rappels') return json(res, 200, app.rappels());
+    if (p[0] === 'sauvegarde') {
+      const zip = app.sauvegarde();
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="cockpit-sauvegarde-${c.aujourdhui()}.zip"`, 'Cache-Control': 'no-store' });
+      res.end(Buffer.from(zip));
+      return;
+    }
     if (p[0] === 'agenda.ics') {
       res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-garage.ics"`, 'Cache-Control': 'no-store' });
       res.end(app.agenda());
@@ -222,6 +230,10 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         throw new ErreurUtilisateur('Montant, date et justificatif sont nécessaires.');
       }
       return json(res, 200, { id: c.confirmerPaiement(String(corps.vehiculeId), centimes, String(corps.date), String(corps.justificatif)) });
+    }
+    if (p[0] === 'restauration') {
+      const zip = await lireCorps(req, LIMITE_SAUVEGARDE);
+      return json(res, 200, app.restaurer(new Uint8Array(zip)));
     }
     if (p[0] === 'demo') {
       if (!app.estVide()) throw new ErreurUtilisateur('Les données de démonstration ne se chargent que dans un espace vide.');
