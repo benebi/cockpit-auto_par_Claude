@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import jpeg from 'jpeg-js';
-import { pageDepuisResultat, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
+import { PSM, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
 import { lirePhoto } from './lectureOptique.js';
 import { grisVersRgba } from './pretraitement.js';
 import { ecrirePng, lirePng, type ImageRgba } from '../plateforme/png.js';
@@ -16,7 +16,7 @@ let worker: Promise<Worker> | null = null;
 
 function cheminModeles(): string {
   const require = createRequire(import.meta.url);
-  return path.join(path.dirname(require.resolve('@tesseract.js-data/fra/package.json')), '4.0.0');
+  return path.join(path.dirname(require.resolve('@tesseract.js-data/fra/package.json')), process.env.COCKPIT_MODELE_OCR ?? '4.0.0');
 }
 
 async function obtenirWorker(cache: string): Promise<Worker> {
@@ -37,6 +37,13 @@ export function decoderImage(octets: Uint8Array): ImageRgba | null {
   return lirePng(octets);
 }
 
+let modeActuel: ModeLecture | null = null;
+async function regler(w: Worker, mode: ModeLecture): Promise<void> {
+  if (modeActuel === mode) return;
+  await w.setParameters({ tessedit_pageseg_mode: PSM[mode] } as never);
+  modeActuel = mode;
+}
+
 export async function ocr(image: Uint8Array, cache: string): Promise<PageOcr> {
   const w = await obtenirWorker(cache);
   const photo = decoderImage(image);
@@ -44,7 +51,8 @@ export async function ocr(image: Uint8Array, cache: string): Promise<PageOcr> {
     const r = await w.recognize(Buffer.from(image), {}, { text: true, blocks: true });
     return pageDepuisResultat(r.data as ResultatTesseract);
   }
-  return lirePhoto(photo, async (g) => {
+  return lirePhoto(photo, async (g, mode) => {
+    await regler(w, mode);
     const r = await w.recognize(Buffer.from(ecrirePng(grisVersRgba(g))), {}, { text: true, blocks: true });
     return r.data as ResultatTesseract;
   });
@@ -54,6 +62,7 @@ export async function arreterOcr(): Promise<void> {
   if (worker) {
     const w = await worker;
     worker = null;
+    modeActuel = null;
     await w.terminate();
   }
 }

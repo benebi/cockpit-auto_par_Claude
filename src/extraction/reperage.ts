@@ -99,6 +99,8 @@ export function repererPlaques(pages: string[]): Candidat[] {
   return trier(candidats);
 }
 
+const CHIFFRE_RESSEMBLANT: Record<string, string> = { S: '5', B: '8', Z: '2', G: '6', D: '0', U: '0', T: '7', L: '1', A: '4' };
+
 const POIDS_VIN = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
 const VALEUR_VIN: Record<string, number> = Object.fromEntries(
   [...'ABCDEFGHJKLMNPRSTUVWXYZ'].map((c) => [c, [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 7, 9, 2, 3, 4, 5, 6, 7, 8, 9]['ABCDEFGHJKLMNPRSTUVWXYZ'.indexOf(c)]!]),
@@ -119,10 +121,19 @@ export function repererVins(pages: string[]): Candidat[] {
     const motif = /(?<![\p{L}\p{N}])([A-Z0-9](?:[A-Z0-9]| (?=[A-Z0-9]{3})){16,19})(?![\p{L}\p{N}])/gu;
     for (const m of texte.toUpperCase().matchAll(motif)) {
       const extrait = m[1]!;
-      const compact = extrait.replace(/ /g, '');
+      let compact = extrait.replace(/ /g, '');
+      // Un trait parasite lu en plus (« UU1IWSSE… ») : le I n'existe pas dans un VIN, on l'enlève.
+      if (compact.length === 18 && (compact.match(/I/g) ?? []).length === 1) compact = compact.replace('I', '');
       if (compact.length !== 17) continue;
-      const corrections = [...compact].filter((c) => 'OIQ'.includes(c)).length;
-      const vin = compact.replace(/[OQ]/g, '0').replace(/I/g, '1');
+      let corrections = [...compact].filter((c) => 'OIQ'.includes(c)).length;
+      let vin = compact.replace(/[OQ]/g, '0').replace(/I/g, '1');
+      // Le numéro de série (fin du VIN) est fait de chiffres chez presque tous les constructeurs :
+      // une lettre lue à la place d'un chiffre qui lui ressemble (S/5, B/8, Z/2, G/6…) y est corrigée.
+      const fin = vin.slice(13).split('').map((c) => CHIFFRE_RESSEMBLANT[c] ?? c).join('');
+      if (/^\d{4}$/.test(fin)) {
+        corrections += [...vin.slice(13)].filter((c) => /[A-Z]/.test(c)).length;
+        vin = vin.slice(0, 13) + fin;
+      }
       const chiffres = (vin.match(/\d/g) ?? []).length;
       if (chiffres < 4 || chiffres === 17 || !/[A-Z]/.test(vin) || corrections > 2) continue;
       const debut = m.index ?? 0;

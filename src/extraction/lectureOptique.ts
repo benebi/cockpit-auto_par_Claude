@@ -1,11 +1,11 @@
 import type { MotOcr } from '../core/types.js';
 import type { ImageRgba } from '../plateforme/png.js';
-import { pageDepuisResultat, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
+import { fusionnerLectures, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
 import { nettoyerLecture } from './reperage.js';
-import { demiTour, imagePourOcr, redresserPhoto, type Gris, type VersOrigine } from './pretraitement.js';
+import { demiTour, effacerFilets, imagePourOcr, redresserPhoto, type Gris, type VersOrigine } from './pretraitement.js';
 
 /** Moteur de reconnaissance propre à la plateforme (tesseract.js sous Node ou dans le navigateur). */
-export type Reconnaisseur = (image: Gris) => Promise<ResultatTesseract>;
+export type Reconnaisseur = (image: Gris, mode: ModeLecture) => Promise<ResultatTesseract>;
 
 /** En dessous, on essaie aussi la page à l'envers : une photo retournée se lit très mal. */
 const CONFIANCE_DOUTEUSE = 0.62;
@@ -23,18 +23,27 @@ export interface LecturePhoto extends PageOcr {
  */
 export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur): Promise<LecturePhoto> {
   const r = redresserPhoto(photo);
-  let page = pageDepuisResultat(await reconnaitre(imagePourOcr(r.image)));
+  // Deux lectures de chaque sens essayé : découpage automatique sur la page sans filets (titres, cases),
+  // et bloc unique sur la page telle quelle (photo floue). Chacune rattrape ce que l'autre a perdu.
+  const lire = async (image: ImageRgba) => {
+    const g = imagePourOcr(image);
+    const auto = pageDepuisResultat(await reconnaitre(effacerFilets(g), 'auto'));
+    const bloc = pageDepuisResultat(await reconnaitre(g, 'bloc'));
+    return { auto, bloc, score: Math.max(score(auto), score(bloc)) };
+  };
+  let lu = await lire(r.image);
   let vers: VersOrigine = r.versOrigine;
   let retournee = false;
-  if (page.confiance < CONFIANCE_DOUTEUSE) {
+  if (Math.max(lu.auto.confiance, lu.bloc.confiance) < CONFIANCE_DOUTEUSE) {
     const t = demiTour(r.image);
-    const autre = pageDepuisResultat(await reconnaitre(imagePourOcr(t.image)));
-    if (score(autre) > score(page)) {
-      page = autre;
+    const autre = await lire(t.image);
+    if (autre.score > lu.score) {
+      lu = autre;
       retournee = true;
       vers = (x, y) => { const p = t.vers(x, y); return r.versOrigine(p.x, p.y); };
     }
   }
+  const page = score(lu.bloc) > score(lu.auto) * 1.3 ? fusionnerLectures(lu.bloc, lu.auto) : fusionnerLectures(lu.auto, lu.bloc);
   const mots = page.mots.map((m) => replacer(m, vers, photo));
   return {
     texte: nettoyerLecture(page.texte), confiance: page.confiance, mots, largeur: photo.largeur, hauteur: photo.hauteur,

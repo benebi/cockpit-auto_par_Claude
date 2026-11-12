@@ -36,3 +36,39 @@ export function pageDepuisResultat(data: ResultatTesseract): PageOcr {
   const hauteur = Math.max(1, ...mots.map((m) => m.y1));
   return { texte, mots, confiance: (data.confidence ?? 0) / 100, largeur, hauteur };
 }
+
+/**
+ * Découpage de la page par tesseract. « auto » trouve les gros titres et le texte encadré (une plaque dans sa case),
+ * « bloc » (une seule colonne de texte) lit mieux une photo floue, où le découpage automatique perd des paragraphes.
+ * Les deux lectures sont faites et fusionnées.
+ */
+export type ModeLecture = 'auto' | 'bloc';
+export const PSM: Record<ModeLecture, string> = { auto: '3', bloc: '6' };
+
+const jetons = (t: string) => (normaliserLigne(t).match(/[\p{L}\p{N}]{2,}/gu) ?? []);
+const normaliserLigne = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * Fusion de deux lectures de la même page : la principale est gardée telle quelle, et les lignes de l'autre
+ * qu'elle n'a pas lues (titre perdu, case sautée, paragraphe flou) y sont ajoutées à la fin, avec leurs cadres.
+ */
+export function fusionnerLectures(principale: PageOcr, autre: PageOcr): PageOcr {
+  const connus = new Set(jetons(principale.texte));
+  let texte = principale.texte.replace(/\s+$/, '');
+  const mots = [...principale.mots];
+  let debutLigne = 0;
+  for (const ligne of autre.texte.split('\n')) {
+    const finLigne = debutLigne + ligne.length;
+    const j = jetons(ligne);
+    const nouveaux = j.filter((x) => !connus.has(x));
+    // Une ligne vaut d'être ajoutée si elle apporte surtout du neuf, et au moins un vrai mot ou nombre.
+    if (j.length && nouveaux.length / j.length > 0.5 && nouveaux.some((x) => x.length >= 3)) {
+      const decalage = texte.length + 1 - debutLigne;
+      texte += '\n' + ligne;
+      for (const m of autre.mots) if (m.debut >= debutLigne && m.fin <= finLigne) mots.push({ ...m, debut: m.debut + decalage, fin: m.fin + decalage });
+      for (const x of j) connus.add(x);
+    }
+    debutLigne = finLigne + 1;
+  }
+  return { ...principale, texte: texte + '\n', mots };
+}
