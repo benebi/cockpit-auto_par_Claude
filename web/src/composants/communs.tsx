@@ -1,5 +1,5 @@
 import { AlertTriangle, BadgeCheck, CircleDollarSign, Database, FileQuestion, Info, Scale, ShieldAlert, Sparkles } from 'lucide-react';
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { Action } from '../api';
 
 export const LIBELLES_NATURE: Record<string, string> = {
@@ -81,18 +81,23 @@ if (typeof document !== 'undefined') {
 }
 
 export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, fermer?: () => void, focusInitial = true) {
+  // « fermer » est souvent une fonction recréée à chaque rendu : on la lit par une référence, pour que l'effet
+  // ne se relance qu'à l'ouverture. Sinon l'élément d'origine serait recapturé en cours de route (à l'intérieur de la fenêtre).
+  const fermerRef = useRef(fermer);
+  fermerRef.current = fermer;
   useEffect(() => {
     if (!actif) return;
-    const actuel = document.activeElement as HTMLElement | null;
-    const origine = actuel && actuel !== document.body ? actuel : dernierTouche;
     const boite = ref.current;
+    const actuel = document.activeElement as HTMLElement | null;
+    const candidat = actuel && actuel !== document.body ? actuel : dernierTouche;
+    const origine = candidat && !boite?.contains(candidat) ? candidat : null;
     if (focusInitial && boite && !boite.contains(document.activeElement)) {
       // Une feuille de saisie s'ouvre sur son champ (clavier prêt), pas sur « Fermer ».
       const premier = boite.querySelector<HTMLElement>('[data-focus-initial], input:not([type=hidden]):not([type=file]):not([disabled]), textarea:not([disabled])') ?? boite.querySelector<HTMLElement>(FOCALISABLES);
       (premier ?? boite).focus();
     }
     const clavier = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && fermer) { e.preventDefault(); fermer(); return; }
+      if (e.key === 'Escape' && fermerRef.current) { e.preventDefault(); fermerRef.current(); return; }
       if (e.key !== 'Tab' || !ref.current) return;
       const elts = [...ref.current.querySelectorAll<HTMLElement>(FOCALISABLES)].filter((x) => x.offsetParent !== null);
       if (!elts.length) return;
@@ -106,5 +111,5 @@ export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, 
       document.removeEventListener('keydown', clavier);
       if (origine && document.contains(origine)) origine.focus();
     };
-  }, [actif, fermer, ref, focusInitial]);
+  }, [actif, ref, focusInitial]);
 }
