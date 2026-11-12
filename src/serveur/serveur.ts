@@ -130,6 +130,11 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
           res.end(app.agenda(id));
           return;
         }
+        case 'bilan.html': {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
+          res.end(app.bilanImprimable(id, Number(url.searchParams.get('annee')) || undefined));
+          return;
+        }
         case 'carnet.html': {
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
           res.end(app.carnet(id));

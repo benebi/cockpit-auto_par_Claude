@@ -5,6 +5,7 @@ import { vueAteliers } from '../core/ateliers.js';
 import { vuePenseBetes } from '../core/pensebetes.js';
 import { vueCarnet } from '../core/carnet.js';
 import { carnetHtml } from '../carnet.js';
+import { bilanHtml } from '../bilanHtml.js';
 import { DUREES_PARTAGE, Partages, partageHtml, partageIndisponibleHtml, SECTIONS_PARTAGE, type SectionPartage } from '../partage.js';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -312,6 +313,13 @@ export class Application {
     const courante = Number(aujourdhui.slice(0, 4));
     const a = annee && Number.isInteger(annee) && annee >= 1950 && annee <= courante ? annee : courante;
     return { ...vueBilan(this.cockpit.etat(), vehiculeId, a, aujourdhui), libelles: LIBELLES_CATEGORIES };
+  }
+
+  /** Bilan annuel imprimable : page HTML autonome, générée localement. */
+  bilanImprimable(vehiculeId: string, annee?: number): string {
+    const b = this.bilan(vehiculeId, annee);
+    const v = this.vehicules().find((x) => x.id === vehiculeId)!;
+    return bilanHtml(b, b.libelles, { titre: [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule', plaque: v.plaque }, this.cockpit.aujourdhui());
   }
 
   controle(vehiculeId: string) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarCheck2, Fuel, Gauge, Wallet, Wrench } from 'lucide-react';
+import { CalendarCheck2, Fuel, Gauge, Printer, Wallet, Wrench } from 'lucide-react';
 import { api, dateFr, euros, kmFr, type Bilan } from '../api';
 import { useApp } from '../contexte';
 import { couleurCategorie } from './graphiques';
@@ -31,10 +31,13 @@ export function CarteBilan({ vehiculeId }: { vehiculeId: string }) {
     <div className="carte">
       <div className="carte-titre" style={{ flexWrap: 'wrap', gap: 8 }}>
         <h2><CalendarCheck2 size={16} /> Bilan de l'année {b.annee}{b.enCours && <span className="badge" style={{ marginLeft: 8 }}>en cours</span>}</h2>
-        <div className="choix-annees" role="group" aria-label="Année du bilan">
-          {b.anneesDisponibles.slice(0, 6).map((a) => (
-            <button key={a} className={`puce-choix ${a === b.annee ? 'actif' : ''}`} aria-pressed={a === b.annee} onClick={() => setAnnee(a)}>{a}</button>
-          ))}
+        <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <div className="choix-annees" role="group" aria-label="Année du bilan">
+            {b.anneesDisponibles.slice(0, 6).map((a) => (
+              <button key={a} className={`puce-choix ${a === b.annee ? 'actif' : ''}`} aria-pressed={a === b.annee} onClick={() => setAnnee(a)}>{a}</button>
+            ))}
+          </div>
+          <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/bilan.html?annee=${b.annee}`} target="_blank" rel="noopener" title="Page imprimable, à enregistrer en PDF depuis le navigateur"><Printer size={13} /> Imprimer</a>
         </div>
       </div>
 

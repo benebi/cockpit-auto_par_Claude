@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 29, application locale installable
+## État : phase 30, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
@@ -38,6 +38,7 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Énergie** : consommation habituelle (médiane), pleins inhabituels signalés sans diagnostic, prix payé, dépenses sur 12 mois.
 - **Partage de consultation** : lien en lecture seule, sections choisies, expiration et coupure d'un clic ; ni VIN ni original ; seul le nombre de consultations est noté.
 - **Mes ateliers** : garages et centres de contrôle tirés des documents, visites, travaux et montants facturés, sans avis ni classement.
+- **Bilan annuel imprimable** : depuis la carte Bilan (page Coûts), une page autonome à enregistrer en PDF ; postes comparés à l'année précédente, interventions, contrôles.
 - **Pense-bêtes** : notes datées ou à un kilométrage, dans les échéances et l'agenda ; marquées faites par vous seul, annulables.
 - **Version mobile** : la navigation reste en haut de l'écran et les colonnes s'empilent.
 - **Thème** clair, sombre ou celui du système.

@@ -46,3 +46,32 @@ describe("bilan de l'année", () => {
     expect(bilan(2026).coutParKm).toBeNull();
   });
 });
+
+describe('bilan imprimable', () => {
+  it("page autonome, sans script ni ressource externe, qui rappelle ses limites", async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { Application } = await import('../src/serveur/application.js');
+    const { chargerDemo } = await import('../src/serveur/demo.js');
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-bilan-html-'));
+    try {
+      const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+      chargerDemo(app);
+      const v = app.vehicules().find((x) => x.plaque === 'FN-318-QR')!;
+      const html = app.bilanImprimable(v.id, 2025);
+      expect(html).toContain("Bilan de l'année");
+      expect(html).toContain('2025');
+      expect(html).toContain('Dépenses par poste');
+      expect(html).toContain('Contre-visite');
+      expect(html).not.toMatch(/<script|src=|href=|https?:\/\//i);
+      expect(html).not.toMatch(/VF3/);
+      expect(html).toMatch(/ni une expertise du véhicule ni un justificatif fiscal/);
+      expect(html).not.toContain('année en cours');
+      expect(app.bilanImprimable(v.id)).toContain('année en cours');
+      app.fermer();
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  });
+});
