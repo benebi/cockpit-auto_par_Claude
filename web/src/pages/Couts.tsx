@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { BadgeCheck, CircleHelp, Plus, Receipt, Wallet } from 'lucide-react';
 import { api, dateFr, euros, type Depenses } from '../api';
 import { useApp } from '../contexte';
-import { BarresEmpilees, Repartition, SERIES } from '../composants/graphiques';
+import { BarresEmpilees, couleurCategorie, ORDRE_CATEGORIES, Repartition } from '../composants/graphiques';
+import { CarteBudget } from '../composants/CarteBudget';
 import { Vide } from '../composants/communs';
 
-const ORDRE = ['entretien', 'energie', 'assurance', 'taxes', 'peage_stationnement', 'accessoires', 'lavage', 'achat', 'autre'];
-const couleur = (c: string) => SERIES[ORDRE.indexOf(c) % SERIES.length] ?? 'var(--serie-7)';
+const ORDRE = ORDRE_CATEGORIES;
+const couleur = couleurCategorie;
 
 function BadgePaiement({ p }: { p: string }) {
   if (p === 'confirme') return <span className="badge ok"><BadgeCheck size={12} />Payé (prouvé)</span>;
@@ -74,6 +75,8 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
         <div className="carte kpi"><div className="etiquette">Coût au kilomètre (12 mois)</div><div className="valeur">{d.coutParKm !== null ? `${d.coutParKm.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €` : '—'}</div><div className="sous">{d.distance ? `dépenses connues sur ${d.distance.toLocaleString('fr-FR')} km parcourus` : 'Kilométrage insuffisant'}</div></div>
         <div className="carte kpi"><div className="etiquette">Coût total de possession</div><div className="valeur" style={{ fontSize: 16, marginTop: 6 }}>Incomplet</div><div className="sous">Il manque le prix d'achat et la décote : à venir.</div></div>
       </div>
+
+      <CarteBudget vehiculeId={vehiculeId} />
 
       <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
         <div className="carte">

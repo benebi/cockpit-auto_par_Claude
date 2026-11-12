@@ -34,6 +34,18 @@ export function usageDe(etat: Etat, vehiculeId: string): Usage {
   return u?.valeur.type === 'texte' && u.valeur.texte === 'etude' ? 'etude' : 'possede';
 }
 
+/** Travaux chiffrés par devis et non réalisés depuis (aucune facture postérieure sur le même organe). */
+export function travauxNonRealises(etat: Etat, vehiculeId: string) {
+  const operations = assertionsDe(etat, vehiculeId, 'operation.realisee');
+  return assertionsDe(etat, vehiculeId, 'cout.devis').flatMap((d) => {
+    if (d.valeur.type !== 'montant') return [];
+    const lignes = assertionsDe(etat, vehiculeId, 'recommandation.atelier').filter((r) => r.lotId === d.lotId).map((r) => texteValeur(r));
+    const organes = new Set(lignes.flatMap((l) => composantsDe(l).map((c) => c.id)));
+    const fait = organes.size > 0 && operations.some((o) => (o.dateEffet ?? '') > (d.dateEffet ?? '') && composantsDe(texteValeur(o)).some((c) => organes.has(c.id)));
+    return fait ? [] : [{ libelle: lignes.join(' ; ') || 'Devis', centimes: d.valeur.centimes, date: d.dateEffet, organes: [...organes], documentId: d.preuve?.documentId ?? null }];
+  });
+}
+
 export function vueAchat(etat: Etat, vehiculeId: string, aujourdhui: string): VueAchat {
   const dernierDe = (p: string) => assertionsDe(etat, vehiculeId, p).sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe)).at(-1);
   const prix = dernierDe('annonce.prix');
@@ -82,15 +94,7 @@ export function vueAchat(etat: Etat, vehiculeId: string, aujourdhui: string): Vu
   q('administratif', 'Pouvez-vous fournir un certificat de situation administrative de moins de 15 jours ?', 'Il atteste l’absence de gage et d’opposition.');
   if (!id['vehicule.vin']) q('documents', 'Quel est le numéro VIN ? Correspond-il à celui frappé sur le véhicule ?', 'Le VIN identifie le véhicule de façon unique.');
 
-  // Travaux chiffrés par devis et non réalisés depuis.
-  const operations = assertionsDe(etat, vehiculeId, 'operation.realisee');
-  const travaux = assertionsDe(etat, vehiculeId, 'cout.devis').flatMap((d) => {
-    if (d.valeur.type !== 'montant') return [];
-    const lignes = assertionsDe(etat, vehiculeId, 'recommandation.atelier').filter((r) => r.lotId === d.lotId).map((r) => texteValeur(r));
-    const organes = new Set(lignes.flatMap((l) => composantsDe(l).map((c) => c.id)));
-    const fait = organes.size > 0 && operations.some((o) => (o.dateEffet ?? '') > (d.dateEffet ?? '') && composantsDe(texteValeur(o)).some((c) => organes.has(c.id)));
-    return fait ? [] : [{ libelle: lignes.join(' ; ') || 'Devis', centimes: d.valeur.centimes, date: d.dateEffet }];
-  });
+  const travaux = travauxNonRealises(etat, vehiculeId).map(({ libelle, centimes, date }) => ({ libelle, centimes, date }));
   const sommeTravaux = travaux.reduce((s, t) => s + t.centimes, 0);
 
   return {

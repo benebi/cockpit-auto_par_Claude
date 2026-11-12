@@ -89,6 +89,9 @@ export const texteRapport = (r: RapportEffacement) =>
   `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}, ${r.fichiersSupprimes} fichier${r.fichiersSupprimes > 1 ? 's' : ''} original${r.fichiersSupprimes > 1 ? 'aux' : ''} supprimé${r.fichiersSupprimes > 1 ? 's' : ''}, ${r.entreesReecrites} entrées du journal réécrites. ` +
   (r.verifie ? `Vérification : aucune trace retrouvée dans la base (${r.temoinsCherches} extraits recherchés).` : `Vérification : ${r.temoinsTrouves} extrait(s) et ${r.fichiersRestants} fichier(s) subsistent.`);
 
+export interface LigneBudget { id: string; categorie: 'entretien' | 'energie' | 'assurance'; libelle: string; centimes: number | null; mois: string | null; base: 'document' | 'historique' | 'non_chiffre'; explication: string; documentId: string | null }
+export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' }
+
 export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number }
 
 export interface AssertionVue {
@@ -293,6 +296,7 @@ export interface VehiculeGarage extends Vehicule {
   enAttente: number;
   alertes: number;
   critair: { classe: number | null; nonClasse: boolean } | null;
+  budget12Mois: number | null;
 }
 
 export interface Achat {
@@ -354,6 +358,7 @@ export const api = {
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   rappels: () => requete<Rappel[]>('/rappels'),
+  budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
   restaurer: (fichier: File) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
   effacerDocument: (id: string) => post<RapportEffacement>(`/documents/${id}/effacer`, { confirmation: true }),
   supprimerVehicule: (id: string) => post<RapportEffacement>(`/vehicules/${id}/supprimer`, { confirmation: 'SUPPRIMER' }),

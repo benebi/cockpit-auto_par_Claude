@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BatteryCharging, CalendarClock, Car, Fuel, Gauge, Inbox, Plus, Wallet } from 'lucide-react';
+import { AlertTriangle, BatteryCharging, CalendarClock, CalendarRange, Car, Fuel, Gauge, Inbox, Plus, Wallet } from 'lucide-react';
 import { api, dateFr, euros, kmFr, type VehiculeGarage } from '../api';
 import { useApp } from '../contexte';
 import { BadgeGravite, Delai } from '../composants/communs';
@@ -21,9 +21,10 @@ export function PageGarage({ choisir, importer }: { choisir: (id: string) => voi
 
   return (
     <div className="pile">
-      <div className="grille g3">
+      <div className="grille g4">
         <div className="carte kpi"><div className="etiquette"><Car size={14} /> Véhicules</div><div className="valeur">{liste.length}</div><div className="sous">{liste.filter((v) => !v.confirme).length ? `${liste.filter((v) => !v.confirme).length} à confirmer` : 'tous confirmés'}</div></div>
         <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l'étude</div></div>
+        <div className="carte kpi"><div className="etiquette"><CalendarRange size={14} /> Budget des 12 prochains mois</div><div className="valeur">{euros(liste.reduce((s, v) => s + (v.budget12Mois ?? 0), 0), 0)}</div><div className="sous">postes chiffrés par vos documents, détail dans Coûts</div></div>
         <div className="carte kpi"><div className="etiquette"><AlertTriangle size={14} /> Actions ouvertes</div><div className="valeur">{liste.reduce((s, v) => s + v.nbActions, 0)}</div><div className="sous">{liste.reduce((s, v) => s + v.alertes, 0) ? `${liste.reduce((s, v) => s + v.alertes, 0)} alerte(s)` : 'aucune alerte'}</div></div>
       </div>
       <CarteRappels choisir={choisir} />

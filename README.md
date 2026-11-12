@@ -23,6 +23,7 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Assurance** : l'attestation donne l'assureur, le contrat (masqué) et la période. Une attestation expirée appelle la suivante, sans affirmer que le véhicule n'est plus assuré.
 - **Crit'Air** : la classe probable est déduite de la carte grise (énergie, norme Euro V.9, date). L'application s'abstient si l'énergie est inconnue et rappelle que seule la vignette officielle fait foi.
 - **Effacement définitif vérifiable** : un document ou un véhicule entier peut être effacé. Les originaux sont supprimés et le contenu est réécrit dans le journal. Une recherche dans les octets de la base confirme qu'il n'en reste rien.
+- **Budget des 12 prochains mois** : cotisation d'assurance, devis non réalisés, contrôle technique et rythme de dépense en énergie. Chaque ligne indique si elle repose sur un document ou sur votre historique, et les postes sans montant connu restent « non chiffrés ».
 - **Sauvegarde complète** : le journal et les originaux sont réunis dans un ZIP avec les empreintes SHA-256. La restauration se fait dans un espace vide, après vérification de chaque empreinte.
 - **Version mobile** : la navigation reste en haut de l'écran et les colonnes s'empilent.
 - **Thème** clair, sombre ou celui du système.

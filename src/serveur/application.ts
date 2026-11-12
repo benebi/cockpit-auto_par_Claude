@@ -16,6 +16,7 @@ import { vuePneus } from '../core/pneus.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueAssurance } from '../core/assurance.js';
+import { vueBudget } from '../core/budget.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { creerSauvegarde, restaurerSauvegarde, SauvegardeInvalide } from '../sauvegarde.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
@@ -111,6 +112,13 @@ export class Application {
       usage: usageDe(etat, vehiculeId),
       assurance: this.pack.regles.assurance ? vueAssurance(etat, vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.assurance) : null,
     };
+  }
+
+  budget(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const etat = this.cockpit.etat();
+    const r = this.pack.regles;
+    return { ...vueBudget(etat, vehiculeId, this.cockpit.aujourdhui(), { ...(r.assurance ? { assurance: r.assurance } : {}), ct: r.ct_periodique }), usage: usageDe(etat, vehiculeId) };
   }
 
   /** Classe Crit'Air probable, ou null si le pack ne contient pas la règle. */
@@ -225,6 +233,7 @@ export class Application {
         enAttente: d.enAttente,
         alertes: d.alertes.length,
         critair: d.critair && { classe: d.critair.classe, nonClasse: d.critair.nonClasse },
+        budget12Mois: v.usage === 'possede' ? this.budget(v.id).totalCentimes : null,
       };
     });
   }
