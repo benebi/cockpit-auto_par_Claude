@@ -453,3 +453,13 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .rappel-ligne > span { flex: 1; min-width: 0; }
 .rappel-ligne .bouton { flex: none; padding-top: 0; padding-bottom: 0; }
 .rappel-form { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--bord); }
+
+/* Import par lot */
+.progression-import { display: grid; gap: 6px; margin-top: 12px; }
+.recap-import { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid var(--bord); border-radius: 10px; background: var(--surface-2); }
+.recap-import > div { display: flex; flex-direction: column; }
+.recap-import > .actions-recap { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.recap-import strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.recap-import span { font-size: 12.5px; color: var(--texte-2); }
+.liste-import-longue { max-height: 46vh; overflow-y: auto; }
+@media (max-width: 520px) { .recap-import { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

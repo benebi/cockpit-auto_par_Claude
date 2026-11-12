@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Archive, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, Archive, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Trash2, Upload, FolderOpen } from 'lucide-react';
 import { api, dateFr, texteRapport, type ControleDossier, type DocumentResume } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
 
-export function PageDossier({ vehiculeId, importer }: { vehiculeId: string; importer: () => void }) {
+export function PageDossier({ vehiculeId, importer, importerDossier }: { vehiculeId: string; importer: () => void; importerDossier: () => void }) {
   const { version, ouvrirDocument } = useApp();
   const [docs, setDocs] = useState<DocumentResume[] | null>(null);
   const [controle, setControle] = useState<ControleDossier | null>(null);
@@ -37,7 +37,10 @@ export function PageDossier({ vehiculeId, importer }: { vehiculeId: string; impo
         <div className="carte">
           <div className="carte-titre"><h2><FolderLock size={16} /> Coffre local</h2></div>
           <p className="second" style={{ marginTop: 0 }}>{docs.length} document{docs.length > 1 ? 's' : ''}. Les originaux ne sont jamais modifiés ; ils restent sur cet ordinateur, nommés par leur empreinte.</p>
-          <button className="bouton" onClick={importer}><Upload size={14} /> Ajouter des documents</button>
+          <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="bouton" onClick={importer}><Upload size={14} /> Ajouter des documents</button>
+            <button className="bouton" onClick={importerDossier} title="Tous les PDF, photos et CSV d'un dossier et de ses sous-dossiers"><FolderOpen size={14} /> Importer un dossier</button>
+          </div>
         </div>
       </div>
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, Columns3, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { BookOpenText, Car, Columns3, FolderOpen, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useApp } from './contexte';
-import { importerFichiers, libelleType, type SuiviImport } from './importation';
+import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
 import { PageCockpit } from './pages/Cockpit';
 import { PageHistorique } from './pages/Historique';
@@ -105,18 +105,66 @@ function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
 }
 interface SpeechReco { lang: string; start(): void; onresult: (e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void; onend: () => void }
 
-function SuiviImports({ suivis, fermer }: { suivis: SuiviImport[]; fermer: () => void }) {
-  const { ouvrirDocument, rafraichir } = useApp();
-  const finis = suivis.every((s) => s.etape === 'fini' || s.etape === 'erreur');
+function SuiviImports({ suivis, enCours, arreter, fermer, aller }: { suivis: SuiviImport[]; enCours: boolean; arreter: () => void; fermer: () => void; aller: (p: string) => void }) {
+  const { ouvrirDocument, rafraichir, notifier } = useApp();
+  const [annule, setAnnule] = useState(false);
+  const traites = suivis.filter((s) => s.etape === 'fini' || s.etape === 'erreur').length;
+  const aImporter = suivis.filter((s) => s.etape !== 'ignore').length;
+  const fini = !enCours;
+  const res = suivis.flatMap((s) => (s.resultat ? [s.resultat] : []));
+  const appliques = res.filter((r) => !r.doublon && r.etat === 'applique').length;
+  const enAttente = res.filter((r) => !r.doublon && r.etat !== 'applique').length;
+  const doublons = res.filter((r) => r.doublon).length;
+  const erreurs = suivis.filter((s) => s.etape === 'erreur').length;
+  const ignores = suivis.filter((s) => s.etape === 'ignore').length;
+  const nonTraites = suivis.filter((s) => s.etape === 'attente').length;
+  const infos = res.filter((r) => !r.doublon).reduce((t, r) => t + r.nbAppliques + r.nbProposes, 0);
+  const lots = res.filter((r) => r.lotId && !r.doublon).map((r) => r.lotId!);
+  const grand = suivis.length > 6;
+
+  const toutAnnuler = async () => {
+    for (const id of lots) await api.annulerLot(id);
+    setAnnule(true);
+    notifier({ type: 'info', titre: `${lots.length} import${lots.length > 1 ? 's' : ''} annulé${lots.length > 1 ? 's' : ''}`, texte: 'Les documents restent dans le journal ; leurs informations ne sont plus prises en compte.' });
+    rafraichir();
+  };
+
   return (
     <div className="voile modale-centre">
       <div className="modale">
-        <div className="ligne-espacee"><h2>Import de {suivis.length} document{suivis.length > 1 ? 's' : ''}</h2>{finis && <button className="bouton primaire" onClick={fermer}>Terminé</button>}</div>
-        <ul className="liste" style={{ marginTop: 14 }}>
+        <div className="ligne-espacee">
+          <h2>Import de {aImporter} document{aImporter > 1 ? 's' : ''}</h2>
+          {fini ? <button className="bouton primaire" onClick={fermer}>Terminé</button> : <button className="bouton" onClick={arreter} title="Le document en cours se termine, les suivants ne sont pas importés">Arrêter</button>}
+        </div>
+        {(grand || fini) && aImporter > 0 && (
+          <div className="progression-import" role="progressbar" aria-valuemin={0} aria-valuemax={aImporter} aria-valuenow={traites} aria-label="Documents traités">
+            <div className="jauge"><div className="jauge-remplie" style={{ width: `${(traites / aImporter) * 100}%` }} /></div>
+            <span className="petit second">{traites} sur {aImporter} traité{traites > 1 ? 's' : ''}{fini ? '' : ' · lecture sur cet ordinateur, un document après l’autre'}</span>
+          </div>
+        )}
+        {fini && suivis.length > 1 && (
+          <div className="recap-import">
+            <div><strong>{appliques}</strong><span>appliqué{appliques > 1 ? 's' : ''}</span></div>
+            <div><strong>{enAttente}</strong><span>à valider</span></div>
+            <div><strong>{doublons}</strong><span>déjà connu{doublons > 1 ? 's' : ''}</span></div>
+            <div><strong>{erreurs + nonTraites}</strong><span>non importé{erreurs + nonTraites > 1 ? 's' : ''}</span></div>
+            <p className="petit second" style={{ gridColumn: '1 / -1', margin: 0 }}>
+              {infos} information{infos > 1 ? 's' : ''} extraite{infos > 1 ? 's' : ''}{ignores ? ` · ${ignores} fichier${ignores > 1 ? 's' : ''} ignoré${ignores > 1 ? 's' : ''} (format non lu)` : ''}{nonTraites ? ` · ${nonTraites} non traité${nonTraites > 1 ? 's' : ''} après l’arrêt` : ''}.
+            </p>
+            <div className="actions-recap">
+              {enAttente > 0 && <button className="bouton petit primaire" onClick={() => { fermer(); aller('validation'); }}>Valider les {enAttente} document{enAttente > 1 ? 's' : ''} en attente</button>}
+              {lots.length > 1 && !annule && <button className="bouton petit" onClick={() => void toutAnnuler()}>Annuler tout cet import</button>}
+              {annule && <span className="badge">Import annulé</span>}
+            </div>
+          </div>
+        )}
+        <ul className={`liste ${grand ? 'liste-import-longue' : ''}`} style={{ marginTop: 14 }}>
           {suivis.map((s) => (
-            <li key={s.nom}>
+            <li key={s.id}>
               <div className="ligne-espacee">
-                <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.nom}</strong>
+                <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={s.nom}>{s.nom}</strong>
+                {s.etape === 'attente' && <span className="badge">{fini ? 'Non traité' : 'En file'}</span>}
+                {s.etape === 'ignore' && <span className="badge">Ignoré</span>}
                 {s.etape === 'envoi' && <span className="badge"><Loader2 size={12} className="tourne" /> Lecture…</span>}
                 {s.etape === 'ocr' && <span className="badge accent"><Loader2 size={12} className="tourne" /> Lecture optique locale…</span>}
                 {s.etape === 'erreur' && <span className="badge danger">Non importé</span>}
@@ -133,7 +181,7 @@ function SuiviImports({ suivis, fermer }: { suivis: SuiviImport[]; fermer: () =>
                   {!s.resultat.doublon && <> · {s.resultat.nbAppliques} appliquée{s.resultat.nbAppliques > 1 ? 's' : ''}, {s.resultat.nbProposes} à vérifier</>}
                   <div className="ligne" style={{ marginTop: 6 }}>
                     <button className="bouton petit" onClick={() => ouvrirDocument(s.resultat!.documentId)}>Voir les preuves</button>
-                    {s.resultat.lotId && !s.resultat.doublon && <button className="bouton discret petit" onClick={async () => { await api.annulerLot(s.resultat!.lotId!); rafraichir(); }}>Annuler</button>}
+                    {s.resultat.lotId && !s.resultat.doublon && !annule && <button className="bouton discret petit" onClick={async () => { await api.annulerLot(s.resultat!.lotId!); rafraichir(); }}>Annuler</button>}
                   </div>
                 </div>
               )}
@@ -178,7 +226,7 @@ function BasculeTheme() {
   );
 }
 
-function Accueil({ importer }: { importer: () => void }) {
+function Accueil({ importer, importerDossier }: { importer: () => void; importerDossier: () => void }) {
   const { rafraichir, notifier } = useApp();
   return (
     <div className="accueil">
@@ -191,10 +239,11 @@ function Accueil({ importer }: { importer: () => void }) {
       <div className="depot" style={{ marginTop: 24 }} onClick={importer}>
         <Upload size={28} />
         <h2 style={{ margin: '10px 0 4px' }}>Glissez vos documents ici</h2>
-        <div className="muet">PDF, photos (JPG, PNG), scans, CSV. Commencez par la carte grise si vous l'avez.</div>
+        <div className="muet">PDF, photos (JPG, PNG), scans, CSV. Commencez par la carte grise si vous l'avez. Un dossier entier peut être déposé.</div>
       </div>
       <div className="ligne" style={{ marginTop: 18, justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
         <span className="muet">ou</span>
+        <button className="bouton" onClick={importerDossier}><FolderOpen size={15} /> Choisir un dossier</button>
         <BoutonRestaurer />
         <button className="bouton" onClick={async () => { await api.demo(); notifier({ type: 'ok', titre: 'Démonstration chargée', texte: 'Trois véhicules fictifs avec leurs documents.' }); rafraichir(); }}>
           <Car size={15} /> Essayer avec des données de démonstration
@@ -215,6 +264,11 @@ export function App() {
   const [suivis, setSuivis] = useState<SuiviImport[] | null>(null);
   const [glisse, setGlisse] = useState(false);
   const entree = useRef<HTMLInputElement>(null);
+  const entreeDossier = useRef<HTMLInputElement>(null);
+  const arretDemande = useRef(false);
+  const [importEnCours, setImportEnCours] = useState(false);
+  // Sélection d'un dossier entier : attribut non standard, posé hors de React.
+  useEffect(() => { entreeDossier.current?.setAttribute('webkitdirectory', ''); }, []);
   const [recherche, setRecherche] = useState(false);
   useNotificationsRappels();
   useRaccourciRecherche(useCallback(() => setRecherche(true), []));
@@ -237,14 +291,22 @@ export function App() {
 
   const aller = useCallback((p: string) => { window.location.hash = `/${p}`; }, []);
 
-  const lancerImport = useCallback(async (fichiers: File[]) => {
-    if (!fichiers.length) return;
-    const etats = new Map<string, SuiviImport>(fichiers.map((f) => [f.name, { nom: f.name, etape: 'envoi' }]));
+  const lancerImport = useCallback(async (tous: File[]) => {
+    if (!tous.length) return;
+    // La carte grise d'abord quand son nom la trahit : le véhicule est proposé avant que les factures n'arrivent.
+    const carteGrise = (f: File) => (/carte|grise|certificat|immatriculation|\bcg\b/i.test(f.name) ? 0 : 1);
+    const lisibles = tous.filter((f) => FORMATS_ACCEPTES.test(f.name)).sort((a, b) => carteGrise(a) - carteGrise(b));
+    const etats = new Map<number, SuiviImport>();
+    lisibles.forEach((f, id) => etats.set(id, { id, nom: nomFichier(f), etape: 'attente' }));
+    tous.filter((f) => !FORMATS_ACCEPTES.test(f.name)).forEach((f, i) => etats.set(lisibles.length + i, { id: lisibles.length + i, nom: nomFichier(f), etape: 'ignore' }));
+    arretDemande.current = false;
+    setImportEnCours(true);
     setSuivis([...etats.values()]);
-    const resultats = await importerFichiers(fichiers, vehiculeId, (s) => {
-      etats.set(s.nom, s);
+    const resultats = await importerFichiers(lisibles, vehiculeId, (s) => {
+      etats.set(s.id, s);
       setSuivis([...etats.values()]);
-    });
+    }, () => arretDemande.current);
+    setImportEnCours(false);
     const nouveau = resultats.find((r) => r.vehiculeId && r.vehiculeId !== vehiculeId && !r.doublon);
     if (nouveau?.vehiculeId) setVehiculeId(nouveau.vehiculeId);
     rafraichir();
@@ -255,7 +317,7 @@ export function App() {
     const entrer = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) { compteur++; setGlisse(true); e.preventDefault(); } };
     const sortir = () => { compteur = Math.max(0, compteur - 1); if (!compteur) setGlisse(false); };
     const survol = (e: DragEvent) => e.preventDefault();
-    const deposer = (e: DragEvent) => { e.preventDefault(); compteur = 0; setGlisse(false); lancerImport([...(e.dataTransfer?.files ?? [])]); };
+    const deposer = (e: DragEvent) => { e.preventDefault(); compteur = 0; setGlisse(false); if (e.dataTransfer) void fichiersDepuisDepot(e.dataTransfer).then(lancerImport); };
     window.addEventListener('dragenter', entrer);
     window.addEventListener('dragleave', sortir);
     window.addEventListener('dragover', survol);
@@ -264,6 +326,7 @@ export function App() {
   }, [lancerImport]);
 
   const choisirFichiers = () => entree.current?.click();
+  const choisirDossier = () => entreeDossier.current?.click();
   const vehicule = vehicules?.find((v) => v.id === vehiculeId);
 
   const contenu = () => {
@@ -280,17 +343,18 @@ export function App() {
       case 'energie': return <PageEnergie vehiculeId={vehiculeId} />;
       case 'achat': return <PageAchat vehiculeId={vehiculeId} choisir={setVehiculeId} importer={choisirFichiers} />;
       case 'demarches': return <PageDemarches vehiculeId={vehiculeId} />;
-      case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} />;
+      case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} importerDossier={choisirDossier} />;
       default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} />;
     }
   };
 
   return (
     <>
-      <input ref={entree} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entree} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreeDossier} type="file" multiple hidden onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
-          <Accueil importer={choisirFichiers} />
+          <Accueil importer={choisirFichiers} importerDossier={choisirDossier} />
           {attente > 0 && <div style={{ textAlign: 'center' }}><button className="bouton" onClick={() => aller('validation')}><Inbox size={14} /> {attente} document{attente > 1 ? 's' : ''} en attente</button></div>}
         </>
       ) : (
@@ -338,7 +402,7 @@ export function App() {
         </div>
       )}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
-      {suivis && <SuiviImports suivis={suivis} fermer={() => setSuivis(null)} />}
+      {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} />}
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
           pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Journal et sauvegarde' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}

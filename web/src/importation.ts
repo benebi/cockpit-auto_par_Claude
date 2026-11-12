@@ -32,31 +32,74 @@ const enBase64 = async (f: File) => {
   return btoa(s);
 };
 
+/** Formats lus par l'application ; le reste d'un dossier déposé est ignoré et signalé. */
+export const FORMATS_ACCEPTES = /\.(pdf|jpe?g|png|webp|txt|csv)$/i;
+
 export interface SuiviImport {
+  id: number;
   nom: string;
-  etape: 'envoi' | 'ocr' | 'fini' | 'erreur';
+  etape: 'attente' | 'envoi' | 'ocr' | 'fini' | 'erreur' | 'ignore';
   resultat?: ResultatImport;
   erreur?: string;
 }
 
-export async function importerFichiers(fichiers: File[], vehiculeId: string | undefined, suivi: (s: SuiviImport) => void): Promise<ResultatImport[]> {
+/** Chemin relatif d'un fichier venu d'un dossier déposé : affiché seulement, jamais envoyé (seul le nom du fichier l'est). */
+const chemins = new WeakMap<File, string>();
+
+type Entree = { isFile: boolean; isDirectory: boolean; name: string; fullPath: string; file?: (ok: (f: File) => void, ko: (e: unknown) => void) => void; createReader?: () => { readEntries: (ok: (e: Entree[]) => void, ko: (e: unknown) => void) => void } };
+
+/** Fichiers d'un dépôt, y compris le contenu des dossiers déposés (parcourus récursivement, fichiers cachés exclus). */
+export async function fichiersDepuisDepot(dt: DataTransfer): Promise<File[]> {
+  const entrees = [...dt.items].map((it) => (it as DataTransferItem & { webkitGetAsEntry?: () => Entree | null }).webkitGetAsEntry?.() ?? null);
+  if (!entrees.some((e) => e?.isDirectory)) return [...dt.files];
+  const fichiers: File[] = [];
+  const parcourir = async (e: Entree, profondeur: number): Promise<void> => {
+    if (e.name.startsWith('.') || profondeur > 6 || fichiers.length >= 500) return;
+    if (e.isFile && e.file) {
+      const f = await new Promise<File>((ok, ko) => e.file!(ok, ko));
+      chemins.set(f, e.fullPath.replace(/^\//, '') || f.name);
+      fichiers.push(f);
+    } else if (e.isDirectory && e.createReader) {
+      const lecteur = e.createReader();
+      // readEntries rend les entrées par paquets : on lit jusqu'à épuisement.
+      for (;;) {
+        const lot = await new Promise<Entree[]>((ok, ko) => lecteur.readEntries(ok, ko));
+        if (!lot.length) break;
+        for (const x of lot) await parcourir(x, profondeur + 1);
+      }
+    }
+  };
+  for (const e of entrees) if (e) await parcourir(e, 0);
+  return fichiers;
+}
+
+/** Nom affiché d'un fichier : son chemin relatif s'il vient d'un dossier. */
+export const nomFichier = (f: File) => chemins.get(f) || (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+
+/**
+ * Import séquentiel (un document après l'autre : l'OCR local est coûteux). `arreter` est consulté entre deux documents :
+ * le document en cours se termine, les suivants restent « non importés ».
+ */
+export async function importerFichiers(fichiers: File[], vehiculeId: string | undefined, suivi: (s: SuiviImport) => void, arreter: () => boolean = () => false): Promise<ResultatImport[]> {
   const resultats: ResultatImport[] = [];
-  for (const f of fichiers) {
-    suivi({ nom: f.name, etape: /\.(jpe?g|png|webp)$/i.test(f.name) ? 'ocr' : 'envoi' });
+  for (const [id, f] of fichiers.entries()) {
+    const nom = nomFichier(f);
+    if (arreter()) break;
+    suivi({ id, nom, etape: /\.(jpe?g|png|webp)$/i.test(f.name) ? 'ocr' : 'envoi' });
     try {
       let r: ResultatImport;
       try {
         r = await api.importer(f, vehiculeId);
       } catch (e) {
         if (e instanceof ErreurApi && e.code === 'pdf_sans_texte') {
-          suivi({ nom: f.name, etape: 'ocr' });
+          suivi({ id, nom, etape: 'ocr' });
           r = await api.importerPages(f.name, await rendrePdf(f), await enBase64(f));
         } else throw e;
       }
       resultats.push(r);
-      suivi({ nom: f.name, etape: 'fini', resultat: r });
+      suivi({ id, nom, etape: 'fini', resultat: r });
     } catch (e) {
-      suivi({ nom: f.name, etape: 'erreur', erreur: e instanceof Error ? e.message : String(e) });
+      suivi({ id, nom, etape: 'erreur', erreur: e instanceof Error ? e.message : String(e) });
     }
   }
   return resultats;
