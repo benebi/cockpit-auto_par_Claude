@@ -117,7 +117,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
 
       <div className="carte">
         <div className="carte-titre"><h2>Pleins et recharges</h2><span className="muet petit">{d.pleins.length} entrées</span></div>
-        <div style={{ overflowX: 'auto' }}>
+        <div className="tableau-defilant">
           <table className="tableau">
             <thead><tr><th>Date</th><th>Kilométrage</th><th>Énergie</th><th className="droite">Quantité</th><th className="droite">Montant</th><th className="droite">Prix unitaire</th><th>Type</th><th className="droite">Conso.</th></tr></thead>
             <tbody>

@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 39, application locale installable
+## État : phase 40, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 

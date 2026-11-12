@@ -122,7 +122,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
             <button className="bouton petit" onClick={() => setPaiement('')}><Plus size={13} /> Confirmer un paiement</button>
           </div>
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        <div className="tableau-defilant">
           <table className="tableau">
             <thead><tr><th>Date</th><th>Catégorie</th><th>Détail</th><th className="droite">Montant</th><th>Paiement</th><th><span className="visuellement-cache">Preuve</span></th></tr></thead>
             <tbody>

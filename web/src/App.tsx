@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Camera, Car, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { BookOpenText, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, LOCAL, type Vehicule } from './api';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
@@ -322,6 +322,11 @@ export function App() {
   }, [vehiculeId]);
 
   const aller = useCallback((p: string) => { window.location.hash = `/${p}`; }, []);
+  // Téléphone : la navigation complète s'ouvre en panneau depuis la barre du bas, et se referme au changement de page.
+  const [menuOuvert, setMenuOuvert] = useState(false);
+  useEffect(() => setMenuOuvert(false), [page]);
+  const navigation = useRef<HTMLElement>(null);
+  useDialogue(navigation, menuOuvert, () => setMenuOuvert(false));
 
   const lancerImport = useCallback(async (tous: File[]) => {
     if (!tous.length) return;
@@ -397,7 +402,8 @@ export function App() {
         <div className="app">
           {/* Lien d'évitement : la navigation par hash ne doit pas changer de page, on déplace seulement le focus. */}
           <a className="lien-evitement" href="#contenu-principal" onClick={(e) => { e.preventDefault(); document.getElementById('contenu-principal')?.focus(); }}>Aller au contenu</a>
-          <nav className="barre-laterale" aria-label="Navigation principale">
+          <nav ref={navigation} className={`barre-laterale ${menuOuvert ? 'ouverte' : ''}`} aria-label="Navigation principale" id="navigation-principale">
+            <button className="bouton discret petit fermer-menu" onClick={() => setMenuOuvert(false)} aria-label="Fermer le menu"><X size={18} /></button>
             <div className="marque"><img src="/icone.svg" alt="" /> Cockpit automobile</div>
             {PAGES.map((p) => (
               <button key={p.cle} className={`nav-lien ${page === p.cle ? 'actif' : ''}`} onClick={() => aller(p.cle)}><p.icone size={17} /> {p.libelle}</button>
@@ -425,7 +431,7 @@ export function App() {
               <button className="bouton bouton-recherche" onClick={() => setRecherche(true)} aria-label="Rechercher (Ctrl+K)" title="Rechercher (Ctrl+K)"><Search size={15} /> <kbd>Ctrl K</kbd></button>
               <SaisieRapide vehiculeId={vehiculeId} />
               <button className="bouton primaire" onClick={choisirFichiers}><Plus size={15} /> Ajouter des documents</button>
-              {appareilPhoto && <button className="bouton" onClick={photographier}><Camera size={15} /> Photographier</button>}
+              {appareilPhoto && <button className="bouton cache-mobile" onClick={photographier}><Camera size={15} /> Photographier</button>}
             </header>
             <div className="contenu">
               <div className="ligne-espacee" style={{ marginBottom: 18 }}>
@@ -441,6 +447,14 @@ export function App() {
               {contenu()}
             </div>
           </main>
+          <nav className="barre-mobile" aria-label="Navigation rapide">
+            {([['garage', 'Garage', Warehouse], ['cockpit', 'Cockpit', Gauge]] as const).map(([cle, libelle, Icone]) => (
+              <button key={cle} className={page === cle ? 'actif' : ''} aria-current={page === cle ? 'page' : undefined} onClick={() => aller(cle)}><Icone size={20} /><span>{libelle}</span></button>
+            ))}
+            <button className="photo" onClick={appareilPhoto ? photographier : choisirFichiers} aria-label={appareilPhoto ? 'Photographier un document' : 'Ajouter des documents'}>{appareilPhoto ? <Camera size={24} /> : <Plus size={24} />}</button>
+            <button className={page === 'agenda' ? 'actif' : ''} aria-current={page === 'agenda' ? 'page' : undefined} onClick={() => aller('agenda')}><CalendarDays size={20} /><span>Agenda</span></button>
+            <button onClick={() => setMenuOuvert(true)} aria-expanded={menuOuvert} aria-controls="navigation-principale"><Menu size={20} /><span>Menu{attente > 0 ? ` (${attente})` : ''}</span></button>
+          </nav>
         </div>
       )}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
