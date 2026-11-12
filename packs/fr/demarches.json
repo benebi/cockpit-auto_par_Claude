@@ -129,6 +129,76 @@
           "preuve": "Avenant ou courrier de l'assureur"
         }
       ]
+    },
+    {
+      "id": "sinistre",
+      "titre": "Déclarer un sinistre",
+      "resume": "Accident, vol, bris de glace : rassembler le constat, déclarer à l'assureur, puis suivre l'expertise, la réparation et le règlement.",
+      "source": "Code des assurances, article L113-2 (déclaration dans le délai du contrat, au moins 5 jours ouvrés ; 2 jours ouvrés en cas de vol)",
+      "lien": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000035731302",
+      "aVerifier": true,
+      "etapes": [
+        {
+          "id": "constat",
+          "titre": "Constat amiable ou dépôt de plainte",
+          "detail": "Accident avec un tiers : constat amiable rempli et signé par les deux conducteurs, chacun en garde un exemplaire. Vol ou vandalisme : récépissé du dépôt de plainte.",
+          "preuve": "Constat amiable signé ou récépissé de plainte"
+        },
+        {
+          "id": "declaration",
+          "titre": "Déclarer le sinistre à l'assureur",
+          "detail": "Dans le délai prévu par votre contrat, qui ne peut être inférieur à 5 jours ouvrés (2 jours ouvrés pour un vol). L'échéance affichée compte les jours ouvrés depuis l'ouverture de la démarche, sans déduire les jours fériés.",
+          "preuve": "Accusé de réception ou numéro de dossier de l'assureur",
+          "delaiJours": 5,
+          "joursOuvres": true
+        },
+        {
+          "id": "expertise",
+          "titre": "Expertise du véhicule",
+          "detail": "L'assureur peut missionner un expert. Gardez son rapport : il fixe le montant des dommages pris en charge.",
+          "preuve": "Rapport d'expertise"
+        },
+        {
+          "id": "reparation",
+          "titre": "Réparation",
+          "detail": "Facture du réparateur. Une facture ne prouve pas que les défauts relevés lors d'un contrôle technique sont levés.",
+          "preuve": "Facture de réparation"
+        },
+        {
+          "id": "reglement",
+          "titre": "Règlement de l'assureur",
+          "detail": "Courrier ou relevé indiquant le montant réglé et la franchise restée à votre charge. Un courrier annonçant un règlement ne prouve pas son encaissement.",
+          "preuve": "Courrier de règlement ou relevé bancaire"
+        }
+      ]
+    },
+    {
+      "id": "destruction",
+      "titre": "Faire détruire le véhicule",
+      "resume": "Remettre le véhicule hors d'usage à un centre agréé, obtenir le certificat de destruction, puis résilier l'assurance.",
+      "source": "service-public.fr, fiche « Carte grise : véhicule à détruire » (F1468)",
+      "lien": "https://www.service-public.fr/particuliers/vosdroits/F1468",
+      "aVerifier": true,
+      "etapes": [
+        {
+          "id": "csa",
+          "titre": "Certificat de situation administrative",
+          "detail": "Le centre peut le demander : il atteste l'absence de gage et d'opposition sur le véhicule.",
+          "preuve": "Certificat de situation administrative (PDF)"
+        },
+        {
+          "id": "remise",
+          "titre": "Remise à un centre VHU agréé",
+          "detail": "Seul un centre de véhicules hors d'usage agréé (ou un broyeur agréé) peut prendre en charge la destruction. Remettez-lui la carte grise barrée, datée et signée.",
+          "preuve": "Certificat de destruction remis par le centre"
+        },
+        {
+          "id": "assurance",
+          "titre": "Résiliation de l'assurance",
+          "detail": "Le contrat peut être résilié à la date de la destruction ; le certificat de destruction sert de justificatif.",
+          "preuve": "Confirmation de résiliation de l'assureur"
+        }
+      ]
     }
   ]
 }

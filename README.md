@@ -18,7 +18,7 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Freins** : épaisseur des plaquettes et des disques (avec le minimum gravé), teneur en eau du liquide, saisies en langage naturel et comparées à des repères sourcés.
 - **Mon garage** : tous les véhicules d'un coup d'œil, le plus urgent en premier.
 - **Achat d'occasion** : un véhicule « à l'étude » à partir des documents du vendeur, avec le kilométrage annoncé confronté aux relevés, les questions à poser, les travaux déjà chiffrés, le coût total et la comparaison des annonces ; « Je l'ai acheté » ouvre la démarche d'achat.
-- **Démarches guidées** : vente, achat d'occasion, changement d'adresse. Une étape n'est « prouvée » qu'avec un document ; l'application n'effectue aucune démarche.
+- **Démarches guidées** : vente, achat d'occasion, changement d'adresse, sinistre (délai en jours ouvrés), destruction du véhicule. Une étape n'est « prouvée » qu'avec un document ; l'application n'effectue aucune démarche.
 - **Rappels et agenda** : les échéances de tout le garage sont regroupées dans Mon garage. Elles s'exportent en fichier `.ics`, avec un rappel 14 jours avant, par véhicule ou pour tout le garage. Une notification locale du navigateur peut être activée.
 - **Assurance** : l'attestation donne l'assureur, le contrat (masqué) et la période. Une attestation expirée appelle la suivante, sans affirmer que le véhicule n'est plus assuré.
 - **Crit'Air** : la classe probable est déduite de la carte grise (énergie, norme Euro V.9, date). L'application s'abstient si l'énergie est inconnue et rappelle que seule la vignette officielle fait foi.

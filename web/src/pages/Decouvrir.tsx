@@ -40,7 +40,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
       titre: 'Acheter, vendre, déménager',
       fonctions: [
         { icone: <HandCoins size={18} />, titre: "Achat d'occasion", texte: 'Les documents du vendeur passés au crible : kilométrage annoncé contre relevés, questions à poser, travaux déjà chiffrés, comparaison des annonces.', page: 'achat' },
-        { icone: <Stamp size={18} />, titre: 'Démarches guidées', texte: "Vente, achat, changement d'adresse : chaque étape n'est prouvée qu'avec un document. L'application n'effectue aucune démarche à votre place.", page: 'demarches' },
+        { icone: <Stamp size={18} />, titre: 'Démarches guidées', texte: "Vente, achat, changement d'adresse, sinistre, destruction : chaque étape n'est prouvée qu'avec un document. L'application n'effectue aucune démarche à votre place.", page: 'demarches' },
         { icone: <FileStack size={18} />, titre: 'Dossier et dossier vendeur', texte: "Export complet, ou dossier pour un acheteur avec originaux caviardés (nom, adresse, VIN masqués), contrôle de cohérence du dossier.", page: 'dossier' },
         { icone: <Share2 size={18} />, titre: 'Partager une consultation', texte: "Depuis la page Dossier : un lien en lecture seule avec les seules sections choisies, qui expire de lui-même et se coupe d'un clic. Jamais de VIN ni d'original.", page: 'dossier' },
       ],

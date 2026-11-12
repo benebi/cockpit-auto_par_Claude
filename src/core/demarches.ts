@@ -5,7 +5,7 @@ import { assertionsDe, type Etat } from './etat.js';
 import { vueDernierCt } from './vues.js';
 
 /**
- * Démarches guidées (vente, achat, changement d'adresse).
+ * Démarches guidées (vente, achat, changement d'adresse, sinistre, destruction).
  * Une étape n'est « prouvée » qu'avec un document du coffre ; une déclaration de l'utilisateur
  * reste affichée comme « déclarée, non prouvée ». L'application n'effectue aucune démarche elle-même.
  */
@@ -16,6 +16,8 @@ export interface DefinitionEtape {
   detail: string;
   preuve: string;
   delaiJours?: number;
+  /** Le délai se compte en jours ouvrés : samedis et dimanches exclus. Les jours fériés ne sont pas déduits, l'échéance affichée est donc prudente. */
+  joursOuvres?: boolean;
   /** Le délai court à partir de cette étape (ex. la signature de la cession) ; sinon à partir de l'ouverture. */
   depuisEtape?: string;
   verification?: 'ct_moins_6_mois' | 'dossier_sans_attention';
@@ -64,6 +66,16 @@ export interface DemarcheVue {
 
 const jours = (de: string, a: string) => Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
 const ajouterJours = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Ajoute n jours ouvrés (lundi à vendredi) ; les jours fériés ne sont pas déduits, ce qui avance l'échéance plutôt que la retarder. */
+export const ajouterJoursOuvres = (date: string, n: number) => {
+  let t = Date.parse(`${date}T00:00:00Z`);
+  for (let restants = n; restants > 0;) {
+    t += 86_400_000;
+    const j = new Date(t).getUTCDay();
+    if (j !== 0 && j !== 6) restants--;
+  }
+  return new Date(t).toISOString().slice(0, 10);
+};
 const dateFr = (iso: string) => iso.split('-').reverse().join('/');
 
 function verifier(etat: Etat, vehiculeId: string, aujourdhui: string, v: DefinitionEtape['verification']): { ok: boolean; explication: string; documentId?: string } | null {
@@ -115,7 +127,7 @@ export function vueDemarches(etat: Etat, vehiculeId: string, aujourdhui: string,
       const dcl = declarees.filter((x) => x.cle === cle).at(-1);
       const auto = verifier(etat, vehiculeId, aujourdhui, e.verification);
       const base = e.depuisEtape ? dateEtape(e.depuisEtape) : ouverte?.date ?? null;
-      const echeance = e.delaiJours && ouverte && base ? ajouterJours(base, e.delaiJours) : null;
+      const echeance = e.delaiJours && ouverte && base ? (e.joursOuvres ? ajouterJoursOuvres : ajouterJours)(base, e.delaiJours) : null;
       let statut: StatutEtape = 'a_faire';
       let explication = '';
       let preuveDocument: EtapeVue['preuveDocument'] = null;

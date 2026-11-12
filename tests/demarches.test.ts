@@ -65,3 +65,31 @@ describe('agenda', () => {
     expect(ics).not.toContain('VF3LBYHZ8KS512345');
   });
 });
+
+describe('sinistre et destruction', () => {
+  it('compte le délai de déclaration de sinistre en jours ouvrés, week-end exclu', async () => {
+    const { ajouterJoursOuvres } = await import('../src/core/demarches.js');
+    expect(ajouterJoursOuvres('2026-11-12', 5)).toBe('2026-11-19'); // jeudi → jeudi suivant
+    expect(ajouterJoursOuvres('2026-11-14', 1)).toBe('2026-11-16'); // samedi → lundi
+    app.agirDemarche(v, 'sinistre', 'ouvrir');
+    expect(etape('sinistre', 'declaration').echeance).toBe('2026-11-19');
+    expect(etape('sinistre', 'constat').echeance).toBeNull();
+  });
+
+  it('la destruction ne se clôt qu’avec le certificat de destruction, jamais sur simple déclaration', () => {
+    app.agirDemarche(v, 'destruction', 'ouvrir');
+    app.agirDemarche(v, 'destruction', 'declarer', 'remise');
+    expect(etape('destruction', 'remise').statut).toBe('declaree');
+    expect(app.demarches(v).find((d) => d.id === 'destruction')!.close).toBe(false);
+  });
+
+  it('chaque démarche cite sa source et reste marquée à vérifier', () => {
+    const defs = JSON.parse(require('node:fs').readFileSync(join(__dirname, '../packs/fr/demarches.json'), 'utf8')).demarches;
+    for (const d of defs) {
+      expect(d.source).toBeTruthy();
+      expect(d.lien).toMatch(/^https:\/\/www\.(service-public\.fr|legifrance\.gouv\.fr)\//);
+      expect(d.aVerifier).toBe(true);
+      expect(new Set(d.etapes.map((e: { id: string }) => e.id)).size).toBe(d.etapes.length);
+    }
+  });
+});
