@@ -78,7 +78,7 @@ describe("suivi de l'assurance", () => {
     const vue = calculerCockpit(c.etat(), v, date, pack);
     const action = [vue.prioritaire, ...vue.suivantes, ...vue.autres].find((x) => x?.id === 'assurance-echeance')!;
     expect(action).toMatchObject({ gravite: 'financier', joursRestants: 18 });
-    expect(action.pourquoi).toMatch(/résiliée à tout moment/);
+    expect(action.pourquoi).toMatch(/résilié sans frais ni pénalités.*L113-15-2/);
   });
 });
 

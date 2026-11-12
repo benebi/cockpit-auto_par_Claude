@@ -125,7 +125,7 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
             <ol className="etapes">
               {d.etapes.map((e, i) => <Etape key={e.id} vehiculeId={vehiculeId} demarche={d} e={e} n={i + 1} documents={documents} />)}
             </ol>
-            <div className="muet petit" style={{ marginTop: 8 }}>Source : {d.source}</div>
+            <div className="muet petit" style={{ marginTop: 8 }}>Source : {d.source}{d.verifieLe ? ` · références relues le ${dateFr(d.verifieLe)}` : ' · références à relire'}</div>
           </div>
         );
       })}

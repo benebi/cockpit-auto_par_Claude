@@ -83,12 +83,13 @@ describe('sinistre et destruction', () => {
     expect(app.demarches(v).find((d) => d.id === 'destruction')!.close).toBe(false);
   });
 
-  it('chaque démarche cite sa source et reste marquée à vérifier', () => {
+  it('chaque démarche cite sa source officielle et dit si ses références ont été relues', () => {
     const defs = JSON.parse(require('node:fs').readFileSync(join(__dirname, '../packs/fr/demarches.json'), 'utf8')).demarches;
     for (const d of defs) {
       expect(d.source).toBeTruthy();
-      expect(d.lien).toMatch(/^https:\/\/www\.(service-public\.fr|legifrance\.gouv\.fr)\//);
-      expect(d.aVerifier).toBe(true);
+      expect(d.lien).toMatch(/^https:\/\/www\.(service-public\.gouv\.fr|legifrance\.gouv\.fr)\//);
+      // Soit relue (avec sa date), soit explicitement marquée à relire.
+      expect(d.aVerifier === true || /^\d{4}-\d{2}-\d{2}$/.test(d.verifieLe)).toBe(true);
       expect(new Set(d.etapes.map((e: { id: string }) => e.id)).size).toBe(d.etapes.length);
     }
   });

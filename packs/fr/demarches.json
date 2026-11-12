@@ -1,19 +1,19 @@
 {
   "version": "2026.11.0",
-  "note": "Démarches guidées. Chaque étape ne passe à « prouvée » qu'avec un document. Les délais et références sont à relire contre service-public.fr avant diffusion (aVerifier).",
+  "note": "Démarches guidées. Chaque étape ne passe à « prouvée » qu'avec un document. Chaque démarche indique la date de la dernière relecture de ses références (verifieLe) ; une démarche sans relecture garde aVerifier.",
   "demarches": [
     {
       "id": "vente",
       "titre": "Vendre le véhicule",
       "resume": "Préparer les documents pour l'acheteur, puis déclarer la cession.",
-      "source": "service-public.fr, fiche « Vente d'un véhicule d'occasion » (F1480)",
-      "lien": "https://www.service-public.fr/particuliers/vosdroits/F1480",
-      "aVerifier": true,
+      "source": "service-public.gouv.fr, fiche « Vendre ou donner son véhicule » (F1707)",
+      "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1707",
+      "aVerifier": false,
       "etapes": [
         {
           "id": "ct",
           "titre": "Contrôle technique de moins de 6 mois",
-          "detail": "Obligatoire pour un véhicule de plus de 4 ans. Une contre-visite doit dater de moins de 2 mois.",
+          "detail": "Obligatoire pour un véhicule de plus de 4 ans : il doit dater de moins de 6 mois. Si une contre-visite est prescrite, elle doit être faite dans les 2 mois.",
           "preuve": "Procès-verbal de contrôle technique",
           "verification": "ct_moins_6_mois"
         },
@@ -26,7 +26,7 @@
         {
           "id": "cession",
           "titre": "Certificat de cession signé",
-          "detail": "Cerfa n° 15776, rempli et signé par le vendeur et l'acheteur.",
+          "detail": "Cerfa n° 15776, signé le jour de la vente par le vendeur et l'acheteur, en 2 exemplaires.",
           "preuve": "Certificat de cession signé"
         },
         {
@@ -38,7 +38,7 @@
         {
           "id": "declaration",
           "titre": "Déclaration de cession en ligne",
-          "detail": "Dans les 15 jours suivant la vente. Le code de cession est remis à l'acheteur.",
+          "detail": "Dans les 15 jours suivant la signature du certificat de cession, même pour un don. Le code de cession est remis à l'acheteur.",
           "preuve": "Accusé d'enregistrement de la déclaration de cession",
           "delaiJours": 15,
           "depuisEtape": "cession"
@@ -49,15 +49,16 @@
           "detail": "Le contrat est résilié à la date de la vente.",
           "preuve": "Confirmation de résiliation de l'assureur"
         }
-      ]
+      ],
+      "verifieLe": "2026-11-12"
     },
     {
       "id": "achat",
       "titre": "Acheter un véhicule d'occasion",
       "resume": "Vérifier les documents du vendeur, assurer le véhicule, puis l'immatriculer à votre nom.",
-      "source": "service-public.fr, fiche « Achat d'un véhicule d'occasion » (F1745)",
-      "lien": "https://www.service-public.fr/particuliers/vosdroits/F1745",
-      "aVerifier": true,
+      "source": "service-public.gouv.fr, fiche « Certificat d'immatriculation : immatriculer un véhicule d'occasion » (F1050)",
+      "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1050",
+      "aVerifier": false,
       "etapes": [
         {
           "id": "controle_dossier",
@@ -94,25 +95,26 @@
         {
           "id": "immatriculation",
           "titre": "Immatriculer le véhicule à votre nom",
-          "detail": "Dans le mois suivant l'achat.",
+          "detail": "Vous avez 1 mois pour demander le nouveau certificat d'immatriculation. L'échéance affichée compte 30 jours depuis la cession.",
           "preuve": "Certificat d'immatriculation provisoire ou nouvelle carte grise",
           "delaiJours": 30,
           "depuisEtape": "cession"
         }
-      ]
+      ],
+      "verifieLe": "2026-11-12"
     },
     {
       "id": "adresse",
       "titre": "Changer l'adresse de la carte grise",
       "resume": "Déclarer la nouvelle adresse en ligne après un déménagement.",
-      "source": "service-public.fr, fiche « Changement d'adresse sur la carte grise » (F10638)",
-      "lien": "https://www.service-public.fr/particuliers/vosdroits/F10638",
-      "aVerifier": true,
+      "source": "service-public.gouv.fr, fiche « Changer l'adresse sur son certificat d'immatriculation » (F12118)",
+      "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F12118",
+      "aVerifier": false,
       "etapes": [
         {
           "id": "declaration",
           "titre": "Déclarer la nouvelle adresse",
-          "detail": "Dans le mois suivant le déménagement.",
+          "detail": "Vous avez 1 mois après le déménagement (contravention de 4e classe au-delà). L'échéance affichée compte 30 jours depuis l'ouverture de la démarche.",
           "preuve": "Accusé d'enregistrement de la demande",
           "delaiJours": 30
         },
@@ -128,15 +130,16 @@
           "detail": "Le lieu de stationnement habituel peut modifier le contrat.",
           "preuve": "Avenant ou courrier de l'assureur"
         }
-      ]
+      ],
+      "verifieLe": "2026-11-12"
     },
     {
       "id": "sinistre",
       "titre": "Déclarer un sinistre",
       "resume": "Accident, vol, bris de glace : rassembler le constat, déclarer à l'assureur, puis suivre l'expertise, la réparation et le règlement.",
-      "source": "Code des assurances, article L113-2 (déclaration dans le délai du contrat, au moins 5 jours ouvrés ; 2 jours ouvrés en cas de vol)",
+      "source": "Code des assurances, article L113-2, 4° : déclaration dans le délai du contrat, au moins 5 jours ouvrés ; 2 jours ouvrés en cas de vol",
       "lien": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000035731302",
-      "aVerifier": true,
+      "aVerifier": false,
       "etapes": [
         {
           "id": "constat",
@@ -170,26 +173,27 @@
           "detail": "Courrier ou relevé indiquant le montant réglé et la franchise restée à votre charge. Un courrier annonçant un règlement ne prouve pas son encaissement.",
           "preuve": "Courrier de règlement ou relevé bancaire"
         }
-      ]
+      ],
+      "verifieLe": "2026-11-12"
     },
     {
       "id": "destruction",
       "titre": "Faire détruire le véhicule",
       "resume": "Remettre le véhicule hors d'usage à un centre agréé, obtenir le certificat de destruction, puis résilier l'assurance.",
-      "source": "service-public.fr, fiche « Carte grise : véhicule à détruire » (F1468)",
-      "lien": "https://www.service-public.fr/particuliers/vosdroits/F1468",
-      "aVerifier": true,
+      "source": "service-public.gouv.fr, fiche « Véhicule à détruire et certificat d'immatriculation » (F1468)",
+      "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1468",
+      "aVerifier": false,
       "etapes": [
         {
           "id": "csa",
           "titre": "Certificat de situation administrative",
-          "detail": "Le centre peut le demander : il atteste l'absence de gage et d'opposition sur le véhicule.",
+          "detail": "À remettre au centre : il atteste l'absence de gage et d'opposition, et doit dater de moins de 15 jours.",
           "preuve": "Certificat de situation administrative (PDF)"
         },
         {
           "id": "remise",
           "titre": "Remise à un centre VHU agréé",
-          "detail": "Seul un centre de véhicules hors d'usage agréé (ou un broyeur agréé) peut prendre en charge la destruction. Remettez-lui la carte grise barrée, datée et signée.",
+          "detail": "Remettez le véhicule complet directement à un centre VHU habilité, avec la carte grise barrée portant « Vendu le (date) pour destruction » ou « Cédé le (date) pour destruction », et l'exemplaire n° 2 du cerfa n° 15776. Le centre vous remet un certificat de destruction.",
           "preuve": "Certificat de destruction remis par le centre"
         },
         {
@@ -198,7 +202,8 @@
           "detail": "Le contrat peut être résilié à la date de la destruction ; le certificat de destruction sert de justificatif.",
           "preuve": "Confirmation de résiliation de l'assureur"
         }
-      ]
+      ],
+      "verifieLe": "2026-11-12"
     }
   ]
 }

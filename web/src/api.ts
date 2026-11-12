@@ -282,6 +282,7 @@ export interface Demarche {
   resume: string;
   source: string;
   lien: string;
+  verifieLe: string | null;
   ouverte: { date: string; lotId: string } | null;
   etapes: EtapeDemarche[];
   close: boolean;

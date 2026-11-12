@@ -11,20 +11,26 @@
       "periodiciteAns": 2,
       "rappelJoursAvant": 90,
       "nature": "regle_officielle",
-      "source": "Code de la route, art. R323-22 (voitures particulières : premier contrôle avant la 4e année, puis tous les 2 ans)",
-      "aVerifier": true
+      "source": "service-public.gouv.fr, fiche « Contrôle technique d'une voiture (catégorie M1) » (F2878) : 1er contrôle dans les 6 mois avant le 4e anniversaire de la 1re mise en circulation, résultat favorable valable 2 ans ; Code de la route, art. R323-22",
+      "aVerifier": false,
+      "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2878",
+      "verifieLe": "2026-11-12"
     },
     "contre_visite": {
       "delaiMois": 2,
       "nature": "regle_officielle",
-      "source": "Code de la route, art. R323-23 et arrêté du 18 juin 1991 modifié (contre-visite dans les 2 mois)",
-      "aVerifier": true
+      "source": "service-public.gouv.fr, fiche F2878 : contre-visite dans les 2 mois après le contrôle périodique",
+      "aVerifier": false,
+      "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2878",
+      "verifieLe": "2026-11-12"
     },
     "defaillance_critique": {
       "nature": "regle_officielle",
-      "explication": "Avec une défaillance critique, le véhicule n'est autorisé à circuler que le jour du contrôle, pour rejoindre un lieu de réparation.",
-      "source": "Arrêté du 18 juin 1991 modifié (défaillances critiques, depuis le 20 mai 2018)",
-      "aVerifier": true
+      "explication": "Avec une défaillance critique, la validité du contrôle est limitée au jour du contrôle : le véhicule ne peut plus circuler dès le lendemain, tant qu'il n'est pas réparé.",
+      "source": "service-public.gouv.fr, fiche F2878 (défaillance critique : validité limitée au jour du contrôle)",
+      "aVerifier": false,
+      "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2878",
+      "verifieLe": "2026-11-12"
     },
     "fraicheur_kilometrage": {
       "joursMax": 45,
@@ -50,16 +56,18 @@
     },
     "pneus": {
       "minimumLegalMm": 1.6,
-      "sourceMinimum": "Code de la route, art. R314-1 : profondeur des rainures d'au moins 1,6 mm",
+      "sourceMinimum": "Code de la route, art. R314-1 (sculptures apparentes) et arrêté ministériel d'application : profondeur d'au moins 1,6 mm",
       "conseilMm": 3,
       "sourceConseil": "Conseil préventif courant : l'adhérence sur sol mouillé baisse nettement sous 3 mm.",
       "loiMontagne": {
         "debut": "11-01",
         "fin": "03-31",
-        "source": "Décret n° 2020-1264, loi Montagne II"
+        "source": "Code de la route, art. D314-8 (période hivernale du 1er novembre au 31 mars, dans les massifs désignés par le préfet)",
+        "lien": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000042436965"
       },
       "nature": "regle_officielle",
-      "aVerifier": true
+      "aVerifier": true,
+      "noteVerification": "Période hivernale relue le 2026-11-12 (art. D314-8). Le seuil de 1,6 mm figure dans un arrêté d'application, pas dans R314-1 : à relire."
     },
     "freins": {
       "plaquettesConseilMm": 3,
@@ -144,8 +152,10 @@
       "rappelJoursAvant": 30,
       "nature": "regle_officielle",
       "source": "Code des assurances, art. L211-1 (assurance de responsabilité civile obligatoire pour circuler)",
-      "resiliation": "Après un an de contrat, l'assurance auto peut être résiliée à tout moment, sans frais (Code des assurances, art. L113-15-2).",
-      "aVerifier": true
+      "resiliation": "Après un an à compter de la première souscription, un contrat reconduit tacitement peut être résilié sans frais ni pénalités ; la résiliation prend effet un mois après réception par l'assureur (Code des assurances, art. L113-15-2).",
+      "aVerifier": false,
+      "lienResiliation": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000038775140",
+      "verifieLe": "2026-11-12"
     },
     "energie": {
       "seuilSurconsommation": 0.2,

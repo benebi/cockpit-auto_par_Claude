@@ -154,7 +154,7 @@ describe('cockpit', () => {
     const vue = calculerCockpit(c.etat(), r.vehiculeId!, '2026-04-01');
     // Contre-visite dépassée : c'est la priorité, avec sa source et ce qui la fermera.
     expect(vue.prioritaire?.id).toBe('contre-visite');
-    expect(vue.prioritaire?.source).toContain('R323-23');
+    expect(vue.prioritaire?.source).toContain('F2878');
     expect(vue.prioritaire?.fermeture).toContain('contre-visite favorable');
     expect(vue.suivantes).toHaveLength(2);
     expect(vue.echeances.find((e) => e.libelle === 'Prochain contrôle technique')?.date).toBe('2027-01-14');

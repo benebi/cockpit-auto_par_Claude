@@ -30,6 +30,8 @@ export interface DefinitionDemarche {
   source: string;
   lien: string;
   aVerifier?: boolean;
+  /** Date de la dernière relecture des références contre la source officielle. */
+  verifieLe?: string;
   etapes: DefinitionEtape[];
 }
 
@@ -57,6 +59,7 @@ export interface DemarcheVue {
   resume: string;
   source: string;
   lien: string;
+  verifieLe: string | null;
   ouverte: { date: string; lotId: string } | null;
   etapes: EtapeVue[];
   /** Toutes les étapes sont prouvées ou vérifiées : la démarche est close, preuves à l'appui. */
@@ -154,7 +157,7 @@ export function vueDemarches(etat: Etat, vehiculeId: string, aujourdhui: string,
     });
     const nbProuvees = etapes.filter((e) => e.statut === 'prouvee' || e.statut === 'verifiee').length;
     return {
-      id: d.id, titre: d.titre, resume: d.resume, source: d.source, lien: d.lien, ouverte, etapes,
+      id: d.id, titre: d.titre, resume: d.resume, source: d.source, lien: d.lien, verifieLe: d.verifieLe ?? null, ouverte, etapes,
       close: nbProuvees === etapes.length,
       avancement: { prouvees: nbProuvees, declarees: etapes.filter((e) => e.statut === 'declaree').length, total: etapes.length },
     };
