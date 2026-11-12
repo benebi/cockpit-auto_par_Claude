@@ -86,9 +86,9 @@ function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
 }
 
 /** Saisie en langage naturel, avec dictée si le navigateur la propose. */
-function SaisieRapide({ vehiculeId, autoFocus, apres, className = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string }) {
+function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string; initial?: string }) {
   const { notifier, rafraichir } = useApp();
-  const [texte, setTexte] = useState('');
+  const [texte, setTexte] = useState(initial);
   const [ecoute, setEcoute] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -431,8 +431,20 @@ export function App() {
   const [feuilleAjout, setFeuilleAjout] = useState(false);
   const [feuilleCharger, setFeuilleCharger] = useState(false);
   const [feuilleNoter, setFeuilleNoter] = useState(false);
+  // Téléphone : la barre de saisie est dans la feuille « Noter » ; un exemple touché ailleurs (Découvrir) l'ouvre déjà remplie.
+  const [texteNoter, setTexteNoter] = useState('');
+  const noterOuvert = useRef(false);
+  noterOuvert.current = feuilleNoter;
+  useEffect(() => {
+    if (!tactile) return;
+    const ouvrir = (e: Event) => { if (!noterOuvert.current) { setTexteNoter((e as CustomEvent<string>).detail); setFeuilleNoter(true); } };
+    window.addEventListener('cockpit:saisie', ouvrir);
+    return () => window.removeEventListener('cockpit:saisie', ouvrir);
+  }, [tactile]);
   const [quitterDemo, setQuitterDemo] = useState(false);
   useEffect(() => setMenuOuvert(false), [page]);
+  // Une feuille ouverte ne survit pas à un changement de page (sinon elle masque la nouvelle page).
+  useEffect(() => { setFeuilleAjout(false); setFeuilleCharger(false); setFeuilleNoter(false); }, [page]);
   const navigation = useRef<HTMLElement>(null);
   useDialogue(navigation, menuOuvert, () => setMenuOuvert(false));
 
@@ -579,9 +591,9 @@ export function App() {
         </div>
       )}
       {feuilleNoter && (
-        <Feuille titre="Noter" fermer={() => setFeuilleNoter(false)}>
+        <Feuille titre="Noter" fermer={() => { setFeuilleNoter(false); setTexteNoter(""); }}>
           <p className="second feuille-aide">Écrivez comme vous parlez : l’appli range l’information au bon endroit{vehicule ? ` pour ${nomVehicule(vehicule)}` : ''}.</p>
-          <SaisieRapide vehiculeId={vehiculeId} autoFocus apres={() => setFeuilleNoter(false)} className="saisie-feuille" />
+          <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
             {['plein 42 L 76,50 € à 88 500 km', '91 200 km', 'bruit à l’avant en freinant'].map((x) => (
               <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
