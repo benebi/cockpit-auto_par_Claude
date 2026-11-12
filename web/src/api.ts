@@ -524,7 +524,14 @@ export const api = {
   revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
-  restaurer: (fichier: File) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
+  /** Sauvegarde complète en octets, pour la chiffrer sur l'appareil avant de la proposer. */
+  sauvegardeBrute: async (): Promise<{ zip: Uint8Array; aujourdhui: string }> => {
+    const r = await appeler('/api/sauvegarde', { method: 'GET' });
+    if (!r.ok) throw new ErreurApi((await r.json().catch(() => ({ erreur: r.statusText }))).erreur ?? 'Erreur');
+    const nom = /filename="cockpit-sauvegarde-([0-9-]+)\.zip"/.exec(r.headers.get('Content-Disposition') ?? '')?.[1] ?? new Date().toISOString().slice(0, 10);
+    return { zip: new Uint8Array(await r.arrayBuffer()), aujourdhui: nom };
+  },
+  restaurer: (fichier: Blob) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
   abandonnerImport: (id: string) => post<RapportEffacement & { vehiculesRetires: string[] }>(`/documents/${id}/abandonner`),
   effacerDocument: (id: string) => post<RapportEffacement>(`/documents/${id}/effacer`, { confirmation: true }),
   supprimerVehicule: (id: string) => post<RapportEffacement>(`/vehicules/${id}/supprimer`, { confirmation: 'SUPPRIMER' }),

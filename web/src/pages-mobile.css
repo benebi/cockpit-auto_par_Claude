@@ -135,3 +135,13 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
   .carte-vehicule.ajout .ajout-rond { flex: none; width: 44px; height: 44px; }
   .carte-vehicule.ajout > .petit { display: none; }
 }
+
+/* Sauvegarde protégée par mot de passe */
+.feuille-formulaire { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.champ-mdp { font-size: 14px; }
+.champ-mdp-ligne { display: flex; gap: 6px; align-items: stretch; }
+.champ-mdp-ligne .champ { flex: 1; min-height: 44px; font-size: 16px; }
+.champ-mdp-ligne .bouton { min-width: 44px; min-height: 44px; justify-content: center; }
+.case-a-cocher { display: flex; flex-direction: row; gap: 10px; align-items: center; min-height: 44px; font-size: 15px; cursor: pointer; }
+.case-a-cocher input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.erreur-champ { margin: 0; color: var(--danger); font-size: 14px; }

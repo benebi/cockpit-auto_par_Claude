@@ -4,6 +4,7 @@ import { unzipSync, zipSync } from 'fflate';
 import { VERSION_CATALOGUE } from './core/catalogue.js';
 import type { Journal } from './core/journal.js';
 import type { EntreeJournal } from './core/types.js';
+import { estChiffree } from './chiffrement.js';
 
 /**
  * Sauvegarde complète de l'espace : le journal (une entrée par ligne) et le coffre des originaux,
@@ -44,6 +45,7 @@ export class SauvegardeInvalide extends Error {}
 
 /** Lit et vérifie une sauvegarde, sans rien écrire. */
 export function lireSauvegarde(zip: Uint8Array): { manifest: Manifest; entrees: EntreeJournal[]; fichiers: Map<string, Uint8Array> } {
+  if (estChiffree(zip)) throw new SauvegardeInvalide('Cette sauvegarde est protégée par un mot de passe : saisissez-le pour l’ouvrir.');
   let contenu: Record<string, Uint8Array>;
   try {
     contenu = unzipSync(zip);
