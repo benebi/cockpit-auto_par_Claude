@@ -1,4 +1,4 @@
-import { test, expect, ouvrir, attributsSelecteur } from './outils.js';
+import { test, expect, ouvrir, attributsSelecteur, selecteurOuChoix } from './outils.js';
 
 test.describe('Accueil d’un appareil vierge', () => {
   test('affiche les deux façons d’ajouter un premier document', async ({ page }) => {
@@ -19,9 +19,7 @@ test.describe('Accueil d’un appareil vierge', () => {
     await ouvrir(page);
     const tuile = page.getByRole('button', { name: /Charger un document/ });
     // Selon la version, la tuile ouvre directement un sélecteur, ou d’abord un choix « galerie » / « fichier ».
-    const direct = page.waitForEvent('filechooser', { timeout: 3_000 }).catch(() => null);
-    await tuile.click();
-    const selecteur = await direct;
+    const selecteur = await selecteurOuChoix(page, tuile);
     const attributs = [];
     if (selecteur) {
       attributs.push(await selecteur.element().evaluate((e: HTMLInputElement) => ({ nom: 'direct', capture: e.getAttribute('capture'), accept: e.accept })));

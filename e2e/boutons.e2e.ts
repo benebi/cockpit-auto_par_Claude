@@ -44,15 +44,23 @@ async function toucher(page: Page, b: Locator, nom: string) {
   let defaut: string | null = null;
   // Comme un doigt : on fait défiler jusqu'à avoir le bouton au milieu de l'écran, puis on touche.
   await b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' })).catch(() => undefined);
-  await b.click({ timeout: 3_000 }).catch((e) => {
-    const lignes = (e as Error).message.split('\n');
-    const cause = lignes.find((l) => /intercepts pointer|not stable|outside of the viewport|not visible|detached/.test(l))?.trim() ?? lignes[0];
-    defaut = `« ${nom} » : impossible à toucher (${cause})`;
+  await b.click({ timeout: 3_000 }).catch(async (e) => {
+    const lignes = (e as Error).message.split('\n').map((l) => l.trim()).filter(Boolean);
+    const cause = lignes.find((l) => /intercepts pointer|not stable|outside of the viewport|not visible|detached/.test(l)) ?? lignes.slice(-2).join(' / ');
+    // Ce qu'un doigt toucherait réellement au centre du bouton.
+    const dessus = await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return `${Math.round(r.top)}/${innerHeight} ${t === el || el.contains(t) ? 'bouton' : (t?.outerHTML.slice(0, 90) ?? 'rien')}`;
+    }).catch(() => '?');
+    defaut = `« ${nom} » : impossible à toucher (${cause} ; au doigt : ${dessus})`;
   });
   await page.waitForTimeout(250);
   page.off('filechooser', marquer); page.off('download', marquer); page.off('popup', marquer);
   if (!defaut && !evenement && !SANS_EFFET_NORMAL(etat) && (await empreinte(page)) === avant) defaut = `« ${nom} » : aucun effet visible`;
   const ouvreFenetre = (await page.getByRole('dialog').count()) > dialoguesAvant;
+  // Une fenêtre sans rôle « dialog » : ni Échap ni Retour ne la ferment, les lecteurs d'écran ne la voient pas.
+  if (!defaut && (await page.locator('.voile:not(:has([role="dialog"]))').count())) defaut = `« ${nom} » : ouvre une fenêtre qui n'est pas un vrai dialogue (Échap sans effet)`;
   return { defaut, ouvreFenetre };
 }
 

@@ -1,12 +1,10 @@
-import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte } from './outils.js';
+import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte, selecteurOuChoix } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /** Donne un fichier à la tuile « Charger un document », qu'elle ouvre le sélecteur directement ou via un choix. */
 async function chargerDepuisAccueil(page: Page, fichier: string | string[]) {
   const tuile = page.getByRole('button', { name: /Charger un document/ });
-  const direct = page.waitForEvent('filechooser', { timeout: 3_000 }).catch(() => null);
-  await tuile.click();
-  const selecteur = await direct;
+  const selecteur = await selecteurOuChoix(page, tuile);
   if (selecteur) return selecteur.setFiles(fichier);
   const choix = page.getByRole('dialog');
   const bouton = /\.(jpe?g|png|webp)$/i.test(String(fichier)) ? choix.getByRole('button', { name: /galerie|photo/i }) : choix.getByRole('button', { name: /PDF|fichier/i });

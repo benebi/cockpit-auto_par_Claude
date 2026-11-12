@@ -17,7 +17,8 @@ export const test = base.extend<{ erreurs: string[] }>({
       if (m.type() !== 'error') return;
       const t = m.text();
       // Bruit connu et sans effet : favicon absent en preview, téléchargement annulé.
-      if (/favicon|net::ERR_ABORTED/.test(t)) return;
+      // Tesseract écrit ses messages d'information sur la sortie d'erreur (Safari les rapporte en « error »).
+      if (/favicon|net::ERR_ABORTED|Estimating resolution|Detected \d+ diacritics|Warning: Invalid resolution/.test(t)) return;
       erreurs.push(`console : ${t}`);
     });
     await utiliser(erreurs);
@@ -96,3 +97,14 @@ export const PAGES_MENU: [string, RegExp][] = [
   ['Démarches', /Démarches/], ["Achat d'occasion", /Achat/], ['Comparer', /Comparer/], ['Ateliers', /ateliers/i],
   ['À valider', /À valider/], ['Sauvegarde', /Sauvegarde/], ['Personnaliser', /Personnaliser/], ['Découvrir', /Découvrir/],
 ];
+
+/**
+ * Touche un bouton qui ouvre soit directement un sélecteur de fichiers, soit d'abord une fenêtre de choix.
+ * Attend le premier des deux (Safari émulé peut mettre plusieurs secondes) ; renvoie le sélecteur ou null.
+ */
+export async function selecteurOuChoix(page: Page, bouton: Locator) {
+  const selecteur = page.waitForEvent('filechooser', { timeout: 20_000 }).catch(() => null);
+  const dialogue = page.getByRole('dialog').first().waitFor({ timeout: 20_000 }).then(() => null).catch(() => null);
+  await bouton.click();
+  return Promise.race([selecteur, dialogue.then(async () => { await page.waitForTimeout(500); return null; })]);
+}

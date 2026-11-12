@@ -14,3 +14,8 @@
   /* Bascule de thème du menu : boutons de 24 px de haut, trop petits pour un doigt. */
   .bascule-theme button { min-height: 44px; min-width: 44px; }
 }
+
+/* Les notifications ne bloquent pas le doigt : on touche à travers leur texte ce qui est dessous ;
+   seuls leurs propres boutons (Annuler, Fermer) restent touchables. */
+.toasts, .toast { pointer-events: none; }
+.toast button, .toast a { pointer-events: auto; }
