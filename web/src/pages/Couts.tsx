@@ -5,6 +5,7 @@ import { useApp } from '../contexte';
 import { BarresEmpilees, couleurCategorie, ORDRE_CATEGORIES, Repartition } from '../composants/graphiques';
 import { CarteBudget } from '../composants/CarteBudget';
 import { CartePossession } from '../composants/CartePossession';
+import { CarteBilan } from '../composants/CarteBilan';
 import { Vide } from '../composants/communs';
 
 const ORDRE = ORDRE_CATEGORIES;
@@ -97,6 +98,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
 
       <CarteBudget vehiculeId={vehiculeId} />
       <CartePossession vehiculeId={vehiculeId} />
+      <CarteBilan vehiculeId={vehiculeId} />
 
       <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
         <div className="carte">

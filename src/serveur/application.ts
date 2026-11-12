@@ -1,3 +1,4 @@
+import { vueBilan } from '../core/bilan.js';
 import { vueCarnet } from '../core/carnet.js';
 import { carnetHtml } from '../carnet.js';
 import { createHash } from 'node:crypto';
@@ -211,6 +212,14 @@ export class Application {
     const R = this.pack.regles;
     const vue = vueCarnet(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), masquerVin, R.entretien_reperes?.composants, R.entretien_reperes?.source);
     return carnetHtml(vue, this.tableauDeBord(vehiculeId).echeances, this.cockpit.aujourdhui());
+  }
+
+  bilan(vehiculeId: string, annee?: number) {
+    this.verifierVehicule(vehiculeId);
+    const aujourdhui = this.cockpit.aujourdhui();
+    const courante = Number(aujourdhui.slice(0, 4));
+    const a = annee && Number.isInteger(annee) && annee >= 1950 && annee <= courante ? annee : courante;
+    return { ...vueBilan(this.cockpit.etat(), vehiculeId, a, aujourdhui), libelles: LIBELLES_CATEGORIES };
   }
 
   controle(vehiculeId: string) {

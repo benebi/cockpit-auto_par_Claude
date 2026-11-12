@@ -333,6 +333,20 @@ export interface LigneComparaison {
   nbActions: number;
 }
 
+export interface Bilan {
+  annee: number;
+  anneesDisponibles: number[];
+  enCours: boolean;
+  kilometres: { km: number; du: string; au: string } | null;
+  depenses: { totalCentimes: number; precedenteCentimes: number; parCategorie: { categorie: string; centimes: number; precedenteCentimes: number }[]; nbLignes: number };
+  coutParKm: number | null;
+  energie: { unite: string; quantite: number; centimes: number; nbPleins: number }[];
+  interventions: { date: string | null; km: number | null; atelier: string | null; operations: string[]; montantCentimes: number | null }[];
+  controles: { date: string | null; nature: string; resultat: string | null; nbDefauts: number }[];
+  avertissement: string;
+  libelles: Record<string, string>;
+}
+
 export interface Achat {
   usage: 'possede' | 'etude';
   annonce: { centimes: number | null; km: number | null; date: string | null } | null;
@@ -394,6 +408,7 @@ export const api = {
   comparer: (ids: string[]) => requete<LigneComparaison[]>(`/comparaison?ids=${ids.map(encodeURIComponent).join(',')}`),
   rappels: () => requete<Rappel[]>('/rappels'),
   rechercher: (q: string) => requete<ResultatRecherche[]>(`/recherche?q=${encodeURIComponent(q)}`),
+  bilan: (id: string, annee?: number) => requete<Bilan>(`/vehicules/${id}/bilan${annee ? `?annee=${annee}` : ''}`),
   budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),

@@ -431,3 +431,18 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .plaque.petite { font-size: 11.5px; padding: 1px 6px; }
 .tableau.comparaison td.meilleur { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .badge-plus-bas { display: flex; width: fit-content; align-items: center; gap: 3px; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--accent); }
+
+/* Bilan annuel */
+.choix-annees { display: flex; flex-wrap: wrap; gap: 6px; }
+.choix-annees .puce-choix { padding: 3px 10px; font-size: 12.5px; }
+.bilan-kpis { margin-top: 4px; }
+.bilan-kpis .kpi { padding: 12px 14px; border: 1px solid var(--bord); border-radius: 10px; }
+.bilan-categories td { vertical-align: middle; }
+.pastille-couleur { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.barre-bilan { height: 7px; border-radius: 0 4px 4px 0; }
+.barre-bilan[style*="width: 0%"] { visibility: hidden; }
+.barre-bilan.precedente { background: var(--texte-3); opacity: .45; margin-top: 2px; }
+.bilan-faits { margin-top: 16px; }
+.bilan-faits h3 { display: flex; align-items: center; gap: 6px; font-size: 13.5px; margin: 0 0 6px; }
+.bilan-faits ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; }
+@media (max-width: 640px) { .cache-mobile { display: none; } }

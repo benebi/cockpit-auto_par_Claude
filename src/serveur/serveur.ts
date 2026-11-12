@@ -109,6 +109,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         case 'pneus': return json(res, 200, app.pneus(id));
         case 'freins': return json(res, 200, app.freins(id));
         case 'budget': return json(res, 200, app.budget(id));
+        case 'bilan': return json(res, 200, app.bilan(id, Number(url.searchParams.get('annee')) || undefined));
         case 'possession': return json(res, 200, app.possession(id));
         case 'achat': return json(res, 200, app.achat(id));
         case 'agenda.ics': {
