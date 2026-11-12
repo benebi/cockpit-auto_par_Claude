@@ -1,6 +1,6 @@
 import { useDialogue } from './communs';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Car, CornerDownLeft, FileText, Info, LayoutGrid, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Car, CornerDownLeft, FileText, Info, LayoutGrid, Search, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { api, APPAREIL, type ResultatRecherche } from '../api';
 import { useApp } from '../contexte';
@@ -39,7 +39,6 @@ export function PaletteRecherche({ pages, fermer, allerPage, choisirVehicule }: 
   const entree = useRef<HTMLInputElement>(null);
   const liste = useRef<HTMLUListElement>(null);
 
-  useEffect(() => entree.current?.focus(), []);
   useEffect(() => {
     if (q.trim().length < 2) { setResultats([]); return; }
     let annule = false;
@@ -67,21 +66,29 @@ export function PaletteRecherche({ pages, fermer, allerPage, choisirVehicule }: 
   };
 
   const boite = useRef<HTMLDivElement>(null);
-  useDialogue(boite, true, undefined, false);
+  // Échap ferme où que soit le focus (champ ou résultat) ; le focus initial est déjà posé sur le champ.
+  // Fonction stable : le dialogue ne se réinstalle pas (et ne déplace pas le focus) à chaque rendu du parent.
+  const fermerRef = useRef(fermer);
+  fermerRef.current = fermer;
+  const fermerStable = useCallback(() => fermerRef.current(), []);
+  useDialogue(boite, true, fermerStable, false);
+  // Après useDialogue : il mémorise d'abord le bouton d'origine, auquel le focus revient à la fermeture.
+  useEffect(() => entree.current?.focus(), []);
   const sorte = (e: Element) => (e.sorte === 'page' ? 'page' : e.r.type);
   return (
     <div className="voile modale-centre recherche-voile" onClick={fermer}>
       <div ref={boite} className="palette" role="dialog" aria-modal="true" aria-label="Rechercher" onClick={(e) => e.stopPropagation()}>
         <div className="palette-entree">
-          <Search size={18} />
+          <Search size={18} aria-hidden="true" />
           <input ref={entree} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher : vidange, distribution, FN-318-QR, assureur…" aria-label="Rechercher" role="combobox" aria-expanded={elements.length > 0} aria-controls="palette-resultats"
             onKeyDown={(e) => {
-              if (e.key === 'Escape') fermer();
-              else if (e.key === 'ArrowDown') { e.preventDefault(); setActif((a) => Math.min(elements.length - 1, a + 1)); }
+              if (e.key === 'ArrowDown') { e.preventDefault(); setActif((a) => Math.min(elements.length - 1, a + 1)); }
               else if (e.key === 'ArrowUp') { e.preventDefault(); setActif((a) => Math.max(0, a - 1)); }
               else if (e.key === 'Enter' && elements[actif]) { e.preventDefault(); choisir(elements[actif]!); }
             }} />
-          <kbd>Échap</kbd>
+          <kbd className="seulement-clavier">Échap</kbd>
+          {/* Sur téléphone, pas de touche Échap : un vrai bouton, assez grand pour le doigt. */}
+          <button type="button" className="bouton discret fermer-palette" onClick={fermerStable} aria-label="Fermer la recherche"><X size={18} aria-hidden="true" /></button>
         </div>
         <ul className="palette-resultats" id="palette-resultats" role="listbox" ref={liste}>
           {elements.map((e, i) => {

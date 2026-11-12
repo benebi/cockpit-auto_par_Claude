@@ -77,7 +77,8 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await chargerDepuisAccueil(page, texte('carte-grise.txt'));
     await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
     await page.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
-    await page.getByRole('button', { name: /Annuler ce document/ }).click();
+    // Libellé explicite depuis la revue accessibilité : « Retirer ce que ce document a ajouté », confirmé en deux temps.
+    await page.getByRole('button', { name: /Annuler ce document|Retirer ce que ce document a ajouté/ }).click();
     // Une éventuelle confirmation (« Annuler ce document ? ») est acceptée.
     await page.getByRole('button', { name: /^(Oui|Confirmer|Annuler le document)/ }).click({ timeout: 1_500 }).catch(() => undefined);
     await expect(page.getByRole('heading', { name: 'C’est prêt !' })).toHaveCount(0);

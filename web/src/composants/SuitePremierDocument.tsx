@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Camera, Car, CheckCircle2, Eye, Home, Loader2 } from 'lucide-react';
 import { api, type ResultatImport, type ResumeVehicule } from '../api';
 import { useApp } from '../contexte';
+
+/** Types de document au nom féminin : « Carte grise rangée », « Facture rangée »… */
+const FEMININS = new Set(['carte_grise', 'facture', 'attestation_assurance', 'texte_libre']);
 import { libelleType } from '../importation';
 
 const nom = (v: Pick<ResumeVehicule, 'marque' | 'modele'>) => [v.marque, v.modele].filter(Boolean).join(' ');
@@ -60,7 +63,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           {etude ? ' est dans vos véhicules à l’étude.' : ' est dans votre garage.'}
         </p>
         <p className="petit second">
-          {libelleType(resultat.type)} rangé{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
+          {libelleType(resultat.type)} {FEMININS.has(resultat.type) ? 'rangée' : 'rangé'}{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
           {' '}Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.
         </p>
         <div className="suite-doc-actions">
