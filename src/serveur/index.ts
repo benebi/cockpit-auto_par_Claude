@@ -12,6 +12,7 @@ const port = Number(val('port') ?? process.env.PORT ?? 4317);
 const dossier = path.resolve(val('donnees') ?? process.env.COCKPIT_DONNEES ?? '.cockpit-data');
 
 const app = new Application(dossier);
+app.instantanes.prendreSansErreur();
 const serveur = creerServeur(app, port);
 // Écoute uniquement sur la boucle locale : rien n'est exposé au réseau.
 serveur.listen(port, '127.0.0.1', () => {

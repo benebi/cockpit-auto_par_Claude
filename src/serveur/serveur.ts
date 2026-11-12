@@ -54,6 +54,7 @@ export function creerServeur(app: Application, port: number) {
           return;
         }
         await routeApi(app, req, res, url);
+        if (req.method === 'POST' && res.statusCode < 400) app.instantanes.prendreSansErreur();
         return;
       }
       if (url.pathname.startsWith('/partage/') && req.method === 'GET') {
@@ -162,6 +163,14 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
       const zip = app.sauvegarde();
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="cockpit-sauvegarde-${c.aujourdhui()}.zip"`, 'Cache-Control': 'no-store' });
       res.end(Buffer.from(zip));
+      return;
+    }
+    if (p[0] === 'instantanes' && !p[1]) return json(res, 200, app.instantanes.lister());
+    if (p[0] === 'instantanes' && p[1]) {
+      const f = app.instantanes.fichier(p[1]);
+      if (!f) return json(res, 404, { erreur: 'Instantané inconnu.' });
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="cockpit-instantane-${p[1]}"`, 'Cache-Control': 'no-store' });
+      res.end(f);
       return;
     }
     if (p[0] === 'agenda.ics') {

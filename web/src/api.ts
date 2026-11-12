@@ -83,10 +83,11 @@ export interface Critair {
   avertissement: string;
 }
 
-export interface RapportEffacement { nbDocuments: number; entreesReecrites: number; fichiersSupprimes: number; fichiersRestants: number; temoinsCherches: number; temoinsTrouves: number; verifie: boolean }
+export interface RapportEffacement { nbDocuments: number; entreesReecrites: number; fichiersSupprimes: number; fichiersRestants: number; temoinsCherches: number; temoinsTrouves: number; instantanesEffaces?: number; verifie: boolean }
+export interface Instantane { nom: string; jour: string; creeLe: string; nbEntrees: number; octets: number }
 
 export const texteRapport = (r: RapportEffacement) =>
-  `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}, ${r.fichiersSupprimes} fichier${r.fichiersSupprimes > 1 ? 's' : ''} original${r.fichiersSupprimes > 1 ? 'aux' : ''} supprimé${r.fichiersSupprimes > 1 ? 's' : ''}, ${r.entreesReecrites} entrées du journal réécrites. ` +
+  `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}, ${r.fichiersSupprimes} fichier${r.fichiersSupprimes > 1 ? 's' : ''} original${r.fichiersSupprimes > 1 ? 'aux' : ''} supprimé${r.fichiersSupprimes > 1 ? 's' : ''}, ${r.entreesReecrites} entrées du journal réécrites${r.instantanesEffaces ? `, ${r.instantanesEffaces} instantané${r.instantanesEffaces > 1 ? 's' : ''} automatique${r.instantanesEffaces > 1 ? 's' : ''} supprimé${r.instantanesEffaces > 1 ? 's' : ''} puis refait${r.instantanesEffaces > 1 ? 's' : ''} sans ce contenu` : ''}. ` +
   (r.verifie ? `Vérification : aucune trace retrouvée dans la base (${r.temoinsCherches} extraits recherchés).` : `Vérification : ${r.temoinsTrouves} extrait(s) et ${r.fichiersRestants} fichier(s) subsistent.`);
 
 export interface LigneBudget { id: string; categorie: 'entretien' | 'energie' | 'assurance'; libelle: string; centimes: number | null; mois: string | null; base: 'document' | 'historique' | 'non_chiffre'; explication: string; documentId: string | null }
@@ -466,6 +467,7 @@ export const api = {
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   comparer: (ids: string[]) => requete<LigneComparaison[]>(`/comparaison?ids=${ids.map(encodeURIComponent).join(',')}`),
+  instantanes: () => requete<Instantane[]>('/instantanes'),
   rappels: (horizon?: number) => requete<Rappel[]>(`/rappels${horizon ? `?horizon=${horizon}` : ''}`),
   rechercher: (q: string) => requete<ResultatRecherche[]>(`/recherche?q=${encodeURIComponent(q)}`),
   analyseEnergie: (id: string) => requete<AnalyseEnergie>(`/vehicules/${id}/energie`),

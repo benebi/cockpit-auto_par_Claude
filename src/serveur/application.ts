@@ -30,6 +30,7 @@ import { vueBudget } from '../core/budget.js';
 import { vuePossession } from '../core/possession.js';
 import { rechercher } from '../core/recherche.js';
 import { exporterZip, type ModeExport } from '../export.js';
+import { Instantanes } from '../instantanes.js';
 import { creerSauvegarde, restaurerSauvegarde, SauvegardeInvalide } from '../sauvegarde.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
@@ -43,6 +44,7 @@ export class Application {
   readonly cockpit: Cockpit;
   readonly journal: JournalSqlite;
   readonly coffre: string;
+  readonly instantanes: Instantanes;
   readonly cacheOcr: string;
   readonly partages: Partages;
   private pack = chargerPack();
@@ -56,6 +58,7 @@ export class Application {
     this.journal = new JournalSqlite(path.join(racine, 'journal.db'), horloge);
     this.cockpit = new Cockpit(this.journal, horloge);
     this.partages = new Partages(racine, horloge);
+    this.instantanes = new Instantanes(racine, this.journal, this.coffre, horloge);
   }
 
   fermer() {
@@ -617,14 +620,18 @@ export class Application {
     const fichiersRestants = valides.reduce((s, { empreinte }) => s + readdirSync(this.coffre).filter((x) => x.startsWith(empreinte)).length, 0);
     const base = readdirSync(this.racine).filter((f) => f.startsWith('journal.db')).map((f) => readFileSync(path.join(this.racine, f)));
     const temoinsTrouves = r.temoins.filter((t) => base.some((b) => b.includes(Buffer.from(t, 'utf8')))).length;
+    // Les instantanés automatiques contiennent les originaux : tous supprimés, puis un nouveau est pris sans le document.
+    const instantanes = this.instantanes.toutEffacer();
+    this.instantanes.prendre(true);
     return {
+      instantanesEffaces: instantanes.effaces,
       nbDocuments,
       entreesReecrites: r.nbEntrees,
       fichiersSupprimes,
       fichiersRestants,
       temoinsCherches: r.temoins.length,
       temoinsTrouves,
-      verifie: fichiersRestants === 0 && temoinsTrouves === 0,
+      verifie: fichiersRestants === 0 && temoinsTrouves === 0 && instantanes.restants === 0,
     };
   }
 

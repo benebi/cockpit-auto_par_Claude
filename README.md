@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 35, application locale installable
+## État : phase 36, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
@@ -27,6 +27,7 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Coût total de possession** : prix d'achat déclaré (ou dépense « achat »), dépenses connues depuis l'achat, valeur de revente estimée par vous. Le résultat donne le coût net, par mois et par kilomètre, et dit ce qu'il manque pour le compléter.
 - **Recherche instantanée** (Ctrl+K ou /) : véhicules, informations extraites et texte des documents, sans accents ni casse. Chaque résultat ouvre sa preuve. Le nom du titulaire et le numéro de contrat ne sont jamais affichés, le VIN est masqué.
 - **Sauvegarde complète** : le journal et les originaux sont réunis dans un ZIP avec les empreintes SHA-256. La restauration se fait dans un espace vide, après vérification de chaque empreinte.
+- **Instantanés automatiques** : une copie complète par jour d'activité, gardée dans le dossier de données (les 7 dernières). Un effacement définitif les supprime toutes, puis en refait une sans le document effacé.
 - **Carnet d'entretien imprimable** : interventions facturées, contrôles techniques, état des organes, mesures et échéances sur une page A4, avec des lignes vierges à compléter au garage (Ctrl+P pour un PDF).
 - **Rappels d'entretien personnalisés** : chaque organe peut recevoir votre propre intervalle (mois et/ou km), qui remplace le repère général. La prochaine échéance est calculée depuis la dernière facture et rejoint l'agenda et les notifications.
 - **Bilan de l'année** : kilomètres mesurés entre relevés réels (période affichée), dépenses par poste comparées à l'année précédente, énergie, interventions et contrôles.
@@ -89,6 +90,7 @@ npm run cockpit -- aide
 | Abstention : document non reconnu → rien n'est appliqué | `src/extraction/classifier.ts` |
 | Dossier vendeur sans identité, VIN partiel, originaux caviardés ; carte grise et attestation d'assurance exclues | `src/export.ts`, `src/caviardage.ts` |
 | Sauvegarde vérifiable par empreintes, restauration sans écrasement | `src/sauvegarde.ts` |
+| Instantanés quotidiens locaux, purgés à chaque effacement | `src/instantanes.ts` |
 
 Les règles du pack France portent `aVerifier: true` : leurs références doivent être relues contre les textes officiels avant toute diffusion.
 
