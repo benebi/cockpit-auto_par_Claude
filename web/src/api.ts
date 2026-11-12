@@ -368,6 +368,7 @@ export interface Rapprochement {
 
 export interface PenseBete {
   id: string;
+  origine: 'note' | 'remarque';
   lotId: string;
   texte: string;
   date: string | null;
@@ -551,6 +552,7 @@ export const api = {
   identifierVehicule: (id: string, plaque: string, usage?: 'etude') => post<{ appliques: string[]; vehicule: ResumeVehicule | null }>(`/vehicules/${id}/identifier`, { plaque, usage }),
   confirmerVehicule: (id: string) => post<{ appliques: string[] }>(`/vehicules/${id}/confirmer`),
   annulerLot: (id: string) => post(`/lots/${id}/annuler`),
+  retablirLot: (id: string) => post(`/lots/${id}/retablir`),
   rattacherLot: (id: string, vehiculeId: string) => post(`/lots/${id}/rattacher`, { vehiculeId }),
   confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
   ignorer: (id: string) => post(`/assertions/${id}/ignorer`),

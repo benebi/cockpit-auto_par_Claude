@@ -99,7 +99,7 @@ function CarteSuppression({ vehiculeId, nbDocuments }: { vehiculeId: string; nbD
     <details className="carte repli zone-danger">
       <summary><span className="ligne" style={{ gap: 8 }}><Trash2 size={16} /> Supprimer ce véhicule</span><ChevronDown size={18} aria-hidden="true" /></summary>
       <p className="second" style={{ marginTop: 0 }}>
-        Ses {nbDocuments} document{nbDocuments > 1 ? 's' : ''} sont effacés définitivement de {APPAREIL} : originaux, texte lu, informations extraites et notes. Une vérification confirme ensuite qu'il n'en reste aucune trace.
+        Ses {nbDocuments} document{nbDocuments > 1 ? 's' : ''} sont effacés définitivement de {APPAREIL} : originaux, texte lu, informations extraites et notes. Une vérification confirme que l’appli n’en garde plus rien ; le navigateur peut conserver des fragments techniques jusqu’à son nettoyage interne.
       </p>
       <button className="bouton danger-plein" onClick={() => setOuvert(true)}><Trash2 size={14} /> Supprimer ce véhicule…</button>
       {ouvert && <FeuilleSuppression vehicule={{ id: vehiculeId, nom, demo: enDemo() }} fermer={() => setOuvert(false)} apres={() => { window.location.hash = '/garage'; }} />}

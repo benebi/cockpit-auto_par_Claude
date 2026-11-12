@@ -33,7 +33,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
   };
 
   if (!rappels) return <div className="vide">Chargement…</div>;
-  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Les échéances apparaissent avec la carte grise, le contrôle technique, l'attestation d'assurance, vos rappels et vos pense-bêtes datés." />;
+  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Les échéances apparaissent avec la carte grise, le contrôle technique, l'attestation d'assurance, vos rappels et vos notes datées." />;
 
   const courant = mois ?? aujourdhui.slice(0, 7);
   const [a, m] = courant.split('-').map(Number) as [number, number];
@@ -77,7 +77,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
                 {d && <span className="cal-num">{Number(d.slice(8))}</span>}
                 {evts.slice(0, 3).map((r) => (
                   <span key={r.vehiculeId + r.libelle} className={`cal-evt ${r.joursRestants < 0 ? 'depasse' : ''}`} style={{ ['--c' as string]: couleur(r.vehiculeId) }} title={`${r.libelle} · ${plaque(r.vehiculeId)}`}>
-                    {r.libelle.replace(/^Pense-bête : /, '')}
+                    {r.libelle.replace(/^Note : /, '')}
                   </span>
                 ))}
                 {evts.length > 3 && <span className="cal-plus">+{evts.length - 3}</span>}

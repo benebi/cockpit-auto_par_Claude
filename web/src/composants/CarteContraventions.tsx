@@ -74,7 +74,9 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
       <ul className="liste">
         {liste.map((c) => {
           const montants = montantsAvis(c);
-          const enCours = c.etape === 'minoree' ? 'minoree' : c.etape === 'forfaitaire' ? 'forfaitaire' : c.etape === 'majoree_possible' ? 'majoree' : null;
+          // Les étapes « en ligne » (paiement en ligne, délai prolongé) mettent en avant le même montant.
+          const etape = c.etape as string;
+          const enCours = etape === 'minoree' || etape === 'minoree_en_ligne' ? 'minoree' : etape === 'forfaitaire' || etape === 'forfaitaire_en_ligne' ? 'forfaitaire' : etape === 'majoree_possible' ? 'majoree' : null;
           return (
             <li key={c.id} className="contravention">
               <div className="ligne-espacee" style={{ alignItems: 'flex-start' }}>
@@ -116,7 +118,7 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
                 <>
                   <div className="ligne" style={{ flexWrap: 'wrap', gap: 8 }}>
                     <a className="bouton primaire" href="https://www.amendes.gouv.fr" target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Payer sur amendes.gouv.fr</a>
-                    <a className="bouton" href="https://usagers.antai.gouv.fr" target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Contester ou désigner</a>
+                    <a className="bouton" href="https://www.antai.gouv.fr" target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Contester ou désigner</a>
                   </div>
                   <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}>
                     <span className="muet petit">C’est fait ?</span>
