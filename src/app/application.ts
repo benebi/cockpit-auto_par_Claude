@@ -928,6 +928,14 @@ export class ApplicationCommune {
   estVide() {
     return this.journal.toutes().length === 0;
   }
+
+  /**
+   * La démo se charge tant qu'aucun véhicule n'existe : le journal garde la trace d'un document retiré
+   * ou d'un véhicule supprimé, mais l'utilisateur, lui, est revenu à l'accueil vide.
+   */
+  peutChargerDemo() {
+    return this.cockpit.etat().vehicules.size === 0;
+  }
 }
 
 export class ErreurUtilisateur extends Error {}

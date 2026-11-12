@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CalendarClock, CalendarPlus, Car, CheckCircle2, Zap, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CalendarPlus, Car, CheckCircle2, ChevronDown, Zap, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
 import { api, APPAREIL, dateFr, euros, kmFr, type Action, type TableauDeBord, type Vehicule } from '../api';
 import { BlocCritair } from '../composants/Critair';
 import { BlocAssurance } from '../composants/BlocAssurance';
@@ -77,8 +77,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l'instant d'après les documents connus.</h2></div></div>
       )}
       {aVoir.length > 0 && (
-        <details className="carte montre-barre">
-          <summary style={{ cursor: 'pointer' }}><strong>{aVoir.length} autre{aVoir.length > 1 ? 's' : ''} chose{aVoir.length > 1 ? 's' : ''} à voir</strong></summary>
+        <details className="carte repli montre-barre">
+          <summary><span>{aVoir.length} autre{aVoir.length > 1 ? 's' : ''} chose{aVoir.length > 1 ? 's' : ''} à voir<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{aVoir.slice(0, 2).map((a) => a.titre).join(' · ')}{aVoir.length > 2 ? '…' : ''}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           <div className="grille" style={{ marginTop: 12, gap: 12 }}>{aVoir.map((a) => <CarteAction key={a.id} action={a} />)}</div>
         </details>
       )}
@@ -89,7 +89,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </details>
       )}
 
-      <CarteContraventions vehiculeId={vehiculeId} />
+      {actif('contraventions') && <CarteContraventions vehiculeId={vehiculeId} />}
 
       <div className="grille g4 cache-barre">
         <div className="carte kpi">
@@ -118,7 +118,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
       </div>
 
       <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
-        <div className="carte">
+        <div className={`carte ${actif('kilometrage') ? '' : 'cache-barre'}`}>
           <div className="carte-titre"><h2><Gauge size={16} /> Kilométrage</h2><span className="muet petit">{k.releves.length} relevé{k.releves.length > 1 ? 's' : ''}</span></div>
           <Courbe points={releves} format={(v) => `${Math.round(v / 1000)} k`} formatX={(v) => new Date(v).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' })}
             pointsEstimes={k.estimationAujourdhui && k.dernier && k.dernier.ageJours > 7 ? [{ x: Date.now(), y: k.estimationAujourdhui, etiquette: `Estimation du jour ≈ ${kmFr(k.estimationAujourdhui)} (non enregistrée)` }] : []} />
@@ -127,7 +127,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         <div className="carte">
           <div className="carte-titre"><h2><CalendarClock size={16} /> Échéances</h2>{d.echeances.length > 0 && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} title="Fichier .ics à ouvrir avec votre agenda"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
           <ul className="liste">
-            {d.echeances.map((e) => (
+            {d.echeances.slice(0, 4).map((e) => (
               <li key={e.libelle} className="echeance">
                 <span>{e.libelle}</span>
                 <Delai jours={e.joursRestants} />
@@ -140,6 +140,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                 <div className="muet petit">{dateFr(d.ct.date)}{d.ct.defauts.length ? ` · ${d.ct.defauts.length} défaillance${d.ct.defauts.length > 1 ? 's' : ''} relevée${d.ct.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
+            {d.echeances.length > 4 && <li><button className="bouton discret petit" onClick={() => aller('agenda')}>Voir les {d.echeances.length} échéances dans l’agenda</button></li>}
             {!d.echeances.length && !d.ct && <li className="muet">Ajoutez la carte grise et le dernier contrôle technique pour calculer les échéances.</li>}
           </ul>
           {d.usage !== 'etude' && <BlocAssurance a={d.assurance} />}
@@ -153,7 +154,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         <div className="carte">
           <div className="carte-titre"><h2><Clock size={16} /> Dernières informations ajoutées</h2><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
           <ul className="liste">
-            {d.dernieres.map((x) => (
+            {d.dernieres.slice(0, 3).map((x) => (
               <li key={x.lotId}>
                 <div className="ligne-espacee">
                   <strong>{x.titre} · {dateFr(x.date)}</strong>
@@ -170,8 +171,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             ))}
           </ul>
         </div>
-        <div className="carte">
-          <div className="carte-titre"><h2><ListChecks size={16} /> À compléter ou vérifier</h2>{d.enAttente > 0 && actif('validation') && <button className="bouton discret petit" onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} à valider, quand vous voulez</button>}</div>
+        {(d.manques.length > 0 || d.enAttente > 0 || d.ct?.defauts.some((x) => !x.clos && x.gravite !== 'mineure')) && <div className="carte">
+          <div className="carte-titre"><h2><ListChecks size={16} /> À compléter</h2>{d.enAttente > 0 && actif('validation') && <button className="bouton discret petit" onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} à valider, quand vous voulez</button>}</div>
           <ul className="liste">
             {d.manques.map((m) => <li key={m}><span className="badge">Manquant</span> {m}</li>)}
             {d.ct?.defauts.filter((x) => !x.clos && x.gravite !== 'mineure').map((x) => (
@@ -179,8 +180,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             ))}
             {!d.manques.length && <li className="muet">Rien à compléter pour l'instant.</li>}
           </ul>
-          <div className="muet petit ligne" style={{ marginTop: 12 }}><Lock size={12} /> Tout reste sur {APPAREIL}. L'application ne pose jamais de diagnostic.</div>
-        </div>
+        </div>}
       </div>
     </div>
   );

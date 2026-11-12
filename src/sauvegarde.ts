@@ -5,6 +5,7 @@ import { VERSION_CATALOGUE } from './core/catalogue.js';
 import { verifierSuite, type Journal } from './core/journal.js';
 import { projeter } from './core/etat.js';
 import type { EntreeJournal } from './core/types.js';
+import { estChiffree } from './chiffrement.js';
 
 /**
  * Sauvegarde complète de l'espace : le journal (une entrée par ligne) et le coffre des originaux,
@@ -72,6 +73,7 @@ export class SauvegardeInvalide extends Error {}
  * puis les octets réellement produits sont comptés (un en-tête qui ment est arrêté aussitôt).
  */
 export function ouvrirArchive(zip: Uint8Array): Record<string, Uint8Array> {
+  if (estChiffree(zip)) throw new SauvegardeInvalide('Cette sauvegarde est protégée par un mot de passe : saisissez-le pour l’ouvrir.');
   const contenu: Record<string, Uint8Array> = {};
   const max = LIMITES_ARCHIVE.total(zip.length);
   // 1. Le répertoire central (fin de l'archive) annonce chaque entrée et sa taille décompressée : tout est contrôlé avant de décompresser.

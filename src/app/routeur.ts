@@ -308,7 +308,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       return json(200, await app.restaurer(zip));
     }
     if (p[0] === 'demo') {
-      if (!app.estVide()) throw new ErreurUtilisateur('Les données de démonstration ne se chargent que dans un espace vide.');
+      if (!app.peutChargerDemo()) throw new ErreurUtilisateur('La démo se charge seulement quand le garage est vide.');
       chargerDemo(app);
       return json(200, { ok: true });
     }

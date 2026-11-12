@@ -86,7 +86,7 @@ export function carnetHtml(v: VueCarnet, echeances: { libelle: string; date: str
 <style>
 ${STYLE_DOCUMENT}</style></head><body>
 <header><div><div class="sur">Carnet d'entretien</div><h1>${e(v.vehicule.titre)}</h1></div>${v.vehicule.plaque ? `<div class="plaque">${e(v.vehicule.plaque)}</div>` : ''}</header>
-<p class="consigne">Pour l'imprimer ou l'enregistrer en PDF : Fichier &gt; Imprimer (Ctrl+P ou ⌘P).</p>
+<p class="consigne">Pour l'enregistrer en PDF ou l'imprimer : sur iPhone, bouton Partager puis « Imprimer » ; sur Android, menu ⋮ puis « Partager » ou « Imprimer » ; sur ordinateur, Ctrl+P (⌘P sur Mac).</p>
 <div class="ident">${ident}</div>
 <h2>Interventions</h2>
 <table><tr><th class="num">N°</th><th>Date</th><th>Kilométrage</th><th>Travaux</th><th>Atelier</th><th class="montant">Montant</th></tr>${interventions}

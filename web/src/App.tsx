@@ -88,9 +88,9 @@ function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
 }
 
 /** Saisie en langage naturel, avec dictée si le navigateur la propose. */
-function SaisieRapide({ vehiculeId, autoFocus, apres, className = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string }) {
+function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string; initial?: string }) {
   const { notifier, rafraichir } = useApp();
-  const [texte, setTexte] = useState('');
+  const [texte, setTexte] = useState(initial);
   const [ecoute, setEcoute] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -340,7 +340,13 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
   const [demo, setDemo] = useState(false);
   const essayer = async () => {
     setDemo(true);
-    try { await api.demo(); notifier({ type: 'ok', titre: 'Bienvenue dans la démo', texte: 'Trois voitures fictives pour tout essayer. Rien n’est envoyé.' }); rafraichir(); } finally { setDemo(false); }
+    try {
+      await api.demo();
+      notifier({ type: 'ok', titre: 'Bienvenue dans la démo', texte: 'Trois voitures fictives pour tout essayer. Rien n’est envoyé.' });
+      rafraichir();
+    } catch (e) {
+      notifier({ type: 'danger', titre: 'Démo non chargée', texte: (e as Error).message });
+    } finally { setDemo(false); }
   };
   return (
     <main className="accueil">
@@ -407,8 +413,17 @@ export function App() {
   const entree = useRef<HTMLInputElement>(null);
   const entreeDossier = useRef<HTMLInputElement>(null);
   const entreePhoto = useRef<HTMLInputElement>(null);
+  // Téléphone : galerie (photos seules) et documents (sans type image) séparés, sinon Android propose aussi l'appareil photo.
+  const entreeGalerie = useRef<HTMLInputElement>(null);
+  const entreeDocuments = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const ouvrir = (e: Event) => ((e as CustomEvent<string>).detail === 'galerie' ? entreeGalerie : entreeDocuments).current?.click();
+    window.addEventListener('cockpit:choisir', ouvrir);
+    return () => window.removeEventListener('cockpit:choisir', ouvrir);
+  }, []);
   // Bouton appareil photo : version téléphone, ou écran tactile.
   const appareilPhoto = LOCAL || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+  const tactile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Notifications locales des échéances proches, seulement si l'utilisateur les a activées.
   useEffect(() => surveillerEcheances(), []);
   useEffect(() => { if (version) void verifierEcheances().catch(() => undefined); }, [version]);
@@ -450,9 +465,22 @@ export function App() {
   // Téléphone : la navigation complète s'ouvre en panneau depuis la barre du bas, et se referme au changement de page.
   const [menuOuvert, setMenuOuvert] = useState(false);
   const [feuilleAjout, setFeuilleAjout] = useState(false);
+  const [feuilleCharger, setFeuilleCharger] = useState(false);
   const [feuilleNoter, setFeuilleNoter] = useState(false);
+  // Téléphone : la barre de saisie est dans la feuille « Noter » ; un exemple touché ailleurs (Découvrir) l'ouvre déjà remplie.
+  const [texteNoter, setTexteNoter] = useState('');
+  const noterOuvert = useRef(false);
+  noterOuvert.current = feuilleNoter;
+  useEffect(() => {
+    if (!tactile) return;
+    const ouvrir = (e: Event) => { if (!noterOuvert.current) { setTexteNoter((e as CustomEvent<string>).detail); setFeuilleNoter(true); } };
+    window.addEventListener('cockpit:saisie', ouvrir);
+    return () => window.removeEventListener('cockpit:saisie', ouvrir);
+  }, [tactile]);
   const [quitterDemo, setQuitterDemo] = useState(false);
   useEffect(() => setMenuOuvert(false), [page]);
+  // Une feuille ouverte ne survit pas à un changement de page (sinon elle masque la nouvelle page).
+  useEffect(() => { setFeuilleAjout(false); setFeuilleCharger(false); setFeuilleNoter(false); }, [page]);
   const navigation = useRef<HTMLElement>(null);
   useDialogue(navigation, menuOuvert, () => setMenuOuvert(false));
   useAccessibiliteApp(menuOuvert, setMenuOuvert);
@@ -491,7 +519,8 @@ export function App() {
     return () => { window.removeEventListener('dragenter', entrer); window.removeEventListener('dragleave', sortir); window.removeEventListener('dragover', survol); window.removeEventListener('drop', deposer); };
   }, [lancerImport]);
 
-  const choisirFichiers = () => entree.current?.click();
+  // Écran tactile : « choisir » passe par la feuille d'ajout (galerie ou fichiers), jamais par un sélecteur qui mêle l'appareil photo.
+  const choisirFichiers = () => (tactile ? setFeuilleAjout(true) : entree.current?.click());
   const photographier = () => entreePhoto.current?.click();
   const choisirDossier = () => entreeDossier.current?.click();
   const vehicule = vehicules?.find((v) => v.id === vehiculeId);
@@ -521,11 +550,13 @@ export function App() {
   return (
     <>
       <input ref={entree} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreeGalerie} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/jpeg,image/png,image/webp" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreeDocuments} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="application/pdf,.pdf,text/plain,.txt,text/csv,.csv" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {secours ? <EcranSecours raison={secours.raison} /> : vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
-          <Accueil photographier={photographier} importer={choisirFichiers} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
+          <Accueil photographier={photographier} importer={() => (tactile ? setFeuilleCharger(true) : entree.current?.click())} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
           {attente > 0 && <div style={{ textAlign: 'center' }}><button className="bouton" onClick={() => aller('validation')}><Inbox size={14} /> {attente} document{attente > 1 ? 's' : ''} en attente</button></div>}
         </>
       ) : (
@@ -597,9 +628,9 @@ export function App() {
         </div>
       )}
       {feuilleNoter && (
-        <Feuille titre="Noter" fermer={() => setFeuilleNoter(false)}>
+        <Feuille titre="Noter" fermer={() => { setFeuilleNoter(false); setTexteNoter(""); }}>
           <p className="second feuille-aide">Écrivez comme vous parlez : l’appli range l’information au bon endroit{vehicule ? ` pour ${nomVehicule(vehicule)}` : ''}.</p>
-          <SaisieRapide vehiculeId={vehiculeId} autoFocus apres={() => setFeuilleNoter(false)} className="saisie-feuille" />
+          <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
             {['plein 42 L 76,50 € à 88 500 km', '91 200 km', 'bruit à l’avant en freinant'].map((x) => (
               <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
@@ -607,7 +638,8 @@ export function App() {
           </div>
         </Feuille>
       )}
-      {feuilleAjout && <FeuilleAjout noter={() => setFeuilleNoter(true)} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={choisirFichiers} fermer={() => setFeuilleAjout(false)} />}
+      {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
+      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} />}

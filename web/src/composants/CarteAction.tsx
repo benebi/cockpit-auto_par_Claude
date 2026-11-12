@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CheckCircle2, ChevronDown } from 'lucide-react';
 import type { Action } from '../api';
 import { BadgeGravite, Delai, LIBELLES_NATURE } from './communs';
@@ -9,6 +10,8 @@ const minuscule = (t: string) => (/^[A-ZÀ-Ý][a-zà-ÿ]/.test(t) ? t[0]!.toLowe
  * La mécanique (nature de l'information, source) reste accessible derrière « Pourquoi ? ».
  */
 export function CarteAction({ action, principale }: { action: Action; principale?: boolean }) {
+  const long = action.pourquoi.length > 170;
+  const [deplie, setDeplie] = useState(false);
   return (
     <div className={`carte ${principale ? `action-principale ${action.gravite}` : 'action-secondaire'}`}>
       <div className="ligne" style={{ flexWrap: 'wrap' }}>
@@ -17,7 +20,8 @@ export function CarteAction({ action, principale }: { action: Action; principale
         {action.joursRestants !== undefined && action.echeance && <Delai jours={action.joursRestants} />}
       </div>
       <h2 className="titre-action">{action.titre}</h2>
-      <div className="raison">{action.pourquoi}</div>
+      <div className={`raison ${long && !deplie ? 'raison-courte' : ''}`}>{action.pourquoi}</div>
+      {long && <button className="lien-suite" onClick={() => setDeplie((x) => !x)} aria-expanded={deplie}>{deplie ? 'Réduire' : 'Lire la suite'}</button>}
       <div className="fermeture-action"><CheckCircle2 size={14} aria-hidden="true" /> <span>Pour la régler : {minuscule(action.fermeture)}</span></div>
       <details className="pourquoi-action">
         <summary>Pourquoi ? <ChevronDown size={14} aria-hidden="true" /></summary>

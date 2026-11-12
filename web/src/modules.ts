@@ -23,6 +23,8 @@ export const MODULES: Module[] = [
   { cle: 'achat', libelle: 'Achat d’occasion', description: 'Vérifier une voiture avant de l’acheter.', groupe: 'Démarches et achat', simple: false },
   { cle: 'comparer', libelle: 'Comparer', description: 'Comparer plusieurs véhicules côte à côte.', groupe: 'Démarches et achat', simple: false },
   { cle: 'ateliers', libelle: 'Ateliers', description: 'Les garages où vous êtes allé et ce qu’ils ont fait.', groupe: 'Démarches et achat', simple: false },
+  { cle: 'contraventions', libelle: 'Contraventions', description: 'Avis d’amende : montants, dates limites, liens officiels.', groupe: 'Sur le cockpit', simple: true },
+  { cle: 'kilometrage', libelle: 'Courbe du kilométrage', description: 'Graphique des relevés de compteur.', groupe: 'Sur le cockpit', simple: false },
   { cle: 'pensebetes', libelle: 'Pense-bêtes', description: 'Petites choses à ne pas oublier, avec date ou km.', groupe: 'Sur le cockpit', simple: false },
   { cle: 'critair', libelle: 'Crit’Air', description: 'Vignette probable d’après la carte grise.', groupe: 'Sur le cockpit', simple: false },
   { cle: 'validation', libelle: 'À valider', description: 'Les lectures incertaines, à confirmer ou ignorer quand vous voulez.', groupe: 'Données', simple: true },

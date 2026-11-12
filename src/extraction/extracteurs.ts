@@ -31,7 +31,18 @@ const fait = (
 ): FaitExtrait => ({ predicat, valeur, dateEffet, nature, confiance, preuve: preuveDe(t) });
 
 /** Ligne étiquetée façon carte grise : « D.1 RENAULT ». */
-const champ = (code: string) => new RegExp(`(?:^|\\n)[ \\t]*${code.replace('.', '\\.')}[.:]?[ \\t]+([^\\n]+)`);
+const champ = (code: string) =>
+  // En début de ligne ou au milieu (carte grise lue sur deux colonnes : « A. GH-482-KT B. 15/03/2017 ») ;
+  // la valeur s'arrête au code suivant.
+  new RegExp(`(?:^|\\n|[ \\t])${code.replace('.', '\\.')}[.:,]?[ \\t]+([^\\n]+?)(?=[ \\t]+(?:[A-Z]\\.\\d|[A-Z][.:])[ \\t]|[ \\t]*(?:\\n|$))`);
+
+/** Toutes les dates du document, dans l'ordre. */
+function toutesDates(pages: string[]): { date: string; t: Trouvaille }[] {
+  return chercherTout(pages, /(?<!\d)(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\d)/).flatMap((t) => {
+    const date = lireDate(t.groupes[0]);
+    return date ? [{ date, t }] : [];
+  });
+}
 
 /** Plaque et VIN de n'importe quel document : repérage tolérant aux erreurs de lecture optique (voir reperage.ts). */
 function identifiants(pages: string[], dateDoc: string | null): FaitExtrait[] {
@@ -76,8 +87,13 @@ export function normeEuroV9(brut: string, deuxRoues = false): { norme: number; c
 
 function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  const b = chercher(pages, champ('B'));
-  const dateB = lireDate(b?.groupes[0]);
+  let b = chercher(pages, champ('B'));
+  let dateB = lireDate(b?.groupes[0]);
+  if (!dateB) {
+    // Code « B. » mal lu : la première immatriculation est la plus ancienne date de la carte grise.
+    const plusAncienne = toutesDates(pages).sort((x, y) => x.date.localeCompare(y.date))[0];
+    if (plusAncienne) { b = plusAncienne.t; dateB = plusAncienne.date; }
+  }
   const i = chercher(pages, champ('I'));
   const dateDoc = lireDate(i?.groupes[0]) ?? dateB;
   const a = chercher(pages, champ('A'));
@@ -133,17 +149,26 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
 
 function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  const d = chercher(pages, /\b(?:date(?:\s+de\s+(?:facture|facturation|[ée]mission))?|du)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  const d = chercher(pages, /\b(?:date\b[^\n\d]{0,28}?|du\s*)(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i) ?? toutesDates(pages)[0]?.t ?? null;
   const dateDoc = lireDate(d?.groupes[0]);
   if (d && dateDoc) faits.push(fait('document.date', { type: 'date', date: dateDoc }, d, 0.9, dateDoc));
   faits.push(...identifiants(pages, dateDoc));
   faits.push(...kilometrage(pages, dateDoc));
   const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie)\b[^\n]{0,60})/i);
   if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: atelier.groupes[0].trim() }, atelier, 0.8, dateDoc));
-  const total = chercher(pages, /total\s+(?:ttc|net\s+[àa]\s+payer|[àa]\s+payer)\s*[:.]?\s*(\d{1,3}(?:[\s .]\d{3})*(?:,\d{2})|\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i);
-  const centimes = lireMontant(total?.groupes[0]);
+  const MONTANT = '(\\d{1,3}(?:[\\s  .]\\d{3})*(?:,\\d{2})|\\d+(?:[.,]\\d{2}))';
+  const total = chercher(pages, new RegExp(`(?:total\\s+(?:ttc|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+payer|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:ttc|total|[àa]\\s+payer)|[àa]\\s+payer)\\s*(?:ttc)?\\s*[:.]?\\s*${MONTANT}\\s*(?:€|eur)?`, 'i'));
+  let centimes = lireMontant(total?.groupes[0]);
+  // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
+  const ht = lireMontant(chercher(pages, new RegExp(`total\\s+h\\.?t\\.?\\s*[:.]?\\s*${MONTANT}`, 'i'))?.groupes[0]);
+  const tva = lireMontant(chercher(pages, new RegExp(`(?:total\\s+)?t\\.?v\\.?a\\.?[^\\n\\d]{0,12}(?:\\d{1,2}(?:[.,]\\d)?\\s*%)?[^\\n\\d]{0,6}${MONTANT}`, 'i'))?.groupes[0]);
+  const coherent = ht !== null && tva !== null && centimes !== null ? Math.abs(ht + tva - centimes) <= 1 : null;
   if (total && centimes !== null) {
-    faits.push(fait(estDevis ? 'cout.devis' : 'cout.facture', { type: 'montant', centimes, devise: 'EUR' }, total, 0.93, dateDoc));
+    faits.push(fait(estDevis ? 'cout.devis' : 'cout.facture', { type: 'montant', centimes, devise: 'EUR' }, total, coherent === false ? 0.6 : 0.93, dateDoc));
+  } else if (ht !== null && tva !== null) {
+    centimes = ht + tva;
+    const preuve = chercher(pages, /total\s+h\.?t\.?[^\n]*/i)!;
+    faits.push(fait(estDevis ? 'cout.devis' : 'cout.facture', { type: 'montant', centimes, devise: 'EUR' }, preuve, 0.7, dateDoc));
   }
   if (!estDevis) {
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
@@ -163,7 +188,7 @@ type GraviteCt = 'mineure' | 'majeure' | 'critique';
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const d = chercher(pages, /date\s+(?:du\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
-  const dateCt = lireDate(d?.groupes[0]);
+  const dateCt = lireDate(d?.groupes[0]) ?? lireDate(chercher(pages, /\bdate\b[^\n\d]{0,24}?(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i)?.groupes[0]);
   if (d && dateCt) faits.push(fait('ct.date', { type: 'date', date: dateCt }, d, 0.95, dateCt));
   faits.push(...identifiants(pages, dateCt));
   faits.push(...kilometrage(pages, dateCt));

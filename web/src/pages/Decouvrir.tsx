@@ -14,8 +14,8 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
     {
       titre: 'Ajouter des informations',
       fonctions: [
-        { icone: <Upload size={18} />, titre: 'Déposer des documents', texte: `Carte grise, factures, devis, contrôles techniques, attestation d'assurance, tickets, CSV. Un dossier entier peut être déposé d'un coup. Photos et scans sont lus sur ${APPAREIL} ; chaque information garde sa preuve surlignée.`, action: { libelle: 'Choisir des fichiers', faire: importer } },
-        { icone: <MessageSquareText size={18} />, titre: 'Écrire comme on parle', texte: "Le bouton + puis « Noter » comprend les pleins, kilométrages, dépenses, pneus, freins et observations, écrits comme vous parlez. Une observation reste une observation : jamais de diagnostic. Quelques exemples ci-dessous." },
+        { icone: <Upload size={18} />, titre: 'Photographier ou charger un document', texte: `Carte grise, facture, devis, contrôle technique, attestation d'assurance, ticket de carburant, avis d'amende. Le bouton + en bas de l'écran ouvre l'appareil photo ou vos fichiers. Tout est lu sur ${APPAREIL} ; chaque information garde sa preuve surlignée.`, action: { libelle: 'Ajouter un document', faire: importer } },
+        { icone: <MessageSquareText size={18} />, titre: 'Écrire comme on parle', texte: "Bouton + › Noter : écrivez « plein 42 L 76 € à 88 500 km », « 91 200 km » ou « bruit à l'avant en freinant ». L'appli range l'information au bon endroit. Une observation reste une observation : jamais de diagnostic. Touchez un exemple ci-dessous pour l'essayer." },
       ],
     },
     {

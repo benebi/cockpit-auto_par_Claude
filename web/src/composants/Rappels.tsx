@@ -27,7 +27,13 @@ export function useNotificationsRappels() {
       if (!proches.length) return;
       ecrire(CLE_DERNIER, jour);
       const corps = proches.slice(0, 4).map((x) => `${x.libelle} · ${x.vehicule} : ${x.joursRestants < 0 ? `dépassée de ${-x.joursRestants} j` : x.joursRestants === 0 ? "aujourd'hui" : `dans ${x.joursRestants} j`}`).join('\n');
-      new Notification(proches.length > 1 ? `${proches.length} échéances proches` : 'Une échéance proche', { body: corps, tag: 'cockpit-rappels' });
+      // Chrome Android refuse « new Notification() » : on passe par le service worker quand il existe.
+      void (async () => {
+        const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+        const [titre, options] = [proches.length > 1 ? `${proches.length} échéances proches` : 'Une échéance proche', { body: corps, tag: 'cockpit-rappels' }];
+        if (sw) await sw.showNotification(titre, { ...options, icon: '/icone-192.png', data: { url: '/#/agenda' } });
+        else new Notification(titre, options);
+      })().catch(() => undefined);
     }).catch(() => undefined);
   }, [version]);
 }
@@ -35,6 +41,7 @@ export function useNotificationsRappels() {
 export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
   const { version, notifier } = useApp();
   const [rappels, setRappels] = useState<Rappel[] | null>(null);
+  const [tout, setTout] = useState(false);
   const [actif, setActif] = useState(() => notificationsPossibles() && Notification.permission === 'granted' && lire(CLE_ACTIF) === '1');
   useEffect(() => {
     api.rappels().then(setRappels).catch(() => setRappels([]));
@@ -73,7 +80,7 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
       </div>
       {rappels.length ? (
         <ul className="liste">
-          {rappels.map((r) => (
+          {(tout ? rappels : rappels.slice(0, 4)).map((r) => (
             <li key={`${r.vehiculeId}-${r.libelle}-${r.date}`}>
               <button className="rappel bouton-nu" onClick={() => choisir(r.vehiculeId)}>
                 <span style={{ minWidth: 0, textAlign: 'left' }}>{r.libelle}<div className="vehicule-rappel">{r.vehicule}</div></span>
@@ -82,6 +89,7 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
               </button>
             </li>
           ))}
+          {rappels.length > 4 && <li><button className="bouton discret petit" aria-expanded={tout} onClick={() => setTout((x) => !x)}>{tout ? 'Réduire' : `Voir les ${rappels.length} échéances`}</button></li>}
         </ul>
       ) : <div className="muet petit">Aucune échéance dans les 6 prochains mois d'après vos documents.</div>}
     </div>
