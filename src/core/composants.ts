@@ -1,0 +1,150 @@
+import { assertionsDe, identite, texteValeur, type Etat } from './etat.js';
+import type { Assertion } from './types.js';
+import { vueKilometrage } from './vues.js';
+
+/**
+ * Suivi des organes d'entretien à partir des opérations prouvées par facture.
+ * Aucune usure n'est déduite : on dit seulement quand et à quel kilométrage une intervention est prouvée,
+ * et, pour quelques organes, on compare à un repère général (le carnet constructeur fait toujours foi).
+ */
+
+export interface RepereEntretien {
+  mois?: number;
+  km?: number;
+}
+
+export interface DefinitionComposant {
+  id: string;
+  libelle: string;
+  famille: 'moteur' | 'freinage' | 'liaison_sol' | 'electrique' | 'confort';
+  motifs: RegExp;
+  /** Organes absents des véhicules 100 % électriques. */
+  thermiqueSeulement?: boolean;
+}
+
+export const COMPOSANTS: DefinitionComposant[] = [
+  { id: 'vidange', libelle: 'Vidange et filtre à huile', famille: 'moteur', motifs: /vidange|huile moteur|filtre [àa] huile|r[ée]vision/i, thermiqueSeulement: true },
+  { id: 'filtre_air', libelle: 'Filtre à air', famille: 'moteur', motifs: /filtre [àa] air|filtres? (huile, )?air/i, thermiqueSeulement: true },
+  { id: 'filtre_habitacle', libelle: "Filtre d'habitacle", famille: 'confort', motifs: /habitacle|pollen/i },
+  { id: 'distribution', libelle: 'Distribution', famille: 'moteur', motifs: /distribution|courroie crant/i, thermiqueSeulement: true },
+  { id: 'freins_avant', libelle: 'Freins avant', famille: 'freinage', motifs: /(disques?|plaquettes?|freins?)[^;]*avant|avant[^;]*(disques?|plaquettes?)/i },
+  { id: 'freins_arriere', libelle: 'Freins arrière', famille: 'freinage', motifs: /(disques?|plaquettes?|tambours?|m[âa]choires?|freins?)[^;]*arri[èe]re/i },
+  { id: 'liquide_frein', libelle: 'Liquide de frein', famille: 'freinage', motifs: /liquide de frein|purge/i },
+  { id: 'pneus_avant', libelle: 'Pneus avant', famille: 'liaison_sol', motifs: /pneu[^;]*avant|\d\s*pneus? av/i },
+  { id: 'pneus_arriere', libelle: 'Pneus arrière', famille: 'liaison_sol', motifs: /pneu[^;]*arri[èe]re|\d\s*pneus? ar/i },
+  { id: 'geometrie', libelle: 'Géométrie', famille: 'liaison_sol', motifs: /g[ée]om[ée]trie|parall[ée]lisme/i },
+  { id: 'amortisseurs', libelle: 'Amortisseurs', famille: 'liaison_sol', motifs: /amortisseur/i },
+  { id: 'batterie', libelle: 'Batterie 12 V', famille: 'electrique', motifs: /batterie/i },
+  { id: 'balais', libelle: "Balais d'essuie-glace", famille: 'confort', motifs: /essuie|balais/i },
+  { id: 'climatisation', libelle: 'Climatisation', famille: 'confort', motifs: /clim/i },
+];
+
+export interface EtatComposant {
+  id: string;
+  libelle: string;
+  famille: DefinitionComposant['famille'];
+  derniere: { date: string | null; km: number | null; libelle: string; lotId: string; documentId: string | null; assertionId: string } | null;
+  nbInterventions: number;
+  depuis: { jours: number | null; km: number | null };
+  repere: (RepereEntretien & { source: string }) | null;
+  /** inconnu : aucune intervention prouvée ; a_jour ; a_verifier : repère général dépassé ou recommandation ouverte. */
+  statut: 'inconnu' | 'a_jour' | 'a_verifier';
+  raison: string;
+  recommandations: { libelle: string; date: string | null; assertionId: string }[];
+  defautsCt: { code: string; libelle: string; gravite: string }[];
+}
+
+export interface VueEntretien {
+  electrique: boolean;
+  composants: EtatComposant[];
+  /** Opérations qui n'ont été rattachées à aucun organe connu. */
+  autres: { date: string | null; libelle: string; assertionId: string }[];
+}
+
+const joursEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+const libelleOp = (a: Assertion) => (a.valeur.type === 'operation' ? a.valeur.libelle : texteValeur(a));
+
+export function composantsDe(libelle: string): DefinitionComposant[] {
+  return COMPOSANTS.filter((c) => c.motifs.test(libelle));
+}
+
+/** Kilométrage prouvé par le même document que l'opération. */
+function kmDuLot(etat: Etat, vehiculeId: string, lotId: string): number | null {
+  const r = assertionsDe(etat, vehiculeId, 'odometre.releve').find((a) => a.lotId === lotId && a.valeur.type === 'nombre');
+  return r?.valeur.type === 'nombre' ? r.valeur.nombre : null;
+}
+
+export function vueEntretien(
+  etat: Etat,
+  vehiculeId: string,
+  aujourdhui: string,
+  reperes: Record<string, RepereEntretien> = {},
+  sourceReperes = 'Repère général : le carnet du constructeur fait foi.',
+): VueEntretien {
+  const id = identite(etat, vehiculeId);
+  const energie = String(id['vehicule.energie']?.valeur ?? '').toUpperCase();
+  const electrique = energie === 'EL';
+  const km = vueKilometrage(etat, vehiculeId, aujourdhui);
+  const kmActuel = km.dernier?.km ?? null;
+
+  const operations = assertionsDe(etat, vehiculeId, 'operation.realisee').sort((a, b) => (a.dateEffet ?? '').localeCompare(b.dateEffet ?? ''));
+  const recos = assertionsDe(etat, vehiculeId, 'recommandation.atelier');
+  const ct = assertionsDe(etat, vehiculeId, 'ct.defaut');
+  const clos = new Set(assertionsDe(etat, vehiculeId, 'ct.defaut_clos').map((a) => (a.valeur.type === 'texte' ? a.valeur.texte : '')));
+  const rattachees = new Set<string>();
+
+  const composants: EtatComposant[] = [];
+  for (const def of COMPOSANTS) {
+    if (electrique && def.thermiqueSeulement) continue;
+    const ops = operations.filter((o) => def.motifs.test(libelleOp(o)));
+    ops.forEach((o) => rattachees.add(o.id));
+    const d = ops.at(-1);
+    const derniere = d ? { date: d.dateEffet, km: kmDuLot(etat, vehiculeId, d.lotId), libelle: libelleOp(d), lotId: d.lotId, documentId: etat.lots.get(d.lotId)?.documentId ?? null, assertionId: d.id } : null;
+    const depuis = {
+      jours: derniere?.date ? joursEntre(derniere.date, aujourdhui) : null,
+      km: derniere?.km !== null && derniere?.km !== undefined && kmActuel !== null ? Math.max(0, kmActuel - derniere.km) : null,
+    };
+    // Une recommandation reste ouverte tant qu'aucune opération du même organe ne lui est postérieure.
+    const ouvertes = recos
+      .filter((r) => def.motifs.test(libelleOp(r)))
+      .filter((r) => !ops.some((o) => (o.dateEffet ?? '') > (r.dateEffet ?? '')))
+      .map((r) => ({ libelle: libelleOp(r), date: r.dateEffet, assertionId: r.id }));
+    const defauts = ct
+      .filter((a) => a.valeur.type === 'defaut_ct' && def.motifs.test(a.valeur.libelle) && !clos.has(`${a.lotId}:${a.valeur.code}`))
+      .filter((a) => !ops.some((o) => (o.dateEffet ?? '') >= (a.dateEffet ?? '')))
+      .flatMap((a) => (a.valeur.type === 'defaut_ct' ? [{ code: a.valeur.code, libelle: a.valeur.libelle, gravite: a.valeur.gravite }] : []));
+
+    const r = reperes[def.id];
+    let statut: EtatComposant['statut'] = derniere ? 'a_jour' : 'inconnu';
+    let raison = derniere ? 'Intervention prouvée par facture.' : 'Aucune intervention prouvée dans les documents.';
+    if (r && derniere) {
+      const depasseMois = r.mois !== undefined && depuis.jours !== null && depuis.jours > r.mois * 30.4;
+      const depasseKm = r.km !== undefined && depuis.km !== null && depuis.km > r.km;
+      if (depasseMois || depasseKm) {
+        statut = 'a_verifier';
+        raison = `Dernière intervention prouvée il y a ${depasseMois ? `${Math.round(depuis.jours! / 30.4)} mois` : `${depuis.km!.toLocaleString('fr-FR')} km`} : au-delà du repère général (${[r.mois ? `${r.mois} mois` : '', r.km ? `${r.km.toLocaleString('fr-FR')} km` : ''].filter(Boolean).join(' ou ')}).`;
+      }
+    }
+    if (ouvertes.length) {
+      statut = 'a_verifier';
+      raison = `Recommandation d'atelier non suivie : ${ouvertes.map((o) => o.libelle).join(' ; ')}.`;
+    }
+    const importants = defauts.filter((x) => x.gravite !== 'mineure');
+    if (importants.length) {
+      statut = 'a_verifier';
+      raison = `Défaillance relevée au contrôle technique sans réparation prouvée : ${importants.map((x) => x.libelle).join(' ; ')}.`;
+    } else if (defauts.length && statut !== 'a_verifier') {
+      raison = `${raison} Défaillance mineure notée au contrôle technique : ${defauts.map((x) => x.libelle).join(' ; ')}.`;
+    }
+    composants.push({
+      id: def.id, libelle: def.libelle, famille: def.famille, derniere, nbInterventions: ops.length, depuis,
+      repere: r ? { ...r, source: sourceReperes } : null, statut, raison, recommandations: ouvertes, defautsCt: defauts,
+    });
+  }
+
+  return {
+    electrique,
+    composants,
+    autres: operations.filter((o) => !rattachees.has(o.id)).map((o) => ({ date: o.dateEffet, libelle: libelleOp(o), assertionId: o.id })),
+  };
+}

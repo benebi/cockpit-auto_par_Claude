@@ -101,6 +101,8 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         case 'historique': return json(res, 200, app.historique(id));
         case 'depenses': return json(res, 200, app.depenses(id));
         case 'kilometrage': return json(res, 200, app.kilometrage(id));
+        case 'entretien': return json(res, 200, app.entretien(id));
+        case 'controle': return json(res, 200, app.controle(id));
         case 'dossier': return json(res, 200, app.dossier(id));
         case 'attente': return json(res, 200, app.attente(id));
         case 'export': {

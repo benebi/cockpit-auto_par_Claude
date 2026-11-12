@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { controlerDossier } from './core/coherence.js';
+import { vueEntretien } from './core/composants.js';
 import { zipSync } from 'fflate';
 import path from 'node:path';
 import { VERSION_CATALOGUE, definition } from './core/catalogue.js';
@@ -32,6 +34,11 @@ function rapportHtml(etat: Etat, vehiculeId: string, assertions: Assertion[], mo
     if (!lignes.length && e.titre !== 'Carte grise') return '';
     return `<tr><td>${e.date ? e.date.split('-').reverse().join('/') : '—'}</td><td>${echapper(e.titre)}</td><td>${lignes.map((a) => echapper(texteValeur(a))).join('<br>')}</td></tr>`;
   }).join('');
+  const entretien = vueEntretien(etat, vehiculeId, aujourdhui).composants.filter((c) => c.derniere)
+    .map((c) => `<tr><td>${echapper(c.libelle)}</td><td>${c.derniere!.date ? c.derniere!.date.split('-').reverse().join('/') : 'date inconnue'}${c.derniere!.km !== null ? ` · ${c.derniere!.km.toLocaleString('fr-FR')} km` : ''}</td><td>${c.nbInterventions}</td></tr>`).join('') || '<tr><td colspan="3">Aucune intervention prouvée</td></tr>';
+  const verif = controlerDossier(etat, vehiculeId, aujourdhui);
+  const symbole = { ok: '✓', attention: '!', info: 'i' } as const;
+  const controle = verif.points.map((p) => `<tr><th>${symbole[p.niveau]} ${echapper(p.titre)}</th><td>${echapper(p.detail)}</td></tr>`).join('');
   const km = vueKilometrage(etat, vehiculeId, aujourdhui).releves.map((r) => `<tr><td>${r.date.split('-').reverse().join('/')}</td><td>${r.km.toLocaleString('fr-FR')} km</td><td>${r.assertion.nature === 'releve' ? 'relevé sur document' : 'déclaré'}</td></tr>`).join('');
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${echapper(mode === 'vendeur' ? 'Dossier vendeur' : 'Dossier complet')} — ${echapper(titre)}</title>
 <style>body{font:14px/1.5 system-ui,sans-serif;max-width:860px;margin:32px auto;padding:0 16px;color:#1d2433}h1{font-size:22px}h2{font-size:16px;margin-top:28px;border-bottom:1px solid #d9dee8;padding-bottom:4px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #eef1f6;vertical-align:top}small{color:#5b6475}</style></head><body>
@@ -40,6 +47,9 @@ function rapportHtml(etat: Etat, vehiculeId: string, assertions: Assertion[], mo
 <h2>Identité</h2><table>${['vehicule.marque', 'vehicule.modele', 'vehicule.plaque', 'vehicule.vin', 'vehicule.date_premiere_immatriculation', 'vehicule.energie'].map((p) => val(p)).filter(Boolean).map((a) => `<tr><th>${echapper(definition(a!.predicat).libelle)}</th><td>${echapper(texteValeur(a!))}</td></tr>`).join('')}</table>
 <h2>Historique</h2><table><tr><th>Date</th><th>Document</th><th>Contenu</th></tr>${evts}</table>
 <h2>Kilométrages</h2><table>${km || '<tr><td>Aucun relevé</td></tr>'}</table>
+<h2>Entretien prouvé par facture</h2><table><tr><th>Organe</th><th>Dernière intervention</th><th>Interventions</th></tr>${entretien}</table>
+<h2>Contrôle de cohérence du dossier</h2><table>${controle}</table>
+<small>${echapper(verif.avertissement)}</small>
 <p><small>Ce dossier rapporte des documents ; il ne constitue pas une expertise de l'état du véhicule.</small></p>
 </body></html>`;
 }

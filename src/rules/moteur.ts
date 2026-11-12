@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { assertionsDe, identite, texteValeur, type Etat } from '../core/etat.js';
+import { composantsDe, vueEntretien, type RepereEntretien } from '../core/composants.js';
 import { chronologie, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
 
 /** Nature de l'information présentée : l'application l'affiche toujours. */
@@ -32,6 +33,8 @@ export interface Pack {
     contre_visite: { delaiMois: number; source: string };
     defaillance_critique: { explication: string; source: string };
     fraicheur_kilometrage: { joursMax: number };
+    entretien_reperes?: { source: string; composants: Record<string, RepereEntretien> };
+    dossier?: { trouMaxMois: number };
   };
 }
 
@@ -186,13 +189,25 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   }
   for (const inc of km.incoherences) alertes.push(`Kilométrage incohérent : ${inc}.`);
 
-  // Recommandations d'atelier non suivies : rappelées, jamais transformées en diagnostic.
-  const recos = assertionsDe(etat, vehiculeId, 'recommandation.atelier');
-  if (recos.length) {
+  // Entretien : recommandations d'atelier non suivies et repères généraux dépassés, jamais transformés en diagnostic.
+  const entretien = vueEntretien(etat, vehiculeId, aujourdhui, R.entretien_reperes?.composants, R.entretien_reperes?.source);
+  const recos = [...new Set(entretien.composants.flatMap((c) => c.recommandations.map((r) => r.libelle)))];
+  // Les recommandations qui ne concernent aucun organe suivi restent affichées telles quelles.
+  const recosAutres = assertionsDe(etat, vehiculeId, 'recommandation.atelier').map((r) => texteValeur(r)).filter((t) => composantsDe(t).length === 0);
+  const toutes = [...recos, ...recosAutres];
+  if (toutes.length) {
     actions.push({
-      id: 'recommandations', titre: `${recos.length} recommandation${recos.length > 1 ? 's' : ''} d'atelier à examiner`,
-      pourquoi: recos.map((r) => texteValeur(r)).join(' ; '), fermeture: 'Une facture de réalisation ou votre décision de ne pas la suivre.',
+      id: 'recommandations', titre: `${toutes.length} recommandation${toutes.length > 1 ? 's' : ''} d'atelier à examiner`,
+      pourquoi: toutes.join(' ; '), fermeture: 'Une facture de réalisation ou votre décision de ne pas la suivre.',
       gravite: 'confort', nature: 'recommandation_constructeur', effort: 2,
+    });
+  }
+  for (const c of entretien.composants.filter((x) => x.statut === 'a_verifier' && x.repere && !x.recommandations.length && !x.defautsCt.some((d) => d.gravite !== 'mineure'))) {
+    actions.push({
+      id: `entretien-${c.id}`, titre: `${c.libelle} : vérifier l'échéance dans le carnet d'entretien`,
+      pourquoi: `${c.raison} Le carnet du constructeur peut prévoir un intervalle différent.`,
+      fermeture: "Une facture d'intervention plus récente, ou un kilométrage qui confirme que l'échéance n'est pas atteinte.",
+      gravite: 'confort', nature: 'conseil_preventif', source: c.repere!.source, effort: 2,
     });
   }
 
@@ -202,7 +217,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   if (symptomes.length) {
     actions.push({
       id: 'symptomes', titre: `Signaler ${symptomes.length > 1 ? `${symptomes.length} observations` : 'votre observation'} à un professionnel`,
-      pourquoi: `${symptomes.map((s) => `« ${texteValeur(s)} » (${dateFr(s.dateEffet ?? '')})`).join(' ; ')}. L'application ne pose aucun diagnostic, seul un professionnel peut établir une cause.`,
+      pourquoi: `${symptomes.map((s) => { const t = texteValeur(s); const d = dateFr(s.dateEffet ?? ''); return t.includes(d) ? `« ${t} »` : `« ${t} » (${d})`; }).join(' ; ')}. L'application ne pose aucun diagnostic, seul un professionnel peut établir une cause.`,
       fermeture: 'Une facture ou un compte rendu postérieur à l’observation.', gravite: 'confort', nature: 'observation_utilisateur', effort: 2,
     });
   }

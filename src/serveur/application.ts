@@ -7,6 +7,8 @@ import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } f
 import { JournalSqlite } from '../core/journal.js';
 import type { Assertion, Valeur } from '../core/types.js';
 import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
+import { controlerDossier } from '../core/coherence.js';
+import { vueEntretien } from '../core/composants.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
@@ -136,6 +138,21 @@ export class Application {
         assertions: assertions.filter((a) => a.statut !== 'corrigee').map((a) => this.assertionVue(a)),
       };
     });
+  }
+
+  entretien(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const R = this.pack.regles;
+    return vueEntretien(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), R.entretien_reperes?.composants, R.entretien_reperes?.source);
+  }
+
+  controle(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    return controlerDossier(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.dossier?.trouMaxMois);
+  }
+
+  private verifierVehicule(vehiculeId: string) {
+    if (!this.cockpit.etat().vehicules.has(vehiculeId)) throw new ErreurUtilisateur('Véhicule inconnu.');
   }
 
   depenses(vehiculeId: string) {

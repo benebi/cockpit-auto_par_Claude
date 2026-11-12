@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
+import { BookOpenText, Car, ClipboardCheck, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useApp } from './contexte';
 import { importerFichiers, libelleType, type SuiviImport } from './importation';
@@ -7,6 +7,7 @@ import { PanneauDocument } from './composants/PanneauDocument';
 import { PageCockpit } from './pages/Cockpit';
 import { PageHistorique } from './pages/Historique';
 import { PageCouts } from './pages/Couts';
+import { PageEntretien } from './pages/Entretien';
 import { PageEnergie } from './pages/Energie';
 import { PageDossier } from './pages/Dossier';
 import { PageValidation } from './pages/Validation';
@@ -15,12 +16,13 @@ import { PageJournal } from './pages/Journal';
 const PAGES = [
   { cle: 'cockpit', libelle: 'Cockpit', icone: Gauge },
   { cle: 'historique', libelle: 'Historique', icone: History },
+  { cle: 'entretien', libelle: 'Entretien', icone: ClipboardCheck },
   { cle: 'couts', libelle: 'Coûts', icone: Wallet },
   { cle: 'energie', libelle: 'Énergie', icone: Fuel },
   { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
 ] as const;
 
-const TITRES: Record<string, string> = { cockpit: 'Cockpit', historique: 'Historique', couts: 'Coûts', energie: 'Énergie', dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
+const TITRES: Record<string, string> = { cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -189,6 +191,7 @@ export function App() {
     if (!vehiculeId) return null;
     switch (page) {
       case 'historique': return <PageHistorique vehiculeId={vehiculeId} />;
+      case 'entretien': return <PageEntretien vehiculeId={vehiculeId} />;
       case 'couts': return <PageCouts vehiculeId={vehiculeId} />;
       case 'energie': return <PageEnergie vehiculeId={vehiculeId} />;
       case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} />;

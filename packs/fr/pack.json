@@ -29,6 +29,24 @@
     "fraicheur_kilometrage": {
       "joursMax": 45,
       "nature": "conseil_preventif"
+    },
+    "entretien_reperes": {
+      "nature": "conseil_preventif",
+      "source": "Repères généraux volontairement larges, utilisés seulement quand le carnet du constructeur n'est pas connu. Le carnet fait toujours foi.",
+      "aVerifier": true,
+      "composants": {
+        "vidange": {
+          "mois": 24,
+          "km": 30000
+        },
+        "liquide_frein": {
+          "mois": 24
+        }
+      }
+    },
+    "dossier": {
+      "trouMaxMois": 18,
+      "nature": "donnees"
     }
   }
 }

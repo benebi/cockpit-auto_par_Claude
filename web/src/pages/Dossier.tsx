@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Archive, Download, EyeOff, FileImage, FileText, FolderLock, ShieldCheck, Upload } from 'lucide-react';
-import { api, dateFr, type DocumentResume } from '../api';
+import { AlertTriangle, Archive, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Upload } from 'lucide-react';
+import { api, dateFr, type ControleDossier, type DocumentResume } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
@@ -8,8 +8,10 @@ import { Vide } from '../composants/communs';
 export function PageDossier({ vehiculeId, importer }: { vehiculeId: string; importer: () => void }) {
   const { version, ouvrirDocument } = useApp();
   const [docs, setDocs] = useState<DocumentResume[] | null>(null);
+  const [controle, setControle] = useState<ControleDossier | null>(null);
   useEffect(() => {
     api.dossier(vehiculeId).then(setDocs).catch(() => setDocs([]));
+    api.controle(vehiculeId).then(setControle).catch(() => setControle(null));
   }, [vehiculeId, version]);
   if (!docs) return <div className="vide">Chargement…</div>;
   const groupes = [...new Set(docs.map((d) => d.type))];
@@ -39,6 +41,8 @@ export function PageDossier({ vehiculeId, importer }: { vehiculeId: string; impo
         </div>
       </div>
 
+      {controle && <CarteControle controle={controle} />}
+
       {!docs.length && <Vide titre="Le coffre est vide" texte="Glissez une carte grise, une facture ou un procès-verbal de contrôle technique n'importe où dans la fenêtre." />}
       {groupes.map((g) => (
         <div key={g} className="carte">
@@ -59,6 +63,51 @@ export function PageDossier({ vehiculeId, importer }: { vehiculeId: string; impo
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const ICONES = {
+  ok: <CheckCircle2 size={18} color="var(--ok)" />,
+  attention: <AlertTriangle size={18} color="var(--attention)" />,
+  info: <Info size={18} color="var(--texte-3)" />,
+};
+
+/** Contrôle de cohérence du dossier : ce qu'un acheteur vérifierait, appliqué aux documents. */
+function CarteControle({ controle }: { controle: ControleDossier }) {
+  const attention = controle.points.filter((p) => p.niveau === 'attention').length;
+  const ordre = { attention: 0, info: 1, ok: 2 } as const;
+  const c = controle.couverture;
+  return (
+    <div className="carte">
+      <div className="carte-titre">
+        <h2><FileSearch size={16} /> Contrôle du dossier</h2>
+        <span className={`badge ${attention ? 'attention' : 'ok'}`}>{attention ? `${attention} point${attention > 1 ? 's' : ''} à éclaircir` : 'Aucune incohérence détectée'}</span>
+      </div>
+      <div className="grille" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', alignItems: 'start' }}>
+        <div>
+          {[...controle.points].sort((a, b) => ordre[a.niveau] - ordre[b.niveau]).map((p) => (
+            <div key={p.id} className="point-controle">
+              {ICONES[p.niveau]}
+              <div><strong>{p.titre}</strong><div className="petit second">{p.detail}</div></div>
+            </div>
+          ))}
+        </div>
+        <div>
+          {c && (
+            <>
+              <div className="etiquette petit muet">Années couvertes par au moins un document</div>
+              <div style={{ fontSize: 26, fontWeight: 650, marginTop: 4 }}>{c.couvertes} / {c.annees}</div>
+              <div className="annees">
+                {Array.from({ length: c.annees }, (_, i) => String(c.premiereAnnee + i)).map((a) => (
+                  <span key={a} className={`annee ${c.manquantes.includes(a) ? 'manquante' : ''}`}>{a}</span>
+                ))}
+              </div>
+            </>
+          )}
+          <p className="muet petit" style={{ marginTop: 16 }}>{controle.avertissement}</p>
+        </div>
+      </div>
     </div>
   );
 }

@@ -182,6 +182,32 @@ export interface Attente {
   total: number;
 }
 
+export interface Composant {
+  id: string;
+  libelle: string;
+  famille: 'moteur' | 'freinage' | 'liaison_sol' | 'electrique' | 'confort';
+  derniere: { date: string | null; km: number | null; libelle: string; lotId: string; documentId: string | null; assertionId: string } | null;
+  nbInterventions: number;
+  depuis: { jours: number | null; km: number | null };
+  repere: { mois?: number; km?: number; source: string } | null;
+  statut: 'inconnu' | 'a_jour' | 'a_verifier';
+  raison: string;
+  recommandations: { libelle: string; date: string | null; assertionId: string }[];
+  defautsCt: { code: string; libelle: string; gravite: string }[];
+}
+
+export interface Entretien {
+  electrique: boolean;
+  composants: Composant[];
+  autres: { date: string | null; libelle: string; assertionId: string }[];
+}
+
+export interface ControleDossier {
+  points: { id: string; niveau: 'ok' | 'attention' | 'info'; titre: string; detail: string }[];
+  couverture: { premiereAnnee: number; annees: number; couvertes: number; manquantes: string[] } | null;
+  avertissement: string;
+}
+
 export class ErreurApi extends Error {
   constructor(message: string, readonly code?: string) {
     super(message);
@@ -205,6 +231,8 @@ export const api = {
   cockpit: (id: string) => requete<TableauDeBord>(`/vehicules/${id}/cockpit`),
   historique: (id: string) => requete<EvenementHistorique[]>(`/vehicules/${id}/historique`),
   depenses: (id: string) => requete<Depenses>(`/vehicules/${id}/depenses`),
+  entretien: (id: string) => requete<Entretien>(`/vehicules/${id}/entretien`),
+  controle: (id: string) => requete<ControleDossier>(`/vehicules/${id}/controle`),
   dossier: (id: string) => requete<DocumentResume[]>(`/vehicules/${id}/dossier`),
   attente: () => requete<Attente>('/attente'),
   journal: () => requete<{ seq: number; le: string; type: string; resume: string }[]>('/journal'),
