@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Stamp, Sun, Upload, Wallet, Warehouse } from 'lucide-react';
+import { BookOpenText, Car, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useApp } from './contexte';
 import { importerFichiers, libelleType, type SuiviImport } from './importation';
@@ -18,6 +18,7 @@ import { PaletteRecherche, useRaccourciRecherche } from './composants/Recherche'
 import { PageAchat } from './pages/Achat';
 import { PageValidation } from './pages/Validation';
 import { PageJournal } from './pages/Journal';
+import { PageDecouvrir } from './pages/Decouvrir';
 
 const PAGES = [
   { cle: 'garage', libelle: 'Mon garage', icone: Warehouse },
@@ -31,15 +32,46 @@ const PAGES = [
   { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
 ] as const;
 
-const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal et sauvegarde' };
+const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal et sauvegarde', decouvrir: 'Découvrir l’application' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
+
+const CLE_DECOUVRIR = 'cockpit.decouvrir.ferme';
+
+/** Invitation discrète à parcourir le guide, jusqu'à ce qu'on la ferme (mémorisé dans ce navigateur). */
+function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
+  const [ferme, setFerme] = useState(() => {
+    try { return localStorage.getItem(CLE_DECOUVRIR) === '1'; } catch { return false; }
+  });
+  if (ferme) return null;
+  const fermer = () => {
+    try { localStorage.setItem(CLE_DECOUVRIR, '1'); } catch { /* stockage indisponible */ }
+    setFerme(true);
+  };
+  return (
+    <div className="bandeau-decouvrir">
+      <Sparkles size={18} color="var(--accent)" />
+      <span>Nouveau ici ? Le guide présente chaque fonctionnalité avec un bouton pour l'essayer.</span>
+      <button className="bouton petit primaire" onClick={() => { fermer(); aller('decouvrir'); }}>Découvrir</button>
+      <button className="bouton discret petit" onClick={fermer} aria-label="Fermer"><X size={15} /></button>
+    </div>
+  );
+}
 
 /** Saisie en langage naturel, avec dictée si le navigateur la propose. */
 function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
   const { notifier, rafraichir } = useApp();
   const [texte, setTexte] = useState('');
   const [ecoute, setEcoute] = useState(false);
+  const champ = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const remplir = (e: Event) => {
+      setTexte((e as CustomEvent<string>).detail);
+      champ.current?.focus();
+    };
+    window.addEventListener('cockpit:saisie', remplir);
+    return () => window.removeEventListener('cockpit:saisie', remplir);
+  }, []);
   const Reco = (window as unknown as { SpeechRecognition?: new () => SpeechReco; webkitSpeechRecognition?: new () => SpeechReco }).SpeechRecognition
     ?? (window as unknown as { webkitSpeechRecognition?: new () => SpeechReco }).webkitSpeechRecognition;
   const envoyer = async () => {
@@ -64,7 +96,7 @@ function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
   };
   return (
     <form className="saisie-rapide" onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
-      <input className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="« plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en tournant »…" aria-label="Saisie rapide" />
+      <input ref={champ} className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="« plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en tournant »…" aria-label="Saisie rapide" />
       {Reco && <button type="button" className={`bouton ${ecoute ? 'primaire' : ''}`} onClick={dicter} title="Dicter (utilise la reconnaissance vocale du navigateur)"><Mic size={15} /></button>}
       <button type="submit" className="bouton" title="Ajouter"><Send size={15} /></button>
     </form>
@@ -236,6 +268,7 @@ export function App() {
   const contenu = () => {
     if (page === 'validation') return <PageValidation vehicules={vehicules ?? []} />;
     if (page === 'journal') return <PageJournal />;
+    if (page === 'decouvrir') return <PageDecouvrir aller={aller} importer={choisirFichiers} rechercher={() => setRecherche(true)} />;
     if (page === 'garage') return <PageGarage choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} importer={choisirFichiers} />;
     if (!vehiculeId) return null;
     switch (page) {
@@ -268,6 +301,7 @@ export function App() {
             <div className="nav-sep" />
             <button className={`nav-lien ${page === 'validation' ? 'actif' : ''}`} onClick={() => aller('validation')}><Inbox size={17} /> À valider {attente > 0 && <span className="pastille">{attente}</span>}</button>
             <button className={`nav-lien ${page === 'journal' ? 'actif' : ''}`} onClick={() => aller('journal')}><BookOpenText size={17} /> Journal</button>
+            <button className={`nav-lien ${page === 'decouvrir' ? 'actif' : ''}`} onClick={() => aller('decouvrir')}><Sparkles size={17} /> Découvrir</button>
             <div style={{ flex: 1 }} />
             <BasculeTheme />
             <div className="muet petit" style={{ padding: '8px 10px' }}>Prototype local · données sur cet ordinateur</div>
@@ -288,12 +322,13 @@ export function App() {
               <div className="ligne-espacee" style={{ marginBottom: 18 }}>
                 <div>
                   <h1>{TITRES[page] ?? 'Cockpit'}</h1>
-                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'garage' && (
+                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'garage' && page !== 'decouvrir' && (
                     <div className="muet">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · VIN ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
                   {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
               </div>
+              {page !== 'decouvrir' && <BandeauDecouvrir aller={aller} />}
               {contenu()}
             </div>
           </main>
@@ -303,7 +338,7 @@ export function App() {
       {suivis && <SuiviImports suivis={suivis} fermer={() => setSuivis(null)} />}
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
-          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Journal et sauvegarde' }]}
+          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Journal et sauvegarde' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}
           fermer={() => setRecherche(false)} allerPage={aller} choisirVehicule={setVehiculeId} />
       )}
       <PanneauDocument />
