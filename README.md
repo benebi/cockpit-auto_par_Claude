@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 13, application locale avec interface
+## État : phase 24, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
@@ -27,6 +27,14 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Coût total de possession** : prix d'achat déclaré (ou dépense « achat »), dépenses connues depuis l'achat, valeur de revente estimée par vous. Le résultat donne le coût net, par mois et par kilomètre, et dit ce qu'il manque pour le compléter.
 - **Recherche instantanée** (Ctrl+K ou /) : véhicules, informations extraites et texte des documents, sans accents ni casse. Chaque résultat ouvre sa preuve. Le nom du titulaire et le numéro de contrat ne sont jamais affichés, le VIN est masqué.
 - **Sauvegarde complète** : le journal et les originaux sont réunis dans un ZIP avec les empreintes SHA-256. La restauration se fait dans un espace vide, après vérification de chaque empreinte.
+- **Carnet d'entretien imprimable** : interventions facturées, contrôles techniques, état des organes, mesures et échéances sur une page A4, avec des lignes vierges à compléter au garage (Ctrl+P pour un PDF).
+- **Rappels d'entretien personnalisés** : chaque organe peut recevoir votre propre intervalle (mois et/ou km), qui remplace le repère général. La prochaine échéance est calculée depuis la dernière facture et rejoint l'agenda et les notifications.
+- **Bilan de l'année** : kilomètres mesurés entre relevés réels (période affichée), dépenses par poste comparées à l'année précédente, énergie, interventions et contrôles.
+- **Comparer des véhicules** : deux à quatre véhicules côte à côte (coûts, consommation, budget, entretien, contrôle technique), la valeur la plus basse signalée.
+- **Import d'un dossier entier** : sous-dossiers compris, formats non lus ignorés, progression, arrêt, récapitulatif et annulation de tout l'import en un clic.
+- **Guide « Découvrir »** : chaque fonctionnalité présentée avec un bouton pour l'essayer.
+- **Accessibilité** : audit axe-core sans violation sur toutes les pages en thème clair et sombre, navigation complète au clavier (lien d'évitement, boîtes de dialogue avec Échap et focus confiné).
+- **Application installable** (Chrome, Edge) : icône, fenêtre dédiée, raccourcis. Le service worker ne met en cache que l'interface, jamais les données ; si le serveur local est arrêté, une page explique comment le démarrer.
 - **Version mobile** : la navigation reste en haut de l'écran et les colonnes s'empilent.
 - **Thème** clair, sombre ou celui du système.
 - **Validation** : file des documents et informations en attente, rattachement à un véhicule, annulation d'un document en un clic.

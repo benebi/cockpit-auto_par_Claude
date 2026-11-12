@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, Columns3, FolderOpen, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { BookOpenText, Car, Columns3, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
@@ -196,6 +196,26 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller }: { suivis: Sui
   );
 }
 
+interface EvenementInstallation extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
+
+/** Proposé seulement quand le navigateur sait installer l'application (Chrome, Edge…) et qu'elle ne l'est pas déjà. */
+function BoutonInstaller() {
+  const [evt, setEvt] = useState<EvenementInstallation | null>(null);
+  useEffect(() => {
+    const surInvite = (e: Event) => { e.preventDefault(); setEvt(e as EvenementInstallation); };
+    const surInstalle = () => setEvt(null);
+    window.addEventListener('beforeinstallprompt', surInvite);
+    window.addEventListener('appinstalled', surInstalle);
+    return () => { window.removeEventListener('beforeinstallprompt', surInvite); window.removeEventListener('appinstalled', surInstalle); };
+  }, []);
+  if (!evt) return null;
+  return (
+    <button className="nav-lien" onClick={async () => { await evt.prompt(); await evt.userChoice; setEvt(null); }} title="Ouvrir Cockpit automobile dans sa propre fenêtre, depuis le bureau ou le menu Démarrer">
+      <MonitorDown size={17} /> Installer l'application
+    </button>
+  );
+}
+
 type Theme = 'auto' | 'light' | 'dark';
 const lireTheme = (): Theme => {
   try {
@@ -375,6 +395,7 @@ export function App() {
             <button className={`nav-lien ${page === 'comparer' ? 'actif' : ''}`} onClick={() => aller('comparer')}><Columns3 size={17} /> Comparer</button>
             <button className={`nav-lien ${page === 'decouvrir' ? 'actif' : ''}`} onClick={() => aller('decouvrir')}><Sparkles size={17} /> Découvrir</button>
             <div style={{ flex: 1 }} />
+            <BoutonInstaller />
             <BasculeTheme />
             <div className="muet petit" style={{ padding: '8px 10px' }}>Prototype local · données sur cet ordinateur</div>
           </nav>

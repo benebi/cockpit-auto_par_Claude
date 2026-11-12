@@ -1,0 +1,47 @@
+/*
+ * Service worker de Cockpit automobile.
+ * Il ne met en cache que l'interface (pages, scripts, styles, icônes), jamais les réponses de l'API :
+ * aucune donnée du véhicule ni aucun document ne se retrouve dans le cache du navigateur.
+ * Si le serveur local est arrêté, une page explique comment le démarrer.
+ */
+const CACHE = 'cockpit-interface-v1';
+const PRECACHE = ['/hors-ligne.html', '/icone.svg', '/icone-192.png', '/manifest.webmanifest'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((cles) => Promise.all(cles.filter((k) => k.startsWith('cockpit-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // API et coffre : toujours le réseau, jamais de cache.
+  if (url.pathname.startsWith('/api/')) return;
+
+  // Navigation : le réseau d'abord (l'interface la plus récente), sinon la page « serveur arrêté ».
+  if (e.request.mode === 'navigate') {
+    e.respondWith(fetch(e.request).catch(() => caches.match('/hors-ligne.html')));
+    return;
+  }
+
+  // Fichiers versionnés par leur empreinte : cache d'abord, ils ne changent jamais.
+  if (url.pathname.startsWith('/assets/')) {
+    e.respondWith(
+      caches.match(e.request).then((r) => r ?? fetch(e.request).then((rep) => {
+        if (rep.ok) { const copie = rep.clone(); caches.open(CACHE).then((c) => c.put(e.request, copie)); }
+        return rep;
+      })),
+    );
+    return;
+  }
+
+  // Le reste (icônes, manifeste) : le réseau, puis le cache.
+  e.respondWith(fetch(e.request).catch(() => caches.match(e.request).then((r) => r ?? Response.error())));
+});

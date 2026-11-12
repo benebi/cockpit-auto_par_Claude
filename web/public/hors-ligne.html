@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cockpit automobile : serveur local arrêté</title>
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<style>
+:root { --fond: #f4f6fa; --surface: #fff; --texte: #1d2433; --texte-2: #4f5a6e; --accent: #1f4fd1; --sur-accent: #fff; --bord: #e3e7ef; }
+@media (prefers-color-scheme: dark) { :root { --fond: #0e131c; --surface: #161d29; --texte: #e7ebf3; --texte-2: #b3bccb; --accent: #6f95ff; --sur-accent: #0b1220; --bord: #2a3446; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--fond); color: var(--texte); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 520px; background: var(--surface); border: 1px solid var(--bord); border-radius: 14px; padding: 28px; }
+h1 { font-size: 20px; margin: 14px 0 8px; }
+p { color: var(--texte-2); margin: 0 0 12px; }
+code { background: var(--fond); padding: 2px 6px; border-radius: 6px; font-size: 14px; }
+a.bouton { display: inline-block; margin-top: 8px; padding: 9px 16px; border-radius: 8px; background: var(--accent); color: var(--sur-accent); text-decoration: none; font-weight: 600; }
+a.bouton:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icone.svg" alt="" width="44" height="44">
+  <h1>Le serveur local n'est pas démarré</h1>
+  <p>Vos données restent sur cet ordinateur et ne sont lues que par le serveur local de Cockpit automobile. Démarrez-le, puis réessayez.</p>
+  <p>Dans le dossier de l'application : <code>npm run app</code></p>
+  <a class="bouton" href="/">Réessayer</a>
+</main>
+</body>
+</html>
