@@ -27,7 +27,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
         { icone: <NotebookPen size={18} />, titre: 'Notes', texte: "Sur le cockpit : vos remarques (« bruit en freinant ») et ce qu'il ne faut pas oublier, avec une date ou un kilométrage si vous voulez. Datée, une note rejoint l'agenda ; c'est vous qui la marquez faite.", page: 'cockpit' },
         { icone: <Columns3 size={18} />, titre: 'Comparer des véhicules', texte: 'Deux à quatre véhicules côte à côte : coûts, consommation, budget, entretien, contrôle technique. La valeur la plus basse est signalée.', page: 'comparer' },
         { icone: <ClipboardCheck size={18} />, titre: 'Entretien', texte: "Chaque organe daté par sa dernière facture, les recommandations d'atelier sans suite, des rappels que vous réglez vous-même (mois ou km), et un carnet d'entretien imprimable.", page: 'entretien' },
-        { icone: <Disc3 size={18} />, titre: 'Pneus et freins', texte: 'Vos mesures comparées au minimum légal et aux repères, sur une vue de dessus du véhicule.', page: 'entretien' },
+        { icone: <Disc3 size={18} />, titre: 'Pneus et freins', texte: 'Vos mesures comparées aux repères (et au minimum légal pour une voiture), sur une vue de dessus du véhicule.', page: 'entretien' },
         { icone: <Fuel size={18} />, titre: 'Énergie', texte: 'Consommation plein-à-plein et habituelle, pleins inhabituels signalés sans diagnostic, prix payés, dépenses sur 12 mois.', page: 'energie' },
         { icone: <Wrench size={18} />, titre: 'Mes ateliers', texte: 'Les garages et centres de contrôle cités par vos documents : visites, dernière visite, travaux et montants facturés. Sans avis ni classement.', page: 'ateliers' },
       ],
