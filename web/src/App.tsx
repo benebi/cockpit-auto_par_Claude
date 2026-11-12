@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, enDemo, LOCAL, type Vehicule } from './api';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
@@ -42,7 +42,7 @@ const PAGES = [
 const ENTREES_MENU: Record<string, { libelle: string; icone: typeof Gauge }> = {
   ...Object.fromEntries(PAGES.map((p) => [p.cle, { libelle: p.libelle, icone: p.icone }])),
   validation: { libelle: 'À valider', icone: Inbox },
-  journal: { libelle: 'Journal et sauvegarde', icone: BookOpenText },
+  journal: { libelle: 'Sauvegarde', icone: DatabaseBackup },
   comparer: { libelle: 'Comparer', icone: Columns3 },
   ateliers: { libelle: 'Ateliers', icone: Wrench },
   agenda: { libelle: 'Agenda', icone: CalendarDays },
@@ -55,7 +55,7 @@ const GROUPES_MENU = [
   { titre: 'Données', cles: ['validation', 'journal', 'decouvrir'] },
 ];
 
-const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal et sauvegarde', comparer: 'Comparer des véhicules', ateliers: 'Mes ateliers', agenda: 'Agenda du garage', decouvrir: 'Découvrir l’application' };
+const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Sauvegarde', comparer: 'Comparer des véhicules', ateliers: 'Mes ateliers', agenda: 'Agenda du garage', decouvrir: 'Découvrir l’application' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -547,7 +547,7 @@ export function App() {
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} />}
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
-          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Journal et sauvegarde' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}
+          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Sauvegarde et journal' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}
           fermer={() => setRecherche(false)} allerPage={aller} choisirVehicule={setVehiculeId} />
       )}
       <PanneauDocument />

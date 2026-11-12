@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, NotebookPen, Plus, Undo2 } from 'lucide-react';
 import { api, dateFr, type PenseBete } from '../api';
+import { dateLongue } from './dates';
 import { useApp } from '../contexte';
 
 const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
@@ -20,6 +21,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   const [date, setDate] = useState('');
   const [kmCible, setKmCible] = useState('');
   const [faits, setFaits] = useState(false);
+  const [saisie, setSaisie] = useState(false);
   useEffect(() => { api.penseBetes(vehiculeId).then(setListe).catch(() => setListe([])); }, [vehiculeId, version]);
   if (!liste) return null;
 
@@ -28,6 +30,8 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
     try {
       await api.noterPenseBete(vehiculeId, texte, date, kmCible);
       setTexte(''); setDate(''); setKmCible('');
+      setSaisie(false);
+      notifier({ type: 'ok', titre: 'Pense-bête noté', ...(date ? { texte: `Il apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });
       rafraichir();
     } catch (err) {
       notifier({ type: 'danger', titre: 'Pense-bête non noté', texte: (err as Error).message });
@@ -44,19 +48,27 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   return (
     <div className="carte">
       <div className="carte-titre"><h2><NotebookPen size={16} /> Pense-bêtes</h2>{ouverts.some((p) => p.etat === 'du') && <span className="badge attention">{ouverts.filter((p) => p.etat === 'du').length} à faire maintenant</span>}</div>
-      <form className="form-pense-bete" onSubmit={ajouter}>
-        <label className="champ-etiquete" style={{ flex: '2 1 220px' }}>À ne pas oublier
-          <input className="champ" value={texte} maxLength={140} required placeholder="Ex. regonfler les pneus, racheter du lave-glace" onChange={(e) => setTexte(e.target.value)} />
-        </label>
-        <label className="champ-etiquete" style={{ flex: '1 1 140px' }}>Le (facultatif)
-          <input className="champ" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        <label className="champ-etiquete" style={{ flex: '1 1 120px' }}>Ou à (km, facultatif)
-          <input className="champ" inputMode="numeric" value={kmCible} placeholder="Ex. 100 000" onChange={(e) => setKmCible(e.target.value)} />
-        </label>
-        <button className="bouton primaire" type="submit" disabled={!texte.trim()}><Plus size={14} /> Noter</button>
-      </form>
-      {ouverts.length === 0 && <p className="muet petit" style={{ margin: '10px 0 0' }}>Aucun pense-bête en cours. Ceux qui ont une date rejoignent les échéances et l'agenda.</p>}
+      {saisie ? (
+        <form className="form-pense-bete" onSubmit={ajouter}>
+          <label className="champ-etiquete" style={{ flex: '2 1 220px' }}>À ne pas oublier
+            <input className="champ" autoFocus value={texte} maxLength={140} required placeholder="Ex. regonfler les pneus, racheter du lave-glace" onChange={(e) => setTexte(e.target.value)} />
+          </label>
+          <label className="champ-etiquete" style={{ flex: '1 1 140px' }}>Le (facultatif)
+            <input className="champ" type="date" lang="fr" value={date} onChange={(e) => setDate(e.target.value)} />
+            {date && <span className="date-lisible">{dateLongue(date)}</span>}
+          </label>
+          <label className="champ-etiquete" style={{ flex: '1 1 120px' }}>Ou à (km, facultatif)
+            <input className="champ" inputMode="numeric" value={kmCible} placeholder="Ex. 100 000" onChange={(e) => setKmCible(e.target.value)} />
+          </label>
+          <div className="ligne" style={{ gap: 8, flex: '1 1 100%' }}>
+            <button className="bouton primaire" type="submit" disabled={!texte.trim()}><Check size={15} /> Enregistrer</button>
+            <button className="bouton discret" type="button" onClick={() => setSaisie(false)}>Annuler</button>
+          </div>
+        </form>
+      ) : (
+        <button className="bouton bouton-ajout" onClick={() => setSaisie(true)}><Plus size={16} /> Ajouter un pense-bête</button>
+      )}
+      {ouverts.length === 0 && <p className="muet petit" style={{ margin: '10px 0 0' }}>Rien en cours. Un pense-bête daté rejoint aussi l’agenda.</p>}
       {ouverts.length > 0 && (
         <ul className="liste-pense-betes">
           {ouverts.map((p) => (

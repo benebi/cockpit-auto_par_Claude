@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Scale } from 'lucide-react';
+import { PencilLine, Scale } from 'lucide-react';
+import { dateLongue } from './dates';
 import { api, dateFr, euros, kmFr, type Possession } from '../api';
 import { useApp } from '../contexte';
 import { couleurCategorie, Repartition } from './graphiques';
 
 const LIBELLES: Record<string, string> = { entretien: 'Entretien', energie: 'Énergie', assurance: 'Assurance', taxes: 'Taxes', peage_stationnement: 'Péage et stationnement', accessoires: 'Accessoires', lavage: 'Lavage', autre: 'Autre' };
 
-function FormulaireAchat({ vehiculeId, p }: { vehiculeId: string; p: Possession }) {
+function FormulaireAchat({ vehiculeId, p, fermer }: { vehiculeId: string; p: Possession; fermer: () => void }) {
   const { rafraichir, notifier } = useApp();
   const [prix, setPrix] = useState(p.achat ? String(p.achat.centimes / 100) : '');
   const [date, setDate] = useState(p.achat?.date ?? '');
@@ -16,6 +17,7 @@ function FormulaireAchat({ vehiculeId, p }: { vehiculeId: string; p: Possession 
     try {
       await action();
       notifier({ type: 'ok', titre, texte: 'Annulable depuis l’historique, comme toute déclaration.' });
+      fermer();
       rafraichir();
     } catch (e) {
       notifier({ type: 'danger', titre: 'Déclaration refusée', texte: (e as Error).message });
@@ -25,7 +27,7 @@ function FormulaireAchat({ vehiculeId, p }: { vehiculeId: string; p: Possession 
     <div className="colonne" style={{ gap: 10 }}>
       <form className="ligne" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); void envoyer(() => api.declarerAchat(vehiculeId, prix, date, km), 'Achat enregistré'); }}>
         <label className="champ-etiquete">Prix d'achat (€)<input className="champ" style={{ width: 120 }} inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} /></label>
-        <label className="champ-etiquete">Date d'achat<input className="champ" style={{ width: 150 }} type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="champ-etiquete">Date d'achat<input className="champ" style={{ width: 150 }} type="date" lang="fr" value={date} onChange={(e) => setDate(e.target.value)} />{date && <span className="date-lisible">{dateLongue(date)}</span>}</label>
         <label className="champ-etiquete">Km à l'achat (facultatif)<input className="champ" style={{ width: 130 }} inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} /></label>
         <button className="bouton petit" type="submit" disabled={!prix.trim() || !date}>Enregistrer l'achat</button>
       </form>
@@ -33,6 +35,7 @@ function FormulaireAchat({ vehiculeId, p }: { vehiculeId: string; p: Possession 
         <label className="champ-etiquete">Revente estimée par vous (€)<input className="champ" style={{ width: 120 }} inputMode="decimal" value={revente} onChange={(e) => setRevente(e.target.value)} /></label>
         <button className="bouton petit" type="submit" disabled={!revente.trim()}>Enregistrer l'estimation</button>
       </form>
+      <button className="bouton discret" type="button" style={{ alignSelf: 'flex-start' }} onClick={fermer}>Fermer</button>
     </div>
   );
 }
@@ -41,6 +44,7 @@ function FormulaireAchat({ vehiculeId, p }: { vehiculeId: string; p: Possession 
 export function CartePossession({ vehiculeId }: { vehiculeId: string }) {
   const { version } = useApp();
   const [p, setP] = useState<Possession | null>(null);
+  const [saisie, setSaisie] = useState(false);
   useEffect(() => {
     api.possession(vehiculeId).then(setP).catch(() => setP(null));
   }, [vehiculeId, version]);
@@ -80,7 +84,9 @@ export function CartePossession({ vehiculeId }: { vehiculeId: string }) {
         </div>
         <div className="colonne" style={{ gap: 14 }}>
           {elements.length > 0 && <Repartition elements={elements} format={(v) => euros(v, 0)} />}
-          <FormulaireAchat key={`${p.achat?.centimes}-${p.achat?.date}-${p.revente?.centimes}`} vehiculeId={vehiculeId} p={p} />
+          {saisie
+            ? <FormulaireAchat key={`${p.achat?.centimes}-${p.achat?.date}-${p.revente?.centimes}`} vehiculeId={vehiculeId} p={p} fermer={() => setSaisie(false)} />
+            : <button className="bouton bouton-ajout" onClick={() => setSaisie(true)}><PencilLine size={15} /> {p.achat ? 'Modifier le prix d’achat ou la revente' : 'Indiquer le prix d’achat'}</button>}
         </div>
       </div>
       <p className="muet petit" style={{ marginBottom: 0 }}>{p.avertissement}</p>

@@ -4,6 +4,7 @@ import { App } from './App';
 import { FournisseurApp } from './contexte';
 import { LOCAL } from './api';
 import './styles.css';
+import './pages-mobile.css';
 
 // Interface installable : le service worker ne met en cache que l'interface, jamais les données (voir public/sw.js).
 // Version téléphone : il relaie aussi au moteur de la page les images et les liens /api/ (voir local/moteur.ts).
