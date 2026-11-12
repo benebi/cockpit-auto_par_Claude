@@ -6,7 +6,7 @@ import { SuitePremierDocument } from './composants/SuitePremierDocument';
 import { useDialogue } from './composants/communs';
 import { useAccessibiliteApp } from './composants/accessibilite';
 import { useApp } from './contexte';
-import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
+import { formatDe, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
 import { PageCockpit } from './pages/Cockpit';
 import { PageHistorique } from './pages/Historique';
@@ -30,6 +30,7 @@ import { PagePersonnaliser } from './pages/Personnaliser';
 import { useModules } from './modules';
 import { surveillerEcheances, verifierEcheances } from './notifications';
 import { Feuille, FeuilleAjout, FeuilleQuitterDemo } from './composants/Feuilles';
+import { calquesDansHistorique } from './calques';
 
 const PAGES = [
   { cle: 'garage', libelle: 'Mon garage', icone: Warehouse },
@@ -461,7 +462,12 @@ export function App() {
     if (vehiculeId) try { localStorage.setItem('vehicule', vehiculeId); } catch { /* stockage indisponible */ }
   }, [vehiculeId]);
 
-  const aller = useCallback((p: string) => { window.location.hash = `/${p}`; }, []);
+  // Depuis un calque (menu, recherche, feuille), la page remplace l'entrée du calque dans l'historique :
+  // Retour ramène alors à la page d'avant, pas à un menu déjà fermé.
+  const aller = useCallback((p: string) => {
+    if (calquesDansHistorique() > 0) window.location.replace(`#/${p}`);
+    else window.location.hash = `/${p}`;
+  }, []);
   // Téléphone : la navigation complète s'ouvre en panneau depuis la barre du bas, et se referme au changement de page.
   const [menuOuvert, setMenuOuvert] = useState(false);
   const [feuilleAjout, setFeuilleAjout] = useState(false);
@@ -489,10 +495,11 @@ export function App() {
     if (!tous.length) return;
     // La carte grise d'abord quand son nom la trahit : le véhicule est proposé avant que les factures n'arrivent.
     const carteGrise = (f: File) => (/carte|grise|certificat|immatriculation|\bcg\b/i.test(f.name) ? 0 : 1);
-    const lisibles = tous.filter((f) => FORMATS_ACCEPTES.test(f.name)).sort((a, b) => carteGrise(a) - carteGrise(b));
+    // Le format se lit au nom ou, à défaut, au type du fichier (noms sans extension sur Android, HEIC sur iPhone).
+    const lisibles = tous.filter((f) => formatDe(f)).sort((a, b) => carteGrise(a) - carteGrise(b));
     const etats = new Map<number, SuiviImport>();
     lisibles.forEach((f, id) => etats.set(id, { id, nom: nomFichier(f), etape: 'attente' }));
-    tous.filter((f) => !FORMATS_ACCEPTES.test(f.name)).forEach((f, i) => etats.set(lisibles.length + i, { id: lisibles.length + i, nom: nomFichier(f), etape: 'ignore' }));
+    tous.filter((f) => !formatDe(f)).forEach((f, i) => etats.set(lisibles.length + i, { id: lisibles.length + i, nom: nomFichier(f), etape: 'ignore' }));
     arretDemande.current = false;
     setImportEnCours(true);
     setSuivis([...etats.values()]);
@@ -632,7 +639,7 @@ export function App() {
           <p className="second feuille-aide">Écrivez comme vous parlez : l’appli range l’information au bon endroit{vehicule ? ` pour ${nomVehicule(vehicule)}` : ''}.</p>
           <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
-            {['plein 42 L 76,50 € à 88 500 km', '91 200 km', 'bruit à l’avant en freinant'].map((x) => (
+            {['plein 42 L 76,50 € à 88 500 km', '91 200 km', 'bruit à l’avant en freinant'].filter((x) => x !== texteNoter).map((x) => (
               <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
             ))}
           </div>

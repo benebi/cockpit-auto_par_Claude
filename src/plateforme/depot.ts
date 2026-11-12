@@ -8,6 +8,11 @@ export interface Depot {
   lire(nom: string): Uint8Array | null;
   ecrire(nom: string, octets: Uint8Array): void;
   supprimer(nom: string): void;
+  /**
+   * Taille d'un fichier sans le lire, quand le dépôt la connaît (facultatif) : un dépôt paresseux
+   * (téléphone) ne garde pas en mémoire les gros fichiers qu'on ne fait que lister.
+   */
+  taille?(nom: string): number | null;
 }
 
 /** Dépôt en mémoire ; `surChangement` permet de recopier chaque écriture ailleurs (IndexedDB). */

@@ -64,6 +64,12 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     const id = Date.now() + Math.random();
     setToasts((l) => [...l.slice(-3), { ...t, id }]);
   }, []);
+  // Messages venus hors de React (téléchargements préparés dans la page, voir telechargement.ts).
+  useEffect(() => {
+    const surMessage = (e: Event) => notifier((e as CustomEvent<Omit<Toast, 'id'>>).detail);
+    window.addEventListener('cockpit:notifier', surMessage);
+    return () => window.removeEventListener('cockpit:notifier', surMessage);
+  }, [notifier]);
   return (
     <Ctx.Provider value={{ version, rafraichir, notifier, document, ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }), fermerDocument: () => setDocument(null) }}>
       {children}
