@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { definition } from './catalogue.js';
 import { assertionsDe, estActive, identite, projeter, texteValeur, type Etat } from './etat.js';
 import { nouvelId, type Journal } from './journal.js';
-import type { Assertion, DocumentRecu, EtatLot, Methode, MotOcr, TypeDocument, Valeur } from './types.js';
+import type { Assertion, DocumentRecu, EntreeJournal, EtatLot, Methode, MotOcr, TypeDocument, Valeur } from './types.js';
 import { vueDernierCt, vueKilometrage } from './vues.js';
 import { classer } from '../extraction/classifier.js';
 import { extraire, extraireTexteLibre } from '../extraction/extracteurs.js';
@@ -275,6 +275,70 @@ export class Cockpit {
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
     if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
     this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'applique', vehiculeId, motif: "Rattaché par l'utilisateur." });
+  }
+
+  /**
+   * Effacement définitif : le contenu des documents (texte, positions, nom du fichier, empreinte),
+   * les valeurs qu'ils ont produites et leurs extraits sont réécrits dans le journal.
+   * Les lots sont d'abord annulés : plus rien n'en dépend. Une trace « effacement » est ajoutée.
+   * Retourne les empreintes (pour supprimer les originaux du coffre) et des fragments témoins
+   * du texte effacé, qu'on peut rechercher ensuite pour vérifier qu'il n'en reste rien.
+   */
+  effacerDocuments(documentIds: string[], motif: string, vehiculeId?: string): { empreintes: { empreinte: string; extension?: string }[]; nbEntrees: number; temoins: string[] } {
+    const etat = this.etat();
+    const docs = documentIds.map((id) => etat.documents.get(id)).filter((d): d is DocumentRecu => !!d && !d.efface);
+    if (!docs.length) throw new Error('Aucun document à effacer.');
+    const ids = new Set(docs.map((d) => d.id));
+    const lots = new Set([...etat.lots.values()].filter((l) => ids.has(l.documentId)).map((l) => l.id));
+    for (const l of lots) {
+      if (etat.lots.get(l)!.etat !== 'annule') this.journal.ajouter({ type: 'lot_etat', lotId: l, etat: 'annule', motif: 'Document effacé définitivement.' });
+    }
+    const concerne = (e: EntreeJournal) =>
+      (e.type === 'document' && ids.has(e.document.id)) ||
+      (e.type === 'lot' && lots.has(e.lot.id)) ||
+      (e.type === 'lot_etat' && lots.has(e.lotId)) ||
+      (e.type === 'assertion' && (lots.has(e.assertion.lotId) || (e.assertion.preuve !== null && ids.has(e.assertion.preuve.documentId))));
+    const entrees = this.journal.toutes();
+    // Témoins : lignes du texte effacé absentes de tout le reste du journal.
+    const reste = entrees.filter((e) => !concerne(e)).map((e) => JSON.stringify(e)).join('\n');
+    const temoins = [...new Set(docs.flatMap((d) => d.pages.flatMap((p) => p.split('\n')).map((l) => l.trim())))]
+      .filter((l) => l.length >= 8 && !/["\\]/.test(l) && !reste.includes(l))
+      .slice(0, 12);
+    const remplacements = new Map<number, EntreeJournal>();
+    for (const e of entrees) {
+      if (!concerne(e)) continue;
+      switch (e.type) {
+        case 'document': {
+          const { mots: _mots, confianceOcr: _c, ...d } = e.document;
+          remplacements.set(e.seq, { ...e, document: { ...d, nomOriginal: 'document effacé', empreinte: '', pages: [], efface: true } });
+          break;
+        }
+        case 'lot':
+          remplacements.set(e.seq, { ...e, lot: { ...e.lot, explication: 'Document effacé définitivement.', contradictions: [] } });
+          break;
+        case 'lot_etat':
+          remplacements.set(e.seq, { ...e, motif: 'Document effacé définitivement.' });
+          break;
+        case 'assertion':
+          remplacements.set(e.seq, {
+            ...e,
+            assertion: { ...e.assertion, valeur: { type: 'texte', texte: '[effacé]' }, preuve: e.assertion.preuve && { documentId: e.assertion.preuve.documentId, page: 0, extrait: '', debut: 0, fin: 0 } },
+          });
+          break;
+      }
+    }
+    this.journal.purger(remplacements, { type: 'effacement', documentIds: docs.map((d) => d.id), ...(vehiculeId ? { vehiculeId } : {}), nbEntrees: remplacements.size, motif });
+    return { empreintes: docs.filter((d) => d.empreinte).map((d) => ({ empreinte: d.empreinte, ...(d.extension ? { extension: d.extension } : {}) })), nbEntrees: remplacements.size, temoins };
+  }
+
+  /** Supprime un véhicule : tous ses documents sont effacés définitivement, puis il disparaît du garage. */
+  supprimerVehicule(vehiculeId: string): ReturnType<Cockpit['effacerDocuments']> & { nbDocuments: number } {
+    const etat = this.etat();
+    if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
+    const docs = [...new Set([...etat.lots.values()].filter((l) => l.vehiculeId === vehiculeId).map((l) => l.documentId))].filter((id) => !etat.documents.get(id)?.efface);
+    const r = docs.length ? this.effacerDocuments(docs, 'Véhicule supprimé par l’utilisateur.', vehiculeId) : { empreintes: [], nbEntrees: 0, temoins: [] };
+    this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId });
+    return { ...r, nbDocuments: docs.length };
   }
 
   /** Undo : annule tout ce qu'un document a apporté. Rien n'est effacé du journal. */

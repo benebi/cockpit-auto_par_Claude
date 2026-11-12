@@ -133,6 +133,8 @@ export interface DocumentRecu {
   /** Extension du fichier original dans le coffre. */
   extension?: string;
   recuLe: string;
+  /** Contenu effacé définitivement à la demande de l'utilisateur : il ne reste que l'identifiant. */
+  efface?: boolean;
 }
 
 export type EtatLot = 'applique' | 'en_attente' | 'annule';
@@ -156,7 +158,10 @@ export type EntreeJournal =
   | { seq: number; le: string; type: 'lot'; lot: Lot }
   | { seq: number; le: string; type: 'lot_etat'; lotId: string; etat: EtatLot; vehiculeId?: string; motif: string }
   | { seq: number; le: string; type: 'assertion'; assertion: Assertion }
-  | { seq: number; le: string; type: 'assertion_statut'; assertionId: string; statut: Statut; motif: string };
+  | { seq: number; le: string; type: 'assertion_statut'; assertionId: string; statut: Statut; motif: string }
+  /** Trace d'un effacement définitif : seule entrée qui atteste qu'un contenu a été réécrit. */
+  | { seq: number; le: string; type: 'effacement'; documentIds: string[]; vehiculeId?: string; nbEntrees: number; motif: string }
+  | { seq: number; le: string; type: 'vehicule_supprime'; vehiculeId: string };
 
 /** Distribue `Omit` sur chaque variante de l'union. */
 export type SansMeta<T> = T extends unknown ? Omit<T, 'seq' | 'le'> : never;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, EyeOff, FileText, Pencil, Undo2, X } from 'lucide-react';
-import { api, dateFr, type AssertionVue, type DocumentDetail } from '../api';
+import { Check, EyeOff, FileText, Pencil, Trash2, Undo2, X } from 'lucide-react';
+import { api, texteRapport, dateFr, type AssertionVue, type DocumentDetail } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { BadgeStatut, LIBELLES_METHODE, LIBELLES_NATURE } from './communs';
@@ -85,10 +85,12 @@ export function PanneauDocument() {
   const [choix, setChoix] = useState<string | undefined>(undefined);
   const [vue, setVue] = useState<'original' | 'partage'>('original');
   const [cav, setCav] = useState<Awaited<ReturnType<typeof api.documentCaviarde>> | null>(null);
+  const [confirmerEffacement, setConfirmerEffacement] = useState(false);
 
   useEffect(() => {
     if (!ouvert) return;
     setChoix(ouvert.assertionId);
+    setConfirmerEffacement(false);
     api.document(ouvert.id).then(setDoc).catch(() => setDoc(null));
   }, [ouvert, version]);
 
@@ -180,6 +182,27 @@ export function PanneauDocument() {
                 ))}
               </ul>
               {!doc.assertions.length && <div className="vide">Aucune information n'a été extraite : le document reste dans le coffre.</div>}
+              <div className="zone-danger">
+                <div className="petit"><strong>Effacer définitivement</strong></div>
+                <div className="petit second">L'original, son texte et les informations qu'il a apportées sont supprimés de cet ordinateur. Contrairement à l'annulation, c'est irréversible. Les exports déjà téléchargés ne sont pas concernés.</div>
+                {confirmerEffacement ? (
+                  <div className="ligne" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                    <button className="bouton petit danger-plein" onClick={async () => {
+                      try {
+                        const r = await api.effacerDocument(doc.id);
+                        notifier({ type: r.verifie ? 'ok' : 'danger', titre: 'Document effacé', texte: texteRapport(r) });
+                        fermerDocument();
+                        rafraichir();
+                      } catch (e) {
+                        notifier({ type: 'danger', titre: 'Effacement impossible', texte: (e as Error).message });
+                      }
+                    }}><Trash2 size={14} /> Confirmer l'effacement</button>
+                    <button className="bouton petit" onClick={() => setConfirmerEffacement(false)}>Garder le document</button>
+                  </div>
+                ) : (
+                  <button className="bouton petit danger" style={{ marginTop: 8 }} onClick={() => setConfirmerEffacement(true)}><Trash2 size={14} /> Effacer définitivement</button>
+                )}
+              </div>
             </div>
           </div>
         )}

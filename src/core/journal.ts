@@ -2,10 +2,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { EntreeJournal, NouvelleEntree } from './types.js';
 
-/** Stockage append-only du journal. Aucune entrée n'est jamais modifiée ni effacée. */
+/**
+ * Stockage append-only du journal. Aucune entrée n'est jamais modifiée ni effacée,
+ * sauf par `purger`, seule exception, réservée à l'effacement définitif demandé par l'utilisateur :
+ * le contenu est réécrit, l'entrée reste (même numéro), et une trace est ajoutée dans la même transaction.
+ */
 export interface Journal {
   ajouter(entree: NouvelleEntree): EntreeJournal;
   toutes(): readonly EntreeJournal[];
+  purger(remplacements: ReadonlyMap<number, EntreeJournal>, trace: NouvelleEntree): EntreeJournal;
 }
 
 export class JournalMemoire implements Journal {
@@ -20,6 +25,11 @@ export class JournalMemoire implements Journal {
 
   toutes(): readonly EntreeJournal[] {
     return this.entrees;
+  }
+
+  purger(remplacements: ReadonlyMap<number, EntreeJournal>, trace: NouvelleEntree): EntreeJournal {
+    for (const [seq, e] of remplacements) this.entrees[seq - 1] = Object.freeze({ ...e, seq, le: this.entrees[seq - 1]!.le });
+    return this.ajouter(trace);
   }
 }
 
@@ -41,6 +51,8 @@ export class JournalSqlite implements Journal {
       BEGIN SELECT RAISE(ABORT, 'journal append-only'); END`);
     this.db.exec(`CREATE TRIGGER IF NOT EXISTS journal_immuable_suppr BEFORE DELETE ON journal
       BEGIN SELECT RAISE(ABORT, 'journal append-only'); END`);
+    // Les pages libérées sont mises à zéro : un contenu effacé ne reste pas lisible dans le fichier.
+    this.db.exec('PRAGMA secure_delete = ON');
     const lignes = this.db.prepare('SELECT contenu FROM journal ORDER BY seq').all() as { contenu: string }[];
     this.cache = lignes.map((l) => JSON.parse(l.contenu) as EntreeJournal);
   }
@@ -56,6 +68,29 @@ export class JournalSqlite implements Journal {
 
   toutes(): readonly EntreeJournal[] {
     return this.cache;
+  }
+
+  purger(remplacements: ReadonlyMap<number, EntreeJournal>, trace: NouvelleEntree): EntreeJournal {
+    const complete = { ...trace, seq: this.cache.length + 1, le: this.horloge().toISOString() } as EntreeJournal;
+    const reecrites = [...remplacements].map(([seq, e]) => ({ ...e, seq, le: this.cache[seq - 1]!.le }) as EntreeJournal);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.exec('DROP TRIGGER journal_immuable_maj');
+      const maj = this.db.prepare('UPDATE journal SET contenu = ? WHERE seq = ?');
+      for (const e of reecrites) maj.run(JSON.stringify(e), e.seq);
+      this.db.exec(`CREATE TRIGGER journal_immuable_maj BEFORE UPDATE ON journal
+        BEGIN SELECT RAISE(ABORT, 'journal append-only'); END`);
+      this.db.prepare('INSERT INTO journal (seq, le, type, contenu) VALUES (?, ?, ?, ?)').run(complete.seq, complete.le, complete.type, JSON.stringify(complete));
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+    // Reconstruit le fichier pour qu'aucune ancienne version ne subsiste dans les pages libres.
+    this.db.exec('VACUUM');
+    for (const e of reecrites) this.cache[e.seq - 1] = e;
+    this.cache.push(complete);
+    return complete;
   }
 
   fermer(): void {

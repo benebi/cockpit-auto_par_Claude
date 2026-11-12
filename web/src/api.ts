@@ -83,6 +83,12 @@ export interface Critair {
   avertissement: string;
 }
 
+export interface RapportEffacement { nbDocuments: number; entreesReecrites: number; fichiersSupprimes: number; fichiersRestants: number; temoinsCherches: number; temoinsTrouves: number; verifie: boolean }
+
+export const texteRapport = (r: RapportEffacement) =>
+  `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}, ${r.fichiersSupprimes} fichier${r.fichiersSupprimes > 1 ? 's' : ''} original${r.fichiersSupprimes > 1 ? 'aux' : ''} supprimé${r.fichiersSupprimes > 1 ? 's' : ''}, ${r.entreesReecrites} entrées du journal réécrites. ` +
+  (r.verifie ? `Vérification : aucune trace retrouvée dans la base (${r.temoinsCherches} extraits recherchés).` : `Vérification : ${r.temoinsTrouves} extrait(s) et ${r.fichiersRestants} fichier(s) subsistent.`);
+
 export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number }
 
 export interface AssertionVue {
@@ -348,6 +354,8 @@ export const api = {
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   rappels: () => requete<Rappel[]>('/rappels'),
+  effacerDocument: (id: string) => post<RapportEffacement>(`/documents/${id}/effacer`, { confirmation: true }),
+  supprimerVehicule: (id: string) => post<RapportEffacement>(`/vehicules/${id}/supprimer`, { confirmation: 'SUPPRIMER' }),
   attente: () => requete<Attente>('/attente'),
   journal: () => requete<{ seq: number; le: string; type: string; resume: string }[]>('/journal'),
   document: (id: string) => requete<DocumentDetail>(`/documents/${id}`),

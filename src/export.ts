@@ -80,7 +80,7 @@ export function construireExport(etat: Etat, vehiculeId: string, coffre: string,
   // Originaux : le dossier complet les contient tels quels. Le dossier vendeur n'en contient que des versions
   // caviardées (nom, adresse, VIN, IBAN, téléphone, e-mail recouverts), jamais la carte grise ni les notes personnelles.
   const docsUtiles = new Set(assertions.map((a) => a.preuve?.documentId).filter(Boolean));
-  const documents = [...etat.documents.values()].filter((d) => docsUtiles.has(d.id));
+  const documents = [...etat.documents.values()].filter((d) => docsUtiles.has(d.id) && !d.efface && d.empreinte);
   const contenuCoffre = existsSync(coffre) ? readdirSync(coffre) : [];
   if (mode === 'complet') {
     for (const d of documents) {

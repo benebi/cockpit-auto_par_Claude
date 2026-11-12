@@ -187,6 +187,16 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
       const lotId = app.agirDemarche(p[1], p[3], action, typeof corps.etape === 'string' ? corps.etape : undefined, typeof corps.documentId === 'string' ? corps.documentId : undefined);
       return json(res, 200, { lotId });
     }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'supprimer') {
+      const corps = await corpsJson();
+      if (corps.confirmation !== 'SUPPRIMER') throw new ErreurUtilisateur('Confirmation manquante.');
+      return json(res, 200, app.supprimerVehicule(p[1]));
+    }
+    if (p[0] === 'documents' && p[1] && p[2] === 'effacer') {
+      const corps = await corpsJson();
+      if (corps.confirmation !== true) throw new ErreurUtilisateur('Confirmation manquante.');
+      return json(res, 200, app.effacerDocument(p[1]));
+    }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'confirmer') return json(res, 200, { appliques: c.confirmerVehicule(p[1]) });
     if (p[0] === 'lots' && p[1] && p[2] === 'annuler') {
       c.annulerLot(p[1]);

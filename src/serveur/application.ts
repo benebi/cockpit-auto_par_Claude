@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { CATALOGUE, definition } from '../core/catalogue.js';
 import { Cockpit, type ResultatImport } from '../core/cockpit.js';
@@ -320,7 +320,7 @@ export class Application {
     const docs = new Map<string, { lotId: string; etat: string }>();
     for (const l of lots) docs.set(l.documentId, { lotId: l.id, etat: l.etat });
     return [...etat.documents.values()]
-      .filter((d) => docs.has(d.id) && !(d.type === 'texte_libre' && (d.nomOriginal === 'saisie' || d.nomOriginal === 'démarche')))
+      .filter((d) => docs.has(d.id) && !d.efface && !(d.type === 'texte_libre' && (d.nomOriginal === 'saisie' || d.nomOriginal === 'démarche')))
       .map((d) => ({
         id: d.id, nom: d.nomOriginal, type: d.type, recuLe: d.recuLe, typeMime: d.typeMime, ocr: d.confianceOcr ?? null,
         nbPages: d.pages.length, lotId: docs.get(d.id)!.lotId, etat: docs.get(d.id)!.etat,
@@ -348,7 +348,7 @@ export class Application {
   document(documentId: string) {
     const etat = this.cockpit.etat();
     const d = etat.documents.get(documentId);
-    if (!d) return null;
+    if (!d || d.efface || !d.empreinte) return null;
     const fichiers = readdirSync(this.coffre).filter((f) => f.startsWith(d.empreinte));
     const lot = [...etat.lots.values()].find((l) => l.documentId === documentId);
     return {
@@ -358,6 +358,48 @@ export class Application {
       original: fichiers.find((f) => !f.includes('.page')) ?? null,
       lot: lot && { id: lot.id, etat: lot.etat, explication: lot.explication, contradictions: lot.contradictions, vehiculeId: lot.vehiculeId },
       assertions: [...etat.assertions.values()].filter((a) => a.preuve?.documentId === documentId && a.statut !== 'retiree').map((a) => ({ ...this.assertionVue(a), preuve: a.preuve })),
+    };
+  }
+
+  /** Efface définitivement un document : contenu réécrit dans le journal, originaux supprimés, puis vérification. */
+  effacerDocument(documentId: string) {
+    const d = this.cockpit.etat().documents.get(documentId);
+    if (!d || d.efface) throw new ErreurUtilisateur('Document introuvable ou déjà effacé.');
+    const r = this.cockpit.effacerDocuments([documentId], "Effacé définitivement par l'utilisateur.");
+    return this.verifierEffacement(r, 1);
+  }
+
+  /** Supprime un véhicule et efface définitivement tous ses documents. */
+  supprimerVehicule(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const r = this.cockpit.supprimerVehicule(vehiculeId);
+    return this.verifierEffacement(r, r.nbDocuments);
+  }
+
+  /**
+   * Supprime les originaux du coffre, puis vérifie : aucun fichier restant, et aucun fragment
+   * du texte effacé retrouvé dans les octets du fichier du journal (pages libres comprises).
+   */
+  private verifierEffacement(r: { empreintes: { empreinte: string }[]; nbEntrees: number; temoins: string[] }, nbDocuments: number) {
+    const valides = r.empreintes.filter((e) => /^[a-f0-9]{64}$/.test(e.empreinte));
+    let fichiersSupprimes = 0;
+    for (const { empreinte } of valides) {
+      for (const f of readdirSync(this.coffre).filter((x) => x.startsWith(empreinte))) {
+        unlinkSync(path.join(this.coffre, f));
+        fichiersSupprimes++;
+      }
+    }
+    const fichiersRestants = valides.reduce((s, { empreinte }) => s + readdirSync(this.coffre).filter((x) => x.startsWith(empreinte)).length, 0);
+    const base = readdirSync(this.racine).filter((f) => f.startsWith('journal.db')).map((f) => readFileSync(path.join(this.racine, f)));
+    const temoinsTrouves = r.temoins.filter((t) => base.some((b) => b.includes(Buffer.from(t, 'utf8')))).length;
+    return {
+      nbDocuments,
+      entreesReecrites: r.nbEntrees,
+      fichiersSupprimes,
+      fichiersRestants,
+      temoinsCherches: r.temoins.length,
+      temoinsTrouves,
+      verifie: fichiersRestants === 0 && temoinsTrouves === 0,
     };
   }
 
@@ -397,6 +439,8 @@ export class Application {
         case 'lot_etat': resume = `${e.etat === 'annule' ? 'Annulation' : e.etat === 'applique' ? 'Application' : 'Mise en attente'} : ${e.motif}`; break;
         case 'assertion': resume = `${definition(e.assertion.predicat).libelle} = ${e.assertion.predicat === 'vehicule.vin' && e.assertion.valeur.type === 'texte' ? masquerVin(e.assertion.valeur.texte) : texteValeur(e.assertion)} (${e.assertion.statut === 'auto_appliquee' ? 'automatique' : e.assertion.statut}, confiance ${e.assertion.confiance.toFixed(2)})`; break;
         case 'assertion_statut': resume = `Statut → ${e.statut} : ${e.motif}`; break;
+        case 'effacement': resume = `Effacement définitif : ${e.documentIds.length} document${e.documentIds.length > 1 ? 's' : ''}, ${e.nbEntrees} entrées réécrites. ${e.motif}`; break;
+        case 'vehicule_supprime': resume = `Véhicule supprimé (${e.vehiculeId})`; break;
       }
       return { seq: e.seq, le: e.le, type: e.type, resume };
     });

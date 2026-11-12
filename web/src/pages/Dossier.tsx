@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Archive, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Upload } from 'lucide-react';
-import { api, dateFr, type ControleDossier, type DocumentResume } from '../api';
+import { AlertTriangle, Archive, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { api, dateFr, texteRapport, type ControleDossier, type DocumentResume } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
@@ -63,6 +63,35 @@ export function PageDossier({ vehiculeId, importer }: { vehiculeId: string; impo
           </div>
         </div>
       ))}
+
+      <CarteSuppression vehiculeId={vehiculeId} nbDocuments={docs.length} />
+    </div>
+  );
+}
+
+function CarteSuppression({ vehiculeId, nbDocuments }: { vehiculeId: string; nbDocuments: number }) {
+  const { rafraichir, notifier } = useApp();
+  const [saisie, setSaisie] = useState('');
+  return (
+    <div className="carte zone-danger">
+      <div className="carte-titre"><h2><Trash2 size={16} /> Supprimer ce véhicule</h2></div>
+      <p className="second" style={{ marginTop: 0 }}>
+        Ses {nbDocuments} document{nbDocuments > 1 ? 's' : ''} sont effacés définitivement de cet ordinateur : originaux, texte lu, informations extraites et notes. Une vérification confirme ensuite qu'il n'en reste aucune trace. Téléchargez l'export complet avant si vous voulez garder une copie.
+      </p>
+      <form className="ligne" style={{ gap: 8, flexWrap: 'wrap' }} onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          const r = await api.supprimerVehicule(vehiculeId);
+          notifier({ type: r.verifie ? 'ok' : 'danger', titre: 'Véhicule supprimé', texte: texteRapport(r) });
+          window.location.hash = '/garage';
+          rafraichir();
+        } catch (err) {
+          notifier({ type: 'danger', titre: 'Suppression impossible', texte: (err as Error).message });
+        }
+      }}>
+        <input className="champ" style={{ width: 220 }} value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="Tapez SUPPRIMER" aria-label="Tapez SUPPRIMER pour confirmer" autoComplete="off" />
+        <button className="bouton danger-plein" type="submit" disabled={saisie.trim() !== 'SUPPRIMER'}><Trash2 size={14} /> Supprimer définitivement</button>
+      </form>
     </div>
   );
 }

@@ -56,6 +56,9 @@ export function projeter(entrees: readonly EntreeJournal[]): Etat {
         if (a) a.statut = e.statut;
         break;
       }
+      case 'vehicule_supprime':
+        etat.vehicules.delete(e.vehiculeId);
+        break;
     }
   }
   // Le véhicule d'une assertion peut être fixé plus tard, au rattachement de son lot.
