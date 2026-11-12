@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import jpeg from 'jpeg-js';
-import { PSM, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
+import { reglagesLecture, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
 import { lirePhoto } from './lectureOptique.js';
 import { grisVersRgba } from './pretraitement.js';
 import { ecrirePng, lirePng, type ImageRgba } from '../plateforme/png.js';
@@ -40,7 +40,7 @@ export function decoderImage(octets: Uint8Array): ImageRgba | null {
 let modeActuel: ModeLecture | null = null;
 async function regler(w: Worker, mode: ModeLecture): Promise<void> {
   if (modeActuel === mode) return;
-  await w.setParameters({ tessedit_pageseg_mode: PSM[mode] } as never);
+  await w.setParameters(reglagesLecture(mode) as never);
   modeActuel = mode;
 }
 

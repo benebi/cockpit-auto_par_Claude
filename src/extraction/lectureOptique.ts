@@ -1,8 +1,8 @@
 import type { MotOcr } from '../core/types.js';
 import type { ImageRgba } from '../plateforme/png.js';
 import { fusionnerLectures, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
-import { nettoyerLecture } from './reperage.js';
-import { demiTour, effacerFilets, imagePourOcr, redresserPhoto, type Gris, type VersOrigine } from './pretraitement.js';
+import { nettoyerLecture, repererPlaques, repererVins } from './reperage.js';
+import { demiTour, effacerFilets, imagePourOcr, redresserPhoto, zoomer, type Gris, type VersOrigine } from './pretraitement.js';
 
 /** Moteur de reconnaissance propre à la plateforme (tesseract.js sous Node ou dans le navigateur). */
 export type Reconnaisseur = (image: Gris, mode: ModeLecture) => Promise<ResultatTesseract>;
@@ -29,7 +29,7 @@ export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur): P
     const g = imagePourOcr(image);
     const auto = pageDepuisResultat(await reconnaitre(effacerFilets(g), 'auto'));
     const bloc = pageDepuisResultat(await reconnaitre(g, 'bloc'));
-    return { auto, bloc, score: Math.max(score(auto), score(bloc)) };
+    return { auto, bloc, g, score: Math.max(score(auto), score(bloc)) };
   };
   let lu = await lire(r.image);
   let vers: VersOrigine = r.versOrigine;
@@ -43,7 +43,8 @@ export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur): P
       vers = (x, y) => { const p = t.vers(x, y); return r.versOrigine(p.x, p.y); };
     }
   }
-  const page = score(lu.bloc) > score(lu.auto) * 1.3 ? fusionnerLectures(lu.bloc, lu.auto) : fusionnerLectures(lu.auto, lu.bloc);
+  const fusion = score(lu.bloc) > score(lu.auto) * 1.3 ? fusionnerLectures(lu.bloc, lu.auto) : fusionnerLectures(lu.auto, lu.bloc);
+  const page = await relireIdentifiants(fusion, lu.g, reconnaitre);
   const mots = page.mots.map((m) => replacer(m, vers, photo));
   return {
     texte: nettoyerLecture(page.texte), confiance: page.confiance, mots, largeur: photo.largeur, hauteur: photo.hauteur,
@@ -66,4 +67,78 @@ function replacer(m: MotOcr, vers: VersOrigine, photo: ImageRgba): MotOcr {
     x0: borne(Math.min(...xs), photo.largeur), y0: borne(Math.min(...ys), photo.hauteur),
     x1: borne(Math.max(...xs), photo.largeur), y1: borne(Math.max(...ys), photo.hauteur),
   };
+}
+
+const ETIQUETTE_PLAQUE = /(?:immat\w*|plaque)\s*[.:]?\s*(?:du v[ée]hicule)?\s*:?/i;
+const ETIQUETTE_VIN = /(?:\bvin\b|identification|s[ée]rie|ch[aâ]ssis|^\s*E\s*[.:])\s*[.:]?\s*:?/i;
+/** Au plus ce nombre de relectures par page : chacune coûte une petite lecture. */
+const RELECTURES_MAX = 4;
+
+interface Zone { mode: 'plaque' | 'vin'; x0: number; y0: number; x1: number; y1: number }
+
+/**
+ * Relecture ciblée des identifiants : la plaque et le VIN, là où la page les montre (après leur étiquette,
+ * ou là où un candidat a été lu), sont relus agrandis, ligne seule, avec leur seul alphabet. Une relecture
+ * propre est ajoutée à la page sous son étiquette ; le repérage la préfère à une lecture qu'il a dû corriger.
+ */
+async function relireIdentifiants(page: PageOcr, g: Gris, reconnaitre: Reconnaisseur): Promise<PageOcr> {
+  const { texte, mots } = page;
+  const zones: Zone[] = [];
+  const zoneDe = (debut: number, fin: number, mode: Zone['mode']): Zone | null => {
+    const m = mots.filter((x) => x.fin > debut && x.debut < fin);
+    if (!m.length) return null;
+    return { mode, x0: Math.min(...m.map((x) => x.x0)), y0: Math.min(...m.map((x) => x.y0)), x1: Math.max(...m.map((x) => x.x1)), y1: Math.max(...m.map((x) => x.y1)) };
+  };
+  const ajouter = (z: Zone | null) => {
+    if (!z || zones.some((y) => y.mode === z.mode && y.x0 < z.x1 && z.x0 < y.x1 && y.y0 < z.y1 && z.y0 < y.y1)) return;
+    zones.push(z);
+  };
+  for (const c of repererPlaques([texte])) if (c.format === 'siv') ajouter(zoneDe(c.debut, c.fin, 'plaque'));
+  for (const c of repererVins([texte])) ajouter(zoneDe(c.debut, c.fin, 'vin'));
+  // Étiquette sans valeur lisible derrière : on relit les quelques mots qui la suivent.
+  let debutLigne = 0;
+  for (const ligne of texte.split('\n')) {
+    for (const [mode, motif, nbMots] of [['plaque', ETIQUETTE_PLAQUE, 3], ['vin', ETIQUETTE_VIN, 2]] as const) {
+      const m = motif.exec(ligne);
+      if (!m) continue;
+      const apres = debutLigne + m.index + m[0].length;
+      const suivants = mots.filter((x) => x.debut >= apres && x.fin <= debutLigne + ligne.length).slice(0, nbMots);
+      if (suivants.length) ajouter(zoneDe(suivants[0]!.debut, suivants[suivants.length - 1]!.fin, mode));
+    }
+    debutLigne += ligne.length + 1;
+  }
+  let resultat = page;
+  for (const z of zones.slice(0, RELECTURES_MAX)) {
+    const h = z.y1 - z.y0;
+    if (h < 6 || z.x1 - z.x0 < h) continue;
+    const marge = h * 0.45;
+    const facteur = Math.max(1, Math.min(4, 56 / h));
+    const image = zoomer(g, z.x0 - marge, z.y0 - marge, z.x1 + marge, z.y1 + marge, facteur);
+    const lu = (await reconnaitre(image, z.mode)).text.replace(/\s+/g, ' ').trim();
+    const valeur = z.mode === 'plaque' ? plaquePropre(lu) : vinPropre(lu);
+    if (!valeur) continue;
+    const ligne = `${z.mode === 'plaque' ? 'Immatriculation' : 'VIN'} : ${valeur}`;
+    const debut = resultat.texte.replace(/\s+$/, '').length + 1 + ligne.length - valeur.length;
+    resultat = {
+      ...resultat,
+      texte: `${resultat.texte.replace(/\s+$/, '')}\n${ligne}\n`,
+      mots: [...resultat.mots, { debut, fin: debut + valeur.length, x0: Math.round(z.x0), y0: Math.round(z.y0), x1: Math.round(z.x1), y1: Math.round(z.y1) }],
+    };
+  }
+  return resultat;
+}
+
+/** Plaque relue sans aucune correction, sinon rien : une relecture douteuse n'apporte rien. */
+function plaquePropre(lu: string): string | null {
+  const c = repererPlaques([lu.toUpperCase()]).find((x) => x.format === 'siv' && x.corrections === 0);
+  return c?.valeur ?? null;
+}
+
+function vinPropre(lu: string): string | null {
+  const compact = lu.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(compact) || !/\d{4}$/.test(compact)) return null;
+  // Le premier caractère désigne la région du constructeur : Europe, Asie, Amérique (pas l'Afrique, rare ici).
+  // Un VIN « relu » qui commence autrement est une autre ligne de la carte grise (F.1, G…), pas un VIN.
+  if (!/^[J-NPR-Z1-9]/.test(compact) || (compact.match(/[A-Z]/g) ?? []).length < 3) return null;
+  return compact;
 }

@@ -673,6 +673,20 @@ export class Cockpit {
     ]);
   }
 
+  /** Suite donnée à un avis de paiement de stationnement (FPS) : payé (montant choisi par l'utilisateur) ou recours envoyé. */
+  declarerSuiteStationnement(vehiculeId: string, avisId: string, type: 'paye' | 'rapo', centimesPayes: number | null = null): string {
+    const avis = [...this.etat().assertions.values()].find((a) => a.lotId === avisId && a.vehiculeId === vehiculeId && a.predicat.startsWith('stationnement.'));
+    if (!avis) throw new Error('Avis de stationnement inconnu.');
+    if (centimesPayes !== null && (type !== 'paye' || !Number.isInteger(centimesPayes) || centimesPayes <= 0)) throw new Error('Montant payé invalide.');
+    const libelle = { paye: 'Forfait de stationnement payé', rapo: 'Recours (RAPO) envoyé' }[type];
+    const montant = centimesPayes !== null ? ` : ${(centimesPayes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimesPayes % 100 ? 2 : 0 })} €` : '';
+    const jour = this.aujourdhui();
+    return this.declarer(vehiculeId, 'stationnement', `${libelle}${montant} (déclaré)`, `${libelle}${montant} : indiqué par vous.`, [
+      { predicat: 'stationnement.suite', valeur: { type: 'texte', texte: `${type}:${avisId}` }, nature: 'declaration_utilisateur', dateEffet: jour },
+      ...(centimesPayes !== null ? [{ predicat: 'cout.depense', valeur: { type: 'montant' as const, centimes: centimesPayes, devise: 'EUR', categorie: 'peage_stationnement' as const }, nature: 'declaration_utilisateur' as const, dateEffet: jour }] : []),
+    ]);
+  }
+
   /** Achat déclaré : prix, date et, si connu, kilométrage au compteur ce jour-là. */
   declarerAchat(vehiculeId: string, centimes: number, date: string, km: number | null): string {
     const texte = `Achat : ${(centimes / 100).toLocaleString('fr-FR')} € le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;

@@ -163,6 +163,19 @@
       "contestation": "usagers.antai.gouv.fr",
       "aVerifier": false
     },
+    "stationnement": {
+      "paiementMois": 3,
+      "rapoMois": 1,
+      "tribunalMois": 1,
+      "majorationPourcent": 20,
+      "majorationMinCentimes": 5000,
+      "nature": "regle_officielle",
+      "source": "Service-public.gouv.fr, fiche F34440 « Forfait de post-stationnement (FPS) en cas de stationnement impayé » (vérifiée le 29/10/2026) : paiement sous 3 mois et recours administratif préalable (RAPO) sous 1 mois, à compter de la notification de l'avis ; le recours n'interrompt pas le délai de paiement ; sans paiement, majoration de 20 % (50 € au moins) ; en cas de refus du RAPO, Tribunal du stationnement payant sous 1 mois.",
+      "lienSource": "https://www.service-public.gouv.fr/particuliers/vosdroits/F34440",
+      "lienPaiement": "https://www.service-public.gouv.fr/particuliers/vosdroits/R49631",
+      "aVerifier": false,
+      "verifieLe": "2026-11-12"
+    },
     "assurance": {
       "rappelJoursAvant": 30,
       "nature": "regle_officielle",

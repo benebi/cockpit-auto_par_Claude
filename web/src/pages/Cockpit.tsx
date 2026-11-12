@@ -10,6 +10,7 @@ import { Delai } from '../composants/communs';
 import { CarteAction } from '../composants/CarteAction';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
+import { CarteStationnement } from '../composants/CarteStationnement';
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
@@ -94,6 +95,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
       )}
 
       {actif('contraventions') && <CarteContraventions vehiculeId={vehiculeId} />}
+      <CarteStationnement vehiculeId={vehiculeId} />
 
       <div className="grille g4 cache-barre">
         <div className="carte kpi">

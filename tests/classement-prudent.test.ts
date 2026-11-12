@@ -33,13 +33,15 @@ describe('classement prudent', () => {
     expect(classer(["CERTIFICAT D'IMMATRICULATION\nA. GH-482-KT B. 15/03/2017\nC.1 MARTIN\nD.1 RENAULT\nE. VF1RJA00268123457"]).type).toBe('carte_grise');
   });
 
-  it("lit l'avis de stationnement : plaque, date, montants, sans échéance d'amende", () => {
-    const f = extraire('avis_fps', [FPS]);
+  it("lit l'avis de stationnement avec son propre vocabulaire, jamais celui d'une amende", () => {
+    const f = extraire('avis_fps', [FPS.replace('Lieu :', "Date de l'avis : 16/10/2025\nÀ payer avant le : 16/01/2026\nLieu :")]);
     const v = (p: string) => f.find((x) => x.predicat === p)?.valeur;
     expect(v('vehicule.plaque')).toEqual({ type: 'texte', texte: 'GH-482-KT' });
-    expect(v('contravention.date_infraction')).toEqual({ type: 'date', date: '2025-10-14' });
-    expect(v('contravention.montant_forfaitaire')).toMatchObject({ centimes: 3500 });
-    expect(v('contravention.montant_minore')).toMatchObject({ centimes: 2500 });
-    expect(v('contravention.date_envoi')).toBeUndefined();
+    expect(v('stationnement.date_constat')).toEqual({ type: 'date', date: '2025-10-14' });
+    expect(v('stationnement.date_avis')).toEqual({ type: 'date', date: '2025-10-16' });
+    expect(v('stationnement.date_limite')).toEqual({ type: 'date', date: '2026-01-16' });
+    expect(v('stationnement.montant')).toMatchObject({ centimes: 3500 });
+    expect(v('stationnement.montant_minore')).toMatchObject({ centimes: 2500 });
+    expect(f.some((x) => x.predicat.startsWith('contravention.'))).toBe(false);
   });
 });

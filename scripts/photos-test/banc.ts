@@ -30,8 +30,8 @@ async function lire(fichier: string) {
     type,
     plaque: texte('vehicule.plaque'),
     vin: texte('vehicule.vin'),
-    date: texte('document.date') ?? texte('ct.date') ?? texte('contravention.date_infraction') ?? texte('assurance.debut') ?? texte('vehicule.date_premiere_immatriculation') ?? plein?.dateEffet ?? null,
-    montant: (() => { for (const p of ['cout.facture', 'contravention.montant_forfaitaire']) { const x = v(p)?.valeur; if (x?.type === 'montant') return x.centimes; } return plein?.valeur.type === 'plein' ? plein.valeur.centimes : null; })(),
+    date: texte('document.date') ?? texte('ct.date') ?? texte('contravention.date_infraction') ?? texte('stationnement.date_constat') ?? texte('assurance.debut') ?? texte('vehicule.date_premiere_immatriculation') ?? plein?.dateEffet ?? null,
+    montant: (() => { for (const p of ['cout.facture', 'contravention.montant_forfaitaire', 'stationnement.montant']) { const x = v(p)?.valeur; if (x?.type === 'montant') return x.centimes; } return plein?.valeur.type === 'plein' ? plein.valeur.centimes : null; })(),
     km: (() => { const x = v('odometre.releve')?.valeur; return x?.type === 'nombre' ? x.nombre : null; })(),
   };
   return { fichier: path.basename(fichier), ms, confiance: page.confiance, lu, texte: page.texte };

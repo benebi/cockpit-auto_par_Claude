@@ -29,6 +29,7 @@ export interface Action {
 import type { ReglesCritair } from '../core/critair.js';
 import { vueAssurance, type ReglesAssurance } from '../core/assurance.js';
 import { vueContraventions, type ReglesContravention } from '../core/contraventions.js';
+import { vueStationnement, type ReglesStationnement } from '../core/stationnement.js';
 import { usageDe } from '../core/achat.js';
 import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
 import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
@@ -50,6 +51,7 @@ export interface Pack {
     critair?: ReglesCritair;
     assurance?: ReglesAssurance;
     contravention?: ReglesContravention;
+    stationnement?: ReglesStationnement;
     energie?: ReglesEnergie;
   };
 }
@@ -242,6 +244,31 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
         pourquoi: `Avis envoyé le ${dateFr(c.dateEnvoi!)}${quoi}${c.points ? `, ${c.points} point${c.points > 1 ? 's' : ''} en jeu` : ''}. D'après les délais officiels : ${details}. Contestation ou désignation du conducteur avant le ${dateFr(l.contestation)}. ${fin}`,
         fermeture: 'Votre indication : payée, contestée ou conducteur désigné.', gravite: 'legal', nature: 'regle_officielle', source: RC.source,
         echeance: c.prochaineLimite!.date, joursRestants: c.prochaineLimite!.joursRestants, effort: 1,
+      });
+    }
+  }
+
+  // Avis de paiement d'un forfait post-stationnement : une redevance de la commune, avec ses délais à elle.
+  if (R.stationnement) {
+    const RS = R.stationnement;
+    const eur = (c: number | null) => (c === null ? null : `${(c / 100).toLocaleString('fr-FR', { minimumFractionDigits: c % 100 ? 2 : 0 })} €`);
+    for (const s of vueStationnement(etat, vehiculeId, aujourdhui, RS)) {
+      if (s.suite) continue;
+      const quand = s.dateConstat ? ` du ${dateFr(s.dateConstat)}` : '';
+      const montant = eur(s.montantCentimes);
+      const minore = s.minoreCentimes !== null ? ` Un tarif minoré (${eur(s.minoreCentimes)}) est indiqué sur l'avis pour un paiement rapide : son délai y figure aussi.` : '';
+      const delais = s.dateLimiteAvis
+        ? `L'avis indique une date limite de paiement : le ${dateFr(s.dateLimiteAvis)}.`
+        : `Le paiement est dû sous ${RS.paiementMois} mois après réception de l'avis${s.reperes ? ` (au plus tôt vers le ${dateFr(s.reperes.paiement)})` : ''} ; la date limite exacte est imprimée sur l'avis.`;
+      const majoration = `Sans paiement dans ce délai, le forfait est majoré de ${RS.majorationPourcent} % (au moins ${eur(RS.majorationMinCentimes)}).`;
+      const recours = `Pour le contester : recours administratif préalable (RAPO) auprès de la commune ou de l'organisme indiqué sur l'avis, sous ${RS.rapoMois} mois après réception ; il ne suspend pas le délai de paiement.`;
+      if (s.prochaineLimite) echeances.push({ libelle: `Stationnement${montant ? ` (${montant})` : ''}`, date: s.prochaineLimite.date, joursRestants: s.prochaineLimite.joursRestants });
+      actions.push({
+        id: `stationnement-${s.id}`,
+        titre: `Payer ou contester le forfait de stationnement${quand}${montant ? ` (${montant})` : ''}`,
+        pourquoi: `Avis de paiement d'un forfait post-stationnement : ce n'est pas une amende, mais la redevance due à la commune pour un stationnement payant non réglé. ${delais}${minore} ${majoration} ${recours} L'application ne paie rien et n'envoie rien.`,
+        fermeture: 'Votre indication : payé, ou recours envoyé.', gravite: 'financier', nature: 'regle_officielle', source: RS.source,
+        ...(s.prochaineLimite ? { echeance: s.prochaineLimite.date, joursRestants: s.prochaineLimite.joursRestants } : {}), effort: 1,
       });
     }
   }

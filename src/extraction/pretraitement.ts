@@ -598,3 +598,23 @@ export function grisVersRgba(g: Gris): ImageRgba {
   for (let i = 0; i < g.px.length; i++) { const v = g.px[i]!; pixels[i * 4] = v; pixels[i * 4 + 1] = v; pixels[i * 4 + 2] = v; pixels[i * 4 + 3] = 255; }
   return { largeur: g.largeur, hauteur: g.hauteur, pixels };
 }
+
+/** Découpe d'une zone de l'image, agrandie (interpolation bilinéaire) pour relire une ligne de petits caractères. */
+export function zoomer(g: Gris, x0: number, y0: number, x1: number, y1: number, facteur: number): Gris {
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+  x1 = Math.min(g.largeur, Math.ceil(x1)); y1 = Math.min(g.hauteur, Math.ceil(y1));
+  const L = Math.max(1, Math.round((x1 - x0) * facteur)), H = Math.max(1, Math.round((y1 - y0) * facteur));
+  const px = new Uint8Array(L * H);
+  for (let y = 0; y < H; y++) {
+    const fy = Math.min(y1 - y0 - 1.001, Math.max(0, (y + 0.5) / facteur - 0.5));
+    const yy = Math.floor(fy), dy = fy - yy;
+    for (let x = 0; x < L; x++) {
+      const fx = Math.min(x1 - x0 - 1.001, Math.max(0, (x + 0.5) / facteur - 0.5));
+      const xx = Math.floor(fx), dx = fx - xx;
+      const k = (y0 + yy) * g.largeur + x0 + xx;
+      const v = (g.px[k]! * (1 - dx) + g.px[k + 1]! * dx) * (1 - dy) + (g.px[k + g.largeur]! * (1 - dx) + g.px[k + g.largeur + 1]! * dx) * dy;
+      px[y * L + x] = Math.round(v);
+    }
+  }
+  return { largeur: L, hauteur: H, px };
+}

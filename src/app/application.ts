@@ -28,6 +28,7 @@ import { vuePneus } from '../core/pneus.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
+import { vueStationnement } from '../core/stationnement.js';
 import { vueAssurance } from '../core/assurance.js';
 import { vueBudget } from '../core/budget.js';
 import { vuePossession } from '../core/possession.js';
@@ -201,6 +202,25 @@ export class ApplicationCommune {
     if (montant !== null && (type !== 'payee' || !Number.isInteger(montant) || montant <= 0 || montant > 1_000_000)) throw new ErreurUtilisateur('Montant payé invalide.');
     try {
       return this.cockpit.declarerSuiteContravention(vehiculeId, avisId, type, montant);
+    } catch (e) {
+      throw new ErreurUtilisateur((e as Error).message);
+    }
+  }
+
+  /** Avis de paiement de stationnement (FPS) du véhicule, avec leurs délais. */
+  stationnement(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const r = this.pack.regles.stationnement;
+    return r ? vueStationnement(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), r) : [];
+  }
+
+  suiteStationnement(vehiculeId: string, avisId: string, type: string, centimes: unknown = null) {
+    this.verifierVehicule(vehiculeId);
+    if (type !== 'paye' && type !== 'rapo') throw new ErreurUtilisateur('Suite inconnue.');
+    const montant = centimes === null || centimes === undefined || centimes === '' ? null : Number(centimes);
+    if (montant !== null && (type !== 'paye' || !Number.isInteger(montant) || montant <= 0 || montant > 1_000_000)) throw new ErreurUtilisateur('Montant payé invalide.');
+    try {
+      return this.cockpit.declarerSuiteStationnement(vehiculeId, avisId, type, montant);
     } catch (e) {
       throw new ErreurUtilisateur((e as Error).message);
     }
