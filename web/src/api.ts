@@ -242,7 +242,8 @@ export interface Composant {
   derniere: { date: string | null; km: number | null; libelle: string; lotId: string; documentId: string | null; assertionId: string } | null;
   nbInterventions: number;
   depuis: { jours: number | null; km: number | null };
-  repere: { mois?: number; km?: number; source: string } | null;
+  repere: { mois?: number; km?: number; source: string; personnel: boolean } | null;
+  prochaine: { date: string | null; km: number | null } | null;
   statut: 'inconnu' | 'a_jour' | 'a_verifier';
   raison: string;
   recommandations: { libelle: string; date: string | null; assertionId: string }[];
@@ -412,6 +413,7 @@ export const api = {
   budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),
+  definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
   restaurer: (fichier: File) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
   effacerDocument: (id: string) => post<RapportEffacement>(`/documents/${id}/effacer`, { confirmation: true }),

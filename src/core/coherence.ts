@@ -21,7 +21,7 @@ export interface ControleDossier {
   avertissement: string;
 }
 
-const INTERNES = /^(demarche\.|annonce\.|vehicule\.usage$)/;
+const INTERNES = /^(demarche\.|annonce\.|vehicule\.usage$|entretien\.intervalle$)/;
 const dateFr = (iso: string) => iso.split('-').reverse().join('/');
 const mois = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / (30.44 * 86_400_000);
 

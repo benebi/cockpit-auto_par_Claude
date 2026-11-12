@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BatteryCharging, BookOpen, Cog, Disc3, ExternalLink, FileText, Info, Sofa, Wrench } from 'lucide-react';
+import { BatteryCharging, BellRing, BookOpen, Cog, Disc3, ExternalLink, FileText, Info, Sofa, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { api, dateFr, kmFr, type Composant, type Entretien } from '../api';
 import { useApp } from '../contexte';
@@ -31,7 +31,55 @@ function avancement(c: Composant): number | null {
   return parts.length ? Math.max(...parts) : null;
 }
 
-function TuileComposant({ c }: { c: Composant }) {
+const texteRepere = (r: { mois?: number; km?: number }) => [r.mois ? `${r.mois} mois` : '', r.km ? kmFr(r.km) : ''].filter(Boolean).join(' ou ');
+
+/** Rappel d'entretien de l'organe : repère général ou réglage personnel, modifiable sur place. */
+function RappelComposant({ c, vehiculeId }: { c: Composant; vehiculeId: string }) {
+  const { rafraichir, notifier } = useApp();
+  const [ouvert, setOuvert] = useState(false);
+  const [mois, setMois] = useState('');
+  const [km, setKm] = useState('');
+  const ouvrir = () => { setMois(c.repere?.mois ? String(c.repere.mois) : ''); setKm(c.repere?.km ? String(c.repere.km) : ''); setOuvert(true); };
+  const envoyer = async (m: string, k: string, titre: string) => {
+    try {
+      await api.definirIntervalle(vehiculeId, c.id, m, k);
+      notifier({ type: 'ok', titre, texte: `${c.libelle} · annulable depuis l’historique.` });
+      setOuvert(false);
+      rafraichir();
+    } catch (e) {
+      notifier({ type: 'danger', titre: 'Rappel non enregistré', texte: (e as Error).message });
+    }
+  };
+  const prochaine = c.prochaine && [c.prochaine.date ? dateFr(c.prochaine.date) : '', c.prochaine.km !== null ? kmFr(c.prochaine.km) : ''].filter(Boolean).join(' ou ');
+
+  if (ouvert) {
+    return (
+      <form className="rappel-form" onSubmit={(e) => { e.preventDefault(); void envoyer(mois, km, 'Rappel enregistré'); }}>
+        <div className="ligne" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <label className="champ-etiquete">Tous les (mois)<input className="champ" style={{ width: 80 }} inputMode="numeric" value={mois} onChange={(e) => setMois(e.target.value)} /></label>
+          <label className="champ-etiquete">ou (km)<input className="champ" style={{ width: 100 }} inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} /></label>
+        </div>
+        <div className="ligne" style={{ gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+          <button className="bouton petit primaire" type="submit" disabled={!mois.trim() && !km.trim()}>Enregistrer</button>
+          {c.repere?.personnel && <button className="bouton petit" type="button" onClick={() => void envoyer('', '', 'Repère général rétabli')}>Revenir au repère général</button>}
+          <button className="bouton discret petit" type="button" onClick={() => setOuvert(false)}>Annuler</button>
+        </div>
+        <div className="petit muet" style={{ marginTop: 6 }}>Reprenez l'intervalle de votre carnet constructeur : c'est lui qui fait foi.</div>
+      </form>
+    );
+  }
+  return (
+    <div className="rappel-ligne petit">
+      <BellRing size={13} />
+      <span className="second">
+        {c.repere ? <>{c.repere.personnel ? 'Votre rappel' : 'Repère général'} : tous les {texteRepere(c.repere)}{prochaine ? <> · prochaine : {prochaine}</> : ''}</> : 'Aucun rappel'}
+      </span>
+      <button className="bouton discret petit" onClick={ouvrir}>{c.repere?.personnel ? 'Modifier' : 'Régler'}</button>
+    </div>
+  );
+}
+
+function TuileComposant({ c, vehiculeId }: { c: Composant; vehiculeId: string }) {
   const { ouvrirDocument } = useApp();
   const s = STATUTS[c.statut];
   const av = avancement(c);
@@ -52,11 +100,12 @@ function TuileComposant({ c }: { c: Composant }) {
         <div className="petit muet" style={{ marginTop: 6 }}>Aucune facture ne mentionne cet organe.</div>
       )}
       {av !== null && (
-        <div className="jauge" title={`Repère général : ${[c.repere?.mois ? `${c.repere.mois} mois` : '', c.repere?.km ? kmFr(c.repere.km) : ''].filter(Boolean).join(' ou ')}. ${c.repere?.source ?? ''}`}>
+        <div className="jauge" title={`${c.repere?.personnel ? 'Votre rappel' : 'Repère général'} : ${[c.repere?.mois ? `${c.repere.mois} mois` : '', c.repere?.km ? kmFr(c.repere.km) : ''].filter(Boolean).join(' ou ')}. ${c.repere?.source ?? ''}`}>
           <div className={`jauge-remplie ${av > 1 ? 'depasse' : av > 0.8 ? 'proche' : ''}`} style={{ width: `${Math.min(100, av * 100)}%` }} />
         </div>
       )}
       {c.statut === 'a_verifier' && <div className="petit" style={{ marginTop: 8, color: 'var(--attention)' }}>{c.raison}</div>}
+      <RappelComposant c={c} vehiculeId={vehiculeId} />
       {c.statut !== 'a_verifier' && c.defautsCt.length > 0 && <div className="petit muet" style={{ marginTop: 8 }}>CT : {c.defautsCt.map((d) => `${d.libelle} (${d.gravite})`).join(' ; ')}</div>}
       {c.derniere?.documentId && (
         <button className="bouton discret petit" style={{ marginTop: 8, paddingLeft: 0 }} onClick={() => ouvrirDocument(c.derniere!.documentId!, c.derniere!.assertionId)}>
@@ -104,7 +153,7 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
         <div key={f} className="carte">
           <div className="carte-titre"><h2>{FAMILLES[f].icone} {FAMILLES[f].libelle}</h2></div>
           <div className="grille-composants">
-            {e.composants.filter((c) => c.famille === f).map((c) => <TuileComposant key={c.id} c={c} />)}
+            {e.composants.filter((c) => c.famille === f).map((c) => <TuileComposant key={c.id} c={c} vehiculeId={vehiculeId} />)}
           </div>
         </div>
       ))}

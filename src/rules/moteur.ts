@@ -244,10 +244,14 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       gravite: 'confort', nature: 'recommandation_constructeur', effort: 2,
     });
   }
+  // Rappels réglés par l'utilisateur : leur échéance datée rejoint les autres (agenda, notifications, carnet).
+  for (const c of entretien.composants.filter((x) => x.repere?.personnel && x.prochaine?.date)) {
+    echeances.push({ libelle: `${c.libelle} (votre rappel)`, date: c.prochaine!.date!, joursRestants: Math.round((Date.parse(c.prochaine!.date!) - Date.parse(aujourdhui)) / 86_400_000) });
+  }
   for (const c of entretien.composants.filter((x) => x.statut === 'a_verifier' && x.repere && !x.recommandations.length && !x.defautsCt.some((d) => d.gravite !== 'mineure'))) {
     actions.push({
-      id: `entretien-${c.id}`, titre: `${c.libelle} : vérifier l'échéance dans le carnet d'entretien`,
-      pourquoi: `${c.raison} Le carnet du constructeur peut prévoir un intervalle différent.`,
+      id: `entretien-${c.id}`, titre: c.repere!.personnel ? `${c.libelle} : l'échéance de votre rappel est atteinte` : `${c.libelle} : vérifier l'échéance dans le carnet d'entretien`,
+      pourquoi: c.repere!.personnel ? c.raison : `${c.raison} Le carnet du constructeur peut prévoir un intervalle différent.`,
       fermeture: "Une facture d'intervention plus récente, ou un kilométrage qui confirme que l'échéance n'est pas atteinte.",
       gravite: 'confort', nature: 'conseil_preventif', source: c.repere!.source, effort: 2,
     });

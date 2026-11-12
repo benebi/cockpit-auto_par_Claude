@@ -23,7 +23,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
         { icone: <Warehouse size={18} />, titre: 'Mon garage et les rappels', texte: 'Tous les véhicules, le plus urgent en premier, les échéances à venir, un agenda .ics et des notifications locales sur demande.', page: 'garage' },
         { icone: <CalendarClock size={18} />, titre: 'Cockpit', texte: "L'action prioritaire expliquée avec sa source, les échéances, l'assurance et la classe Crit'Air probable.", page: 'cockpit' },
         { icone: <Columns3 size={18} />, titre: 'Comparer des véhicules', texte: 'Deux à quatre véhicules côte à côte : coûts, consommation, budget, entretien, contrôle technique. La valeur la plus basse est signalée.', page: 'comparer' },
-        { icone: <ClipboardCheck size={18} />, titre: 'Entretien', texte: "Chaque organe daté par sa dernière facture, les recommandations d'atelier sans suite, les repères généraux, et un carnet d'entretien imprimable.", page: 'entretien' },
+        { icone: <ClipboardCheck size={18} />, titre: 'Entretien', texte: "Chaque organe daté par sa dernière facture, les recommandations d'atelier sans suite, des rappels que vous réglez vous-même (mois ou km), et un carnet d'entretien imprimable.", page: 'entretien' },
         { icone: <Disc3 size={18} />, titre: 'Pneus et freins', texte: 'Vos mesures comparées au minimum légal et aux repères, sur une vue de dessus du véhicule.', page: 'entretien' },
         { icone: <Fuel size={18} />, titre: 'Énergie', texte: 'Consommation plein-à-plein, prix payés, recharges électriques.', page: 'energie' },
       ],

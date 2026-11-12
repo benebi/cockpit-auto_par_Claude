@@ -57,6 +57,8 @@ export type Valeur =
       unite: 'mm' | 'bar' | null;
       saison?: 'ete' | 'hiver' | 'toutes_saisons';
     }
+  /** Rappel d'entretien réglé par l'utilisateur ; mois et km nuls = retour au repère général. */
+  | { type: 'intervalle'; composant: string; libelle: string; mois: number | null; km: number | null }
   | {
       type: 'frein';
       element: ElementFrein;

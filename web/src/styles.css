@@ -446,3 +446,10 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .bilan-faits h3 { display: flex; align-items: center; gap: 6px; font-size: 13.5px; margin: 0 0 6px; }
 .bilan-faits ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; }
 @media (max-width: 640px) { .cache-mobile { display: none; } }
+
+/* Rappels d'entretien réglables */
+.rappel-ligne { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--bord); color: var(--texte-2); }
+.rappel-ligne > svg { flex: none; margin-top: 3px; }
+.rappel-ligne > span { flex: 1; min-width: 0; }
+.rappel-ligne .bouton { flex: none; padding-top: 0; padding-bottom: 0; }
+.rappel-form { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--bord); }

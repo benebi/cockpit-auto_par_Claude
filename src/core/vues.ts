@@ -149,6 +149,7 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat.startsWith('annonce.'))) titre = 'Annonce';
     else if (as.some((a) => a.predicat.startsWith('demarche.'))) titre = 'Démarche';
     else if (as.some((a) => a.predicat === 'vehicule.usage')) titre = 'Statut du véhicule';
+    else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d'entretien";
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Observation';
     else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = 'Kilométrage';
     evts.push({ lotId, date, titre, details, etat: lot.etat });

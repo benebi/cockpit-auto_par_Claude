@@ -480,6 +480,15 @@ export class Cockpit {
     return lotId;
   }
 
+  /** Rappel d'entretien réglé par l'utilisateur pour un organe ; mois et km nuls = retour au repère général. */
+  declarerIntervalle(vehiculeId: string, composant: string, libelle: string, mois: number | null, km: number | null): string {
+    const parts = [mois ? `${mois} mois` : '', km ? `${km.toLocaleString('fr-FR')} km` : ''].filter(Boolean);
+    const texte = parts.length ? `${libelle} : rappel tous les ${parts.join(' ou ')}` : `${libelle} : repère général rétabli`;
+    return this.declarer(vehiculeId, 'rappel', texte, "Rappel d'entretien réglé par vous.", [
+      { predicat: 'entretien.intervalle', valeur: { type: 'intervalle', composant, libelle, mois, km }, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
+    ]);
+  }
+
   /** Achat déclaré : prix, date et, si connu, kilométrage au compteur ce jour-là. */
   declarerAchat(vehiculeId: string, centimes: number, date: string, km: number | null): string {
     const texte = `Achat : ${(centimes / 100).toLocaleString('fr-FR')} € le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;

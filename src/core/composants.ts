@@ -46,7 +46,9 @@ export interface EtatComposant {
   derniere: { date: string | null; km: number | null; libelle: string; lotId: string; documentId: string | null; assertionId: string } | null;
   nbInterventions: number;
   depuis: { jours: number | null; km: number | null };
-  repere: (RepereEntretien & { source: string }) | null;
+  repere: (RepereEntretien & { source: string; personnel: boolean }) | null;
+  /** Prochaine échéance selon le repère (réglage personnel ou repère général), à partir de la dernière intervention prouvée. */
+  prochaine: { date: string | null; km: number | null } | null;
   /** inconnu : aucune intervention prouvée ; a_jour ; a_verifier : repère général dépassé ou recommandation ouverte. */
   statut: 'inconnu' | 'a_jour' | 'a_verifier';
   raison: string;
@@ -98,6 +100,13 @@ export function vueEntretien(
   const ct = assertionsDe(etat, vehiculeId, 'ct.defaut');
   const clos = new Set(assertionsDe(etat, vehiculeId, 'ct.defaut_clos').map((a) => (a.valeur.type === 'texte' ? a.valeur.texte : '')));
   const rattachees = new Set<string>();
+  // Réglages personnels : le plus récent par organe l'emporte ; mois et km nuls = retour au repère général.
+  const personnels = new Map<string, RepereEntretien | null>();
+  for (const a of assertionsDe(etat, vehiculeId, 'entretien.intervalle').sort((x, y) => x.enregistreeLe.localeCompare(y.enregistreeLe))) {
+    if (a.valeur.type !== 'intervalle') continue;
+    const { composant, mois, km } = a.valeur;
+    personnels.set(composant, mois || km ? { ...(mois ? { mois } : {}), ...(km ? { km } : {}) } : null);
+  }
 
   const composants: EtatComposant[] = [];
   for (const def of COMPOSANTS) {
@@ -120,7 +129,8 @@ export function vueEntretien(
       .filter((a) => !ops.some((o) => (o.dateEffet ?? '') >= (a.dateEffet ?? '')))
       .flatMap((a) => (a.valeur.type === 'defaut_ct' ? [{ code: a.valeur.code, libelle: a.valeur.libelle, gravite: a.valeur.gravite }] : []));
 
-    const r = reperes[def.id];
+    const perso = personnels.get(def.id);
+    const r = perso ?? reperes[def.id];
     let statut: EtatComposant['statut'] = derniere ? 'a_jour' : 'inconnu';
     let raison = derniere ? 'Intervention prouvée par facture.' : 'Aucune intervention prouvée dans les documents.';
     if (r && derniere) {
@@ -128,7 +138,7 @@ export function vueEntretien(
       const depasseKm = r.km !== undefined && depuis.km !== null && depuis.km > r.km;
       if (depasseMois || depasseKm) {
         statut = 'a_verifier';
-        raison = `Dernière intervention prouvée il y a ${depasseMois ? `${Math.round(depuis.jours! / 30.4)} mois` : `${depuis.km!.toLocaleString('fr-FR')} km`} : au-delà du repère général (${[r.mois ? `${r.mois} mois` : '', r.km ? `${r.km.toLocaleString('fr-FR')} km` : ''].filter(Boolean).join(' ou ')}).`;
+        raison = `Dernière intervention prouvée il y a ${depasseMois ? `${Math.round(depuis.jours! / 30.4)} mois` : `${depuis.km!.toLocaleString('fr-FR')} km`} : au-delà de ${perso ? 'votre rappel' : 'du repère général'} (${[r.mois ? `${r.mois} mois` : '', r.km ? `${r.km.toLocaleString('fr-FR')} km` : ''].filter(Boolean).join(' ou ')}).`;
       }
     }
     if (ouvertes.length) {
@@ -144,7 +154,12 @@ export function vueEntretien(
     }
     composants.push({
       id: def.id, libelle: def.libelle, famille: def.famille, derniere, nbInterventions: ops.length, depuis,
-      repere: r ? { ...r, source: sourceReperes } : null, statut, raison, recommandations: ouvertes, defautsCt: defauts,
+      repere: r ? { ...r, source: perso ? 'Votre réglage : vous pouvez le modifier ou revenir au repère général.' : sourceReperes, personnel: !!perso } : null,
+      prochaine: r && derniere ? {
+        date: r.mois && derniere.date ? new Date(Date.parse(`${derniere.date}T00:00:00Z`) + Math.round(r.mois * 30.4375) * 86_400_000).toISOString().slice(0, 10) : null,
+        km: r.km && derniere.km !== null ? derniere.km + r.km : null,
+      } : null,
+      statut, raison, recommandations: ouvertes, defautsCt: defauts,
     });
   }
 

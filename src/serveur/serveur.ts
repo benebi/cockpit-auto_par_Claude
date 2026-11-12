@@ -209,6 +209,10 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
       const corps = await corpsJson();
       return json(res, 200, { lotId: app.declarerAchat(p[1], String(corps.prix ?? ''), String(corps.date ?? ''), String(corps.km ?? '')) });
     }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'intervalles') {
+      const corps = await corpsJson();
+      return json(res, 200, { lotId: app.definirIntervalle(p[1], String(corps.composant ?? ''), String(corps.mois ?? ''), String(corps.km ?? '')) });
+    }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'revente') {
       const corps = await corpsJson();
       return json(res, 200, { lotId: app.declarerRevente(p[1], String(corps.prix ?? '')) });

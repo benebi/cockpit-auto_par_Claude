@@ -156,6 +156,10 @@ export const texteValeur = (a: Assertion): string => {
       const prix = v.centimes !== null ? ` · ${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €` : '';
       return `${v.unite === 'kWh' ? 'Recharge' : v.complet ? 'Plein' : 'Appoint'} ${q}${prix}`;
     }
+    case 'intervalle': {
+      const parts = [v.mois ? `${v.mois} mois` : '', v.km ? `${v.km.toLocaleString('fr-FR')} km` : ''].filter(Boolean);
+      return parts.length ? `${v.libelle} : rappel tous les ${parts.join(' ou ')}` : `${v.libelle} : repère général rétabli`;
+    }
     case 'frein': {
       const n = v.valeur.toLocaleString('fr-FR');
       if (v.element === 'liquide') return `Liquide de frein : ${n} % d'eau`;

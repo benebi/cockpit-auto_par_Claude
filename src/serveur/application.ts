@@ -1,3 +1,4 @@
+import { COMPOSANTS } from '../core/composants.js';
 import { vueBilan } from '../core/bilan.js';
 import { vueCarnet } from '../core/carnet.js';
 import { carnetHtml } from '../carnet.js';
@@ -212,6 +213,21 @@ export class Application {
     const R = this.pack.regles;
     const vue = vueCarnet(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), masquerVin, R.entretien_reperes?.composants, R.entretien_reperes?.source);
     return carnetHtml(vue, this.tableauDeBord(vehiculeId).echeances, this.cockpit.aujourdhui());
+  }
+
+  /** Règle (ou rétablit, avec mois et km vides) le rappel d'entretien d'un organe suivi. */
+  definirIntervalle(vehiculeId: string, composant: string, mois: string, km: string) {
+    this.verifierVehicule(vehiculeId);
+    const def = COMPOSANTS.find((c) => c.id === composant);
+    if (!def) throw new ErreurUtilisateur('Organe inconnu.');
+    const lire = (brut: string, max: number) => {
+      const t = brut.replace(/\s/g, '');
+      if (!t) return null;
+      const n = Number(t);
+      if (!Number.isInteger(n) || n <= 0 || n > max) throw new ErreurUtilisateur('Indiquez un nombre entier de mois (1 à 240) et/ou de kilomètres (1 à 500 000).');
+      return n;
+    };
+    return this.cockpit.declarerIntervalle(vehiculeId, def.id, def.libelle, lire(mois, 240), lire(km, 500_000));
   }
 
   bilan(vehiculeId: string, annee?: number) {
