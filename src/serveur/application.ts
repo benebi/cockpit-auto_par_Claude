@@ -252,6 +252,51 @@ export class Application {
     return this.cockpit.declarerAnnonce(vehiculeId, centimes, kilometres, source.slice(0, 200));
   }
 
+  /**
+   * Comparaison côte à côte (2 à 4 véhicules). Chaque valeur vient des mêmes vues que le reste de l'application :
+   * null quand les documents ne permettent pas de la calculer, jamais une valeur inventée pour remplir la case.
+   */
+  comparer(ids: string[]) {
+    const uniques = [...new Set(ids)].slice(0, 4);
+    if (uniques.length < 2) throw new ErreurUtilisateur('Choisissez au moins deux véhicules.');
+    uniques.forEach((id) => this.verifierVehicule(id));
+    const etat = this.cockpit.etat();
+    const aujourdhui = this.cockpit.aujourdhui();
+    const garage = new Map(this.garage().map((g) => [g.id, g]));
+    return uniques.map((id) => {
+      const g = garage.get(id)!;
+      const km = vueKilometrage(etat, id, aujourdhui);
+      const dep = vueDepenses(etat, id);
+      const ener = vueEnergie(etat, id);
+      const pos = vuePossession(etat, id, aujourdhui);
+      const ent = this.entretien(id);
+      const ct = vueDernierCt(etat, id);
+      const ctl = this.controle(id);
+      const premiere = g.premiereImmatriculation;
+      return {
+        id, marque: g.marque, modele: g.modele, plaque: g.plaque, energie: g.energie, usage: g.usage, critair: g.critair,
+        ageAnnees: premiere ? Math.floor((Date.parse(aujourdhui) - Date.parse(premiere)) / (365.25 * 86_400_000)) : null,
+        kilometrage: km.dernier ? { km: km.dernier.km, date: km.dernier.date } : null,
+        kmParAn: km.rythmeJournalier !== null ? Math.round(km.rythmeJournalier * 365) : null,
+        depenses12Mois: g.depenses12Mois,
+        depensesTotal: dep.totalCentimes,
+        coutParKm: dep.coutParKm,
+        consommation: ener.consommation[0] ?? null,
+        energieParCentKm: ener.coutParCentKm,
+        budget12Mois: g.budget12Mois ?? null,
+        coutNetPossession: pos.coutNetCentimes,
+        coutPossessionParKm: pos.coutParKm,
+        entretienAVerifier: ent.composants.filter((c) => c.statut === 'a_verifier').length,
+        entretienProuve: ent.composants.filter((c) => c.statut === 'a_jour').length,
+        entretienTotal: ent.composants.length,
+        dernierCt: ct && { date: ct.date, resultat: ct.resultat },
+        prochaine: g.prochaine,
+        couverture: ctl.couverture && { couvertes: ctl.couverture.couvertes, annees: ctl.couverture.annees },
+        nbActions: g.nbActions,
+      };
+    });
+  }
+
   /** Vue d'ensemble de tous les véhicules : de quoi choisir où agir en premier. */
   garage() {
     const etat = this.cockpit.etat();

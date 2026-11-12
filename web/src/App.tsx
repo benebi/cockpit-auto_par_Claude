@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { BookOpenText, Car, Columns3, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useApp } from './contexte';
 import { importerFichiers, libelleType, type SuiviImport } from './importation';
@@ -19,6 +19,7 @@ import { PageAchat } from './pages/Achat';
 import { PageValidation } from './pages/Validation';
 import { PageJournal } from './pages/Journal';
 import { PageDecouvrir } from './pages/Decouvrir';
+import { PageComparer } from './pages/Comparer';
 
 const PAGES = [
   { cle: 'garage', libelle: 'Mon garage', icone: Warehouse },
@@ -32,7 +33,7 @@ const PAGES = [
   { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
 ] as const;
 
-const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal et sauvegarde', decouvrir: 'Découvrir l’application' };
+const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal et sauvegarde', comparer: 'Comparer des véhicules', decouvrir: 'Découvrir l’application' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -269,6 +270,7 @@ export function App() {
     if (page === 'validation') return <PageValidation vehicules={vehicules ?? []} />;
     if (page === 'journal') return <PageJournal />;
     if (page === 'decouvrir') return <PageDecouvrir aller={aller} importer={choisirFichiers} rechercher={() => setRecherche(true)} />;
+    if (page === 'comparer') return <PageComparer vehicules={vehicules ?? []} choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} />;
     if (page === 'garage') return <PageGarage choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} importer={choisirFichiers} />;
     if (!vehiculeId) return null;
     switch (page) {
@@ -301,6 +303,7 @@ export function App() {
             <div className="nav-sep" />
             <button className={`nav-lien ${page === 'validation' ? 'actif' : ''}`} onClick={() => aller('validation')}><Inbox size={17} /> À valider {attente > 0 && <span className="pastille">{attente}</span>}</button>
             <button className={`nav-lien ${page === 'journal' ? 'actif' : ''}`} onClick={() => aller('journal')}><BookOpenText size={17} /> Journal</button>
+            <button className={`nav-lien ${page === 'comparer' ? 'actif' : ''}`} onClick={() => aller('comparer')}><Columns3 size={17} /> Comparer</button>
             <button className={`nav-lien ${page === 'decouvrir' ? 'actif' : ''}`} onClick={() => aller('decouvrir')}><Sparkles size={17} /> Découvrir</button>
             <div style={{ flex: 1 }} />
             <BasculeTheme />
@@ -322,7 +325,7 @@ export function App() {
               <div className="ligne-espacee" style={{ marginBottom: 18 }}>
                 <div>
                   <h1>{TITRES[page] ?? 'Cockpit'}</h1>
-                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'garage' && page !== 'decouvrir' && (
+                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && (
                     <div className="muet">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · VIN ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
                   {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
@@ -338,7 +341,7 @@ export function App() {
       {suivis && <SuiviImports suivis={suivis} fermer={() => setSuivis(null)} />}
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
-          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Journal et sauvegarde' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}
+          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Journal et sauvegarde' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}
           fermer={() => setRecherche(false)} allerPage={aller} choisirVehicule={setVehiculeId} />
       )}
       <PanneauDocument />

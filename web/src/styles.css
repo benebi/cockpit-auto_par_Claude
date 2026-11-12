@@ -414,3 +414,20 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .raccourcis kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--bord); border-radius: 5px; color: var(--texte-2); background: var(--surface-2); }
 .bandeau-decouvrir { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--accent-doux); border-radius: 12px; margin-bottom: 16px; }
 .bandeau-decouvrir > span { flex: 1; min-width: 0; }
+
+/* Comparaison côte à côte */
+.choix-comparaison { display: flex; flex-wrap: wrap; gap: 8px; }
+.puce-choix { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--bord); background: var(--surface); color: var(--texte); font: inherit; font-size: 13.5px; cursor: pointer; }
+.puce-choix:hover:not(:disabled) { border-color: var(--accent); }
+.puce-choix.actif { border-color: var(--accent); background: var(--accent-doux, var(--surface-2)); color: var(--accent); font-weight: 550; }
+.puce-choix:disabled { opacity: .5; cursor: not-allowed; }
+.tableau.comparaison { min-width: 560px; }
+.tableau.comparaison th[scope="row"], .tableau.comparaison thead th:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; min-width: 170px; max-width: 220px; white-space: normal; color: var(--texte-2); font-weight: 500; font-size: 13px; }
+.tableau.comparaison thead th { vertical-align: top; }
+@media (max-width: 640px) { .tableau.comparaison th[scope="row"], .tableau.comparaison thead th:first-child { min-width: 118px; } .tableau.comparaison { min-width: 0; } }
+.tableau.comparaison tr.groupe th { background: var(--surface-2); color: var(--texte-3); text-transform: uppercase; letter-spacing: .05em; font-size: 11.5px; padding: 6px 10px; position: static; }
+.entete-comparaison { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; cursor: pointer; color: var(--texte); }
+.entete-comparaison:hover strong { color: var(--accent); }
+.plaque.petite { font-size: 11.5px; padding: 1px 6px; }
+.tableau.comparaison td.meilleur { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.badge-plus-bas { display: flex; width: fit-content; align-items: center; gap: 3px; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--accent); }

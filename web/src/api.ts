@@ -315,6 +315,24 @@ export interface VehiculeGarage extends Vehicule {
   budget12Mois: number | null;
 }
 
+export interface LigneComparaison {
+  id: string; marque: string | null; modele: string | null; plaque: string | null; energie: string | null; usage: 'possede' | 'etude';
+  critair: { classe: number | null; nonClasse: boolean } | null;
+  ageAnnees: number | null;
+  kilometrage: { km: number; date: string } | null;
+  kmParAn: number | null;
+  depenses12Mois: number; depensesTotal: number; coutParKm: number | null;
+  consommation: { unite: string; parCent: number } | null;
+  energieParCentKm: number | null;
+  budget12Mois: number | null;
+  coutNetPossession: number | null; coutPossessionParKm: number | null;
+  entretienAVerifier: number; entretienProuve: number; entretienTotal: number;
+  dernierCt: { date: string | null; resultat: string | null } | null;
+  prochaine: { libelle: string; date: string; joursRestants: number } | null;
+  couverture: { couvertes: number; annees: number } | null;
+  nbActions: number;
+}
+
 export interface Achat {
   usage: 'possede' | 'etude';
   annonce: { centimes: number | null; km: number | null; date: string | null } | null;
@@ -373,6 +391,7 @@ export const api = {
   definirUsage: (id: string, usage: 'possede' | 'etude') => post(`/vehicules/${id}/usage`, { usage }),
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
+  comparer: (ids: string[]) => requete<LigneComparaison[]>(`/comparaison?ids=${ids.map(encodeURIComponent).join(',')}`),
   rappels: () => requete<Rappel[]>('/rappels'),
   rechercher: (q: string) => requete<ResultatRecherche[]>(`/recherche?q=${encodeURIComponent(q)}`),
   budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
