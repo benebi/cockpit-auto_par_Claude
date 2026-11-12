@@ -12,7 +12,6 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
   const [d, setD] = useState<Depenses['energie'] | null>(null);
   const [docs, setDocs] = useState<Record<string, string>>({});
   const [an, setAn] = useState<AnalyseEnergie | null>(null);
-  const [tousPleins, setTousPleins] = useState(false);
   useEffect(() => {
     api.analyseEnergie(vehiculeId).then(setAn).catch(() => setAn(null));
     api.depenses(vehiculeId).then((x) => setD(x.energie)).catch(() => setD(null));
@@ -48,9 +47,9 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
         ))}
         <div className="carte kpi"><div className="etiquette">Coût de l'énergie</div><div className="valeur">{d.coutParCentKm !== null ? euros(d.coutParCentKm) : '—'}</div><div className="sous">pour 100 km</div></div>
         {d.totaux.map((t) => (
-          <div key={t.unite} className="carte kpi cache-barre"><div className="etiquette">Total {t.unite === 'kWh' ? 'rechargé' : 'consommé'}</div><div className="valeur">{Math.round(t.quantite).toLocaleString('fr-FR')} {t.unite}</div><div className="sous">{euros(t.centimes, 0)}</div></div>
+          <div key={t.unite} className="carte kpi"><div className="etiquette">Total {t.unite === 'kWh' ? 'rechargé' : 'consommé'}</div><div className="valeur">{Math.round(t.quantite).toLocaleString('fr-FR')} {t.unite}</div><div className="sous">{euros(t.centimes, 0)}</div></div>
         ))}
-        {d.couverture !== null && <div className="carte kpi cache-barre"><div className="etiquette">Couverture des données</div><div className="valeur">{Math.round(d.couverture * 100)} %</div><div className="sous">des kilomètres ont une consommation mesurée</div></div>}
+        {d.couverture !== null && <div className="carte kpi"><div className="etiquette">Couverture des données</div><div className="valeur">{Math.round(d.couverture * 100)} %</div><div className="sous">des kilomètres ont une consommation mesurée</div></div>}
       </div>
 
       <div className="grille g2">
@@ -66,7 +65,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
             </div>
           )}
         </div>
-        <div className="carte cache-barre">
+        <div className="carte">
           <div className="carte-titre"><h2>Prix payé par unité</h2></div>
           <Courbe points={prix} format={(v) => `${v.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`} formatX={(v) => new Date(v).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} couleur="var(--serie-3)" />
           {electrique && <div className="legende" style={{ marginTop: 8 }}>{repartLieux.map(([l, q]) => <span key={l}>{LIEUX[l] ?? l} : {Math.round(q)} kWh</span>)}</div>}
@@ -75,7 +74,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
 
       {an && (
         <div className="grille g2">
-          <div className="carte cache-barre">
+          <div className="carte">
             <div className="carte-titre"><h2>Énergie sur 12 mois</h2><span className="muet petit">{euros(an.parMois.reduce((s, m) => s + m.centimes, 0), 0)}</span></div>
             <BarresEmpilees periodes={an.parMois.map((m) => m.mois)} series={[{ cle: 'energie', libelle: 'Énergie', couleur: couleurCategorie('energie') }]}
               valeurs={(m) => an.parMois.find((x) => x.mois === m)?.centimes ?? 0} format={(v) => euros(v, 0)} hauteur={200}
@@ -117,29 +116,26 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
       )}
 
       <div className="carte">
-        <div className="carte-titre"><h2>Pleins et recharges</h2><span className="muet petit">{d.pleins.length}</span></div>
-        <ul className="liste-lignes">
-          {[...d.pleins].reverse().slice(0, tousPleins ? undefined : 8).map((p) => {
-            const doc = docs[p.assertionId];
-            const corps = (
-              <>
-                <span className="ligne-liste-icone" aria-hidden="true">{p.unite === 'kWh' ? <PlugZap size={17} /> : <Fuel size={17} />}</span>
-                <span className="ligne-liste-corps">
-                  <span className="ligne-liste-titre" style={{ display: 'block' }}>
-                    {p.quantite.toLocaleString('fr-FR')} {p.unite}{!p.complet ? (p.unite === 'kWh' ? ' · partielle' : ' · appoint') : ''}
-                    {inhabituels.has(p.assertionId) && <span className="badge attention" style={{ marginLeft: 6 }}>+{inhabituels.get(p.assertionId)!.ecartPourcent} %</span>}
-                  </span>
-                  <span className="ligne-liste-sous" style={{ display: 'block' }}>
-                    {dateFr(p.date)}{p.km !== null ? ` · ${kmFr(p.km)}` : ''}{p.conso !== null ? ` · ${p.conso.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${p.unite}/100 km` : ''}{p.centimes !== null ? ` · ${(p.centimes / 100 / p.quantite).toLocaleString('fr-FR', { maximumFractionDigits: 3 })} €/${p.unite}` : ''}
-                  </span>
-                </span>
-                <span className="ligne-liste-valeur">{p.centimes !== null ? euros(p.centimes) : '—'}</span>
-              </>
-            );
-            return <li key={p.assertionId}>{doc ? <button className="ligne-liste" onClick={() => ouvrirDocument(doc, p.assertionId)}>{corps}</button> : <div className="ligne-liste">{corps}</div>}</li>;
-          })}
-        </ul>
-        {d.pleins.length > 8 && <button className="bouton discret petit" onClick={() => setTousPleins((x) => !x)} aria-expanded={tousPleins}>{tousPleins ? 'Réduire' : `Voir les ${d.pleins.length} pleins`}</button>}
+        <div className="carte-titre"><h2>Pleins et recharges</h2><span className="muet petit">{d.pleins.length} entrées</span></div>
+        <div className="tableau-defilant">
+          <table className="tableau">
+            <thead><tr><th>Date</th><th>Kilométrage</th><th>Énergie</th><th className="droite">Quantité</th><th className="droite">Montant</th><th className="droite">Prix unitaire</th><th>Type</th><th className="droite">Conso.</th></tr></thead>
+            <tbody>
+              {[...d.pleins].reverse().map((p) => (
+                <tr key={p.assertionId} className={docs[p.assertionId] ? 'cliquable' : ''} tabIndex={docs[p.assertionId] ? 0 : undefined} aria-label={docs[p.assertionId] ? 'Voir la preuve' : undefined} onClick={() => docs[p.assertionId] && ouvrirDocument(docs[p.assertionId]!, p.assertionId)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && docs[p.assertionId]) { e.preventDefault(); ouvrirDocument(docs[p.assertionId]!, p.assertionId); } }}>
+                  <td>{dateFr(p.date)}</td>
+                  <td className="chiffre">{p.km !== null ? kmFr(p.km) : <span className="muet">—</span>}</td>
+                  <td>{p.vecteur === 'electricite' ? 'Électricité' : p.vecteur.charAt(0).toUpperCase() + p.vecteur.slice(1)}{p.lieu && p.unite === 'kWh' ? <span className="muet"> · {LIEUX[p.lieu]}</span> : null}</td>
+                  <td className="droite">{p.quantite.toLocaleString('fr-FR')} {p.unite}</td>
+                  <td className="droite">{p.centimes !== null ? euros(p.centimes) : '—'}</td>
+                  <td className="droite">{p.centimes !== null ? `${(p.centimes / 100 / p.quantite).toLocaleString('fr-FR', { maximumFractionDigits: 3 })} €` : '—'}</td>
+                  <td>{p.complet ? <span className="badge">{p.unite === 'kWh' ? 'Charge complète' : 'Plein'}</span> : <span className="badge">{p.unite === 'kWh' ? 'Partielle' : 'Appoint'}</span>}</td>
+                  <td className="droite">{p.conso !== null ? `${p.conso.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}` : ''}{inhabituels.has(p.assertionId) && <span className="badge attention" style={{ marginLeft: 6 }}>+{inhabituels.get(p.assertionId)!.ecartPourcent} %</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

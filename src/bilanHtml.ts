@@ -53,7 +53,7 @@ export function bilanHtml(b: VueBilan, libelles: Record<string, string>, vehicul
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bilan ${b.annee} : ${titre}</title>
 <style>${STYLE_DOCUMENT}${STYLE_BILAN}</style></head><body>
 <header><div><div class="sur">Bilan de l'année</div><h1>${b.annee}${b.enCours ? '<span class="en-cours">année en cours : totaux partiels</span>' : ''}</h1></div><div><strong>${e(vehicule.titre)}</strong>${vehicule.plaque ? ` <span class="plaque">${e(vehicule.plaque)}</span>` : ''}</div></header>
-<p class="consigne">Pour l'enregistrer en PDF ou l'imprimer : sur iPhone, bouton Partager puis « Imprimer » ; sur Android, menu ⋮ puis « Partager » ou « Imprimer » ; sur ordinateur, Ctrl+P (⌘P sur Mac).</p>
+<p class="consigne">Pour l'imprimer ou l'enregistrer en PDF : Fichier &gt; Imprimer (Ctrl+P ou ⌘P).</p>
 <div class="kpis">${kpis}</div>
 <h2>Dépenses par poste</h2>
 <table><tr><th>Poste</th><th class="montant">${b.annee}</th><th class="montant">${b.annee - 1}</th><th class="montant">Écart</th><th><span class="vide">Barres : ${b.annee} puis ${b.annee - 1}</span></th></tr>${categories}</table>

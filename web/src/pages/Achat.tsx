@@ -16,7 +16,7 @@ function Comparaison({ candidats, actif, choisir }: { candidats: Candidat[]; act
   return (
     <div className="carte">
       <div className="carte-titre"><h2><Search size={16} /> Véhicules à l'étude</h2><span className="muet petit">{candidats.length} annonce{candidats.length > 1 ? 's' : ''}</span></div>
-      <div className="tableau-defilant" tabIndex={0} role="region" aria-label="Véhicules à l’étude (le tableau défile horizontalement)">
+      <div className="tableau-defilant">
         <table className="tableau">
           <thead>
             <tr><th>Véhicule</th><th>Prix demandé</th><th>Km annoncé / documenté</th><th>Travaux chiffrés</th><th>Coût total</th><th>À éclaircir</th><th>Questions</th><th>Années couvertes</th></tr>

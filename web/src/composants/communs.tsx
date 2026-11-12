@@ -1,6 +1,7 @@
 import { AlertTriangle, BadgeCheck, CircleDollarSign, Database, FileQuestion, Info, Scale, ShieldAlert, Sparkles } from 'lucide-react';
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { Action } from '../api';
+import { useRetourFerme } from '../calques';
 
 export const LIBELLES_NATURE: Record<string, string> = {
   releve: 'Relevé sur document',
@@ -68,19 +69,28 @@ const FOCALISABLES = 'a[href], button:not([disabled]), input:not([disabled]), se
 /**
  * Comportement de boîte de dialogue au clavier : focus placé dans la boîte à l'ouverture, Tab qui reste à l'intérieur,
  * Échap pour fermer (si `fermer` est fourni), et retour du focus à l'élément d'origine à la fermeture.
+ * Le bouton Retour du téléphone ferme aussi la boîte (si `fermer` est fourni) au lieu de changer de page.
+ * Boîtes empilées (« Voir les preuves » au-dessus du suivi d'import) : seule celle du dessus réagit au clavier.
  */
+const pileDialogues: object[] = [];
+
 export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, fermer?: () => void, focusInitial = true) {
+  useRetourFerme(actif, fermer);
+  const rappel = useRef(fermer);
+  rappel.current = fermer;
   useEffect(() => {
     if (!actif) return;
+    const jeton = {};
+    pileDialogues.push(jeton);
     const origine = document.activeElement as HTMLElement | null;
     const boite = ref.current;
     if (focusInitial && boite && !boite.contains(document.activeElement)) {
-      // Une feuille de saisie s'ouvre sur son champ (clavier prêt), pas sur « Fermer ».
-      const premier = boite.querySelector<HTMLElement>('[data-focus-initial], input:not([type=hidden]):not([type=file]):not([disabled]), textarea:not([disabled])') ?? boite.querySelector<HTMLElement>(FOCALISABLES);
+      const premier = boite.querySelector<HTMLElement>(FOCALISABLES);
       (premier ?? boite).focus();
     }
     const clavier = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && fermer) { e.preventDefault(); fermer(); return; }
+      if (pileDialogues[pileDialogues.length - 1] !== jeton) return;
+      if (e.key === 'Escape' && rappel.current) { e.preventDefault(); rappel.current(); return; }
       if (e.key !== 'Tab' || !ref.current) return;
       const elts = [...ref.current.querySelectorAll<HTMLElement>(FOCALISABLES)].filter((x) => x.offsetParent !== null);
       if (!elts.length) return;
@@ -92,7 +102,9 @@ export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, 
     document.addEventListener('keydown', clavier);
     return () => {
       document.removeEventListener('keydown', clavier);
+      const i = pileDialogues.indexOf(jeton);
+      if (i >= 0) pileDialogues.splice(i, 1);
       if (origine && document.contains(origine)) origine.focus();
     };
-  }, [actif, fermer, ref, focusInitial]);
+  }, [actif, ref, focusInitial]);
 }

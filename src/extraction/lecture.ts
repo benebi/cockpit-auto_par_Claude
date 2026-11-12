@@ -8,8 +8,7 @@ import type { PageOcr } from './ocrCommun.js';
  */
 export interface Lecteur {
   pdf(octets: Uint8Array): Promise<string[]>;
-  /** `redressee` : photo déjà recadrée et redressée par l'interface, à lire telle quelle (le redressement ne se fait qu'une fois). */
-  ocr(image: Uint8Array, options?: { redressee?: boolean }): Promise<PageOcr>;
+  ocr(image: Uint8Array): Promise<PageOcr>;
 }
 
 export interface FichierLu {
@@ -24,7 +23,7 @@ export interface FichierLu {
 const MIME: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 /** Lit un fichier déjà en mémoire (import depuis l'interface). */
-export async function lireOctets(nom: string, octets: Uint8Array, lecteur: Lecteur, options: { redressee?: boolean } = {}): Promise<FichierLu> {
+export async function lireOctets(nom: string, octets: Uint8Array, lecteur: Lecteur): Promise<FichierLu> {
   const ext = extension(nom);
   if (ext === '.pdf') {
     const pages = await lecteur.pdf(octets);
@@ -37,7 +36,7 @@ export async function lireOctets(nom: string, octets: Uint8Array, lecteur: Lecte
     return { octets, typeMime: ext === '.csv' ? 'text/csv' : 'text/plain', pages: new TextDecoder().decode(octets).split('\f'), methode: 'texte_pdf' };
   }
   if (MIME[ext]) {
-    const page = await lecteur.ocr(octets, options.redressee ? { redressee: true } : undefined);
+    const page = await lecteur.ocr(octets);
     return { octets, typeMime: MIME[ext]!, pages: [page.texte], mots: [page.mots], confianceOcr: page.confiance, methode: 'ocr' };
   }
   throw new FormatNonPrisEnCharge(`Format non pris en charge : ${ext || 'sans extension'} (formats acceptés : PDF, JPG, PNG, WEBP, TXT, CSV).`);

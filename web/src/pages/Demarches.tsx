@@ -67,12 +67,9 @@ function Etape({ vehiculeId, demarche, e, n, documents }: { vehiculeId: string; 
               </>
             )}
             {e.statut === 'a_faire' && (
-              <button className="bouton discret petit" aria-describedby={`aide-fait-${e.id}`} onClick={async () => { await api.agirDemarche(vehiculeId, demarche.id, 'declarer', e.id); rafraichir(); }}>
+              <button className="bouton discret petit" title="Sans document, l'étape reste « non prouvée »" onClick={async () => { await api.agirDemarche(vehiculeId, demarche.id, 'declarer', e.id); rafraichir(); }}>
                 Je l'ai fait
               </button>
-            )}
-            {e.statut === 'a_faire' && (
-              <span id={`aide-fait-${e.id}`} className="petit muet" style={{ flexBasis: '100%' }}>« Je l'ai fait » sans document : l'étape reste « non prouvée ».</span>
             )}
             {e.lots.length > 0 && <button className="bouton discret petit" onClick={annuler}><Undo2 size={13} /> Annuler</button>}
           </div>
@@ -93,7 +90,6 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
   const { version, rafraichir, notifier } = useApp();
   const [liste, setListe] = useState<Demarche[] | null>(null);
   const [documents, setDocuments] = useState<DocumentResume[]>([]);
-  const [arret, setArret] = useState<string | null>(null);
   useEffect(() => {
     api.demarches(vehiculeId).then(setListe).catch(() => setListe([]));
     api.dossier(vehiculeId).then((d) => setDocuments(d.filter((x) => x.etat !== 'annule' && x.type !== 'texte_libre'))).catch(() => setDocuments([]));
@@ -122,16 +118,9 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
               <div className="ligne">
                 {d.close && <span className="badge ok"><BadgeCheck size={12} /> Close, preuves à l'appui</span>}
                 <a className="bouton discret petit" href={d.lien} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Fiche officielle</a>
-                {arret !== d.id && <button className="bouton discret petit" onClick={() => setArret(d.id)}><Undo2 size={13} aria-hidden="true" /> Arrêter la démarche</button>}
+                <button className="bouton discret petit" title="Annuler la démarche" onClick={async () => { await api.annulerLot(d.ouverte!.lotId); notifier({ type: 'ok', titre: 'Démarche arrêtée' }); rafraichir(); }}><Undo2 size={13} /></button>
               </div>
             </div>
-            {arret === d.id && (
-              <div className="ligne" role="group" aria-label="Confirmer l'arrêt de la démarche" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-                <span className="petit second" style={{ flexBasis: '100%' }}>La démarche et ses étapes déclarées sont retirées du suivi. Le journal garde la trace.</span>
-                <button className="bouton petit danger" autoFocus onClick={async () => { await api.annulerLot(d.ouverte!.lotId); setArret(null); notifier({ type: 'ok', titre: 'Démarche arrêtée' }); rafraichir(); }}>Oui, arrêter</button>
-                <button className="bouton petit" onClick={() => setArret(null)}>Continuer la démarche</button>
-              </div>
-            )}
             <div className="jauge" style={{ marginTop: 0, marginBottom: 12 }}><div className="jauge-remplie" style={{ width: `${pct}%` }} /></div>
             <ol className="etapes">
               {d.etapes.map((e, i) => <Etape key={e.id} vehiculeId={vehiculeId} demarche={d} e={e} n={i + 1} documents={documents} />)}

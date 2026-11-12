@@ -32,11 +32,19 @@ export async function verifierEcheances() {
   try { etat = JSON.parse(lire(CLE_ETAT) ?? '{}') as EtatNotifications; } catch { etat = {}; }
   const r = aNotifier(await api.rappels(30), etat);
   ecrire(CLE_ETAT, JSON.stringify(r.etat));
-  const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+  // Chrome Android et iOS refusent « new Notification() » (TypeError « Illegal constructor ») : seul le service
+  // worker peut montrer une notification. On l'attend quelques secondes s'il s'active encore.
+  const sw = 'serviceWorker' in navigator
+    ? await Promise.race([navigator.serviceWorker.ready, new Promise<undefined>((ok) => setTimeout(() => ok(undefined), 3000))]).catch(() => undefined)
+    : undefined;
   for (const n of r.notifications) {
     const options: NotificationOptions = { body: n.corps, tag: n.cle, icon: '/icone-192.png', data: { url: '/#/agenda' } };
-    if (sw) await sw.showNotification(n.titre, options);
-    else new Notification(n.titre, options).onclick = () => { window.focus(); location.hash = '#/agenda'; };
+    try {
+      if (sw) await sw.showNotification(n.titre, options);
+      else new Notification(n.titre, options).onclick = () => { window.focus(); location.hash = '#/agenda'; };
+    } catch (e) {
+      console.warn('Notification non affichée', e);
+    }
   }
 }
 

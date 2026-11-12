@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Archive, ChevronDown, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Trash2, Upload, FolderOpen } from 'lucide-react';
-import { api, APPAREIL, dateFr, enDemo, LOCAL, type ControleDossier, type DocumentResume } from '../api';
+import { AlertTriangle, Archive, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Trash2, Upload, FolderOpen } from 'lucide-react';
+import { api, APPAREIL, dateFr, enDemo, type ControleDossier, type DocumentResume } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
@@ -16,70 +16,60 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
     api.controle(vehiculeId).then(setControle).catch(() => setControle(null));
   }, [vehiculeId, version]);
   if (!docs) return <div className="vide">Chargement…</div>;
-  const tactile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const groupes = [...new Set(docs.map((d) => d.type))];
 
   return (
     <div className="pile">
-      <div className="carte" style={{ paddingTop: 8, paddingBottom: 8 }}>
-        <ul className="liste-lignes">
-          <li>
-            <a className="ligne-liste lien-ligne" href={`/api/vehicules/${vehiculeId}/export?mode=vendeur`}>
-              <span className="ligne-liste-icone" aria-hidden="true"><EyeOff size={17} /></span>
-              <span className="ligne-liste-corps">
-                <span className="ligne-liste-titre" style={{ display: 'block' }}>Dossier pour un acheteur</span>
-                <span className="ligne-liste-sous" style={{ display: 'block' }}>Historique technique sans vos données personnelles (nom, adresse, VIN complet, paiements)</span>
-              </span>
-              <Download size={17} aria-hidden="true" />
-            </a>
-          </li>
-          <li>
-            <a className="ligne-liste lien-ligne" href={`/api/vehicules/${vehiculeId}/export?mode=complet`}>
-              <span className="ligne-liste-icone" aria-hidden="true"><Archive size={17} /></span>
-              <span className="ligne-liste-corps">
-                <span className="ligne-liste-titre" style={{ display: 'block' }}>Copie complète</span>
-                <span className="ligne-liste-sous" style={{ display: 'block' }}>Tous les originaux et les données, dans un fichier ZIP</span>
-              </span>
-              <Download size={17} aria-hidden="true" />
-            </a>
-          </li>
-        </ul>
+      <div className="grille g3">
+        <div className="carte">
+          <div className="carte-titre"><h2><Archive size={16} /> Export complet</h2></div>
+          <p className="second" style={{ marginTop: 0 }}>Tout le dossier : originaux, faits prouvés (JSON), kilométrages et dépenses (CSV), rapport imprimable et manifest d'empreintes SHA-256.</p>
+          <a className="bouton primaire" href={`/api/vehicules/${vehiculeId}/export?mode=complet`}><Download size={14} /> Télécharger (ZIP)</a>
+        </div>
+        <div className="carte">
+          <div className="carte-titre"><h2><ShieldCheck size={16} /> Dossier vendeur</h2></div>
+          <p className="second" style={{ marginTop: 0 }}>Historique technique pour un acheteur, sans vos données personnelles.</p>
+          <ul className="petit second" style={{ margin: '0 0 12px', paddingLeft: 18 }}>
+            <li>Nom du titulaire et carte grise exclus</li>
+            <li>VIN partiel, mention « acquittée » et paiements exclus</li>
+            <li>Originaux caviardés : nom, adresse, VIN et coordonnées masqués</li>
+          </ul>
+          <a className="bouton" href={`/api/vehicules/${vehiculeId}/export?mode=vendeur`}><EyeOff size={14} /> Télécharger le dossier vendeur</a>
+        </div>
+        <div className="carte">
+          <div className="carte-titre"><h2><FolderLock size={16} /> Coffre local</h2></div>
+          <p className="second" style={{ marginTop: 0 }}>{docs.length} document{docs.length > 1 ? 's' : ''}. Les originaux ne sont jamais modifiés ; ils restent sur {APPAREIL}, nommés par leur empreinte.</p>
+          <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="bouton" onClick={importer}><Upload size={14} /> Ajouter des documents</button>
+            <button className="bouton" onClick={importerDossier} title="Tous les PDF, photos et CSV d'un dossier et de ses sous-dossiers"><FolderOpen size={14} /> Importer un dossier</button>
+          </div>
+        </div>
       </div>
 
-      {!LOCAL && <CartePartage vehiculeId={vehiculeId} />}
+      <CartePartage vehiculeId={vehiculeId} />
 
       {controle && <CarteControle controle={controle} />}
 
-      {!docs.length && <Vide titre="Aucun document pour l’instant" texte="Photographiez la carte grise, une facture ou un contrôle technique avec le bouton +." />}
-      {docs.length > 0 && (
-        <div className="carte" style={{ paddingTop: 10 }}>
-          <div className="carte-titre"><h2><FolderLock size={16} /> {docs.length} document{docs.length > 1 ? 's' : ''}</h2>
-            {!tactile && <button className="bouton discret petit" onClick={importerDossier} title="Tous les PDF, photos et CSV d'un dossier et de ses sous-dossiers"><FolderOpen size={14} /> Importer un dossier</button>}
+      {!docs.length && <Vide titre="Le coffre est vide" texte="Glissez une carte grise, une facture ou un procès-verbal de contrôle technique n'importe où dans la fenêtre." />}
+      {groupes.map((g) => (
+        <div key={g} className="carte">
+          <div className="carte-titre"><h2>{libelleType(g)}</h2><span className="muet petit">{docs.filter((d) => d.type === g).length}</span></div>
+          <div className="grille g3" style={{ gap: 10 }}>
+            {docs.filter((d) => d.type === g).map((d) => (
+              <button key={d.id} className="carte" style={{ textAlign: 'left', cursor: 'pointer', padding: 14, boxShadow: 'none' }} onClick={() => ouvrirDocument(d.id)}>
+                <div className="ligne">{d.typeMime.startsWith('image') || d.ocr !== null ? <FileImage size={18} /> : <FileText size={18} />}<strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.nom}</strong></div>
+                <div className="muet petit" style={{ marginTop: 6 }}>Ajouté le {dateFr(d.recuLe)} · {d.nbInformations} information{d.nbInformations > 1 ? 's' : ''}</div>
+                <div className="ligne" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+                  {d.etat === 'en_attente' && <span className="badge attention">En attente</span>}
+                  {d.etat === 'annule' && <span className="badge">Annulé</span>}
+                  {d.ocr !== null && <span className="badge">Lecture optique {Math.round(d.ocr * 100)} %</span>}
+                  {d.sensible && <span className="badge danger">Sensible : exclu du dossier vendeur</span>}
+                </div>
+              </button>
+            ))}
           </div>
-          {groupes.map((g) => (
-            <section key={g}>
-              <h3 className="titre-mois">{libelleType(g)} · {docs.filter((d) => d.type === g).length}</h3>
-              <ul className="liste-lignes">
-                {docs.filter((d) => d.type === g).map((d) => (
-                  <li key={d.id}>
-                    <button className="ligne-liste" onClick={() => ouvrirDocument(d.id)}>
-                      <span className="ligne-liste-icone" aria-hidden="true">{d.typeMime.startsWith('image') || d.ocr !== null ? <FileImage size={17} /> : <FileText size={17} />}</span>
-                      <span className="ligne-liste-corps">
-                        <span className="ligne-liste-titre" style={{ display: 'block', whiteSpace: 'nowrap' }}>{d.nom}</span>
-                        <span className="ligne-liste-sous" style={{ display: 'block' }}>
-                          {dateFr(d.recuLe)} · {d.nbInformations} information{d.nbInformations > 1 ? 's' : ''}
-                          {d.etat === 'en_attente' ? ' · à valider' : d.etat === 'annule' ? ' · ignoré' : ''}{d.sensible ? ' · exclu du dossier acheteur' : ''}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          <p className="muet petit" style={{ margin: '10px 0 0' }}>Les originaux ne sont jamais modifiés et restent sur {APPAREIL}.</p>
         </div>
-      )}
+      ))}
 
       <CarteSuppression vehiculeId={vehiculeId} nbDocuments={docs.length} />
     </div>
@@ -96,14 +86,14 @@ function CarteSuppression({ vehiculeId, nbDocuments }: { vehiculeId: string; nbD
     }).catch(() => undefined);
   }, [vehiculeId]);
   return (
-    <details className="carte repli zone-danger">
-      <summary><span className="ligne" style={{ gap: 8 }}><Trash2 size={16} /> Supprimer ce véhicule</span><ChevronDown size={18} aria-hidden="true" /></summary>
+    <div className="carte zone-danger">
+      <div className="carte-titre"><h2><Trash2 size={16} /> Supprimer ce véhicule</h2></div>
       <p className="second" style={{ marginTop: 0 }}>
         Ses {nbDocuments} document{nbDocuments > 1 ? 's' : ''} sont effacés définitivement de {APPAREIL} : originaux, texte lu, informations extraites et notes. Une vérification confirme ensuite qu'il n'en reste aucune trace.
       </p>
       <button className="bouton danger-plein" onClick={() => setOuvert(true)}><Trash2 size={14} /> Supprimer ce véhicule…</button>
       {ouvert && <FeuilleSuppression vehicule={{ id: vehiculeId, nom, demo: enDemo() }} fermer={() => setOuvert(false)} apres={() => { window.location.hash = '/garage'; }} />}
-    </details>
+    </div>
   );
 }
 
@@ -125,15 +115,14 @@ function CarteControle({ controle }: { controle: ControleDossier }) {
         <span className={`badge ${attention ? 'attention' : 'ok'}`}>{attention ? `${attention} point${attention > 1 ? 's' : ''} à éclaircir` : 'Aucune incohérence détectée'}</span>
       </div>
       <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', alignItems: 'start' }}>
-        <details className="repli" open={attention > 0}>
-          <summary><span className="petit">{attention ? 'Voir les points' : `Voir les ${controle.points.length} vérifications`}</span><ChevronDown size={16} aria-hidden="true" /></summary>
+        <div>
           {[...controle.points].sort((a, b) => ordre[a.niveau] - ordre[b.niveau]).map((p) => (
             <div key={p.id} className="point-controle">
               {ICONES[p.niveau]}
               <div><strong>{p.titre}</strong><div className="petit second">{p.detail}</div></div>
             </div>
           ))}
-        </details>
+        </div>
         <div>
           {c && (
             <>

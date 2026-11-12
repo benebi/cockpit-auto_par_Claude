@@ -39,9 +39,6 @@ describe('routes sans serveur (version téléphone)', () => {
     const app = appMemoire();
     const imp = await traiterApi(app, { ...requete('POST', '/api/import', new TextEncoder().encode(CG), { 'x-cockpit': '1', 'x-nom-fichier': 'cg.txt' }) });
     expect(imp.statut).toBe(200);
-    // L'instantané automatique est pris après la réponse, jamais pendant.
-    expect(app.instantanes.lister().length).toBe(0);
-    await new Promise((ok) => setTimeout(ok, 5));
     const { vehiculeId, documentId } = lire(imp);
     expect((await traiterApi(app, requete('POST', `/api/vehicules/${vehiculeId}/confirmer`))).statut).toBe(200);
     const liste = lire(await traiterApi(app, requete('GET', '/api/vehicules')));
@@ -65,16 +62,5 @@ describe('routes sans serveur (version téléphone)', () => {
     expect((await traiterApi(app, requete('POST', '/api/demo'))).statut).toBe(200);
     expect(lire(await traiterApi(app, requete('GET', '/api/vehicules'))).vehicules.length).toBe(3);
     expect((await traiterApi(app, requete('POST', '/api/demo'))).statut).toBe(400);
-  });
-
-  it('la démo se charge encore après un document retiré ou un véhicule supprimé (retour à l’accueil vide)', async () => {
-    const app = appMemoire();
-    const imp = lire(await traiterApi(app, requete('POST', '/api/import', new TextEncoder().encode(CG), { 'x-cockpit': '1', 'x-nom-fichier': 'cg.txt' })));
-    expect(app.vehicules().length).toBe(1);
-    app.supprimerVehicule(app.vehicules()[0]!.id);
-    expect(app.estVide()).toBe(false);
-    expect((await traiterApi(app, requete('POST', '/api/demo'))).statut).toBe(200);
-    expect(app.vehicules().length).toBe(3);
-    expect(imp).toBeTruthy();
   });
 });

@@ -1,167 +1,68 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArchiveRestore, ChevronDown, DatabaseBackup, Download, Eye, EyeOff, History, KeyRound, Loader2, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArchiveRestore, ChevronDown, DatabaseBackup, Download, History, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, APPAREIL, dateFr, LOCAL, type Instantane } from '../api';
 import { useApp } from '../contexte';
-import { Feuille } from './Feuilles';
-import {
-  chiffrerSauvegarde, dechiffrerSauvegarde, estChiffree, EXTENSION_CHIFFREE, LONGUEUR_MIN_MOT_DE_PASSE, MotDePasseIncorrect, problemeMotDePasse,
-} from '../../../src/chiffrement';
+import { EVENEMENT_FICHIER_PRODUIT } from '../telechargement';
+import { demanderProtection, etatProtection, surProtection, type EtatProtection } from '../protection';
 
-type Restauration = { nbEntrees: number; nbFichiers: number; creeLe: string };
-
-/** Champ mot de passe avec bouton « afficher » (taper sans voir est pénible sur un téléphone). */
-function ChampMotDePasse({ libelle, valeur, changer, nouveau, autoFocus, id }: { libelle: string; valeur: string; changer: (v: string) => void; nouveau?: boolean; autoFocus?: boolean; id: string }) {
-  const [visible, setVisible] = useState(false);
+/**
+ * Protection des données contre l'effacement par le navigateur, dite telle qu'elle est (version téléphone) :
+ * stockage persistant accordé ou non, règle des 7 jours de Safari hors écran d'accueil, navigation privée.
+ */
+export function EtatProtectionDonnees() {
+  const [etat, setEtat] = useState<EtatProtection | null>(null);
+  const [demande, setDemande] = useState(false);
+  const [refus, setRefus] = useState(false);
+  useEffect(() => {
+    const lire = () => { void etatProtection().then(setEtat).catch(() => setEtat(null)); };
+    lire();
+    return surProtection(lire);
+  }, []);
+  if (!etat) return null;
+  const ios7jours = etat.ios && !etat.installee;
+  const protege = etat.persiste === true && !ios7jours && !etat.espaceReduit;
+  const mo = (o: number) => `${Math.max(1, Math.round(o / 1_048_576)).toLocaleString('fr-FR')} Mo`;
   return (
-    <label className="champ-etiquete champ-mdp" htmlFor={id}>{libelle}
-      <span className="champ-mdp-ligne">
-        <input id={id} className="champ" type={visible ? 'text' : 'password'} autoComplete={nouveau ? 'new-password' : 'current-password'} autoCapitalize="off" autoCorrect="off" spellCheck={false}
-          autoFocus={autoFocus} value={valeur} onChange={(e) => changer(e.target.value)} />
-        <button type="button" className="bouton discret" onClick={() => setVisible(!visible)} aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} aria-pressed={visible}>
-          {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-        </button>
-      </span>
-    </label>
+    <div className={`protection-donnees ${protege ? 'ok' : 'alerte'}`} role="status" data-persiste={String(etat.persiste)}>
+      <strong className="ligne" style={{ gap: 6 }}>
+        {protege ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}
+        {protege ? 'Données protégées sur cet appareil' : 'Données non protégées contre l’effacement'}
+      </strong>
+      {etat.persiste === true && <p>Le navigateur s’est engagé à ne pas les effacer pour faire de la place.</p>}
+      {etat.persiste === false && <p>Le navigateur peut les effacer s’il manque de place sur l’appareil. Il accorde en général la protection une fois l’application installée.</p>}
+      {etat.persiste === null && <p>Ce navigateur ne dit pas s’il peut les effacer pour faire de la place.</p>}
+      {ios7jours && <p><strong>Sur iPhone et iPad, dans Safari :</strong> tout est effacé après 7 jours sans ouvrir l’application. Ajoutez-la à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil ») et ouvrez-la depuis son icône.</p>}
+      {etat.espaceReduit && <p>Très peu d’espace disponible : c’est sans doute une fenêtre de navigation privée, dont tout disparaît à la fermeture.</p>}
+      {etat.usage !== null && etat.quota !== null && <p className="petit second">{mo(etat.usage)} utilisés sur {mo(etat.quota)} disponibles pour l’application.</p>}
+      {etat.persiste === false && (
+        <button className="bouton petit" disabled={demande} onClick={() => { setDemande(true); setRefus(false); void demanderProtection().then((ok) => setRefus(!ok)).finally(() => setDemande(false)); }}>Demander la protection</button>
+      )}
+      {refus && <p className="petit" role="status">Le navigateur n’a pas accordé la protection pour l’instant. Il l’accorde en général une fois l’application installée ou ouverte régulièrement.</p>}
+      {!protege && <p className="petit second">Dans tous les cas, une sauvegarde rangée ailleurs reste la seule protection contre la perte du téléphone.</p>}
+    </div>
   );
 }
 
-/** Feuille qui demande le mot de passe d'une sauvegarde protégée, puis la restaure. */
-function FeuilleOuvrir({ octets, fermer, reussi }: { octets: Uint8Array; fermer: () => void; reussi: (r: Restauration) => void }) {
-  const { notifier } = useApp();
-  const [mdp, setMdp] = useState('');
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [enCours, setEnCours] = useState(false);
-  const valider = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!mdp || enCours) return;
-    setEnCours(true);
-    setErreur(null);
-    let zip: Uint8Array;
-    try {
-      zip = await dechiffrerSauvegarde(octets, mdp);
-    } catch (err) {
-      setEnCours(false);
-      setErreur(err instanceof MotDePasseIncorrect ? err.message : (err as Error).message);
-      return;
-    }
-    try {
-      reussi(await api.restaurer(new Blob([zip as BlobPart], { type: 'application/zip' })));
-    } catch (err) {
-      notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as Error).message });
-    }
-    fermer();
-  };
-  return (
-    <Feuille titre="Sauvegarde protégée" fermer={fermer}>
-      <form className="feuille-formulaire" onSubmit={(e) => void valider(e)}>
-        <p className="second feuille-aide">Cette sauvegarde est protégée par un mot de passe. Saisissez celui choisi au moment de l’enregistrer.</p>
-        <ChampMotDePasse id="mdp-ouvrir" libelle="Mot de passe" valeur={mdp} changer={(v) => { setMdp(v); setErreur(null); }} autoFocus />
-        {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
-        <button type="submit" className="bouton primaire feuille-bouton" disabled={!mdp || enCours}>
-          {enCours ? <><Loader2 size={18} className="tourne" /> Ouverture…</> : <><ArchiveRestore size={18} /> Ouvrir et restaurer</>}
-        </button>
-        <button type="button" className="bouton feuille-bouton" onClick={fermer}>Annuler</button>
-      </form>
-    </Feuille>
-  );
-}
-
-/** Bouton de restauration d'une sauvegarde complète (espace vide uniquement), protégée ou non. */
+/** Bouton de restauration d'une sauvegarde complète (espace vide uniquement). */
 export function BoutonRestaurer() {
   const { rafraichir, notifier } = useApp();
   const entree = useRef<HTMLInputElement>(null);
-  const [protegee, setProtegee] = useState<Uint8Array | null>(null);
-  const reussi = (r: Restauration) => {
-    notifier({ type: 'ok', titre: 'Sauvegarde restaurée', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées du journal et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });
-    rafraichir();
-  };
   return (
     <>
-      <input ref={entree} type="file" hidden accept={`.zip,${EXTENSION_CHIFFREE},application/zip,application/x-zip-compressed,application/octet-stream`} onChange={async (e) => {
+      <input ref={entree} type="file" hidden accept=".zip,application/zip" onChange={async (e) => {
         const f = e.target.files?.[0];
         e.target.value = '';
         if (!f) return;
-        // Taille contrôlée avant toute lecture du fichier en mémoire.
-        if (f.size > 1024 * 1024 * 1024) {
-          notifier({ type: 'danger', titre: 'Restauration refusée', texte: 'Sauvegarde trop volumineuse (1 Go maximum).' });
-          return;
-        }
         try {
-          const debut = new Uint8Array(await f.slice(0, 32).arrayBuffer());
-          if (estChiffree(debut)) {
-            setProtegee(new Uint8Array(await f.arrayBuffer()));
-            return;
-          }
-          reussi(await api.restaurer(f));
+          const r = await api.restaurer(f);
+          notifier({ type: 'ok', titre: 'Sauvegarde restaurée', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées du journal et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });
+          rafraichir();
         } catch (err) {
           notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as Error).message });
         }
       }} />
       <button className="bouton discret" onClick={() => entree.current?.click()}><ArchiveRestore size={15} /> Restaurer une sauvegarde</button>
-      {protegee && <FeuilleOuvrir octets={protegee} fermer={() => setProtegee(null)} reussi={reussi} />}
     </>
-  );
-}
-
-/** Propose le fichier à l'utilisateur (téléchargement ; sur téléphone, « Enregistrer dans Fichiers »). */
-function telecharger(octets: Uint8Array, nom: string) {
-  const url = URL.createObjectURL(new Blob([octets as BlobPart], { type: 'application/octet-stream' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nom;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-/** Feuille de choix du mot de passe, puis enregistrement de la sauvegarde chiffrée. */
-function FeuilleProteger({ fermer, fait }: { fermer: () => void; fait: () => void }) {
-  const { notifier } = useApp();
-  const [mdp, setMdp] = useState('');
-  const [confirmation, setConfirmation] = useState('');
-  const [compris, setCompris] = useState(false);
-  const [tente, setTente] = useState(false);
-  const [enCours, setEnCours] = useState(false);
-  const probleme = problemeMotDePasse(mdp, confirmation);
-  const valider = async (e: FormEvent) => {
-    e.preventDefault();
-    setTente(true);
-    if (probleme || !compris || enCours) return;
-    setEnCours(true);
-    try {
-      const { zip, aujourdhui } = await api.sauvegardeBrute();
-      telecharger(await chiffrerSauvegarde(zip, mdp), `cockpit-sauvegarde-${aujourdhui}-protegee${EXTENSION_CHIFFREE}`);
-      fait();
-      notifier({ type: 'ok', titre: 'Sauvegarde protégée enregistrée', texte: 'Gardez le mot de passe en lieu sûr : il sera demandé pour la restaurer.' });
-      fermer();
-    } catch (err) {
-      setEnCours(false);
-      notifier({ type: 'danger', titre: 'Sauvegarde impossible', texte: (err as Error).message });
-    }
-  };
-  return (
-    <Feuille titre="Protéger par un mot de passe" fermer={fermer}>
-      <form className="feuille-formulaire" onSubmit={(e) => void valider(e)}>
-        <p className="second feuille-aide">Le fichier sera chiffré sur {APPAREIL} : sans le mot de passe, personne ne peut lire vos documents, même si le fichier circule par e-mail ou sur un drive.</p>
-        <ChampMotDePasse id="mdp-nouveau" libelle={`Mot de passe (${LONGUEUR_MIN_MOT_DE_PASSE} caractères minimum)`} valeur={mdp} changer={setMdp} nouveau autoFocus />
-        <ChampMotDePasse id="mdp-confirmation" libelle="Le même, encore une fois" valeur={confirmation} changer={setConfirmation} nouveau />
-        {tente && probleme && <p className="erreur-champ" role="alert">{probleme}</p>}
-        <div className="encart-attention"><TriangleAlert size={18} aria-hidden="true" />
-          <span><strong>Un mot de passe oublié ne se récupère pas.</strong> Il n’est enregistré nulle part : ni sur {APPAREIL}, ni chez nous. Sans lui, la sauvegarde est définitivement illisible.</span>
-        </div>
-        <label className="case-a-cocher">
-          <input type="checkbox" checked={compris} onChange={(e) => setCompris(e.target.checked)} />
-          <span>J’ai noté mon mot de passe en lieu sûr</span>
-        </label>
-        {tente && !compris && !probleme && <p className="erreur-champ" role="alert">Cochez la case pour confirmer que vous avez noté le mot de passe.</p>}
-        <button type="submit" className="bouton primaire feuille-bouton" disabled={enCours}>
-          {enCours ? <><Loader2 size={18} className="tourne" /> Chiffrement…</> : <><KeyRound size={18} /> Enregistrer la sauvegarde protégée</>}
-        </button>
-        <button type="button" className="bouton feuille-bouton" onClick={fermer}>Annuler</button>
-      </form>
-    </Feuille>
   );
 }
 
@@ -178,25 +79,30 @@ function etatSauvegarde(iso: string | null): { texte: string; alerte: boolean } 
 /** Sauvegarde complète en un geste, avec la date de la dernière (mémorisée sur cet appareil). */
 export function CarteSauvegarde() {
   const [derniere, setDerniere] = useState(lireDerniere);
-  const [proteger, setProteger] = useState(false);
   const etat = etatSauvegarde(derniere);
   const noter = () => {
     const maintenant = new Date().toISOString();
     try { localStorage.setItem(CLE_DERNIERE, maintenant); } catch { /* stockage indisponible */ }
     setDerniere(maintenant);
   };
+  // Téléphone : la date n'est notée qu'une fois le fichier réellement produit (voir telechargement.ts).
+  useEffect(() => {
+    if (!LOCAL) return;
+    const surFichier = (e: Event) => { if ((e as CustomEvent<{ chemin: string }>).detail?.chemin === '/api/sauvegarde') noter(); };
+    window.addEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
+    return () => window.removeEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
+  }, []);
   return (
     <div className="carte carte-sauvegarde">
       <span className={`sauvegarde-icone ${etat.alerte ? 'alerte' : ''}`} aria-hidden="true"><DatabaseBackup size={26} /></span>
       <h2>Mettez vos données à l’abri</h2>
       <p className={`sauvegarde-etat ${etat.alerte ? 'alerte' : ''}`}>{etat.texte}</p>
-      <a className="bouton primaire bouton-large" href="/api/sauvegarde" onClick={noter}><Download size={18} /> Enregistrer une sauvegarde</a>
-      <button className="bouton bouton-large" style={{ marginTop: 8 }} onClick={() => setProteger(true)}><KeyRound size={18} /> Avec un mot de passe</button>
+      {LOCAL && <EtatProtectionDonnees />}
+      <a className="bouton primaire bouton-large" href="/api/sauvegarde" onClick={LOCAL ? undefined : noter}><Download size={18} /> Enregistrer une sauvegarde</a>
       <p className="petit second" style={{ margin: '10px 0 0' }}>
-        Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, un drive ou envoyez-le-vous par e-mail : il se restaure sur un autre {LOCAL ? 'téléphone' : 'appareil'}, après vérification de chaque fichier. Sans mot de passe, il contient vos documents en clair ; avec, il est chiffré et illisible sans lui.
+        Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, un drive ou envoyez-le-vous par e-mail : il se restaure sur un autre {LOCAL ? 'téléphone' : 'appareil'}, après vérification de chaque fichier. Il contient vos documents en clair.
       </p>
       <div className="ligne" style={{ justifyContent: 'center', marginTop: 8 }}><BoutonRestaurer /></div>
-      {proteger && <FeuilleProteger fermer={() => setProteger(false)} fait={noter} />}
     </div>
   );
 }

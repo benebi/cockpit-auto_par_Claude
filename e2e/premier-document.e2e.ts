@@ -77,8 +77,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await chargerDepuisAccueil(page, texte('carte-grise.txt'));
     await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
     await page.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
-    // Libellé explicite depuis la revue accessibilité : « Retirer ce que ce document a ajouté », confirmé en deux temps.
-    await page.getByRole('button', { name: /Annuler ce document|Retirer ce que ce document a ajouté/ }).click();
+    await page.getByRole('button', { name: /Annuler ce document/ }).click();
     // Une éventuelle confirmation (« Annuler ce document ? ») est acceptée.
     await page.getByRole('button', { name: /^(Oui|Confirmer|Annuler le document)/ }).click({ timeout: 1_500 }).catch(() => undefined);
     await expect(page.getByRole('heading', { name: 'C’est prêt !' })).toHaveCount(0);
@@ -86,14 +85,13 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toHaveCount(0);
   });
 
-  test('« Annuler » ou « Retirer » dans les derniers ajouts, sur le seul document ne laisse pas de véhicule vide', async ({ page }) => {
+  test('« Annuler » dans « Dernières informations » sur le seul document ne laisse pas de véhicule vide', async ({ page }) => {
     await ouvrir(page);
     await chargerDepuisAccueil(page, texte('carte-grise.txt'));
     await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
     await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
-    // « Dernières informations ajoutées » / « Annuler » sont devenus « Derniers ajouts » / « Retirer ce qu'a apporté… ».
-    const carte = page.locator('.carte', { hasText: /Dernières informations ajoutées|Derniers ajouts/ });
-    await carte.getByRole('button', { name: /^Annuler|^Retirer/ }).first().click();
+    const carte = page.locator('.carte', { hasText: 'Dernières informations ajoutées' });
+    await carte.getByRole('button', { name: /Annuler/ }).first().click();
     await page.getByRole('button', { name: /^(Oui|Confirmer|Annuler le document)/ }).click({ timeout: 1_500 }).catch(() => undefined);
     await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
   });

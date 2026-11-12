@@ -1,5 +1,4 @@
 /** Client de l'API locale. Toutes les écritures portent l'en-tête X-Cockpit (protection CSRF côté serveur). */
-import { estRedressee } from './photo';
 
 export interface Vehicule {
   id: string;
@@ -11,12 +10,7 @@ export interface Vehicule {
   energie: string | null;
   premiereImmatriculation: string | null;
   usage: 'possede' | 'etude';
-  /** Véhicule créé par la démonstration. */
-  demo?: boolean;
 }
-
-/** Ce que l'espace contient côté démonstration, déduit des données par le moteur. */
-export interface EtatDemo { presente: boolean; seule: boolean; vehicules: string[]; vehiculesPerso: number; documentsPerso: number }
 
 export interface Action {
   id: string;
@@ -94,24 +88,12 @@ export interface Instantane { nom: string; jour: string; creeLe: string; nbEntre
 
 export const texteRapport = (r: RapportEffacement) =>
   `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}, ${r.fichiersSupprimes} fichier${r.fichiersSupprimes > 1 ? 's originaux' : ' original'} supprimé${r.fichiersSupprimes > 1 ? 's' : ''}, ${r.entreesReecrites} entrées du journal réécrites${r.instantanesEffaces ? `, ${r.instantanesEffaces} instantané${r.instantanesEffaces > 1 ? 's' : ''} automatique${r.instantanesEffaces > 1 ? 's' : ''} supprimé${r.instantanesEffaces > 1 ? 's' : ''} puis refait${r.instantanesEffaces > 1 ? 's' : ''} sans ce contenu` : ''}. ` +
-  (r.verifie ? (r.portee === 'enregistrements' ? `Vérification : aucune trace retrouvée dans les données de l'application (${r.temoinsCherches} extraits recherchés). Le navigateur peut en garder des fragments techniques dans ses fichiers internes jusqu'à son propre nettoyage, ce que l'application ne peut pas vérifier ; pour les supprimer tout de suite : réglages du navigateur › Données des sites.` : `Vérification : aucune trace retrouvée dans la base (${r.temoinsCherches} extraits recherchés).`) : `Vérification : ${r.temoinsTrouves} extrait(s) et ${r.fichiersRestants} fichier(s) subsistent.`);
+  (r.verifie ? (r.portee === 'enregistrements' ? `Vérification : aucune trace retrouvée dans les données de l'application (${r.temoinsCherches} extraits recherchés) ; le navigateur peut garder des copies internes jusqu'à son propre nettoyage.` : `Vérification : aucune trace retrouvée dans la base (${r.temoinsCherches} extraits recherchés).`) : `Vérification : ${r.temoinsTrouves} extrait(s) et ${r.fichiersRestants} fichier(s) subsistent.`);
 
-/**
- * Version courte pour un message éphémère : le détail reste dans le journal.
- * Sur téléphone, seule la vérification de ce que l'application relit est possible : le navigateur peut garder
- * des fragments dans ses fichiers internes jusqu'à son propre nettoyage, ce que le message dit sans le cacher.
- */
+/** Version courte pour un message éphémère : le détail reste dans le journal. */
 export const texteRapportCourt = (r: RapportEffacement) =>
   `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}. ` +
-  (r.verifie
-    ? (r.portee === 'enregistrements'
-      ? "Effacé de l'application et de ses copies automatiques. Le navigateur peut en garder des fragments techniques jusqu'à son nettoyage interne ; pour les supprimer tout de suite : réglages du navigateur › Données des sites."
-      : 'Vérification faite : aucune trace retrouvée dans la base.')
-    : `Attention : ${r.temoinsTrouves + r.fichiersRestants} trace(s) subsistent, voir le journal.`);
-
-/** Ce qui est dit d'un « Tout effacer » sur téléphone : la base est supprimée, mais le navigateur décide du nettoyage de ses fichiers. */
-export const TEXTE_TOUT_EFFACE =
-  "La base de l'application est supprimée de cet appareil. Le navigateur peut garder des fragments techniques jusqu'à son nettoyage interne ; pour les supprimer tout de suite : réglages du navigateur › Données des sites.";
+  (r.verifie ? 'Vérification faite : aucune trace ne reste.' : `Attention : ${r.temoinsTrouves + r.fichiersRestants} trace(s) subsistent, voir le journal.`);
 
 export interface Contravention {
   id: string; documentId: string | null; infraction: string | null; dateInfraction: string | null; dateEnvoi: string | null; numero: string | null;
@@ -484,20 +466,9 @@ export const LOCAL = import.meta.env.VITE_LOCAL === '1';
 /** Désignation de l'appareil dans les textes : les données sont « sur ce téléphone » ou « sur cet ordinateur ». */
 export const APPAREIL = LOCAL ? 'cet appareil' : 'cet ordinateur';
 
-/**
- * Vrai seulement si tout ce que contient l'espace vient de la démonstration (aucune donnée à vous).
- * La valeur vient du moteur (GET /vehicules), qui la déduit du journal ; elle est seulement mémorisée ici
- * pour les écrans qui la lisent sans attendre. Dans le doute, faux : rien n'est alors traité comme jetable.
- */
-let derniereDemo: EtatDemo | null = null;
-export const enDemo = () => derniereDemo?.seule === true;
-/** Des voitures de démonstration sont présentes (bandeau « Démo »). */
-export const demoPresente = () => derniereDemo?.presente === true;
-const retenirDemo = (d: EtatDemo | null | undefined) => {
-  derniereDemo = d ?? null;
-  // Ancien drapeau stocké à part : il pouvait survivre à la suppression des voitures de démo. Il n'est plus lu.
-  try { localStorage.removeItem('demo'); } catch { /* stockage indisponible */ }
-};
+/** Mémorise, pour cet appareil seulement, que les données affichées sont celles de la démonstration. */
+export const enDemo = () => { try { return localStorage.getItem('demo') === '1'; } catch { return false; } };
+const marquerDemo = (oui: boolean) => { try { if (oui) localStorage.setItem('demo', '1'); else localStorage.removeItem('demo'); } catch { /* stockage indisponible */ } };
 
 const appeler = (url: string, init: RequestInit): Promise<Response> =>
   LOCAL ? import('./local/moteur').then((m) => m.moteurLocal()).then((m) => m.traiter(new Request(new URL(url, location.origin), init))) : fetch(url, init);
@@ -515,13 +486,7 @@ const post = <T,>(chemin: string, corps?: unknown) =>
   requete<T>(chemin, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps ?? {}) });
 
 export const api = {
-  vehicules: async () => {
-    const r = await requete<{ vehicules: Vehicule[]; vide: boolean; aujourdhui: string; demo?: EtatDemo }>('/vehicules');
-    retenirDemo(r.demo);
-    return r;
-  },
-  /** État de la base : « corrompu » quand le téléphone est en mode secours. */
-  sante: () => requete<{ etat: 'ok' | 'corrompu'; raison?: string | null }>('/sante'),
+  vehicules: () => requete<{ vehicules: Vehicule[]; vide: boolean; aujourdhui: string }>('/vehicules'),
   cockpit: (id: string) => requete<TableauDeBord>(`/vehicules/${id}/cockpit`),
   historique: (id: string) => requete<EvenementHistorique[]>(`/vehicules/${id}/historique`),
   depenses: (id: string) => requete<Depenses>(`/vehicules/${id}/depenses`),
@@ -559,14 +524,7 @@ export const api = {
   revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
-  /** Sauvegarde complète en octets, pour la chiffrer sur l'appareil avant de la proposer. */
-  sauvegardeBrute: async (): Promise<{ zip: Uint8Array; aujourdhui: string }> => {
-    const r = await appeler('/api/sauvegarde', { method: 'GET' });
-    if (!r.ok) throw new ErreurApi((await r.json().catch(() => ({ erreur: r.statusText }))).erreur ?? 'Erreur');
-    const nom = /filename="cockpit-sauvegarde-([0-9-]+)\.zip"/.exec(r.headers.get('Content-Disposition') ?? '')?.[1] ?? new Date().toISOString().slice(0, 10);
-    return { zip: new Uint8Array(await r.arrayBuffer()), aujourdhui: nom };
-  },
-  restaurer: (fichier: Blob) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
+  restaurer: (fichier: File) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
   abandonnerImport: (id: string) => post<RapportEffacement & { vehiculesRetires: string[] }>(`/documents/${id}/abandonner`),
   effacerDocument: (id: string) => post<RapportEffacement>(`/documents/${id}/effacer`, { confirmation: true }),
   supprimerVehicule: (id: string) => post<RapportEffacement>(`/vehicules/${id}/supprimer`, { confirmation: 'SUPPRIMER' }),
@@ -578,7 +536,7 @@ export const api = {
   importer: (fichier: File, vehiculeId?: string) =>
     requete<ResultatImport>('/import', {
       method: 'POST',
-      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name), ...(vehiculeId ? { 'X-Vehicule': vehiculeId } : {}), ...(estRedressee(fichier) ? { 'X-Redressee': '1' } : {}) },
+      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name), ...(vehiculeId ? { 'X-Vehicule': vehiculeId } : {}) },
       body: fichier,
     }),
   importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),
@@ -597,35 +555,7 @@ export const api = {
   remettreAValider: (id: string) => post(`/assertions/${id}/remettre`),
   corriger: (id: string, valeur: string) => post(`/assertions/${id}/corriger`, { valeur }),
   paiement: (vehiculeId: string, montant: string, date: string, justificatif: string) => post('/paiements', { vehiculeId, montant, date, justificatif }),
-  demo: () => post('/demo'),
-  /**
-   * Quitter la démo sans jamais effacer de vraies données : si tout vient de la démo, l'espace est vidé ;
-   * sinon, seules les voitures de démo sont supprimées (l'interface a demandé une confirmation explicite).
-   */
-  quitterDemo: async (): Promise<'tout' | 'demo'> => {
-    const { demo } = await api.vehicules();
-    if (demo?.seule) {
-      await api.toutEffacer();
-      return 'tout';
-    }
-    for (const id of demo?.vehicules ?? []) await post(`/vehicules/${id}/supprimer`, { confirmation: 'SUPPRIMER' });
-    await api.vehicules();
-    return 'demo';
-  },
-  /**
-   * Mode secours (téléphone) : remplace une base illisible par une sauvegarde. La sauvegarde est d'abord
-   * entièrement vérifiée ; la base n'est effacée qu'ensuite, puis la sauvegarde est restaurée.
-   */
-  remplacerParSauvegarde: async (fichier: File) => {
-    const [{ lireSauvegardeAsync }, m] = await Promise.all([import('../../src/sauvegarde.js'), import('./local/moteur')]);
-    try {
-      await lireSauvegardeAsync(new Uint8Array(await fichier.arrayBuffer()));
-    } catch (e) {
-      throw new ErreurApi((e as Error).message);
-    }
-    await m.effacerToutLocal();
-    return api.restaurer(fichier);
-  },
+  demo: async () => { const r = await post('/demo'); marquerDemo(true); return r; },
   /**
    * Efface tout ce qui est enregistré dans l'application. Sur téléphone, la base de l'appareil est supprimée
    * entièrement ; sur ordinateur, chaque véhicule est supprimé avec ses documents (effacement vérifié).
@@ -638,7 +568,7 @@ export const api = {
       const { vehicules } = await requete<{ vehicules: Vehicule[] }>('/vehicules');
       for (const v of vehicules) await post(`/vehicules/${v.id}/supprimer`, { confirmation: 'SUPPRIMER' });
     }
-    retenirDemo(null);
+    marquerDemo(false);
     try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ }
   },
 };

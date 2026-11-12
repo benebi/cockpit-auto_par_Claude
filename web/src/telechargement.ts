@@ -1,0 +1,85 @@
+import { IOS } from './protection';
+import { estTelechargement, nomDuFichier } from './formats';
+
+export { estTelechargement, nomDuFichier } from './formats';
+
+/**
+ * Téléchargements de la version téléphone (sauvegarde, exports, instantanés, agendas .ics).
+ *
+ * Un lien /api/… ne peut pas être une vraie navigation : il n'y a pas de serveur, le fichier est fabriqué par
+ * le moteur de la page. Passer par le service worker échoue souvent sur iPhone (fenêtre suspendue, web app
+ * installée dont les liens s'ouvrent dans un autre espace de stockage). Le fichier est donc préparé ici, puis :
+ * - sur iPhone et iPad, proposé par la feuille de partage du système (« Enregistrer dans Fichiers », Mail…) ;
+ * - ailleurs, ou si le partage de fichiers n'existe pas, téléchargé par un lien local (blob:).
+ */
+type Notifier = (t: { type: 'danger' | 'info' | 'ok'; titre: string; texte?: string; action?: { libelle: string; faire: () => void } }) => void;
+const notifier: Notifier = (detail) => window.dispatchEvent(new CustomEvent('cockpit:notifier', { detail }));
+
+/** Lien local : l'adresse blob: est gardée une minute (Safari lit le fichier après le clic). */
+function parLien(fichier: File) {
+  const url = URL.createObjectURL(fichier);
+  const a = Object.assign(document.createElement('a'), { href: url, download: fichier.name, rel: 'noopener' });
+  a.style.display = 'none';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function partager(fichier: File): Promise<boolean> {
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (!IOS || typeof nav.share !== 'function' || !nav.canShare?.({ files: [fichier] })) return false;
+  try {
+    await nav.share({ files: [fichier], title: fichier.name });
+  } catch (e) {
+    const nom = (e as { name?: string }).name;
+    if (nom === 'AbortError') return true; // partage annulé par l'utilisateur
+    if (nom === 'NotAllowedError') {
+      // Le geste de l'utilisateur a expiré pendant la préparation : un nouveau toucher suffit.
+      notifier({ type: 'info', titre: `${fichier.name} est prêt`, action: { libelle: 'Enregistrer', faire: () => { void nav.share({ files: [fichier], title: fichier.name }).catch(() => parLien(fichier)); } } });
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+/** Prépare le fichier dans la page et le remet à l'utilisateur. */
+export async function livrer(href: string): Promise<void> {
+  const url = new URL(href, location.origin);
+  try {
+    const { reponseLocale } = await import('./local/moteur');
+    const r = await reponseLocale(url.pathname + url.search);
+    if (!r.ok) {
+      const corps = await r.text().catch(() => '');
+      let message = corps;
+      try { message = (JSON.parse(corps) as { erreur?: string }).erreur ?? corps; } catch { /* texte brut */ }
+      throw new Error(message || `Erreur ${r.status}`);
+    }
+    const fichier = new File([await r.blob()], nomDuFichier(r.headers.get('content-disposition'), url.pathname), { type: r.headers.get('content-type') ?? 'application/octet-stream' });
+    if (!(await partager(fichier))) parLien(fichier);
+    // Le fichier existe vraiment : la page peut le noter (date de la dernière sauvegarde…).
+    window.dispatchEvent(new CustomEvent(EVENEMENT_FICHIER_PRODUIT, { detail: { chemin: url.pathname, nom: fichier.name } }));
+  } catch (e) {
+    notifier({ type: 'danger', titre: 'Fichier non préparé', texte: (e as Error).message });
+  }
+}
+
+/** Émis une fois un fichier réellement produit et remis à l'utilisateur ; detail : { chemin, nom }. */
+export const EVENEMENT_FICHIER_PRODUIT = 'cockpit:fichier-produit';
+
+let installe = false;
+/** Intercepte les liens de téléchargement /api/… de toute l'interface (version téléphone). */
+export function intercepterTelechargements() {
+  if (installe) return;
+  installe = true;
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (!a) return;
+    const url = new URL(a.href, location.origin);
+    if (url.origin !== location.origin || !estTelechargement(url.pathname, a.hasAttribute('download'))) return;
+    e.preventDefault();
+    void livrer(url.href);
+  });
+}

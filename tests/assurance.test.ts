@@ -92,11 +92,11 @@ describe('assurance dans la démo et le dossier vendeur', () => {
   });
   afterAll(() => rmSync(dossier, { recursive: true, force: true }));
 
-  it("l'attestation n'est jamais partagée dans le dossier vendeur", async () => {
+  it("l'attestation n'est jamais partagée dans le dossier vendeur", () => {
     const zoe = app.vehicules().find((v) => v.plaque === 'GK-552-ZE')!;
     const doc = app.dossier(zoe.id).find((d) => d.type === 'attestation_assurance')!;
     expect(doc.sensible).toBe(true);
-    expect(await app.documentCaviarde(doc.id)).toMatchObject({ exclu: true });
+    expect(app.documentCaviarde(doc.id)).toMatchObject({ exclu: true });
     expect(app.tableauDeBord(zoe.id).prioritaire?.id).toBe('assurance-expiree');
   });
 

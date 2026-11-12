@@ -470,127 +470,15 @@ export function imagePourOcr(image: ImageRgba): Gris {
       hist[Math.round(v)]!++;
     }
   }
+  // Étirement : le noir de l'encre au 1er centile, le blanc du papier au 92e.
   const centile = (p: number) => {
     let c = 0;
     for (let i = 0; i < 256; i++) { c += hist[i]!; if (c >= p * L * H) return i; }
     return 255;
   };
-  // Le papier occupe presque toujours la majorité de la page : sa valeur médiane sert de blanc ; le noir est pris
-  // parmi les pixels les plus sombres, mais jamais trop près du papier (page presque vide, comme un ticket).
-  const papier = centile(0.5);
-  const blanc = Math.max(60, Math.min(papier - 4, centile(0.92)));
-  const noir = Math.max(0, Math.min(centile(0.01), blanc - 110));
+  const noir = centile(0.01), blanc = Math.max(noir + 30, centile(0.92));
   for (let i = 0; i < px.length; i++) px[i] = Math.max(0, Math.min(255, Math.round(((valeurs[i]! - noir) / (blanc - noir)) * 255)));
   return { largeur: L, hauteur: H, px };
-}
-
-/**
- * Efface les filets (soulignés, cadres, lignes de tableau) : l'OCR les prend pour des lettres
- * (« pt tt AS ») ou perd le texte encadré, comme une plaque dans sa case. Un filet est un trait sombre
- * long et fin ; un aplat épais (bandeau noir où le texte est en blanc) est laissé tel quel.
- */
-export function effacerFilets(source: Gris): Gris {
-  const g = { ...source, px: Uint8Array.from(source.px) };
-  const { largeur: L, hauteur: H, px } = g;
-  const sombre = (v: number) => v < 160;
-  const epaisseurMax = Math.max(3, Math.round(Math.min(L, H) / 300));
-  const efface = new Uint8Array(L * H);
-  /**
-   * Repère les traits sombres d'au moins `longueurMin` dans un sens (petites coupures tolérées), puis efface
-   * ceux qui sont fins dans l'autre sens.
-   */
-  const effacer = (horizontal: boolean, longueurMin: number) => {
-    const masque = new Uint8Array(L * H);
-    const [n1, n2] = horizontal ? [H, L] : [L, H];
-    const idx = horizontal ? (a: number, b: number) => a * L + b : (a: number, b: number) => b * L + a;
-    // Une barre de lettres floues qui se touchent (E, H, tiret) a des jambages au-dessus ET au-dessous ; un filet, non.
-    const k = epaisseurMax + 3;
-    const traverseDuTexte = (a: number, b0: number, b1: number) => {
-      if (a - k < 0 || a + k >= n1) return false;
-      // Des jambages : beaucoup de sombre, en plusieurs morceaux (un aplat d'un seul tenant n'en est pas).
-      const jambages = (ligne: number) => {
-        let sombres = 0, morceaux = 0, avant = false;
-        for (let b = b0; b <= b1; b++) {
-          const d = sombre(px[idx(ligne, b)]!);
-          if (d) sombres++;
-          if (d && !avant) morceaux++;
-          avant = d;
-        }
-        return sombres > (b1 - b0 + 1) * 0.2 && morceaux >= 3;
-      };
-      return jambages(a - k) && jambages(a + k);
-    };
-    for (let a = 0; a < n1; a++) {
-      let debut = -1, dernier = -1, n = 0;
-      for (let b = 0; b <= n2; b++) {
-        const d = b < n2 && sombre(px[idx(a, b)]!);
-        if (d) { if (debut < 0) { debut = b; n = 0; } dernier = b; n++; }
-        else if (debut >= 0 && (b === n2 || b - dernier > 3)) {
-          // Un filet est presque continu ; le bas d'une ligne de texte gras, lui, est haché par les espaces entre lettres.
-          const long = dernier + 1 - debut;
-          if (long >= longueurMin && n >= long * 0.93 && !traverseDuTexte(a, debut, dernier)) for (let c = debut; c <= dernier; c++) masque[idx(a, c)] = 1;
-          debut = -1;
-        }
-      }
-    }
-    // Seules les bandes fines du masque sont des filets ; leur bord flou (gris) part avec elles.
-    const aEffacer: [number, number, number][] = [];
-    for (let b = 0; b < n2; b++) {
-      let debut = -1;
-      for (let a = 0; a <= n1; a++) {
-        const m = a < n1 && masque[idx(a, b)] === 1;
-        if (m && debut < 0) debut = a;
-        else if (!m && debut >= 0) {
-          if (a - debut <= epaisseurMax) {
-            let c0 = debut, c1 = a;
-            while (c0 > 0 && debut - c0 < 3 && px[idx(c0 - 1, b)]! < 200) c0--;
-            while (c1 < n1 && c1 - a < 3 && px[idx(c1, b)]! < 200) c1++;
-            aEffacer.push([c0, c1, b]);
-          }
-          debut = -1;
-        }
-      }
-    }
-    for (const [c0, c1, b] of aEffacer) for (let c = c0; c < c1; c++) { px[idx(c, b)] = 255; efface[idx(c, b)] = 1; }
-  };
-  effacer(true, Math.round(L * 0.06));
-  const procheEfface = (x: number, y: number) => {
-    for (let dy = -4; dy <= 4; dy++) for (let dx = -2; dx <= 2; dx++) {
-      const yy = y + dy, xx = x + dx;
-      if (yy >= 0 && yy < H && xx >= 0 && xx < L && efface[yy * L + xx]) return true;
-    }
-    return false;
-  };
-  // Lignes verticales : longues (colonnes de tableau), ou plus courtes si elles ferment un cadre déjà effacé.
-  effacer(false, Math.round(H * 0.12));
-  effacerCotesDeCadres(g, epaisseurMax, procheEfface);
-  return g;
-}
-
-/** Côtés verticaux d'une case (plaque encadrée) : un trait fin vertical dont les deux bouts touchent un filet effacé. */
-function effacerCotesDeCadres(g: Gris, epaisseurMax: number, procheEfface: (x: number, y: number) => boolean): void {
-  const { largeur: L, hauteur: H, px } = g;
-  const longueurMin = Math.round(H * 0.008);
-  for (let x = 0; x < L; x++) {
-    let debut = -1;
-    for (let y = 0; y <= H; y++) {
-      const d = y < H && px[y * L + x]! < 140;
-      if (d && debut < 0) debut = y;
-      else if (!d && debut >= 0) {
-        if (y - debut >= longueurMin && procheEfface(x, debut - 1) && procheEfface(x, y)) {
-          // Fin dans l'autre sens : on vérifie l'épaisseur au milieu du trait.
-          const ym = (debut + y) >> 1;
-          let x0 = x, x1 = x;
-          while (x0 > 0 && px[ym * L + x0 - 1]! < 140) x0--;
-          while (x1 < L - 1 && px[ym * L + x1 + 1]! < 140) x1++;
-          if (x1 - x0 + 1 <= epaisseurMax + 2) {
-            for (let yy = debut; yy < y; yy++) for (let xx = Math.max(0, x0 - 2); xx <= Math.min(L - 1, x1 + 2); xx++) if (px[yy * L + xx]! < 200) px[yy * L + xx] = 255;
-          }
-        }
-        debut = -1;
-      }
-    }
-  }
 }
 
 export function grisVersRgba(g: Gris): ImageRgba {

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
-import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
-import { EcranSecours } from './composants/Secours';
+import { api, APPAREIL, enDemo, LOCAL, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
 import { SuitePremierDocument } from './composants/SuitePremierDocument';
 import { useDialogue } from './composants/communs';
-import { useAccessibiliteApp } from './composants/accessibilite';
 import { useApp } from './contexte';
-import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
+import { formatDe, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
 import { PageCockpit } from './pages/Cockpit';
 import { PageHistorique } from './pages/Historique';
@@ -30,6 +28,7 @@ import { PagePersonnaliser } from './pages/Personnaliser';
 import { useModules } from './modules';
 import { surveillerEcheances, verifierEcheances } from './notifications';
 import { Feuille, FeuilleAjout, FeuilleQuitterDemo } from './composants/Feuilles';
+import { calquesDansHistorique } from './calques';
 
 const PAGES = [
   { cle: 'garage', libelle: 'Mon garage', icone: Warehouse },
@@ -88,9 +87,9 @@ function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
 }
 
 /** Saisie en langage naturel, avec dictée si le navigateur la propose. */
-function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string; initial?: string }) {
+function SaisieRapide({ vehiculeId, autoFocus, apres, className = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string }) {
   const { notifier, rafraichir } = useApp();
-  const [texte, setTexte] = useState(initial);
+  const [texte, setTexte] = useState('');
   const [ecoute, setEcoute] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -246,7 +245,7 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
               <div className="ligne-espacee">
                 <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={s.nom}>{s.nom}</strong>
                 {s.etape === 'attente' && <span className="badge">{fini ? 'Non traité' : 'En file'}</span>}
-                {s.etape === 'ignore' && <span className="badge">Non lu</span>}
+                {s.etape === 'ignore' && <span className="badge">Ignoré</span>}
                 {s.etape === 'envoi' && <span className="badge"><Loader2 size={12} className="tourne" /> Lecture…</span>}
                 {s.etape === 'ocr' && <span className="badge accent"><Loader2 size={12} className="tourne" /> Lecture optique locale…</span>}
                 {s.etape === 'erreur' && <span className="badge danger">Non importé</span>}
@@ -256,7 +255,6 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
                   </span>
                 )}
               </div>
-              {s.etape === 'ignore' && <div className="petit second">Ce fichier n’a pas été ajouté : seuls les photos, PDF, CSV et TXT sont lus.</div>}
               {s.erreur && <div className="petit" style={{ color: 'var(--danger)' }}>{s.erreur}</div>}
               {s.resultat && (
                 <div className="petit second">
@@ -340,13 +338,7 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
   const [demo, setDemo] = useState(false);
   const essayer = async () => {
     setDemo(true);
-    try {
-      await api.demo();
-      notifier({ type: 'ok', titre: 'Bienvenue dans la démo', texte: 'Trois voitures fictives pour tout essayer. Rien n’est envoyé.' });
-      rafraichir();
-    } catch (e) {
-      notifier({ type: 'danger', titre: 'Démo non chargée', texte: (e as Error).message });
-    } finally { setDemo(false); }
+    try { await api.demo(); notifier({ type: 'ok', titre: 'Bienvenue dans la démo', texte: 'Trois voitures fictives pour tout essayer. Rien n’est envoyé.' }); rafraichir(); } finally { setDemo(false); }
   };
   return (
     <main className="accueil">
@@ -413,17 +405,8 @@ export function App() {
   const entree = useRef<HTMLInputElement>(null);
   const entreeDossier = useRef<HTMLInputElement>(null);
   const entreePhoto = useRef<HTMLInputElement>(null);
-  // Téléphone : galerie (photos seules) et documents (sans type image) séparés, sinon Android propose aussi l'appareil photo.
-  const entreeGalerie = useRef<HTMLInputElement>(null);
-  const entreeDocuments = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const ouvrir = (e: Event) => ((e as CustomEvent<string>).detail === 'galerie' ? entreeGalerie : entreeDocuments).current?.click();
-    window.addEventListener('cockpit:choisir', ouvrir);
-    return () => window.removeEventListener('cockpit:choisir', ouvrir);
-  }, []);
   // Bouton appareil photo : version téléphone, ou écran tactile.
   const appareilPhoto = LOCAL || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-  const tactile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Notifications locales des échéances proches, seulement si l'utilisateur les a activées.
   useEffect(() => surveillerEcheances(), []);
   useEffect(() => { if (version) void verifierEcheances().catch(() => undefined); }, [version]);
@@ -440,59 +423,41 @@ export function App() {
     window.addEventListener('hashchange', surHash);
     return () => window.removeEventListener('hashchange', surHash);
   }, []);
-  // Démo : déduite des données par le moteur (jamais d'un drapeau gardé à part). Secours : base illisible sur le téléphone.
-  const [demo, setDemo] = useState<EtatDemo | null>(null);
-  const [secours, setSecours] = useState<{ raison: string | null } | null>(null);
   useEffect(() => {
     api.vehicules().then((r) => {
       setVehicules(r.vehicules);
-      setDemo(r.demo ?? null);
       if (r.vehicules.length && !r.vehicules.some((v) => v.id === vehiculeId)) setVehiculeId(r.vehicules[0]!.id);
-    }).catch((e) => {
-      if (e instanceof ErreurApi && e.code === 'corrompu') {
-        void api.sante().then((s) => setSecours({ raison: s.raison ?? null })).catch(() => setSecours({ raison: null }));
-        return;
-      }
-      setVehicules([]);
-    });
+    }).catch(() => setVehicules([]));
     api.attente().then((a) => setAttente(a.total)).catch(() => {});
   }, [version]);
   useEffect(() => {
     if (vehiculeId) try { localStorage.setItem('vehicule', vehiculeId); } catch { /* stockage indisponible */ }
   }, [vehiculeId]);
 
-  const aller = useCallback((p: string) => { window.location.hash = `/${p}`; }, []);
+  // Depuis un calque (menu, recherche, feuille), la page remplace l'entrée du calque dans l'historique :
+  // Retour ramène alors à la page d'avant, pas à un menu déjà fermé.
+  const aller = useCallback((p: string) => {
+    if (calquesDansHistorique() > 0) window.location.replace(`#/${p}`);
+    else window.location.hash = `/${p}`;
+  }, []);
   // Téléphone : la navigation complète s'ouvre en panneau depuis la barre du bas, et se referme au changement de page.
   const [menuOuvert, setMenuOuvert] = useState(false);
   const [feuilleAjout, setFeuilleAjout] = useState(false);
-  const [feuilleCharger, setFeuilleCharger] = useState(false);
   const [feuilleNoter, setFeuilleNoter] = useState(false);
-  // Téléphone : la barre de saisie est dans la feuille « Noter » ; un exemple touché ailleurs (Découvrir) l'ouvre déjà remplie.
-  const [texteNoter, setTexteNoter] = useState('');
-  const noterOuvert = useRef(false);
-  noterOuvert.current = feuilleNoter;
-  useEffect(() => {
-    if (!tactile) return;
-    const ouvrir = (e: Event) => { if (!noterOuvert.current) { setTexteNoter((e as CustomEvent<string>).detail); setFeuilleNoter(true); } };
-    window.addEventListener('cockpit:saisie', ouvrir);
-    return () => window.removeEventListener('cockpit:saisie', ouvrir);
-  }, [tactile]);
   const [quitterDemo, setQuitterDemo] = useState(false);
   useEffect(() => setMenuOuvert(false), [page]);
-  // Une feuille ouverte ne survit pas à un changement de page (sinon elle masque la nouvelle page).
-  useEffect(() => { setFeuilleAjout(false); setFeuilleCharger(false); setFeuilleNoter(false); }, [page]);
   const navigation = useRef<HTMLElement>(null);
   useDialogue(navigation, menuOuvert, () => setMenuOuvert(false));
-  useAccessibiliteApp(menuOuvert, setMenuOuvert);
 
   const lancerImport = useCallback(async (tous: File[]) => {
     if (!tous.length) return;
     // La carte grise d'abord quand son nom la trahit : le véhicule est proposé avant que les factures n'arrivent.
     const carteGrise = (f: File) => (/carte|grise|certificat|immatriculation|\bcg\b/i.test(f.name) ? 0 : 1);
-    const lisibles = tous.filter((f) => FORMATS_ACCEPTES.test(f.name)).sort((a, b) => carteGrise(a) - carteGrise(b));
+    // Le format se lit au nom ou, à défaut, au type du fichier (noms sans extension sur Android, HEIC sur iPhone).
+    const lisibles = tous.filter((f) => formatDe(f)).sort((a, b) => carteGrise(a) - carteGrise(b));
     const etats = new Map<number, SuiviImport>();
     lisibles.forEach((f, id) => etats.set(id, { id, nom: nomFichier(f), etape: 'attente' }));
-    tous.filter((f) => !FORMATS_ACCEPTES.test(f.name)).forEach((f, i) => etats.set(lisibles.length + i, { id: lisibles.length + i, nom: nomFichier(f), etape: 'ignore' }));
+    tous.filter((f) => !formatDe(f)).forEach((f, i) => etats.set(lisibles.length + i, { id: lisibles.length + i, nom: nomFichier(f), etape: 'ignore' }));
     arretDemande.current = false;
     setImportEnCours(true);
     setSuivis([...etats.values()]);
@@ -519,8 +484,7 @@ export function App() {
     return () => { window.removeEventListener('dragenter', entrer); window.removeEventListener('dragleave', sortir); window.removeEventListener('dragover', survol); window.removeEventListener('drop', deposer); };
   }, [lancerImport]);
 
-  // Écran tactile : « choisir » passe par la feuille d'ajout (galerie ou fichiers), jamais par un sélecteur qui mêle l'appareil photo.
-  const choisirFichiers = () => (tactile ? setFeuilleAjout(true) : entree.current?.click());
+  const choisirFichiers = () => entree.current?.click();
   const photographier = () => entreePhoto.current?.click();
   const choisirDossier = () => entreeDossier.current?.click();
   const vehicule = vehicules?.find((v) => v.id === vehiculeId);
@@ -550,13 +514,11 @@ export function App() {
   return (
     <>
       <input ref={entree} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      <input ref={entreeGalerie} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/jpeg,image/png,image/webp" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      <input ref={entreeDocuments} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="application/pdf,.pdf,text/plain,.txt,text/csv,.csv" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      {secours ? <EcranSecours raison={secours.raison} /> : vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
+      {vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
-          <Accueil photographier={photographier} importer={() => (tactile ? setFeuilleCharger(true) : entree.current?.click())} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
+          <Accueil photographier={photographier} importer={choisirFichiers} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
           {attente > 0 && <div style={{ textAlign: 'center' }}><button className="bouton" onClick={() => aller('validation')}><Inbox size={14} /> {attente} document{attente > 1 ? 's' : ''} en attente</button></div>}
         </>
       ) : (
@@ -607,13 +569,13 @@ export function App() {
                   {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
               </div>
-              {demo?.presente && (
+              {enDemo() && (
                 <div className="bandeau-demo" role="status">
                   <span><strong>Démo</strong> · données fictives</span>
                   <button className="lien-demo" onClick={() => setQuitterDemo(true)}><LogOut size={15} /> Quitter la démo</button>
                 </div>
               )}
-              {page === 'cockpit' && !demo?.presente && <BandeauDecouvrir aller={aller} />}
+              {page === 'cockpit' && !enDemo() && <BandeauDecouvrir aller={aller} />}
               {contenu()}
             </div>
           </main>
@@ -628,9 +590,9 @@ export function App() {
         </div>
       )}
       {feuilleNoter && (
-        <Feuille titre="Noter" fermer={() => { setFeuilleNoter(false); setTexteNoter(""); }}>
+        <Feuille titre="Noter" fermer={() => setFeuilleNoter(false)}>
           <p className="second feuille-aide">Écrivez comme vous parlez : l’appli range l’information au bon endroit{vehicule ? ` pour ${nomVehicule(vehicule)}` : ''}.</p>
-          <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
+          <SaisieRapide vehiculeId={vehiculeId} autoFocus apres={() => setFeuilleNoter(false)} className="saisie-feuille" />
           <div className="exemples-saisie">
             {['plein 42 L 76,50 € à 88 500 km', '91 200 km', 'bruit à l’avant en freinant'].map((x) => (
               <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
@@ -638,9 +600,8 @@ export function App() {
           </div>
         </Feuille>
       )}
-      {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
-      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
-      {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
+      {feuilleAjout && <FeuilleAjout noter={() => setFeuilleNoter(true)} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={choisirFichiers} fermer={() => setFeuilleAjout(false)} />}
+      {quitterDemo && <FeuilleQuitterDemo fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} />}
       {recherche && vehicules && vehicules.length > 0 && (

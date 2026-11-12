@@ -4,7 +4,6 @@ import { api, APPAREIL, texteRapport, dateFr, type AssertionVue, type DocumentDe
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { BadgeStatut, LIBELLES_METHODE, LIBELLES_NATURE, useDialogue } from './communs';
-import { datesEnClair } from '../contexte';
 
 /** Surligne l'extrait de preuve dans le texte de la page. */
 function TexteAvecPreuve({ texte, debut, fin }: { texte: string; debut?: number; fin?: number }) {
@@ -54,7 +53,7 @@ function LigneInformation({ a, choisie, choisir, apresAction }: { a: AssertionVu
       </div>
       {edition ? (
         <div className="ligne" style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
-          <input className="champ" autoFocus aria-label={`Nouvelle valeur : ${a.libelle}`} value={valeur} onChange={(e) => setValeur(e.target.value)} placeholder={a.valeur} onKeyDown={(e) => e.key === 'Enter' && corriger()} />
+          <input className="champ" autoFocus value={valeur} onChange={(e) => setValeur(e.target.value)} placeholder={a.valeur} onKeyDown={(e) => e.key === 'Enter' && corriger()} />
           <button className="bouton primaire petit" onClick={corriger}>Enregistrer</button>
           <button className="bouton discret petit" onClick={() => setEdition(false)}>Annuler</button>
         </div>
@@ -68,7 +67,7 @@ function LigneInformation({ a, choisie, choisir, apresAction }: { a: AssertionVu
               </button>
             )}
             {a.type !== 'defaut_ct' && a.type !== 'operation' && a.type !== 'plein' && (
-              <button className="bouton discret petit" aria-label={`Corriger : ${a.libelle}`} onClick={() => { setValeur(''); setEdition(true); }}><Pencil size={14} aria-hidden="true" /></button>
+              <button className="bouton discret petit" title="Corriger" onClick={() => { setValeur(''); setEdition(true); }}><Pencil size={14} /></button>
             )}
           </span>
         </div>
@@ -87,13 +86,11 @@ export function PanneauDocument() {
   const [vue, setVue] = useState<'original' | 'partage'>('original');
   const [cav, setCav] = useState<Awaited<ReturnType<typeof api.documentCaviarde>> | null>(null);
   const [confirmerEffacement, setConfirmerEffacement] = useState(false);
-  const [confirmerRetrait, setConfirmerRetrait] = useState(false);
 
   useEffect(() => {
     if (!ouvert) return;
     setChoix(ouvert.assertionId);
     setConfirmerEffacement(false);
-    setConfirmerRetrait(false);
     api.document(ouvert.id).then(setDoc).catch(() => setDoc(null));
   }, [ouvert, version]);
 
@@ -123,7 +120,15 @@ export function PanneauDocument() {
           </div>
           <div className="ligne">
             {doc?.original && <a className="bouton petit" href={`/api/coffre/${doc.original}`} target="_blank" rel="noreferrer">Ouvrir l'original</a>}
-            <button className="bouton discret" onClick={fermerDocument} aria-label="Fermer"><X size={18} aria-hidden="true" /></button>
+            {doc?.lot && doc.lot.etat !== 'annule' && (
+              <button className="bouton petit danger" onClick={async () => {
+                await api.annulerLot(doc.lot!.id);
+                notifier({ type: 'ok', titre: 'Document annulé', texte: "Tout ce qu'il avait apporté est retiré. Le journal garde la trace." });
+                rafraichir();
+                fermerDocument();
+              }}><Undo2 size={14} /> Annuler ce document</button>
+            )}
+            <button className="bouton discret" onClick={fermerDocument} aria-label="Fermer"><X size={18} /></button>
           </div>
         </div>
         {!doc ? <div className="vide">Chargement…</div> : (
@@ -131,12 +136,11 @@ export function PanneauDocument() {
             <div>
               <div className="ligne-espacee" style={{ marginBottom: 8 }}>
                 <div className="segments" role="tablist" aria-label="Version affichée">
-                  <button role="tab" id="onglet-original" aria-controls="vue-document" aria-selected={vue === 'original'} tabIndex={vue === 'original' ? 0 : -1} className={vue === 'original' ? 'actif' : ''} onClick={() => setVue('original')}>Original</button>
-                  <button role="tab" id="onglet-partage" aria-controls="vue-document" aria-selected={vue === 'partage'} tabIndex={vue === 'partage' ? 0 : -1} className={vue === 'partage' ? 'actif' : ''} onClick={() => setVue('partage')}><EyeOff size={13} aria-hidden="true" /> Version partagée</button>
+                  <button role="tab" aria-selected={vue === 'original'} className={vue === 'original' ? 'actif' : ''} onClick={() => setVue('original')}>Original</button>
+                  <button role="tab" aria-selected={vue === 'partage'} className={vue === 'partage' ? 'actif' : ''} onClick={() => setVue('partage')}><EyeOff size={13} /> Version partagée</button>
                 </div>
                 {doc.pages.length > 1 && <span className="muet petit">Page {page} sur {doc.pages.length}</span>}
               </div>
-              <div id="vue-document" role="tabpanel" aria-labelledby={vue === 'original' ? 'onglet-original' : 'onglet-partage'}>
               {vue === 'original' ? (
                 image && doc.mots ? (
                   <ImageAvecPreuve src={`/api/coffre/${image}`} mots={doc.mots[page - 1] ?? []} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
@@ -159,36 +163,16 @@ export function PanneauDocument() {
                   )}
                 </>
               )}
-              </div>
             </div>
             <div>
               {doc.lot && (
                 <div className="carte" style={{ padding: 12, marginBottom: 12, background: 'var(--surface-2)', boxShadow: 'none' }}>
-                  <div className="petit"><strong>Décision :</strong> {datesEnClair(doc.lot.explication)}</div>
-                  {doc.lot.contradictions.map((c) => <div key={c} className="petit" style={{ color: 'var(--danger)', marginTop: 4 }}>{datesEnClair(c)}</div>)}
-                  {/* Loin du bouton Fermer, nommé par son effet, et confirmé en deux temps. */}
-                  {doc.lot.etat !== 'annule' && (confirmerRetrait ? (
-                    <div className="ligne" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }} role="group" aria-label="Confirmer le retrait">
-                      <span className="petit" style={{ flexBasis: '100%' }}>Les informations lues sur ce document seront retirées du suivi. Le document reste dans le coffre et le journal garde la trace.</span>
-                      <button className="bouton petit danger" autoFocus onClick={async () => {
-                        try {
-                          await api.annulerLot(doc.lot!.id);
-                          notifier({ type: 'ok', titre: 'Informations retirées', texte: "Tout ce que ce document avait apporté est retiré. Le journal garde la trace." });
-                          rafraichir();
-                          fermerDocument();
-                        } catch (e) {
-                          notifier({ type: 'danger', titre: 'Retrait impossible', texte: (e as Error).message });
-                        }
-                      }}><Undo2 size={14} aria-hidden="true" /> Oui, retirer ces informations</button>
-                      <button className="bouton petit" onClick={() => setConfirmerRetrait(false)}>Garder les informations</button>
-                    </div>
-                  ) : (
-                    <button className="bouton petit" style={{ marginTop: 10 }} onClick={() => setConfirmerRetrait(true)}><Undo2 size={14} aria-hidden="true" /> Retirer ce que ce document a ajouté</button>
-                  ))}
+                  <div className="petit"><strong>Décision :</strong> {doc.lot.explication}</div>
+                  {doc.lot.contradictions.map((c) => <div key={c} className="petit" style={{ color: 'var(--danger)', marginTop: 4 }}>{c}</div>)}
                 </div>
               )}
               <h3 style={{ marginBottom: 8 }}>Informations extraites ({doc.assertions.length})</h3>
-              <p className="muet petit" style={{ marginTop: 0 }}>Touchez une information pour voir sa preuve surlignée dans le document.</p>
+              <p className="muet petit" style={{ marginTop: 0 }}>Cliquez une information pour voir sa preuve surlignée dans le document.</p>
               <ul className="liste" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {doc.assertions.map((a) => (
                   <LigneInformation key={a.id} a={a} choisie={choisie?.id === a.id} choisir={() => setChoix(a.id)} apresAction={rafraichir} />
@@ -197,7 +181,7 @@ export function PanneauDocument() {
               {!doc.assertions.length && <div className="vide">Aucune information n'a été extraite : le document reste dans le coffre.</div>}
               <div className="zone-danger">
                 <div className="petit"><strong>Effacer définitivement</strong></div>
-                <div className="petit second">L'original, son texte et les informations qu'il a apportées sont supprimés de {APPAREIL}. Contrairement au retrait des informations, c'est irréversible. Les exports déjà téléchargés ne sont pas concernés.</div>
+                <div className="petit second">L'original, son texte et les informations qu'il a apportées sont supprimés de {APPAREIL}. Contrairement à l'annulation, c'est irréversible. Les exports déjà téléchargés ne sont pas concernés.</div>
                 {confirmerEffacement ? (
                   <div className="ligne" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                     <button className="bouton petit danger-plein" onClick={async () => {

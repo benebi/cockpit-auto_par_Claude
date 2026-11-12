@@ -34,20 +34,8 @@ def photographier(propre, rng, scenario):
     # Papier légèrement crème.
     papier = np.asarray(doc, float) * np.array([1.0, 0.985, 0.95])
     doc = Image.fromarray(np.clip(papier, 0, 255).astype(np.uint8))
-    if scenario.get('froisse'):
-        # Papier froissé ou ondulé : petites ondulations du texte.
-        a = np.asarray(doc)
-        h0, w0 = a.shape[:2]
-        yy, xx = np.mgrid[0:h0, 0:w0]
-        amp = scenario['froisse']
-        dx = amp * np.sin(yy / rng.uniform(90, 160) + rng.uniform(0, 6)) + amp * 0.6 * np.sin(xx / rng.uniform(200, 320))
-        dy = amp * np.sin(xx / rng.uniform(110, 190) + rng.uniform(0, 6))
-        sx = np.clip(xx + dx, 0, w0 - 1).astype(int)
-        sy = np.clip(yy + dy, 0, h0 - 1).astype(int)
-        doc = Image.fromarray(a[sy, sx])
     dw, dh = doc.size
-    marge = scenario.get('marge', (1.25, 1.2))
-    W, H = int(dw * marge[0]), int(dh * marge[1])
+    W, H = int(dw * 1.25), int(dh * 1.2)
     fond = Image.fromarray(table(W, H, rng).astype(np.uint8))
     # Coins du document dans la photo : perspective plus ou moins forte.
     biais = scenario['biais']
@@ -75,11 +63,6 @@ def photographier(propre, rng, scenario):
         ombre = np.asarray(ombre.filter(ImageFilter.GaussianBlur(60)), float) / 255
         lum = lum * (1 - ombre * 0.55)
     a = a * lum[..., None]
-    if scenario.get('reflet'):
-        # Reflet du flash ou d'une lampe sur un papier brillant.
-        cx, cy = rng.uniform(0.3, 0.7) * W, rng.uniform(0.25, 0.6) * H
-        r2 = ((xx - cx) / (0.18 * W)) ** 2 + ((yy - cy) / (0.12 * H)) ** 2
-        a = a + 140 * np.exp(-r2)[..., None]
     # Balance des blancs un peu chaude ou froide.
     a = a * np.array(rng.choice([[1.04, 1.0, 0.92], [0.95, 1.0, 1.06], [1, 1, 1]]))
     photo = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
@@ -109,15 +92,6 @@ SCENARIOS = {
     'paysage': dict(biais=0.04, rotation=2, eclairage=0.2, ombre=False, flou=0.6, bruit=4, cote=2400, paysage=True),
 }
 
-SCENARIOS.update({
-    'froisse': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, froisse=5),
-    'reflet': dict(biais=0.05, rotation=-2, eclairage=0.2, ombre=False, flou=0.6, bruit=4, cote=2200, reflet=True),
-    'basse-def': dict(biais=0.04, rotation=3, eclairage=0.2, ombre=False, flou=0.8, bruit=5, cote=1300),
-    'nuit': dict(biais=0.05, rotation=-4, eclairage=0.6, ombre=True, flou=1.3, bruit=14, cote=2000),
-    'plein-cadre': dict(biais=0.015, rotation=1, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2400, marge=(0.94, 0.95)),
-    'tres-flou': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=2.6, bouge=5, bruit=6, cote=1800),
-})
-
 if __name__ == '__main__':
     entree, sortie = sys.argv[1], sys.argv[2]
     os.makedirs(sortie, exist_ok=True)
@@ -125,10 +99,7 @@ if __name__ == '__main__':
         if not nom.endswith('.png'):
             continue
         propre = Image.open(os.path.join(entree, nom))
-        tirage = random.Random(nom)
-        noms = list(SCENARIOS) if len(sys.argv) < 4 else tirage.sample(list(SCENARIOS), int(sys.argv[3]))
-        for s in noms:
-            params = SCENARIOS[s]
+        for s, params in SCENARIOS.items():
             rng = random.Random(f'{nom}-{s}')
             photo = photographier(propre, rng, params)
             photo.save(os.path.join(sortie, f'{nom[:-4]}--{s}.jpg'), quality=rng.choice([72, 80, 86]))

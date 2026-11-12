@@ -43,19 +43,18 @@ async function toucher(page: Page, b: Locator, nom: string) {
   page.on('filechooser', marquer); page.on('download', marquer); page.on('popup', marquer);
   let defaut: string | null = null;
   // Comme un doigt : on fait défiler jusqu'à avoir le bouton au milieu de l'écran, puis on touche.
-  // Une feuille qui monte encore du bas (animation de 0,2 s) n'est pas encore sous le doigt : on attend qu'elle soit posée.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))).catch(() => undefined);
   await b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' })).catch(() => undefined);
-  // Ce qu'un doigt toucherait réellement au centre du bouton : le bouton lui-même, ou autre chose posé dessus.
-  const dessus = await b.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return t === el || el.contains(t) ? null : `${Math.round(r.top)}/${innerHeight} ${t?.outerHTML.slice(0, 90) ?? 'hors écran'}`;
-  }).catch(() => 'bouton disparu');
-  if (dessus) defaut = `« ${nom} » : impossible à toucher (au doigt : ${dessus})`;
-  // Le doigt n'attend pas que la page soit « stable » au pixel près (Safari émulé ne l'est jamais tout à fait) :
-  // une fois vérifié que rien ne recouvre le bouton, on le touche directement.
-  else await b.click({ force: true, timeout: 3_000 }).catch((e) => { defaut = `« ${nom} » : impossible à toucher (${(e as Error).message.split('\n')[0]})`; });
+  await b.click({ timeout: 3_000 }).catch(async (e) => {
+    const lignes = (e as Error).message.split('\n').map((l) => l.trim()).filter(Boolean);
+    const cause = lignes.find((l) => /intercepts pointer|not stable|outside of the viewport|not visible|detached/.test(l)) ?? lignes.slice(-2).join(' / ');
+    // Ce qu'un doigt toucherait réellement au centre du bouton.
+    const dessus = await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return `${Math.round(r.top)}/${innerHeight} ${t === el || el.contains(t) ? 'bouton' : (t?.outerHTML.slice(0, 90) ?? 'rien')}`;
+    }).catch(() => '?');
+    defaut = `« ${nom} » : impossible à toucher (${cause} ; au doigt : ${dessus})`;
+  });
   await page.waitForTimeout(250);
   page.off('filechooser', marquer); page.off('download', marquer); page.off('popup', marquer);
   if (!defaut && !evenement && !SANS_EFFET_NORMAL(etat) && (await empreinte(page)) === avant) defaut = `« ${nom} » : aucun effet visible`;

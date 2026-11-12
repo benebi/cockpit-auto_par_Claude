@@ -1,9 +1,10 @@
 import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { lirePhoto } from '../../../src/extraction/lectureOptique.js';
-import { PSM, type ModeLecture, type ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
+import type { ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
 import type { Gris } from '../../../src/extraction/pretraitement.js';
 import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js';
 import { imageDepuisOctets } from '../photo';
+import { chargerPdfjs } from '../pdf';
 
 /**
  * Lecture des documents dans le navigateur du téléphone : pdf.js pour le texte des PDF,
@@ -12,10 +13,27 @@ import { imageDepuisOctets } from '../photo';
  */
 type Travailleur = Awaited<ReturnType<typeof import('tesseract.js').createWorker>>;
 let travailleur: Promise<Travailleur> | null = null;
+/** Le moteur OCR (une centaine de Mo de mémoire wasm) est libéré après une minute sans lecture. */
+export const INACTIVITE_OCR_MS = 60_000;
+let enCours = 0;
+let minuterie: ReturnType<typeof setTimeout> | null = null;
 
-let modeActuel: ModeLecture | null = null;
+function arreterMinuterie() {
+  if (minuterie) clearTimeout(minuterie);
+  minuterie = null;
+}
+
+/** Libère le moteur OCR s'il ne lit rien (inactivité, page masquée) : il sera recréé à la prochaine lecture. */
+export function libererOcr() {
+  arreterMinuterie();
+  if (enCours || !travailleur) return;
+  const t = travailleur;
+  travailleur = null;
+  void t.then((w) => w.terminate()).catch(() => undefined);
+}
 
 function ocrPret(): Promise<Travailleur> {
+  arreterMinuterie();
   travailleur ??= import('tesseract.js').then(({ createWorker }) =>
     createWorker('fra', 1, {
       workerPath: '/ocr/worker.min.js',
@@ -27,7 +45,9 @@ function ocrPret(): Promise<Travailleur> {
       cacheMethod: 'write',
       logger: () => {},
     }));
-  return travailleur;
+  const t = travailleur;
+  t.catch(() => { if (travailleur === t) travailleur = null; });
+  return t;
 }
 
 /** Image en niveaux de gris → canvas, que tesseract.js lit directement. */
@@ -45,25 +65,32 @@ function canvasDepuisGris(g: Gris): HTMLCanvasElement {
   return canvas;
 }
 
+/** Réduit un canvas à rien : WebKit ne rend sa mémoire qu'ainsi (limite totale des canvas sur iPhone). */
+const liberer = (c: HTMLCanvasElement) => { c.width = c.height = 0; };
+
 export const lecteurNavigateur: Lecteur = {
   async pdf(octets) {
-    const pdfjs = await import('pdfjs-dist');
-    const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+    const pdfjs = await chargerPdfjs();
     return textePdf(pdfjs.getDocument as unknown as ChargeurPdf, octets);
   },
-  async ocr(image, options) {
-    const w = await ocrPret();
-    const photo = await imageDepuisOctets(image);
-    const reconnaitre = async (g: Gris, mode: ModeLecture) => {
-      if (modeActuel !== mode) { await w.setParameters({ tessedit_pageseg_mode: PSM[mode] } as never); modeActuel = mode; }
-      return (await w.recognize(canvasDepuisGris(g), {}, { text: true, blocks: true })).data as unknown as ResultatTesseract;
-    };
-    if (!photo) {
-      const { pageDepuisResultat } = await import('../../../src/extraction/ocrCommun.js');
-      const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });
-      return pageDepuisResultat(r.data as unknown as ResultatTesseract);
+  async ocr(image) {
+    enCours++;
+    try {
+      const w = await ocrPret();
+      const photo = await imageDepuisOctets(image);
+      const reconnaitre = async (g: Gris) => {
+        const c = canvasDepuisGris(g);
+        try { return (await w.recognize(c, {}, { text: true, blocks: true })).data as unknown as ResultatTesseract; } finally { liberer(c); }
+      };
+      if (!photo) {
+        const { pageDepuisResultat } = await import('../../../src/extraction/ocrCommun.js');
+        const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });
+        return pageDepuisResultat(r.data as unknown as ResultatTesseract);
+      }
+      return await lirePhoto(photo, reconnaitre);
+    } finally {
+      enCours--;
+      if (!enCours) { arreterMinuterie(); minuterie = setTimeout(libererOcr, INACTIVITE_OCR_MS); }
     }
-    return lirePhoto(photo, reconnaitre, options?.redressee ? { redressee: true } : {});
   },
 };

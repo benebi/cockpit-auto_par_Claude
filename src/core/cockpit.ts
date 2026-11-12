@@ -22,8 +22,6 @@ export interface EntreeDocument {
   vehiculeId?: string;
   /** Véhicule affiché au moment de l'import : utilisé seulement si le document ne porte ni plaque ni VIN. */
   vehiculeSuggere?: string;
-  /** Empreinte SHA-256 des octets, déjà calculée par l'appelant (SHA-256 natif, asynchrone). */
-  empreinte?: string;
 }
 
 const extensionDe = (nom: string) => (nom.includes('.') ? nom.slice(nom.lastIndexOf('.')).toLowerCase() : '');
@@ -74,7 +72,7 @@ export class Cockpit {
   }
 
   importerDocument(entree: EntreeDocument): ResultatImport {
-    const empreinte = entree.empreinte ?? sha256Hex(entree.octets ?? entree.pages.join('\f'));
+    const empreinte = sha256Hex(entree.octets ?? entree.pages.join('\f'));
     const etat = this.etat();
     const existant = [...etat.documents.values()].find((d) => d.empreinte === empreinte);
     if (existant) {

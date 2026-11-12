@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, ChevronDown, ExternalLink, FileText, Stamp } from 'lucide-react';
+import { CheckCircle2, ExternalLink, FileText, Stamp } from 'lucide-react';
 import { api, dateFr, euros, type Contravention } from '../api';
 import { useApp } from '../contexte';
 import { Delai } from './communs';
@@ -86,30 +86,25 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
                 </div>
                 {c.suite && <span className="badge ok"><CheckCircle2 size={12} /> {SUITES[c.suite.type]}{c.suite.centimesPayes !== null ? ` · ${eur(c.suite.centimesPayes)}` : ''}</span>}
               </div>
-              {!c.suite && (() => {
-                const maintenant = montants.find((m) => m.cle === enCours) ?? montants[0];
-                return maintenant ? (
-                  <div className="montant-actuel">
-                    <span><span className="petit muet" style={{ display: 'block' }}>À payer en ce moment</span><strong>{eur(maintenant.centimes)}</strong> {maintenant.quand ? <span className="muet">{maintenant.quand}</span> : null}</span>
-                    {c.prochaineLimite && <Delai jours={c.prochaineLimite.joursRestants} />}
-                  </div>
-                ) : null;
-              })()}
+              {!c.suite && montants.length > 0 && (
+                <ul className="montants-avis" aria-label="Montants indiqués sur l’avis">
+                  {montants.map((m) => (
+                    <li key={m.cle} className={m.cle === enCours ? 'en-cours' : undefined}>
+                      <span>{m.libelle}{m.cle === enCours ? <span className="badge info petit-badge">en ce moment</span> : null}{m.quand ? <span className="muet"> · {m.quand}</span> : null}</span>
+                      <strong>{eur(m.centimes)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {c.suite?.type === 'payee' && c.suite.centimesPayes === null && <div className="muet petit">Montant payé non indiqué : non compté dans les coûts.</div>}
-              {!c.suite && (montants.length > 1 || c.limites) && (
-                <details className="repli details-avis">
-                  <summary><span className="petit">Tous les montants et délais</span><ChevronDown size={16} aria-hidden="true" /></summary>
-                  <ul className="montants-avis" aria-label="Montants indiqués sur l’avis">
-                    {montants.map((m) => (
-                      <li key={m.cle} className={m.cle === enCours ? 'en-cours' : undefined}>
-                        <span>{m.libelle}{m.quand ? <span className="muet"> · {m.quand}</span> : null}</span>
-                        <strong>{eur(m.centimes)}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                  {c.limites && <div className="muet petit" style={{ marginTop: 6 }}>Contestation ou désignation avant le {dateFr(c.limites.contestation)}.</div>}
-                  <div className="muet petit" style={{ marginTop: 6 }}>Délais officiels comptés depuis la date d’envoi de l’avis (service-public.gouv.fr). L’application ne paie rien et n’envoie rien.</div>
-                </details>
+              {!c.suite && c.prochaineLimite && (
+                <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  <span className="petit">{c.prochaineLimite.libelle} : {dateFr(c.prochaineLimite.date)}</span>
+                  <Delai jours={c.prochaineLimite.joursRestants} />
+                </div>
+              )}
+              {!c.suite && c.limites && (
+                <div className="muet petit">Contestation ou désignation avant le {dateFr(c.limites.contestation)}.</div>
               )}
               {!c.suite && !c.limites && <div className="petit" style={{ color: 'var(--attention)' }}>Date d’envoi non lue : vérifiez-la sur l’avis, les délais en dépendent.</div>}
               {!c.suite && (
@@ -132,6 +127,7 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
         })}
       </ul>
       {paiement && <FeuillePaiement c={paiement} fermer={() => setPaiement(null)} valider={(centimes) => indiquer(paiement, 'payee', centimes)} />}
+      <div className="muet petit" style={{ marginTop: 8 }}>Délais officiels comptés depuis la date d’envoi de l’avis (service-public.gouv.fr). L’application ne paie rien et n’envoie rien.</div>
     </div>
   );
 }

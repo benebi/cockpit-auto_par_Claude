@@ -34,12 +34,14 @@ export class Instantanes {
       .reverse()
       .map((nom) => {
         const meta = this.meta(nom);
-        return { nom, jour: NOM.exec(nom)![1]!, creeLe: meta?.creeLe ?? '', nbEntrees: meta?.nbEntrees ?? 0, octets: this.depot.lire(nom)?.length ?? 0 };
+        // La taille est lue dans la fiche, ou demandée au dépôt : lister ne charge jamais les copies elles-mêmes.
+        const octets = meta?.octets ?? this.depot.taille?.(nom) ?? this.depot.lire(nom)?.length ?? 0;
+        return { nom, jour: NOM.exec(nom)![1]!, creeLe: meta?.creeLe ?? '', nbEntrees: meta?.nbEntrees ?? 0, octets };
       });
   }
 
-  private meta(nom: string): { creeLe: string; nbEntrees: number } | null {
-    return lireJson<{ creeLe: string; nbEntrees: number }>(this.depot, nom.replace(/\.zip$/, '.json'));
+  private meta(nom: string): { creeLe: string; nbEntrees: number; octets?: number } | null {
+    return lireJson<{ creeLe: string; nbEntrees: number; octets?: number }>(this.depot, nom.replace(/\.zip$/, '.json'));
   }
 
   /**
@@ -55,8 +57,9 @@ export class Instantanes {
     if (!forcer && recent && recent.nbEntrees === nbEntrees) return null;
     const jour = maintenant.toISOString().slice(0, 10);
     const nom = `${jour}.zip`;
-    this.depot.ecrire(nom, creerSauvegarde(this.journal, this.coffre, jour));
-    ecrireJson(this.depot, `${jour}.json`, { creeLe: maintenant.toISOString(), nbEntrees });
+    const zip = creerSauvegarde(this.journal, this.coffre, jour);
+    this.depot.ecrire(nom, zip);
+    ecrireJson(this.depot, `${jour}.json`, { creeLe: maintenant.toISOString(), nbEntrees, octets: zip.length });
     this.dernier = maintenant.getTime();
     for (const vieux of this.lister().slice(NB_INSTANTANES)) this.retirer(vieux.nom);
     return this.lister().find((i) => i.nom === nom) ?? null;
