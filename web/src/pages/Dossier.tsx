@@ -59,6 +59,7 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
           {groupes.map((g) => (
             <section key={g}>
               <h3 className="titre-mois">{libelleType(g)} · {docs.filter((d) => d.type === g).length}</h3>
+              {g === 'inconnu' && <p className="petit second" style={{ margin: '0 0 6px' }}>Touchez un document pour dire ce que c’est : il sera relu comme tel.</p>}
               <ul className="liste-lignes">
                 {docs.filter((d) => d.type === g).map((d) => (
                   <li key={d.id}>

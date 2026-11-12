@@ -156,3 +156,8 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 .titre-page h1:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 /* Une feuille rendue dans une pile ne doit pas hériter de son espacement (voile décalé, haut de l'écran non couvert). */
 .pile > .voile { margin-top: 0; }
+/* Panneau document : choix du type d'un document non reconnu, sous l'en-tête. */
+.reclasser-document { display: grid; gap: 8px; padding: 10px 16px 12px; border-bottom: 1px solid var(--bord); background: var(--attention-doux); }
+.reclasser-document .choix-type { justify-content: flex-start; }
+.carte .choix-type { justify-content: flex-start; }
+.choix-type .bouton { min-height: 44px; }
