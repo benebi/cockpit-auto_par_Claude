@@ -465,7 +465,7 @@ export const api = {
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   comparer: (ids: string[]) => requete<LigneComparaison[]>(`/comparaison?ids=${ids.map(encodeURIComponent).join(',')}`),
-  rappels: () => requete<Rappel[]>('/rappels'),
+  rappels: (horizon?: number) => requete<Rappel[]>(`/rappels${horizon ? `?horizon=${horizon}` : ''}`),
   rechercher: (q: string) => requete<ResultatRecherche[]>(`/recherche?q=${encodeURIComponent(q)}`),
   analyseEnergie: (id: string) => requete<AnalyseEnergie>(`/vehicules/${id}/energie`),
   bilan: (id: string, annee?: number) => requete<Bilan>(`/vehicules/${id}/bilan${annee ? `?annee=${annee}` : ''}`),

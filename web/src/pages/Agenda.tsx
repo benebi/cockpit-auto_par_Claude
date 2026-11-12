@@ -1,0 +1,112 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { api, dateFr, type Rappel, type Vehicule } from '../api';
+import { useApp } from '../contexte';
+import { Vide } from '../composants/communs';
+
+const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+const PALETTE = 7;
+const cleMois = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+const nomMois = (cle: string) => new Date(`${cle}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
+/** Toutes les échéances des véhicules possédés, mois par mois. Chaque véhicule garde sa couleur, toujours doublée de sa plaque. */
+export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choisir: (id: string, page: string) => void }) {
+  const { version } = useApp();
+  const [rappels, setRappels] = useState<Rappel[] | null>(null);
+  const [aujourdhui, setAujourdhui] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [mois, setMois] = useState<string | null>(null);
+  useEffect(() => {
+    api.rappels(730).then(setRappels).catch(() => setRappels([]));
+    api.vehicules().then((r) => setAujourdhui(r.aujourdhui)).catch(() => {});
+  }, [version]);
+
+  const possedes = useMemo(() => vehicules.filter((v) => v.usage === 'possede'), [vehicules]);
+  // Couleur attachée au véhicule (ordre stable du garage), jamais à son rang dans le mois affiché.
+  const couleur = (id: string) => {
+    const i = possedes.findIndex((v) => v.id === id);
+    return i >= 0 && i < PALETTE ? `var(--serie-${i + 1})` : 'var(--texte-3)';
+  };
+  const plaque = (id: string) => {
+    const v = possedes.find((x) => x.id === id);
+    return v?.plaque ?? [v?.marque, v?.modele].filter(Boolean).join(' ') ?? '';
+  };
+
+  if (!rappels) return <div className="vide">Chargement…</div>;
+  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Les échéances apparaissent avec la carte grise, le contrôle technique, l'attestation d'assurance, vos rappels et vos pense-bêtes datés." />;
+
+  const courant = mois ?? aujourdhui.slice(0, 7);
+  const [a, m] = courant.split('-').map(Number) as [number, number];
+  const premier = new Date(Date.UTC(a, m - 1, 1));
+  const decalage = (premier.getUTCDay() + 6) % 7;
+  const nbJours = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const cases = Array.from({ length: Math.ceil((decalage + nbJours) / 7) * 7 }, (_, i) => {
+    const jour = i - decalage + 1;
+    return jour >= 1 && jour <= nbJours ? `${courant}-${String(jour).padStart(2, '0')}` : null;
+  });
+  const duMois = rappels.filter((r) => r.date.startsWith(courant));
+  const deplacer = (n: number) => setMois(cleMois(new Date(Date.UTC(a, m - 1 + n, 1))));
+  const enRetard = rappels.filter((r) => r.joursRestants < 0);
+  const prochain = rappels.find((r) => r.joursRestants >= 0);
+
+  return (
+    <div className="pile">
+      <div className="ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <p className="second" style={{ margin: 0 }}>
+          {enRetard.length > 0 && <><strong>{enRetard.length} échéance{enRetard.length > 1 ? 's' : ''} dépassée{enRetard.length > 1 ? 's' : ''}</strong> · </>}
+          {prochain ? <>Prochaine : {prochain.libelle}, le {dateFr(prochain.date)} ({plaque(prochain.vehiculeId)})</> : 'Aucune échéance à venir.'}
+        </p>
+        <a className="bouton petit" href="/api/agenda.ics" title="Fichier .ics à ouvrir avec votre agenda"><CalendarPlus size={13} /> Ajouter à mon agenda</a>
+      </div>
+
+      <div className="carte">
+        <div className="carte-titre">
+          <h2 style={{ textTransform: 'capitalize' }} aria-live="polite">{nomMois(courant)}</h2>
+          <div className="ligne" style={{ gap: 4 }}>
+            <button className="bouton discret petit" onClick={() => deplacer(-1)} aria-label="Mois précédent"><ChevronLeft size={16} /></button>
+            <button className="bouton petit" onClick={() => setMois(null)} disabled={courant === aujourdhui.slice(0, 7)}>Aujourd'hui</button>
+            <button className="bouton discret petit" onClick={() => deplacer(1)} aria-label="Mois suivant"><ChevronRight size={16} /></button>
+          </div>
+        </div>
+        <div className="calendrier" aria-hidden="true">
+          {JOURS.map((j) => <div key={j} className="cal-entete">{j}</div>)}
+          {cases.map((d, i) => {
+            const evts = d ? rappels.filter((r) => r.date === d) : [];
+            return (
+              <div key={i} className={`cal-jour ${!d ? 'hors' : ''} ${d === aujourdhui ? 'aujourdhui' : ''}`}>
+                {d && <span className="cal-num">{Number(d.slice(8))}</span>}
+                {evts.slice(0, 3).map((r) => (
+                  <span key={r.vehiculeId + r.libelle} className={`cal-evt ${r.joursRestants < 0 ? 'depasse' : ''}`} style={{ ['--c' as string]: couleur(r.vehiculeId) }} title={`${r.libelle} · ${plaque(r.vehiculeId)}`}>
+                    {r.libelle.replace(/^Pense-bête : /, '')}
+                  </span>
+                ))}
+                {evts.length > 3 && <span className="cal-plus">+{evts.length - 3}</span>}
+              </div>
+            );
+          })}
+        </div>
+        {possedes.length > 1 && (
+          <div className="legende" style={{ marginTop: 10 }}>
+            {possedes.map((v) => <span key={v.id}><i style={{ background: couleur(v.id) }} />{v.plaque ?? [v.marque, v.modele].filter(Boolean).join(' ')}</span>)}
+          </div>
+        )}
+      </div>
+
+      <div className="carte">
+        <div className="carte-titre"><h2>Échéances de {nomMois(courant)}</h2><span className="muet petit">{duMois.length}</span></div>
+        {!duMois.length && <p className="muet" style={{ margin: 0 }}>Rien ce mois-ci.</p>}
+        <ul className="liste">
+          {duMois.map((r) => (
+            <li key={r.vehiculeId + r.libelle + r.date}>
+              <button type="button" className="ligne-agenda" onClick={() => choisir(r.vehiculeId, 'cockpit')}>
+                <span className="chiffre" style={{ minWidth: 92 }}>{dateFr(r.date)}</span>
+                <span style={{ flex: '1 1 180px', minWidth: 0 }}>{r.libelle}</span>
+                <span className="badge ligne" style={{ gap: 5 }}><i className="pastille-vehicule" style={{ background: couleur(r.vehiculeId) }} />{plaque(r.vehiculeId)}</span>
+                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.joursRestants < 0 ? `dépassée de ${-r.joursRestants} j` : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
