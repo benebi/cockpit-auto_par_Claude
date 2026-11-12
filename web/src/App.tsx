@@ -24,7 +24,7 @@ import { PageComparer } from './pages/Comparer';
 import { PageAteliers } from './pages/Ateliers';
 import { PageAgenda } from './pages/Agenda';
 import { surveillerEcheances, verifierEcheances } from './notifications';
-import { FeuilleAjout, FeuilleQuitterDemo } from './composants/Feuilles';
+import { Feuille, FeuilleAjout, FeuilleQuitterDemo } from './composants/Feuilles';
 
 const PAGES = [
   { cle: 'garage', libelle: 'Mon garage', icone: Warehouse },
@@ -37,6 +37,23 @@ const PAGES = [
   { cle: 'achat', libelle: "Achat d'occasion", icone: HandCoins },
   { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
 ] as const;
+
+/** Menu regroupé : la voiture d'abord, puis les démarches, puis les données. */
+const ENTREES_MENU: Record<string, { libelle: string; icone: typeof Gauge }> = {
+  ...Object.fromEntries(PAGES.map((p) => [p.cle, { libelle: p.libelle, icone: p.icone }])),
+  validation: { libelle: 'À valider', icone: Inbox },
+  journal: { libelle: 'Journal et sauvegarde', icone: BookOpenText },
+  comparer: { libelle: 'Comparer', icone: Columns3 },
+  ateliers: { libelle: 'Ateliers', icone: Wrench },
+  agenda: { libelle: 'Agenda', icone: CalendarDays },
+  decouvrir: { libelle: 'Découvrir', icone: Sparkles },
+};
+const GROUPES_MENU = [
+  { titre: '', cles: ['garage', 'cockpit', 'agenda'] },
+  { titre: 'Ma voiture', cles: ['historique', 'entretien', 'couts', 'energie', 'dossier'] },
+  { titre: 'Démarches', cles: ['demarches', 'achat', 'comparer', 'ateliers'] },
+  { titre: 'Données', cles: ['validation', 'journal', 'decouvrir'] },
+];
 
 const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal et sauvegarde', comparer: 'Comparer des véhicules', ateliers: 'Mes ateliers', agenda: 'Agenda du garage', decouvrir: 'Découvrir l’application' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
@@ -57,7 +74,7 @@ function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
   return (
     <div className="bandeau-decouvrir">
       <Sparkles size={18} color="var(--accent)" />
-      <span>Nouveau ici ? Le guide présente chaque fonctionnalité avec un bouton pour l'essayer.</span>
+      <span>Nouveau ? Faites le tour de l’appli en une minute.</span>
       <button className="bouton petit primaire" onClick={() => { fermer(); aller('decouvrir'); }}>Découvrir</button>
       <button className="bouton discret petit" onClick={fermer} aria-label="Fermer"><X size={15} /></button>
     </div>
@@ -65,7 +82,7 @@ function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
 }
 
 /** Saisie en langage naturel, avec dictée si le navigateur la propose. */
-function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
+function SaisieRapide({ vehiculeId, autoFocus, apres, className = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string }) {
   const { notifier, rafraichir } = useApp();
   const [texte, setTexte] = useState('');
   const [ecoute, setEcoute] = useState(false);
@@ -92,6 +109,7 @@ function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
       notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Ajouté' : 'En attente', texte: r.explication, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
       setTexte('');
       rafraichir();
+      apres?.();
     } catch (e) {
       notifier({ type: 'danger', titre: 'Non enregistré', texte: (e as Error).message });
     }
@@ -106,8 +124,8 @@ function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
     r.start();
   };
   return (
-    <form className="saisie-rapide" onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
-      <input ref={champ} className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Noter un plein, des km, une remarque…" title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" />
+    <form className={`saisie-rapide ${className}`} onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
+      <input ref={champ} className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Noter un plein, des km, une remarque…" title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" autoFocus={autoFocus} />
       {Reco && <button type="button" className={`bouton ${ecoute ? 'primaire' : ''}`} onClick={dicter} title="Dicter (utilise la reconnaissance vocale du navigateur)"><Mic size={15} /></button>}
       <button type="submit" className="bouton"><Send size={15} /> Noter</button>
     </form>
@@ -368,6 +386,7 @@ export function App() {
   // Téléphone : la navigation complète s'ouvre en panneau depuis la barre du bas, et se referme au changement de page.
   const [menuOuvert, setMenuOuvert] = useState(false);
   const [feuilleAjout, setFeuilleAjout] = useState(false);
+  const [feuilleNoter, setFeuilleNoter] = useState(false);
   const [quitterDemo, setQuitterDemo] = useState(false);
   useEffect(() => setMenuOuvert(false), [page]);
   const navigation = useRef<HTMLElement>(null);
@@ -429,7 +448,7 @@ export function App() {
       case 'achat': return <PageAchat vehiculeId={vehiculeId} choisir={setVehiculeId} importer={choisirFichiers} />;
       case 'demarches': return <PageDemarches vehiculeId={vehiculeId} />;
       case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} importerDossier={choisirDossier} />;
-      default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} />;
+      default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} vehicule={vehicule} />;
     }
   };
 
@@ -450,16 +469,19 @@ export function App() {
           <nav ref={navigation} className={`barre-laterale ${menuOuvert ? 'ouverte' : ''}`} aria-label="Navigation principale" id="navigation-principale">
             <button className="bouton discret petit fermer-menu" onClick={() => setMenuOuvert(false)} aria-label="Fermer le menu"><X size={18} /></button>
             <div className="marque"><img src="/icone.svg" alt="" /> Cockpit automobile</div>
-            {PAGES.map((p) => (
-              <button key={p.cle} className={`nav-lien ${page === p.cle ? 'actif' : ''}`} onClick={() => aller(p.cle)}><p.icone size={17} /> {p.libelle}</button>
+            {GROUPES_MENU.map((g) => (
+              <div key={g.titre} className="nav-groupe" role="group" aria-label={g.titre}>
+                {g.titre && <div className="nav-titre">{g.titre}</div>}
+                {g.cles.map((cle) => {
+                  const e = ENTREES_MENU[cle]!;
+                  return (
+                    <button key={cle} className={`nav-lien ${page === cle ? 'actif' : ''}`} aria-current={page === cle ? 'page' : undefined} onClick={() => aller(cle)}>
+                      <e.icone size={17} /> {e.libelle} {cle === 'validation' && attente > 0 && <span className="pastille">{attente}</span>}
+                    </button>
+                  );
+                })}
+              </div>
             ))}
-            <div className="nav-sep" />
-            <button className={`nav-lien ${page === 'validation' ? 'actif' : ''}`} onClick={() => aller('validation')}><Inbox size={17} /> À valider {attente > 0 && <span className="pastille">{attente}</span>}</button>
-            <button className={`nav-lien ${page === 'journal' ? 'actif' : ''}`} onClick={() => aller('journal')}><BookOpenText size={17} /> Journal</button>
-            <button className={`nav-lien ${page === 'comparer' ? 'actif' : ''}`} onClick={() => aller('comparer')}><Columns3 size={17} /> Comparer</button>
-            <button className={`nav-lien ${page === 'ateliers' ? 'actif' : ''}`} onClick={() => aller('ateliers')}><Wrench size={17} /> Ateliers</button>
-            <button className={`nav-lien ${page === 'agenda' ? 'actif' : ''}`} onClick={() => aller('agenda')}><CalendarDays size={17} /> Agenda</button>
-            <button className={`nav-lien ${page === 'decouvrir' ? 'actif' : ''}`} onClick={() => aller('decouvrir')}><Sparkles size={17} /> Découvrir</button>
             <div style={{ flex: 1 }} />
             <BoutonInstaller />
             <BasculeTheme />
@@ -474,27 +496,27 @@ export function App() {
                 </select>
               </div>
               <button className="bouton bouton-recherche" onClick={() => setRecherche(true)} aria-label="Rechercher (Ctrl+K)" title="Rechercher (Ctrl+K)"><Search size={15} /> <kbd>Ctrl K</kbd></button>
-              <SaisieRapide vehiculeId={vehiculeId} />
+              <SaisieRapide vehiculeId={vehiculeId} className="cache-barre" />
               <button className="bouton primaire cache-mobile" onClick={choisirFichiers}><Plus size={15} /> Ajouter des documents</button>
               {appareilPhoto && <button className="bouton cache-mobile" onClick={photographier}><Camera size={15} /> Photographier</button>}
             </header>
             <div className="contenu">
-              <div className="ligne-espacee" style={{ marginBottom: 18 }}>
+              <div className={`ligne-espacee titre-page ${page === 'cockpit' ? 'cache-barre' : ''}`} style={{ marginBottom: 18 }}>
                 <div>
                   <h1>{TITRES[page] ?? 'Cockpit'}</h1>
                   {vehicule && page !== 'journal' && page !== 'validation' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && page !== 'ateliers' && page !== 'agenda' && (
-                    <div className="muet">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · VIN ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
+                    <div className="muet cache-barre">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · VIN ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
                   {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
               </div>
               {enDemo() && (
                 <div className="bandeau-demo" role="status">
-                  <span><strong>Mode démo</strong> · voitures et documents fictifs</span>
-                  <button className="bouton" onClick={() => setQuitterDemo(true)}><LogOut size={15} /> Quitter la démo</button>
+                  <span><strong>Démo</strong> · données fictives</span>
+                  <button className="lien-demo" onClick={() => setQuitterDemo(true)}><LogOut size={15} /> Quitter la démo</button>
                 </div>
               )}
-              {page !== 'decouvrir' && <BandeauDecouvrir aller={aller} />}
+              {page === 'cockpit' && !enDemo() && <BandeauDecouvrir aller={aller} />}
               {contenu()}
             </div>
           </main>
@@ -508,7 +530,18 @@ export function App() {
           </nav>
         </div>
       )}
-      {feuilleAjout && <FeuilleAjout aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={choisirFichiers} fermer={() => setFeuilleAjout(false)} />}
+      {feuilleNoter && (
+        <Feuille titre="Noter" fermer={() => setFeuilleNoter(false)}>
+          <p className="second feuille-aide">Écrivez comme vous parlez : l’appli range l’information au bon endroit{vehicule ? ` pour ${nomVehicule(vehicule)}` : ''}.</p>
+          <SaisieRapide vehiculeId={vehiculeId} autoFocus apres={() => setFeuilleNoter(false)} className="saisie-feuille" />
+          <div className="exemples-saisie">
+            {['plein 42 L 76,50 € à 88 500 km', '91 200 km', 'bruit à l’avant en freinant'].map((x) => (
+              <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
+            ))}
+          </div>
+        </Feuille>
+      )}
+      {feuilleAjout && <FeuilleAjout noter={() => setFeuilleNoter(true)} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={choisirFichiers} fermer={() => setFeuilleAjout(false)} />}
       {quitterDemo && <FeuilleQuitterDemo fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} />}

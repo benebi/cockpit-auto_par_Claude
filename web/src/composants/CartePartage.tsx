@@ -22,7 +22,7 @@ function PartageIndisponible() {
     <div className="carte">
       <div className="carte-titre"><h2 className="ligne"><Share2 size={16} /> Partage en lecture seule</h2></div>
       <p className="second" style={{ margin: 0 }}>
-        Sur le téléphone, vos données ne quittent pas l'appareil : il n'y a donc pas de lien à envoyer. Pour transmettre l'historique, utilisez l'export du dossier vendeur ci-dessus, ou le partage par lien depuis l'application sur ordinateur.
+        Sur le téléphone, vos données ne quittent pas l'appareil : il n'y a donc pas de lien à envoyer. Pour transmettre l'historique, utilisez l'export du dossier vendeur ci-dessus : il s'envoie comme n'importe quel fichier.
       </p>
     </div>
   );

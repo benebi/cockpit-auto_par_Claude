@@ -54,7 +54,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
       fonctions: [
         { icone: <Search size={18} />, titre: 'Recherche', texte: 'Ctrl+K ou « / » : véhicules, informations et texte des documents. Chaque résultat ouvre sa preuve.', action: { libelle: 'Ouvrir la recherche', faire: rechercher } },
         { icone: <FileSearch size={18} />, titre: 'À valider', texte: "Ce que l'application n'a pas osé appliquer seule : valeurs douteuses, documents à rattacher.", page: 'validation' },
-        { icone: <BookOpenText size={18} />, titre: 'Journal, annulation et sauvegarde', texte: 'Chaque écriture est tracée et annulable. La sauvegarde complète se restaure sur un autre ordinateur après vérification des empreintes.', page: 'journal' },
+        { icone: <BookOpenText size={18} />, titre: 'Journal, annulation et sauvegarde', texte: 'Chaque écriture est tracée et annulable. La sauvegarde complète se restaure sur un autre appareil après vérification des empreintes.', page: 'journal' },
         { icone: <Trash2 size={18} />, titre: 'Effacement vérifiable', texte: "Depuis la fiche d'un document ou la page Dossier : l'original et son contenu disparaissent, et une vérification le confirme.", page: 'dossier' },
       ],
     },

@@ -25,13 +25,6 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
 
   return (
     <div className="pile">
-      <div className="grille g4">
-        <div className="carte kpi"><div className="etiquette"><Car size={14} /> Véhicules</div><div className="valeur">{liste.length}</div><div className="sous">{liste.filter((v) => !v.confirme).length ? `${liste.filter((v) => !v.confirme).length} à confirmer` : 'tous confirmés'}</div></div>
-        <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l'étude</div></div>
-        <div className="carte kpi"><div className="etiquette"><CalendarRange size={14} /> Budget des 12 prochains mois</div><div className="valeur">{euros(liste.reduce((s, v) => s + (v.budget12Mois ?? 0), 0), 0)}</div><div className="sous">postes chiffrés par vos documents, détail dans Coûts</div></div>
-        <div className="carte kpi"><div className="etiquette"><AlertTriangle size={14} /> Actions ouvertes</div><div className="valeur">{liste.reduce((s, v) => s + v.nbActions, 0)}</div><div className="sous">{liste.reduce((s, v) => s + v.alertes, 0) ? `${liste.reduce((s, v) => s + v.alertes, 0)} alerte(s)` : 'aucune alerte'}</div></div>
-      </div>
-      <CarteRappels choisir={choisir} />
       <div className="grille-garage">
         {tries.map((v) => (
           <div key={v.id} className="vehicule-garage">
@@ -73,6 +66,13 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
           <span className="petit muet"><Camera size={13} style={{ verticalAlign: '-2px' }} /> Scannez sa carte grise : la voiture est créée toute seule.</span>
         </button>
       </div>
+      <div className="grille g4">
+        <div className="carte kpi"><div className="etiquette"><Car size={14} /> Véhicules</div><div className="valeur">{liste.length}</div><div className="sous">{liste.filter((v) => !v.confirme).length ? `${liste.filter((v) => !v.confirme).length} à confirmer` : 'tous confirmés'}</div></div>
+        <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l'étude</div></div>
+        <div className="carte kpi"><div className="etiquette"><CalendarRange size={14} /> Budget des 12 prochains mois</div><div className="valeur">{euros(liste.reduce((s, v) => s + (v.budget12Mois ?? 0), 0), 0)}</div><div className="sous">postes chiffrés par vos documents, détail dans Coûts</div></div>
+        <div className="carte kpi"><div className="etiquette"><AlertTriangle size={14} /> Actions ouvertes</div><div className="valeur">{liste.reduce((s, v) => s + v.nbActions, 0)}</div><div className="sous">{liste.reduce((s, v) => s + v.alertes, 0) ? `${liste.reduce((s, v) => s + v.alertes, 0)} alerte(s)` : 'aucune alerte de sécurité'}</div></div>
+      </div>
+      <CarteRappels choisir={choisir} />
       {ajout && <FeuilleAjout titre="Ajouter un véhicule" aide="Scannez sa carte grise (ou une facture) : la voiture est proposée automatiquement, vous la confirmez ensuite." photographier={photographier} choisir={importer} fermer={() => setAjout(false)} />}
       {aSupprimer && <FeuilleSuppression vehicule={{ ...aSupprimer, demo: enDemo() }} fermer={() => setASupprimer(null)} />}
     </div>

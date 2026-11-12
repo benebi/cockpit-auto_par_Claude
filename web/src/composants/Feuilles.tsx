@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Camera, Download, FileUp, Loader2, LogOut, Trash2, X } from 'lucide-react';
+import { Camera, Download, FileUp, Loader2, LogOut, PenLine, Trash2, X } from 'lucide-react';
 import { api, APPAREIL, texteRapportCourt } from '../api';
 import { useApp } from '../contexte';
 import { useDialogue } from './communs';
@@ -23,7 +23,7 @@ export function Feuille({ titre, fermer, children }: { titre: string; fermer: ()
 }
 
 /** Choix d'ajout : scanner avec l'appareil photo, ou choisir une photo ou un fichier déjà sur l'appareil. */
-export function FeuilleAjout({ titre = 'Ajouter un document', aide, photographier, choisir, fermer }: { titre?: string; aide?: string; photographier: () => void; choisir: () => void; fermer: () => void }) {
+export function FeuilleAjout({ titre = 'Ajouter', aide, photographier, choisir, noter, fermer }: { titre?: string; aide?: string; photographier: () => void; choisir: () => void; noter?: () => void; fermer: () => void }) {
   return (
     <Feuille titre={titre} fermer={fermer}>
       {aide && <p className="second feuille-aide">{aide}</p>}
@@ -36,6 +36,12 @@ export function FeuilleAjout({ titre = 'Ajouter un document', aide, photographie
           <span className="choix-icone"><FileUp size={24} /></span>
           <span><strong>Choisir une photo ou un PDF</strong><span className="petit">Déjà dans la galerie, les fichiers ou reçu par e-mail</span></span>
         </button>
+        {noter && (
+          <button className="choix-grand" onClick={() => { fermer(); noter(); }}>
+            <span className="choix-icone"><PenLine size={24} /></span>
+            <span><strong>Noter un plein, des km, une remarque</strong><span className="petit">En une phrase, sans document</span></span>
+          </button>
+        )}
       </div>
     </Feuille>
   );

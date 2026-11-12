@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
-import { api, dateFr, euros, kmFr, type Action, type TableauDeBord } from '../api';
+import { AlertTriangle, CalendarClock, CalendarPlus, Car, CheckCircle2, Zap, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
+import { api, APPAREIL, dateFr, euros, kmFr, type Action, type TableauDeBord, type Vehicule } from '../api';
 import { BlocCritair } from '../composants/Critair';
 import { BlocAssurance } from '../composants/BlocAssurance';
 import { useApp } from '../contexte';
@@ -27,7 +27,7 @@ function CarteAction({ action, principale }: { action: Action; principale?: bool
   );
 }
 
-export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: (page: string) => void }) {
+export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
   const [d, setD] = useState<TableauDeBord | null>(null);
   useEffect(() => {
@@ -40,8 +40,26 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
   const prochaine = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0];
   const conso = d.energie.consommation[0];
 
+  const nom = vehicule ? [vehicule.marque, vehicule.modele].filter(Boolean).join(' ') || 'Véhicule' : null;
+  const aVoir = [...d.suivantes, ...d.autres];
   return (
     <div className="pile">
+      {nom && (
+        <div className="carte-voiture montre-barre">
+          <div className="carte-voiture-haut">
+            <span className="carte-voiture-icone">{vehicule?.energie === 'EL' ? <Zap size={22} /> : <Car size={22} />}</span>
+            <div style={{ minWidth: 0 }}>
+              <div className="carte-voiture-nom">{nom}</div>
+              {vehicule?.plaque && <span className="plaque">{vehicule.plaque}</span>}
+            </div>
+          </div>
+          <div className="carte-voiture-chiffres">
+            <div><span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong>{k.dernier && <span className="petit">km</span>}</div>
+            <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle}</span>}</div>
+            <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">certaines</span></div>
+          </div>
+        </div>
+      )}
       {!d.confirme && (
         <div className="carte" style={{ borderColor: 'var(--attention)', background: 'var(--attention-doux)' }}>
           <div className="ligne-espacee">
@@ -65,7 +83,7 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
       {d.prioritaire ? (
         <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', alignItems: 'start' }}>
           <CarteAction action={d.prioritaire} principale />
-          <div className="grille" style={{ gap: 12 }}>
+          <div className="grille cache-barre" style={{ gap: 12 }}>
             {d.suivantes.map((a) => <CarteAction key={a.id} action={a} />)}
             {d.suivantes.length === 0 && <div className="carte vide">Aucune autre action.</div>}
           </div>
@@ -73,14 +91,20 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
       ) : (
         <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l'instant d'après les documents connus.</h2></div></div>
       )}
+      {aVoir.length > 0 && (
+        <details className="carte montre-barre">
+          <summary style={{ cursor: 'pointer' }}><strong>{aVoir.length} autre{aVoir.length > 1 ? 's' : ''} chose{aVoir.length > 1 ? 's' : ''} à voir</strong></summary>
+          <div className="grille" style={{ marginTop: 12, gap: 12 }}>{aVoir.map((a) => <CarteAction key={a.id} action={a} />)}</div>
+        </details>
+      )}
       {d.autres.length > 0 && (
-        <details className="carte">
+        <details className="carte cache-barre">
           <summary style={{ cursor: 'pointer' }}><strong>{d.autres.length} autre{d.autres.length > 1 ? 's' : ''} action{d.autres.length > 1 ? 's' : ''}</strong> <span className="muet">moins urgentes</span></summary>
           <div className="grille g2" style={{ marginTop: 12 }}>{d.autres.map((a) => <CarteAction key={a.id} action={a} />)}</div>
         </details>
       )}
 
-      <div className="grille g4">
+      <div className="grille g4 cache-barre">
         <div className="carte kpi">
           <div className="etiquette"><Gauge size={14} /> Kilométrage connu</div>
           <div className="valeur">{k.dernier ? kmFr(k.dernier.km) : '—'}</div>
@@ -169,7 +193,7 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
             {d.enAttente > 0 && <li><span className="badge attention">À vérifier</span> {d.enAttente} élément{d.enAttente > 1 ? 's' : ''} attend{d.enAttente > 1 ? 'ent' : ''} votre décision</li>}
             {!d.manques.length && !d.enAttente && <li className="muet">Rien à compléter pour l'instant.</li>}
           </ul>
-          <div className="muet petit ligne" style={{ marginTop: 12 }}><Lock size={12} /> Tout reste sur cet ordinateur. L'application ne pose jamais de diagnostic.</div>
+          <div className="muet petit ligne" style={{ marginTop: 12 }}><Lock size={12} /> Tout reste sur {APPAREIL}. L'application ne pose jamais de diagnostic.</div>
         </div>
       </div>
     </div>

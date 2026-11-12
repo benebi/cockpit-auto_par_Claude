@@ -31,7 +31,7 @@ export function CarteSauvegarde() {
     <div className="carte">
       <div className="carte-titre"><h2><DatabaseBackup size={16} /> Sauvegarde complète</h2></div>
       <p className="second" style={{ marginTop: 0 }}>
-        Tout l'espace en un fichier : le journal et tous les originaux, avec l'empreinte SHA-256 de chaque fichier. Il se restaure sur un autre ordinateur, dans un espace vide, après vérification de chaque empreinte.
+        Tout l'espace en un fichier : le journal et tous les originaux, avec l'empreinte SHA-256 de chaque fichier. Il se restaure sur un autre appareil, dans un espace vide, après vérification de chaque empreinte.
       </p>
       <p className="petit muet" style={{ marginTop: 0 }}>La sauvegarde contient vos documents en clair : gardez-la en lieu sûr. Un document effacé après la sauvegarde y reste présent.</p>
       <a className="bouton primaire" href="/api/sauvegarde"><Download size={14} /> Télécharger la sauvegarde (ZIP)</a>
