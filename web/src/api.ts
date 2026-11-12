@@ -106,6 +106,8 @@ export interface Possession {
   avertissement: string;
 }
 
+export interface ResultatRecherche { type: 'vehicule' | 'information' | 'document'; titre: string; detail: string; vehiculeId: string | null; documentId: string | null; assertionId: string | null; date: string | null }
+
 export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number }
 
 export interface AssertionVue {
@@ -372,6 +374,7 @@ export const api = {
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   rappels: () => requete<Rappel[]>('/rappels'),
+  rechercher: (q: string) => requete<ResultatRecherche[]>(`/recherche?q=${encodeURIComponent(q)}`),
   budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),

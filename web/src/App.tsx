@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, ClipboardCheck, HandCoins, Warehouse, Monitor, Moon, Stamp, Sun, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
+import { BookOpenText, Car, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Stamp, Sun, Upload, Wallet, Warehouse } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useApp } from './contexte';
 import { importerFichiers, libelleType, type SuiviImport } from './importation';
@@ -14,6 +14,7 @@ import { PageDemarches } from './pages/Demarches';
 import { PageGarage } from './pages/Garage';
 import { useNotificationsRappels } from './composants/Rappels';
 import { BoutonRestaurer } from './composants/Sauvegarde';
+import { PaletteRecherche, useRaccourciRecherche } from './composants/Recherche';
 import { PageAchat } from './pages/Achat';
 import { PageValidation } from './pages/Validation';
 import { PageJournal } from './pages/Journal';
@@ -181,7 +182,9 @@ export function App() {
   const [suivis, setSuivis] = useState<SuiviImport[] | null>(null);
   const [glisse, setGlisse] = useState(false);
   const entree = useRef<HTMLInputElement>(null);
+  const [recherche, setRecherche] = useState(false);
   useNotificationsRappels();
+  useRaccourciRecherche(useCallback(() => setRecherche(true), []));
 
   useEffect(() => {
     const surHash = () => setPage(lireHash()[0] ?? 'cockpit');
@@ -277,6 +280,7 @@ export function App() {
                   {vehicules.map((v) => <option key={v.id} value={v.id}>{nomVehicule(v)}{v.plaque ? ` · ${v.plaque}` : ''}{v.confirme ? '' : ' (à confirmer)'}{v.usage === 'etude' ? ' · à l’étude' : ''}</option>)}
                 </select>
               </div>
+              <button className="bouton bouton-recherche" onClick={() => setRecherche(true)} aria-label="Rechercher (Ctrl+K)" title="Rechercher (Ctrl+K)"><Search size={15} /> <kbd>Ctrl K</kbd></button>
               <SaisieRapide vehiculeId={vehiculeId} />
               <button className="bouton primaire" onClick={choisirFichiers}><Plus size={15} /> Ajouter des documents</button>
             </header>
@@ -297,6 +301,11 @@ export function App() {
       )}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} fermer={() => setSuivis(null)} />}
+      {recherche && vehicules && vehicules.length > 0 && (
+        <PaletteRecherche
+          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Journal et sauvegarde' }]}
+          fermer={() => setRecherche(false)} allerPage={aller} choisirVehicule={setVehiculeId} />
+      )}
       <PanneauDocument />
     </>
   );

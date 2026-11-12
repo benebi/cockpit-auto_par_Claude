@@ -18,6 +18,7 @@ import { vueCritair } from '../core/critair.js';
 import { vueAssurance } from '../core/assurance.js';
 import { vueBudget } from '../core/budget.js';
 import { vuePossession } from '../core/possession.js';
+import { rechercher } from '../core/recherche.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { creerSauvegarde, restaurerSauvegarde, SauvegardeInvalide } from '../sauvegarde.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
@@ -113,6 +114,10 @@ export class Application {
       usage: usageDe(etat, vehiculeId),
       assurance: this.pack.regles.assurance ? vueAssurance(etat, vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.assurance) : null,
     };
+  }
+
+  rechercher(q: string) {
+    return rechercher(this.cockpit.etat(), q.slice(0, 200), masquerVin);
   }
 
   possession(vehiculeId: string) {

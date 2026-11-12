@@ -129,6 +129,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
     }
     if (p[0] === 'garage') return json(res, 200, app.garage());
     if (p[0] === 'rappels') return json(res, 200, app.rappels());
+    if (p[0] === 'recherche') return json(res, 200, app.rechercher(url.searchParams.get('q') ?? ''));
     if (p[0] === 'sauvegarde') {
       const zip = app.sauvegarde();
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="cockpit-sauvegarde-${c.aujourdhui()}.zip"`, 'Cache-Control': 'no-store' });

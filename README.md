@@ -25,6 +25,7 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Effacement définitif vérifiable** : un document ou un véhicule entier peut être effacé. Les originaux sont supprimés et le contenu est réécrit dans le journal. Une recherche dans les octets de la base confirme qu'il n'en reste rien.
 - **Budget des 12 prochains mois** : cotisation d'assurance, devis non réalisés, contrôle technique et rythme de dépense en énergie. Chaque ligne indique si elle repose sur un document ou sur votre historique, et les postes sans montant connu restent « non chiffrés ».
 - **Coût total de possession** : prix d'achat déclaré (ou dépense « achat »), dépenses connues depuis l'achat, valeur de revente estimée par vous. Le résultat donne le coût net, par mois et par kilomètre, et dit ce qu'il manque pour le compléter.
+- **Recherche instantanée** (Ctrl+K ou /) : véhicules, informations extraites et texte des documents, sans accents ni casse. Chaque résultat ouvre sa preuve. Le nom du titulaire et le numéro de contrat ne sont jamais affichés, le VIN est masqué.
 - **Sauvegarde complète** : le journal et les originaux sont réunis dans un ZIP avec les empreintes SHA-256. La restauration se fait dans un espace vide, après vérification de chaque empreinte.
 - **Version mobile** : la navigation reste en haut de l'écran et les colonnes s'empilent.
 - **Thème** clair, sombre ou celui du système.
