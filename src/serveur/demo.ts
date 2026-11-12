@@ -123,6 +123,14 @@ Total TTC : 289,00 €`);
   importer('pleins-308.csv', pleins.join('\n'), v1);
 
   app.cockpit.noter(`assurance annuelle 486 € le ${fr('2026-01-05')}`, v1);
+  importer('attestation-assurance-308.txt', `ATTESTATION D'ASSURANCE (document fictif de démonstration)
+Assureur : MUTUELLE EXEMPLE
+N° de contrat : AUTO 4471 2093 18
+Souscripteur : PROPRIETAIRE EXEMPLE
+Véhicule assuré : PEUGEOT 308
+Immatriculation : FN-318-QR
+Période de validité : du ${fr('2026-01-05')} au ${fr('2027-01-04')}
+Cotisation annuelle TTC : 486,00 €`);
   app.cockpit.noter(`péage A6 23,40 € le ${fr('2026-08-02')}`, v1);
   app.cockpit.noter(`pneus hiver montés le ${fr('2026-11-02')}`, v1);
   app.cockpit.noter(`profondeur pneus AVG 3,2 mm AVD 3,4 mm ARG 2,6 mm ARD 2,8 mm le ${fr('2026-11-05')}`, v1);
@@ -180,6 +188,11 @@ Total TTC : 129,00 €`);
     kmZ += 150 + ((i * 37) % 60);
   }
   importer('recharges-zoe.csv', recharges.join('\n'), v2);
+  importer('attestation-assurance-zoe.txt', `ATTESTATION D'ASSURANCE (document fictif de démonstration)
+Assureur : ASSURANCE EXEMPLE
+N° de contrat : ZE-552-7781
+Immatriculation : GK-552-ZE
+Période de validité : du ${fr('2025-11-01')} au ${fr('2026-10-31')}`);
   app.cockpit.noter(`recharge 18 kWh 8,82 € borne rapide à ${kmZ + 40} km`, v2);
 
   // --- Véhicule 3 : Citroën C3 à l'étude avant achat ------------------------------------

@@ -117,6 +117,7 @@ const TITRES: Record<string, string> = {
   facture: 'Facture',
   devis: 'Devis',
   pv_ct: 'Contrôle technique',
+  attestation_assurance: "Attestation d'assurance",
   texte_libre: 'Note',
   ticket_energie: 'Ticket carburant ou recharge',
   releve_csv: 'Relevé de pleins',

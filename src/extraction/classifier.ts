@@ -34,6 +34,12 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /recharge|borne|session/, poids: 0.25 },
     { motif: /station|carburant|pompe/, poids: 0.15 },
   ],
+  attestation_assurance: [
+    { motif: /attestation d.assurance|certificat international d.assurance|carte verte|memo vehicule assure/, poids: 0.55 },
+    { motif: /assureur|societe d.assurance/, poids: 0.15 },
+    { motif: /(n°|numero|no)\s*(de\s+)?(contrat|police|societaire)/, poids: 0.15 },
+    { motif: /periode de validite|valable du|du\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\s+au\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/, poids: 0.2 },
+  ],
   devis: [
     { motif: /(^|\n)\s*devis\b/, poids: 0.6 },
     { motif: /validite|valable jusqu/, poids: 0.2 },

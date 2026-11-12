@@ -28,6 +28,8 @@ export interface Action {
 }
 
 import type { ReglesCritair } from '../core/critair.js';
+import { vueAssurance, type ReglesAssurance } from '../core/assurance.js';
+import { usageDe } from '../core/achat.js';
 
 export interface Pack {
   id: string;
@@ -43,6 +45,7 @@ export interface Pack {
     pneus?: ReglesPneus;
     freins?: ReglesFreins;
     critair?: ReglesCritair;
+    assurance?: ReglesAssurance;
   };
 }
 
@@ -166,6 +169,37 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
           id: 'ct-premier', titre: `Faire le premier contrôle technique avant le ${dateFr(premier)}`,
           pourquoi: `1re immatriculation le ${dateFr(datePremiere)}.`, fermeture: 'Un procès-verbal de contrôle technique.',
           gravite: 'legal', nature: 'regle_officielle', source: R.ct_periodique.source, echeance: premier, joursRestants: restants, effort: 3,
+        });
+      }
+    }
+  }
+
+  // Assurance : seulement pour un véhicule possédé et confirmé.
+  if (R.assurance && v.confirme && usageDe(etat, vehiculeId) === 'possede') {
+    const a = vueAssurance(etat, vehiculeId, aujourdhui, R.assurance);
+    const qui = a?.assureur ? ` (${a.assureur})` : '';
+    if (!a) {
+      manques.push("Attestation d'assurance");
+      actions.push({
+        id: 'ajouter-attestation', titre: "Ajouter l'attestation d'assurance",
+        pourquoi: "Aucune attestation n'est connue : l'échéance du contrat ne peut pas être suivie.",
+        fermeture: "Une attestation d'assurance lisible.", gravite: 'donnees', nature: 'donnees', source: R.assurance.source, effort: 1,
+      });
+    } else {
+      echeances.push({ libelle: "Fin de l'attestation d'assurance", date: a.fin, joursRestants: a.joursRestants });
+      if (a.statut === 'expiree') {
+        actions.push({
+          id: 'assurance-expiree', titre: "Ajouter l'attestation d'assurance en cours",
+          pourquoi: `La dernière attestation connue${qui} n'est plus valable depuis le ${dateFr(a.fin)}. Si le contrat a été reconduit, ajoutez la nouvelle attestation. Un véhicule qui circule doit être assuré.`,
+          fermeture: "Une attestation dont la période couvre aujourd'hui.", gravite: 'legal', nature: 'regle_officielle', source: R.assurance.source,
+          echeance: a.fin, joursRestants: a.joursRestants, effort: 1,
+        });
+      } else if (a.statut === 'bientot') {
+        actions.push({
+          id: 'assurance-echeance', titre: `Échéance de l'assurance le ${dateFr(a.fin)}`,
+          pourquoi: `L'attestation en cours${qui} prend fin dans ${a.joursRestants} jour${a.joursRestants > 1 ? 's' : ''}. Le contrat est souvent reconduit automatiquement : ajoutez la nouvelle attestation dès réception. ${R.assurance.resiliation}`,
+          fermeture: 'Une attestation couvrant la période suivante.', gravite: 'financier', nature: 'regle_officielle', source: R.assurance.source,
+          echeance: a.fin, joursRestants: a.joursRestants, effort: 1,
         });
       }
     }

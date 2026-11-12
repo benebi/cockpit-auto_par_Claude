@@ -208,6 +208,33 @@ function extraireTicketEnergie(pages: string[]): FaitExtrait[] {
   return faits;
 }
 
+/**
+ * Attestation d'assurance (ou avis d'échéance) : assureur, numéro de contrat, période de validité.
+ * La cotisation indiquée n'est pas une dépense : rien ne prouve qu'elle a été payée.
+ */
+function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  const periode =
+    chercher(pages, /(?:valable|validit[ée]|p[ée]riode)[^\n]{0,40}?du\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i) ??
+    chercher(pages, /\bdu\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  const debut = lireDate(periode?.groupes[0]);
+  const fin = lireDate(periode?.groupes[1]);
+  // Une période incohérente n'est pas retenue : mieux vaut s'abstenir que dater faux.
+  if (periode && debut && fin && fin > debut) {
+    faits.push(fait('assurance.debut', { type: 'date', date: debut }, periode, 0.92, debut));
+    faits.push(fait('assurance.fin', { type: 'date', date: fin }, periode, 0.92, debut));
+  }
+  faits.push(...identifiants(pages, debut));
+  const assureur = chercher(pages, /(?:^|\n)[ \t]*(?:assureur|soci[ée]t[ée] d.assurance|compagnie)\s*[:.]\s*([^\n]+)/i);
+  if (assureur?.groupes[0]) faits.push(fait('assurance.assureur', { type: 'texte', texte: assureur.groupes[0].trim() }, assureur, 0.85, debut));
+  const contrat = chercher(pages, /(?:n°|num[ée]ro|no)\s*(?:de\s+)?(?:contrat|police|soci[ée]taire)\s*[:.]?\s*([A-Z0-9][A-Z0-9 /-]{3,24}[A-Z0-9])/i);
+  if (contrat?.groupes[0]) faits.push(fait('assurance.contrat', { type: 'texte', texte: contrat.groupes[0].trim() }, contrat, 0.88, debut));
+  const cotisation = chercher(pages, /(?:cotisation|prime)\s*(?:annuelle)?\s*(?:ttc)?\s*[:.]?\s*(\d[\d\s .]*[.,]\d{2})\s*(?:€|eur)/i);
+  const centimes = lireMontant(cotisation?.groupes[0]);
+  if (cotisation && centimes !== null) faits.push(fait('assurance.cotisation', { type: 'montant', centimes, devise: 'EUR' }, cotisation, 0.85, debut, 'declaration_tiers'));
+  return faits;
+}
+
 export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
   switch (type) {
     case 'carte_grise':
@@ -218,6 +245,8 @@ export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
       return extraireFactureOuDevis(pages, true);
     case 'pv_ct':
       return extrairePvCt(pages);
+    case 'attestation_assurance':
+      return extraireAttestationAssurance(pages);
     case 'ticket_energie':
       return extraireTicketEnergie(pages);
     case 'releve_csv':

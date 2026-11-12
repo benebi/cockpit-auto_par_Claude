@@ -57,6 +57,20 @@ export interface TableauDeBord {
   alertes: string[];
   enAttente: number;
   critair: Critair | null;
+  assurance: Assurance | null;
+  usage: 'possede' | 'etude';
+}
+
+export interface Assurance {
+  assureur: string | null;
+  contrat: string | null;
+  debut: string;
+  fin: string;
+  joursRestants: number;
+  statut: 'valide' | 'bientot' | 'expiree';
+  cotisationCentimes: number | null;
+  documentId: string | null;
+  assertionId: string;
 }
 
 export interface Critair {

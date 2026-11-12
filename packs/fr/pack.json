@@ -139,6 +139,13 @@
           }
         ]
       }
+    },
+    "assurance": {
+      "rappelJoursAvant": 30,
+      "nature": "regle_officielle",
+      "source": "Code des assurances, art. L211-1 (assurance de responsabilité civile obligatoire pour circuler)",
+      "resiliation": "Après un an de contrat, l'assurance auto peut être résiliée à tout moment, sans frais (Code des assurances, art. L113-15-2).",
+      "aVerifier": true
     }
   }
 }

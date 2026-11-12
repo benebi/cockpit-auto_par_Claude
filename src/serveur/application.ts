@@ -15,6 +15,7 @@ import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
+import { vueAssurance } from '../core/assurance.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
@@ -106,6 +107,8 @@ export class Application {
       ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
       enAttente: this.attente(vehiculeId).total,
       critair: this.critair(vehiculeId),
+      usage: usageDe(etat, vehiculeId),
+      assurance: this.pack.regles.assurance ? vueAssurance(etat, vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.assurance) : null,
     };
   }
 
@@ -322,7 +325,7 @@ export class Application {
         id: d.id, nom: d.nomOriginal, type: d.type, recuLe: d.recuLe, typeMime: d.typeMime, ocr: d.confianceOcr ?? null,
         nbPages: d.pages.length, lotId: docs.get(d.id)!.lotId, etat: docs.get(d.id)!.etat,
         nbInformations: assertionsDe(etat, vehiculeId).filter((a) => a.preuve?.documentId === d.id).length,
-        sensible: d.type === 'carte_grise',
+        sensible: d.type === 'carte_grise' || d.type === 'attestation_assurance',
       }))
       .sort((a, b) => b.recuLe.localeCompare(a.recuLe));
   }
@@ -332,7 +335,10 @@ export class Application {
     const etat = this.cockpit.etat();
     const d = etat.documents.get(documentId);
     if (!d) return null;
-    if (d.type === 'carte_grise' || d.type === 'texte_libre') return { exclu: true, raison: d.type === 'carte_grise' ? "La carte grise n'est jamais incluse dans le dossier vendeur." : 'Vos notes personnelles ne sont pas incluses dans le dossier vendeur.', pages: [] };
+    if (d.type === 'carte_grise' || d.type === 'attestation_assurance' || d.type === 'texte_libre') {
+      const raison = d.type === 'carte_grise' ? "La carte grise n'est jamais incluse dans le dossier vendeur." : d.type === 'attestation_assurance' ? "L'attestation d'assurance est personnelle : elle n'est pas incluse dans le dossier vendeur." : 'Vos notes personnelles ne sont pas incluses dans le dossier vendeur.';
+      return { exclu: true, raison, pages: [] };
+    }
     return {
       exclu: false, raison: null,
       pages: caviarderDocument(etat, this.coffre, d).map((p) => ({ page: p.page, texte: p.texte, nbMasques: p.nbMasques, image: p.image ? `data:image/png;base64,${Buffer.from(p.image).toString('base64')}` : null })),

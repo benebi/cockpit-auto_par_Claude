@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
 import { api, dateFr, euros, kmFr, type Action, type TableauDeBord } from '../api';
 import { BlocCritair } from '../composants/Critair';
+import { BlocAssurance } from '../composants/BlocAssurance';
 import { useApp } from '../contexte';
 import { Courbe } from '../composants/graphiques';
 import { BadgeGravite, Delai, LIBELLES_NATURE } from '../composants/communs';
@@ -129,6 +130,7 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
             )}
             {!d.echeances.length && !d.ct && <li className="muet">Ajoutez la carte grise et le dernier contrôle technique pour calculer les échéances.</li>}
           </ul>
+          {d.usage !== 'etude' && <BlocAssurance a={d.assurance} />}
           {d.critair && <BlocCritair c={d.critair} />}
         </div>
       </div>
