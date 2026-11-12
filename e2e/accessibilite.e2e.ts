@@ -203,8 +203,14 @@ for (const largeur of [320, 206]) test(`aucune page ne défile horizontalement �
     const m = await page.evaluate(() => ({
       defilement: document.documentElement.scrollWidth,
       barre: [...document.querySelectorAll('.barre-mobile button')].map((b) => Math.round(b.getBoundingClientRect().right)),
+      // Les éléments qui dépassent à droite (hors parents qui rognent), pour savoir quoi corriger.
+      fautifs: [...document.querySelectorAll('body *')].filter((e) => {
+        if (e.getBoundingClientRect().right <= innerWidth + 1) return false;
+        for (let a = e.parentElement; a; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return false;
+        return true;
+      }).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} « ${(e.textContent ?? '').trim().slice(0, 30)} »`).join(' ; '),
     }));
-    expect.soft(m.defilement, `${cle} : largeur de la page à ${largeur} px`).toBeLessThanOrEqual(largeur + 1);
+    expect.soft(m.defilement, `${cle} : largeur de la page à ${largeur} px (${m.fautifs})`).toBeLessThanOrEqual(largeur + 1);
     expect.soft(Math.max(...m.barre), `${cle} : barre du bas entièrement visible`).toBeLessThanOrEqual(largeur + 1);
   }
 });

@@ -80,3 +80,8 @@
   [role='dialog'] [role='tab'] { min-height: 44px; }
   .bouton.fleche-mois { min-width: 44px; justify-content: center; }
 }
+
+/* Très petite largeur (téléphone zoomé à 200 %) : un mot long (plaque, VIN, « immatriculation ») se coupe plutôt que de faire défiler la page de côté. */
+@media (max-width: 359px) {
+  #contenu-principal { overflow-wrap: anywhere; }
+}
