@@ -14,6 +14,7 @@ import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
 import { vueFreins } from '../core/freins.js';
+import { vueCritair } from '../core/critair.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
@@ -104,7 +105,14 @@ export class Application {
       energie: { consommation: ener.consommation, coutParCentKm: ener.coutParCentKm, nbPleins: ener.pleins.length },
       ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
       enAttente: this.attente(vehiculeId).total,
+      critair: this.critair(vehiculeId),
     };
+  }
+
+  /** Classe Crit'Air probable, ou null si le pack ne contient pas la règle. */
+  critair(vehiculeId: string) {
+    const r = this.pack.regles.critair;
+    return r ? vueCritair(this.cockpit.etat(), vehiculeId, r) : null;
   }
 
   private assertionVue(a: Assertion) {
@@ -212,6 +220,7 @@ export class Application {
         consommation: d.energie.consommation[0] ?? null,
         enAttente: d.enAttente,
         alertes: d.alertes.length,
+        critair: d.critair && { classe: d.critair.classe, nonClasse: d.critair.nonClasse },
       };
     });
   }
@@ -250,21 +259,39 @@ export class Application {
     return this.cockpit.declarerDemarche(vehiculeId, 'demarche.etape_prouvee', `${d.id}:${e.id}`, `Étape prouvée par un document : ${e.titre}.`, documentId);
   }
 
-  /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. */
-  agenda(vehiculeId: string): string {
-    const vue = this.tableauDeBord(vehiculeId);
-    const nom = vue.resume;
+  /**
+   * Rappels de tous les véhicules possédés, échéances dépassées ou à moins de `horizonJours`.
+   * Calculés à la demande, sans envoi : l'interface peut les afficher en notification locale.
+   */
+  rappels(horizonJours = 183) {
+    return this.vehicules()
+      .filter((v) => v.usage === 'possede')
+      .flatMap((v) => {
+        const d = this.tableauDeBord(v.id);
+        return d.echeances
+          .filter((e) => e.joursRestants <= horizonJours)
+          .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants }));
+      })
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. Sans véhicule, tout le garage. */
+  agenda(vehiculeId?: string): string {
+    const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
     const echapper = (t: string) => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
     const compact = (iso: string) => iso.replaceAll('-', '');
     const horodatage = `${compact(this.cockpit.aujourdhui())}T000000Z`;
-    const evts = vue.echeances.map((e) => {
-      const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-      const uid = createHash('sha256').update(`${vehiculeId}|${e.libelle}|${e.date}`).digest('hex').slice(0, 24);
-      return [
-        'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
-        `SUMMARY:${echapper(`${e.libelle} · ${nom}`)}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
-        'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-P14D', `DESCRIPTION:${echapper(e.libelle)}`, 'END:VALARM', 'END:VEVENT',
-      ].join('\r\n');
+    const evts = ids.flatMap((id) => {
+      const vue = this.tableauDeBord(id);
+      return vue.echeances.map((e) => {
+        const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+        const uid = createHash('sha256').update(`${id}|${e.libelle}|${e.date}`).digest('hex').slice(0, 24);
+        return [
+          'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
+          `SUMMARY:${echapper(`${e.libelle} · ${vue.resume}`)}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
+          'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-P14D', `DESCRIPTION:${echapper(e.libelle)}`, 'END:VALARM', 'END:VEVENT',
+        ].join('\r\n');
+      });
     });
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, 'END:VCALENDAR', ''].join('\r\n');
   }

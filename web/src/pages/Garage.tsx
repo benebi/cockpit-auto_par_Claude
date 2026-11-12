@@ -3,6 +3,8 @@ import { AlertTriangle, BatteryCharging, CalendarClock, Car, Fuel, Gauge, Inbox,
 import { api, dateFr, euros, kmFr, type VehiculeGarage } from '../api';
 import { useApp } from '../contexte';
 import { BadgeGravite, Delai } from '../composants/communs';
+import { PastilleCritair } from '../composants/Critair';
+import { CarteRappels } from '../composants/Rappels';
 
 /** Tous les véhicules d'un coup d'œil, triés par urgence de leur action prioritaire. */
 export function PageGarage({ choisir, importer }: { choisir: (id: string) => void; importer: () => void }) {
@@ -24,6 +26,7 @@ export function PageGarage({ choisir, importer }: { choisir: (id: string) => voi
         <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l'étude</div></div>
         <div className="carte kpi"><div className="etiquette"><AlertTriangle size={14} /> Actions ouvertes</div><div className="valeur">{liste.reduce((s, v) => s + v.nbActions, 0)}</div><div className="sous">{liste.reduce((s, v) => s + v.alertes, 0) ? `${liste.reduce((s, v) => s + v.alertes, 0)} alerte(s)` : 'aucune alerte'}</div></div>
       </div>
+      <CarteRappels choisir={choisir} />
       <div className="grille-garage">
         {tries.map((v) => (
           <button key={v.id} className="carte carte-vehicule" onClick={() => choisir(v.id)}>
@@ -32,7 +35,10 @@ export function PageGarage({ choisir, importer }: { choisir: (id: string) => voi
                 <div className="icone-vehicule">{v.energie === 'EL' ? <BatteryCharging size={20} /> : <Car size={20} />}</div>
                 <div style={{ minWidth: 0, textAlign: 'left' }}>
                   <h2 style={{ margin: 0 }}>{[v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule'}</h2>
-                  <div className="plaque">{v.plaque ?? 'plaque inconnue'}</div>
+                  <div className="ligne" style={{ gap: 6 }}>
+                    <div className="plaque">{v.plaque ?? 'plaque inconnue'}</div>
+                    {v.critair && <PastilleCritair classe={v.critair.classe} nonClasse={v.critair.nonClasse} taille={20} />}
+                  </div>
                 </div>
               </div>
               {v.usage === 'etude' && <span className="badge accent">À l'étude</span>}

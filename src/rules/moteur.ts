@@ -27,6 +27,8 @@ export interface Action {
   score: number;
 }
 
+import type { ReglesCritair } from '../core/critair.js';
+
 export interface Pack {
   id: string;
   version: string;
@@ -40,6 +42,7 @@ export interface Pack {
     dossier?: { trouMaxMois: number };
     pneus?: ReglesPneus;
     freins?: ReglesFreins;
+    critair?: ReglesCritair;
   };
 }
 

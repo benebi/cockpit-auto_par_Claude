@@ -25,6 +25,7 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'vehicule.modele': { libelle: 'Modèle', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'unique' },
   'vehicule.date_premiere_immatriculation': { libelle: '1re immatriculation', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'unique' },
   'vehicule.energie': { libelle: 'Énergie', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'unique' },
+  'vehicule.norme_euro': { libelle: 'Norme Euro', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'unique' },
   'titulaire.nom': { libelle: 'Titulaire', sensibilite: 'identite', seuilAuto: 0.9, cardinalite: 'unique' },
   'odometre.releve': { libelle: 'Kilométrage', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
   'document.date': { libelle: 'Date du document', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },

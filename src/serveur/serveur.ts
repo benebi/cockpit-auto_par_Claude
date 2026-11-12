@@ -124,6 +124,12 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
       }
     }
     if (p[0] === 'garage') return json(res, 200, app.garage());
+    if (p[0] === 'rappels') return json(res, 200, app.rappels());
+    if (p[0] === 'agenda.ics') {
+      res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-garage.ics"`, 'Cache-Control': 'no-store' });
+      res.end(app.agenda());
+      return;
+    }
     if (p[0] === 'achats') return json(res, 200, app.achats());
     if (p[0] === 'attente') return json(res, 200, app.attente());
     if (p[0] === 'journal') return json(res, 200, app.journalVue());

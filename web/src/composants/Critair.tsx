@@ -1,0 +1,29 @@
+import { Leaf } from 'lucide-react';
+import type { Critair } from '../api';
+
+const COULEURS = ['#1f9d55', '#7b4fb8', '#e3b10a', '#e07b1a', '#8c2d3f', '#4a4f57'];
+
+/** Pastille de la classe Crit'Air probable. Ce n'est pas la vignette officielle. */
+export function PastilleCritair({ classe, nonClasse, taille = 28 }: { classe: number | null; nonClasse: boolean; taille?: number }) {
+  if (classe === null && !nonClasse) return null;
+  const fond = classe === null ? 'var(--neutre-doux)' : COULEURS[classe];
+  return (
+    <span className="pastille-critair" style={{ width: taille, height: taille, background: fond, color: classe === 2 ? '#3a2e00' : classe === null ? 'var(--texte-2)' : '#fff', fontSize: taille * 0.5 }}
+      title={classe === null ? 'Non classé : antérieur aux classes Crit’Air' : `Crit’Air ${classe} probable`} aria-label={classe === null ? 'Non classé' : `Crit'Air ${classe} probable`}>
+      {classe === null ? 'NC' : classe === 0 ? <Leaf size={taille * 0.5} /> : classe}
+    </span>
+  );
+}
+
+export function BlocCritair({ c }: { c: Critair }) {
+  return (
+    <div className="bloc-critair">
+      {c.classe !== null || c.nonClasse ? <PastilleCritair classe={c.classe} nonClasse={c.nonClasse} taille={40} /> : <span className="pastille-critair" style={{ width: 40, height: 40, background: 'var(--neutre-doux)', color: 'var(--texte-3)', fontSize: 18 }}>?</span>}
+      <div style={{ minWidth: 0 }}>
+        <strong>{c.classe !== null ? `Crit'Air ${c.classe} probable${c.classe === 0 ? ' (électrique ou hydrogène)' : ''}` : c.nonClasse ? 'Non classé probable' : 'Classe Crit’Air inconnue'}</strong>
+        <div className="petit second">{c.raison}</div>
+        <div className="petit muet">{c.avertissement}</div>
+      </div>
+    </div>
+  );
+}

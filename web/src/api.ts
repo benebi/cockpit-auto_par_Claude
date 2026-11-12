@@ -56,7 +56,20 @@ export interface TableauDeBord {
   manques: string[];
   alertes: string[];
   enAttente: number;
+  critair: Critair | null;
 }
+
+export interface Critair {
+  classe: number | null;
+  nonClasse: boolean;
+  base: 'energie' | 'norme_euro' | 'date_immatriculation' | null;
+  raison: string;
+  preuves: string[];
+  source: string;
+  avertissement: string;
+}
+
+export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number }
 
 export interface AssertionVue {
   id: string;
@@ -259,6 +272,7 @@ export interface VehiculeGarage extends Vehicule {
   consommation: { unite: string; parCent: number } | null;
   enAttente: number;
   alertes: number;
+  critair: { classe: number | null; nonClasse: boolean } | null;
 }
 
 export interface Achat {
@@ -319,6 +333,7 @@ export const api = {
   definirUsage: (id: string, usage: 'possede' | 'etude') => post(`/vehicules/${id}/usage`, { usage }),
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
+  rappels: () => requete<Rappel[]>('/rappels'),
   attente: () => requete<Attente>('/attente'),
   journal: () => requete<{ seq: number; le: string; type: string; resume: string }[]>('/journal'),
   document: (id: string) => requete<DocumentDetail>(`/documents/${id}`),

@@ -12,6 +12,7 @@ import { PageEnergie } from './pages/Energie';
 import { PageDossier } from './pages/Dossier';
 import { PageDemarches } from './pages/Demarches';
 import { PageGarage } from './pages/Garage';
+import { useNotificationsRappels } from './composants/Rappels';
 import { PageAchat } from './pages/Achat';
 import { PageValidation } from './pages/Validation';
 import { PageJournal } from './pages/Journal';
@@ -178,6 +179,7 @@ export function App() {
   const [suivis, setSuivis] = useState<SuiviImport[] | null>(null);
   const [glisse, setGlisse] = useState(false);
   const entree = useRef<HTMLInputElement>(null);
+  useNotificationsRappels();
 
   useEffect(() => {
     const surHash = () => setPage(lireHash()[0] ?? 'cockpit');

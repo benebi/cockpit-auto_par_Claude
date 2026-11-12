@@ -67,6 +67,78 @@
       "nature": "conseil_preventif",
       "source": "Repères préventifs courants : garniture de plaquette sous 3 mm, liquide de frein à 3 % d'eau ou plus. L'épaisseur minimale d'un disque est celle gravée par le fabricant.",
       "aVerifier": true
+    },
+    "critair": {
+      "nature": "regle_officielle",
+      "source": "Arrêté du 21 juin 2016 établissant la nomenclature des véhicules classés en fonction de leur niveau d'émission de polluants atmosphériques (voitures particulières)",
+      "aVerifier": true,
+      "portee": "Voitures particulières uniquement. La vignette officielle se commande sur certificat-air.gouv.fr et seule elle fait foi.",
+      "energies": {
+        "zero": [
+          "EL",
+          "H2"
+        ],
+        "un": [
+          "EE",
+          "GL",
+          "GP",
+          "GN",
+          "FE",
+          "EG",
+          "EN",
+          "ES/GP",
+          "ES/GN"
+        ],
+        "essence": [
+          "ES",
+          "EH"
+        ],
+        "diesel": [
+          "GO",
+          "GH"
+        ]
+      },
+      "paliers": {
+        "essence": [
+          {
+            "euroMin": 5,
+            "depuis": "2011-01-01",
+            "classe": 1
+          },
+          {
+            "euroMin": 4,
+            "depuis": "2006-01-01",
+            "classe": 2
+          },
+          {
+            "euroMin": 2,
+            "depuis": "1997-01-01",
+            "classe": 3
+          }
+        ],
+        "diesel": [
+          {
+            "euroMin": 5,
+            "depuis": "2011-01-01",
+            "classe": 2
+          },
+          {
+            "euroMin": 4,
+            "depuis": "2006-01-01",
+            "classe": 3
+          },
+          {
+            "euroMin": 3,
+            "depuis": "2001-01-01",
+            "classe": 4
+          },
+          {
+            "euroMin": 2,
+            "depuis": "1997-01-01",
+            "classe": 5
+          }
+        ]
+      }
     }
   }
 }

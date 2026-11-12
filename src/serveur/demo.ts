@@ -33,7 +33,8 @@ D.2 LBYHZ
 D.3 308
 E. VF3LBYHZ8KS512345
 I. ${fr('2022-09-14')}
-P.3 GO`);
+P.3 GO
+V.9 715/2007*2018/1832EURO6`);
   const v1 = cg.vehiculeId!;
   app.cockpit.confirmerVehicule(v1);
 

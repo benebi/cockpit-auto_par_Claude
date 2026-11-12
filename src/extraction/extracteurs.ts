@@ -73,6 +73,9 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   if (d3?.groupes[0]) faits.push(fait('vehicule.modele', { type: 'texte', texte: d3.groupes[0].trim() }, d3, 0.9, dateDoc));
   const p3 = chercher(pages, champ('P.3'));
   if (p3?.groupes[0]) faits.push(fait('vehicule.energie', { type: 'texte', texte: p3.groupes[0].trim() }, p3, 0.9, dateDoc));
+  const v9 = chercher(pages, champ('V.9'));
+  const euro = v9?.groupes[0]?.match(/EURO\s*([1-6])/i);
+  if (v9 && euro) faits.push(fait('vehicule.norme_euro', { type: 'nombre', nombre: Number(euro[1]), unite: 'euro' }, v9, 0.9, dateDoc));
   const c1 = chercher(pages, champ('C.1'));
   if (c1?.groupes[0]) faits.push(fait('titulaire.nom', { type: 'texte', texte: c1.groupes[0].trim() }, c1, 0.9, dateDoc));
   return faits;
