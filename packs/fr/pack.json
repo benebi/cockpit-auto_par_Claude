@@ -47,6 +47,19 @@
     "dossier": {
       "trouMaxMois": 18,
       "nature": "donnees"
+    },
+    "pneus": {
+      "minimumLegalMm": 1.6,
+      "sourceMinimum": "Code de la route, art. R314-1 : profondeur des rainures d'au moins 1,6 mm",
+      "conseilMm": 3,
+      "sourceConseil": "Conseil préventif courant : l'adhérence sur sol mouillé baisse nettement sous 3 mm.",
+      "loiMontagne": {
+        "debut": "11-01",
+        "fin": "03-31",
+        "source": "Décret n° 2020-1264, loi Montagne II"
+      },
+      "nature": "regle_officielle",
+      "aVerifier": true
     }
   }
 }

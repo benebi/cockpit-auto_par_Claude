@@ -3,6 +3,7 @@ import { BatteryCharging, Cog, Disc3, FileText, Info, Sofa, Wrench } from 'lucid
 import type { ReactNode } from 'react';
 import { api, dateFr, kmFr, type Composant, type Entretien } from '../api';
 import { useApp } from '../contexte';
+import { CartePneus } from '../composants/CartePneus';
 
 const FAMILLES: Record<Composant['famille'], { libelle: string; icone: ReactNode }> = {
   moteur: { libelle: 'Moteur', icone: <Cog size={16} /> },
@@ -84,6 +85,8 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
         <div className="carte kpi"><div className="etiquette">Sans preuve</div><div className="valeur">{compte('inconnu')}</div><div className="sous">ajoutez les factures anciennes pour compléter</div></div>
       </div>
 
+      <CartePneus vehiculeId={vehiculeId} />
+
       {familles.map((f) => (
         <div key={f} className="carte">
           <div className="carte-titre"><h2>{FAMILLES[f].icone} {FAMILLES[f].libelle}</h2></div>
@@ -100,7 +103,7 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
         </div>
       )}
 
-      <div className="muet petit ligne"><Info size={13} /> Le suivi repose uniquement sur les interventions prouvées par facture. Il ne mesure aucune usure{e.electrique ? '' : ' ; les repères généraux sont volontairement larges et le carnet du constructeur fait foi'}.</div>
+      <div className="muet petit ligne"><Info size={13} /> Le suivi repose uniquement sur les interventions prouvées par facture. Il ne suppose aucune usure : seules vos mesures de pneus sont comparées aux seuils{e.electrique ? '' : ' ; les repères généraux sont volontairement larges et le carnet du constructeur fait foi'}.</div>
     </div>
   );
 }

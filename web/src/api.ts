@@ -234,6 +234,15 @@ export interface Demarche {
   avancement: { prouvees: number; declarees: number; total: number };
 }
 
+export type Roue = 'avant_gauche' | 'avant_droit' | 'arriere_gauche' | 'arriere_droit';
+export interface Pneus {
+  roues: { roue: Roue; profondeur: { mm: number; date: string | null; assertionId: string; documentId: string | null } | null; pression: { bar: number; date: string | null } | null; statut: 'sous_minimum' | 'a_surveiller' | 'ok' | 'inconnu' }[];
+  saison: { saison: 'ete' | 'hiver' | 'toutes_saisons'; date: string | null; source: string } | null;
+  loiMontagne: { periode: boolean; texte: string; source: string };
+  remplacements: { date: string | null; libelle: string }[];
+  regles: { minimumLegalMm: number; sourceMinimum: string; conseilMm: number; sourceConseil: string };
+}
+
 export class ErreurApi extends Error {
   constructor(message: string, readonly code?: string) {
     super(message);
@@ -259,6 +268,7 @@ export const api = {
   depenses: (id: string) => requete<Depenses>(`/vehicules/${id}/depenses`),
   entretien: (id: string) => requete<Entretien>(`/vehicules/${id}/entretien`),
   controle: (id: string) => requete<ControleDossier>(`/vehicules/${id}/controle`),
+  pneus: (id: string) => requete<Pneus>(`/vehicules/${id}/pneus`),
   demarches: (id: string) => requete<Demarche[]>(`/vehicules/${id}/demarches`),
   agirDemarche: (id: string, demarche: string, action: 'ouvrir' | 'declarer' | 'prouver', etape?: string, documentId?: string) =>
     post<{ lotId: string }>(`/vehicules/${id}/demarches/${demarche}`, { action, etape, documentId }),

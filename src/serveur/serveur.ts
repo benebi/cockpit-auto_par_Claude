@@ -104,6 +104,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         case 'entretien': return json(res, 200, app.entretien(id));
         case 'controle': return json(res, 200, app.controle(id));
         case 'demarches': return json(res, 200, app.demarches(id));
+        case 'pneus': return json(res, 200, app.pneus(id));
         case 'agenda.ics': {
           res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances.ics"`, 'Cache-Control': 'no-store' });
           res.end(app.agenda(id));

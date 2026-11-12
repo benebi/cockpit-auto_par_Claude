@@ -123,6 +123,9 @@ Total TTC : 289,00 €`);
 
   app.cockpit.noter(`assurance annuelle 486 € le ${fr('2026-01-05')}`, v1);
   app.cockpit.noter(`péage A6 23,40 € le ${fr('2026-08-02')}`, v1);
+  app.cockpit.noter(`pneus hiver montés le ${fr('2026-11-02')}`, v1);
+  app.cockpit.noter(`profondeur pneus AVG 3,2 mm AVD 3,4 mm ARG 2,6 mm ARD 2,8 mm le ${fr('2026-11-05')}`, v1);
+  app.cockpit.noter(`pression avant 2,4 arrière 2,2 bar le ${fr('2026-11-05')}`, v1);
   app.cockpit.noter(`bruit de roulement à l'avant droit au-delà de 90 km/h, depuis ${fr('2026-10-20')}`, v1);
   // Un paiement confirmé par relevé, l'autre facture reste « acquittée » déclarée seulement.
   const etat = app.cockpit.etat();

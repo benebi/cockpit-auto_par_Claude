@@ -1,4 +1,4 @@
-import type { CategorieCout } from '../core/types.js';
+import type { CategorieCout, PositionPneu } from '../core/types.js';
 import { lireDate, lireEntier, normaliser, type FaitExtrait } from './outils.js';
 
 /**
@@ -50,7 +50,13 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitE
   const km = t.match(/(\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b(?!\s*\/\s*h)/);
   const kmVal = lireEntier(km?.[1]);
 
-  if (kwh || (litres && /plein|appoint|carburant|station|essence|gazole|diesel|sp9|e10|e85|gpl/.test(t))) {
+  // Pneus : mesures et montage saisonnier, avant tout le reste (« pneus avant 3 mm » n'est pas un kilométrage).
+  const pneus = extrairePneus(t, base);
+  faits.push(...pneus);
+
+  if (pneus.length) {
+    // Rien d'autre à lire qu'un éventuel kilométrage.
+  } else if (kwh || (litres && /plein|appoint|carburant|station|essence|gazole|diesel|sp9|e10|e85|gpl/.test(t))) {
     const electrique = !!kwh;
     const quantite = nombre((kwh ?? litres)![1]);
     const vecteur = electrique ? 'electricite' : (VECTEURS.find(([m]) => m.test(t))?.[1] ?? 'carburant');
@@ -72,6 +78,47 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitE
   if (!faits.length) {
     // Un symptôme reste une observation : aucune cause n'est déduite.
     faits.push({ ...base, predicat: 'observation.symptome', confiance: 1, valeur: { type: 'texte', texte: texte.trim() } });
+  }
+  return faits;
+}
+
+const POSITIONS: [RegExp, PositionPneu][] = [
+  [/\b(avg|av g|avant gauche)\b/, 'avant_gauche'],
+  [/\b(avd|av d|avant droit)\b/, 'avant_droit'],
+  [/\b(arg|ar g|arriere gauche)\b/, 'arriere_gauche'],
+  [/\b(ard|ar d|arriere droit)\b/, 'arriere_droit'],
+  [/\b(avant|av)\b/, 'avant'],
+  [/\b(arriere|ar)\b/, 'arriere'],
+];
+
+/** « pneus avant 3 mm », « pression avant 2,4 arrière 2,2 bar », « montage pneus hiver ». */
+function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'valeur' | 'confiance'>): FaitExtrait[] {
+  if (!/pneu|sculpture|profondeur|pression|gonfl/.test(texte)) return [];
+  // Dates et kilométrages ne sont pas des mesures de pneu : on les efface avant de lire les nombres.
+  const t = texte.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b/g, (m) => ' '.repeat(m.length));
+  const faits: FaitExtrait[] = [];
+  const saison = /hiver|neige/.test(t) ? 'hiver' : /4 saisons|quatre saisons|toutes saisons/.test(t) ? 'toutes_saisons' : /\bete\b/.test(t) ? 'ete' : null;
+  if (saison && /mont|pose|chang|passe|install/.test(t)) {
+    const position = POSITIONS.find(([m]) => m.test(t))?.[1] ?? 'tous';
+    faits.push({ ...base, predicat: 'pneu.montage', confiance: 0.9, valeur: { type: 'pneu', mesure: 'montage', position, valeur: null, unite: null, saison } });
+  }
+  // Chaque valeur est rattachée à la position citée entre elle et la valeur précédente.
+  const pression = /pression|gonfl|\bbars?\b/.test(t);
+  const profondeur = /mm\b|sculpture|profondeur|usure/.test(t);
+  if (pression || profondeur) {
+    let derniere: PositionPneu = 'tous';
+    let fin = 0;
+    for (const m of t.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*(mm|bars?|b)?\b/g)) {
+      const segment = t.slice(fin, m.index);
+      fin = m.index! + m[0].length;
+      derniere = POSITIONS.find(([r]) => r.test(segment))?.[1] ?? derniere;
+      const unite = m[2]?.startsWith('b') ? 'bar' : m[2] === 'mm' ? 'mm' : pression && !profondeur ? 'bar' : profondeur && !pression ? 'mm' : null;
+      const v = Number(m[1]!.replace(',', '.'));
+      if (!unite || !Number.isFinite(v)) continue;
+      // Garde-fous de plausibilité : au-delà, la saisie est ignorée plutôt que mal interprétée.
+      if ((unite === 'mm' && (v < 0 || v > 12)) || (unite === 'bar' && (v < 0.8 || v > 5))) continue;
+      faits.push({ ...base, predicat: 'pneu.mesure', confiance: 0.9, valeur: { type: 'pneu', mesure: unite === 'mm' ? 'profondeur' : 'pression', position: derniere, valeur: v, unite } });
+    }
   }
   return faits;
 }

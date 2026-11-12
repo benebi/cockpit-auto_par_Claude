@@ -47,7 +47,18 @@ export type Valeur =
       /** Plein complet (ou charge à 100 %) : nécessaire au calcul plein-à-plein. */
       complet: boolean;
       lieu?: 'domicile' | 'travail' | 'public' | 'station';
+    }
+  | {
+      type: 'pneu';
+      /** Mesure de l'utilisateur ou de l'atelier : jamais une estimation d'usure. */
+      mesure: 'profondeur' | 'pression' | 'montage';
+      position: PositionPneu;
+      valeur: number | null;
+      unite: 'mm' | 'bar' | null;
+      saison?: 'ete' | 'hiver' | 'toutes_saisons';
     };
+
+export type PositionPneu = 'avant' | 'arriere' | 'avant_gauche' | 'avant_droit' | 'arriere_gauche' | 'arriere_droit' | 'tous';
 
 export type CategorieCout = 'entretien' | 'energie' | 'assurance' | 'taxes' | 'peage_stationnement' | 'accessoires' | 'lavage' | 'achat' | 'autre';
 

@@ -1,0 +1,93 @@
+import { assertionsDe, texteValeur, type Etat } from './etat.js';
+import type { Assertion, PositionPneu } from './types.js';
+
+/**
+ * Pneus : uniquement des mesures (profondeur, pression) et des montages déclarés ou facturés.
+ * Aucune usure n'est extrapolée ; une mesure ancienne reste affichée avec sa date.
+ */
+
+export interface ReglesPneus {
+  minimumLegalMm: number;
+  sourceMinimum: string;
+  conseilMm: number;
+  sourceConseil: string;
+  loiMontagne: { debut: string; fin: string; source: string };
+}
+
+export type Roue = 'avant_gauche' | 'avant_droit' | 'arriere_gauche' | 'arriere_droit';
+export const ROUES: Roue[] = ['avant_gauche', 'avant_droit', 'arriere_gauche', 'arriere_droit'];
+
+export interface EtatRoue {
+  roue: Roue;
+  profondeur: { mm: number; date: string | null; assertionId: string; documentId: string | null } | null;
+  pression: { bar: number; date: string | null } | null;
+  statut: 'sous_minimum' | 'a_surveiller' | 'ok' | 'inconnu';
+}
+
+export interface VuePneus {
+  roues: EtatRoue[];
+  saison: { saison: 'ete' | 'hiver' | 'toutes_saisons'; date: string | null; source: string } | null;
+  loiMontagne: { periode: boolean; texte: string; source: string };
+  remplacements: { date: string | null; libelle: string }[];
+  regles: ReglesPneus;
+}
+
+const couvre = (p: PositionPneu, r: Roue) => p === r || p === 'tous' || (p === 'avant' && r.startsWith('avant')) || (p === 'arriere' && r.startsWith('arriere'));
+/** Plus la position est précise, plus elle l'emporte à date égale. */
+const precision = (p: PositionPneu) => (p === 'tous' ? 0 : p === 'avant' || p === 'arriere' ? 1 : 2);
+
+function derniere(mesures: Assertion[], r: Roue): Assertion | undefined {
+  return mesures
+    .filter((a) => a.valeur.type === 'pneu' && couvre(a.valeur.position, r))
+    .sort((a, b) => (a.dateEffet ?? '').localeCompare(b.dateEffet ?? '') || (a.valeur.type === 'pneu' && b.valeur.type === 'pneu' ? precision(a.valeur.position) - precision(b.valeur.position) : 0))
+    .at(-1);
+}
+
+export function vuePneus(etat: Etat, vehiculeId: string, aujourdhui: string, regles: ReglesPneus): VuePneus {
+  const mesures = assertionsDe(etat, vehiculeId, 'pneu.mesure');
+  const profondeurs = mesures.filter((a) => a.valeur.type === 'pneu' && a.valeur.mesure === 'profondeur');
+  const pressions = mesures.filter((a) => a.valeur.type === 'pneu' && a.valeur.mesure === 'pression');
+  const operations = assertionsDe(etat, vehiculeId, 'operation.realisee').filter((a) => /pneu/i.test(texteValeur(a)));
+
+  const roues: EtatRoue[] = ROUES.map((roue) => {
+    const p = derniere(profondeurs, roue);
+    const pr = derniere(pressions, roue);
+    // Un remplacement facturé après la mesure rend celle-ci caduque.
+    const remplacee = p && operations.some((o) => (o.dateEffet ?? '') > (p.dateEffet ?? '') && (/avant/i.test(texteValeur(o)) ? roue.startsWith('avant') : /arri[èe]re/i.test(texteValeur(o)) ? roue.startsWith('arriere') : true));
+    const mm = p && !remplacee && p.valeur.type === 'pneu' ? p.valeur.valeur : null;
+    return {
+      roue,
+      profondeur: p && mm !== null ? { mm, date: p.dateEffet, assertionId: p.id, documentId: p.preuve?.documentId ?? null } : null,
+      pression: pr && pr.valeur.type === 'pneu' && pr.valeur.valeur !== null ? { bar: pr.valeur.valeur, date: pr.dateEffet } : null,
+      statut: mm === null ? 'inconnu' : mm < regles.minimumLegalMm ? 'sous_minimum' : mm < regles.conseilMm ? 'a_surveiller' : 'ok',
+    };
+  });
+
+  // Saison montée : dernier montage déclaré, ou dernière facture qui en mentionne une.
+  const montages = [
+    ...assertionsDe(etat, vehiculeId, 'pneu.montage').flatMap((a) => (a.valeur.type === 'pneu' && a.valeur.saison ? [{ saison: a.valeur.saison, date: a.dateEffet, source: 'déclaré par vous' }] : [])),
+    ...operations.flatMap((o) => {
+      const t = texteValeur(o).toLowerCase();
+      const saison = /hiver|neige/.test(t) ? 'hiver' : /4 ?saisons|toutes saisons/.test(t) ? 'toutes_saisons' : /\bété\b|\bete\b/.test(t) ? 'ete' : null;
+      return saison ? [{ saison: saison as 'ete' | 'hiver' | 'toutes_saisons', date: o.dateEffet, source: 'facture' }] : [];
+    }),
+  ].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+
+  const md = aujourdhui.slice(5);
+  const { debut, fin, source } = regles.loiMontagne;
+  const periode = md >= debut || md <= fin;
+  const saison = montages.at(-1) ?? null;
+  return {
+    roues,
+    saison,
+    loiMontagne: {
+      periode,
+      texte: periode
+        ? `Du ${debut.split('-').reverse().join('/')} au ${fin.split('-').reverse().join('/')}, pneus hiver ou chaînes sont obligatoires dans les communes de montagne désignées par arrêté préfectoral.${saison?.saison === 'ete' ? ' Vos derniers pneus montés connus sont des pneus été.' : ''}`
+        : 'Hors période hivernale.',
+      source,
+    },
+    remplacements: operations.map((o) => ({ date: o.dateEffet, libelle: texteValeur(o) })).reverse(),
+    regles,
+  };
+}

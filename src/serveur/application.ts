@@ -11,6 +11,7 @@ import { caviarderDocument } from '../caviardage.js';
 import { controlerDossier } from '../core/coherence.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
+import { vuePneus } from '../core/pneus.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
@@ -152,6 +153,13 @@ export class Application {
   controle(vehiculeId: string) {
     this.verifierVehicule(vehiculeId);
     return controlerDossier(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.dossier?.trouMaxMois);
+  }
+
+  pneus(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const r = this.pack.regles.pneus;
+    if (!r) throw new ErreurUtilisateur('Règles pneus absentes du pack.');
+    return vuePneus(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), r);
   }
 
   demarches(vehiculeId: string) {

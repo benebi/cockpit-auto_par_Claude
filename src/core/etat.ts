@@ -117,6 +117,12 @@ export const LIBELLES_CATEGORIES: Record<string, string> = {
   autre: 'Autres',
 };
 
+export const LIBELLES_POSITIONS: Record<string, string> = {
+  avant: 'avant', arriere: 'arrière', avant_gauche: 'avant gauche', avant_droit: 'avant droit',
+  arriere_gauche: 'arrière gauche', arriere_droit: 'arrière droit', tous: 'tous les pneus',
+};
+const SAISONS: Record<string, string> = { ete: 'été', hiver: 'hiver', toutes_saisons: 'toutes saisons' };
+
 const RESULTATS_CT: Record<string, string> = {
   favorable: 'Favorable',
   defavorable_majeure: 'Défavorable (contre-visite)',
@@ -146,6 +152,12 @@ export const texteValeur = (a: Assertion): string => {
       const q = `${v.quantite.toLocaleString('fr-FR')} ${v.unite} ${v.vecteur === 'electricite' ? "d'électricité" : v.vecteur}`;
       const prix = v.centimes !== null ? ` · ${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €` : '';
       return `${v.unite === 'kWh' ? 'Recharge' : v.complet ? 'Plein' : 'Appoint'} ${q}${prix}`;
+    }
+    case 'pneu': {
+      const ou = LIBELLES_POSITIONS[v.position];
+      if (v.mesure === 'montage') return `Pneus ${SAISONS[v.saison ?? 'ete']} montés${v.position === 'tous' ? '' : ` (${ou})`}`;
+      const n = v.valeur === null ? '?' : v.valeur.toLocaleString('fr-FR');
+      return v.mesure === 'profondeur' ? `Profondeur ${ou} : ${n} mm` : `Pression ${ou} : ${n} bar`;
     }
   }
 };

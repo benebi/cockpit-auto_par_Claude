@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { assertionsDe, identite, texteValeur, type Etat } from '../core/etat.js';
 import { composantsDe, vueEntretien, type RepereEntretien } from '../core/composants.js';
 import type { DemarcheVue } from '../core/demarches.js';
+import { vuePneus, type ReglesPneus } from '../core/pneus.js';
 import { chronologie, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
 
 /** Nature de l'information présentée : l'application l'affiche toujours. */
@@ -36,6 +37,7 @@ export interface Pack {
     fraicheur_kilometrage: { joursMax: number };
     entretien_reperes?: { source: string; composants: Record<string, RepereEntretien> };
     dossier?: { trouMaxMois: number };
+    pneus?: ReglesPneus;
   };
 }
 
@@ -229,6 +231,27 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       pourquoi: `${couts.mentionsAcquittees} facture${couts.mentionsAcquittees > 1 ? 's portent' : ' porte'} la mention « acquittée » : c'est une déclaration du garage, le paiement reste inconnu sans preuve.`,
       fermeture: 'Un relevé ou une confirmation explicite de votre part.', gravite: 'donnees', nature: 'donnees', effort: 1,
     });
+  }
+
+  // Pneus : seuils appliqués à vos mesures, jamais à une usure supposée.
+  if (R.pneus) {
+    const pn = vuePneus(etat, vehiculeId, aujourdhui, R.pneus);
+    const nom = (r: string) => r.replace('_', ' ').replace('arriere', 'arrière');
+    const sous = pn.roues.filter((r) => r.statut === 'sous_minimum');
+    const proches = pn.roues.filter((r) => r.statut === 'a_surveiller');
+    if (sous.length) {
+      actions.push({
+        id: 'pneus-minimum', titre: `Pneu${sous.length > 1 ? 's' : ''} ${sous.map((r) => nom(r.roue)).join(', ')} sous le minimum légal`,
+        pourquoi: `Votre mesure : ${sous.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm (${nom(r.roue)}, ${dateFr(r.profondeur!.date ?? '')})`).join(' ; ')}. Le minimum est de ${R.pneus.minimumLegalMm.toLocaleString('fr-FR')} mm.`,
+        fermeture: 'Une facture de remplacement ou une nouvelle mesure.', gravite: 'securite', nature: 'regle_officielle', source: R.pneus.sourceMinimum, effort: 3,
+      });
+    } else if (proches.length) {
+      actions.push({
+        id: 'pneus-surveiller', titre: `Pneu${proches.length > 1 ? 's' : ''} ${proches.map((r) => nom(r.roue)).join(', ')} à faire vérifier`,
+        pourquoi: `Votre mesure : ${proches.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm`).join(', ')}, sous le repère de ${R.pneus.conseilMm} mm (le minimum légal est de ${R.pneus.minimumLegalMm.toLocaleString('fr-FR')} mm).`,
+        fermeture: 'Une facture de remplacement ou une nouvelle mesure.', gravite: 'confort', nature: 'conseil_preventif', source: R.pneus.sourceConseil, effort: 2,
+      });
+    }
   }
 
   // Démarches en cours : l'application rappelle les étapes, elle ne les effectue jamais.
