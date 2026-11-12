@@ -4,7 +4,7 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 38, application locale installable
+## État : phase 39, application locale installable
 
 Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
@@ -49,6 +49,19 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Validation** : file des documents et informations en attente, rattachement à un véhicule, annulation d'un document en un clic.
 - **Dossier vendeur caviardé** : nom, adresse, VIN, IBAN, téléphone et e-mail sont recouverts sur les originaux (pixels remplacés sur les photos) ; un aperçu « Version partagée » montre ce que recevra l'acheteur. La carte grise n'est jamais incluse.
 - **Pas encore** : pays autres que la France, interface en anglais.
+
+## Version téléphone
+
+`npm run build:telephone` produit `web/dist-telephone/`, une application web installable qui fonctionne **entièrement sur le téléphone**, sans serveur :
+
+- le même cœur que sur l'ordinateur (`src/app/`) tourne dans la page ;
+- journal et documents sont gardés dans IndexedDB, sur l'appareil, et le navigateur est prié de ne pas les effacer (`navigator.storage.persist`) ;
+- les photos sont prises avec l'appareil photo (bouton « Photographier »), remises à l'endroit et réduites, puis lues par tesseract.js dans le navigateur ;
+- le moteur OCR et le modèle français sont servis avec l'application (`/ocr/`) : aucune image et aucun document ne partent sur le réseau ;
+- le service worker garde l'interface pour fonctionner hors ligne, et relaie au moteur de la page les images et les liens `/api/` (originaux, exports, pages imprimables), sans jamais mettre leur réponse en cache ;
+- le partage par lien reste réservé à l'ordinateur, faute de serveur pour répondre.
+
+Pour l'essayer : `npm run dev:telephone`, puis ouvrir http://localhost:5174. Pour l'utiliser sur un téléphone, les fichiers de `web/dist-telephone/` doivent être hébergés en HTTPS. Ce sont uniquement le code et le modèle OCR, jamais vos données.
 
 ## Démarrer
 

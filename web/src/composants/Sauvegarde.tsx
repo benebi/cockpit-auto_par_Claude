@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArchiveRestore, DatabaseBackup, Download, History } from 'lucide-react';
-import { api, dateFr, type Instantane } from '../api';
+import { api, dateFr, LOCAL, type Instantane } from '../api';
 import { useApp } from '../contexte';
 
 /** Bouton de restauration d'une sauvegarde complète (espace vide uniquement). */
@@ -52,7 +52,7 @@ function Instantanes() {
     <div style={{ marginTop: 16 }}>
       <h3 className="ligne" style={{ margin: '0 0 4px', fontSize: 14 }}><History size={15} /> Instantanés automatiques</h3>
       <p className="petit second" style={{ marginTop: 0 }}>
-        Une copie complète est prise chaque jour où vous modifiez quelque chose, dans le dossier de données de cet ordinateur ; les 7 dernières sont gardées. Rien ne sort de la machine. Un effacement définitif les supprime toutes, puis en refait une sans le document effacé.
+        Une copie complète est prise chaque jour où vous modifiez quelque chose, {LOCAL ? 'sur cet appareil' : 'dans le dossier de données de cet ordinateur'} ; les 7 dernières sont gardées. Rien ne sort de l'appareil. Un effacement définitif les supprime toutes, puis en refait une sans le document effacé.
       </p>
       {liste && !liste.length && <p className="petit muet" style={{ margin: 0 }}>Aucun instantané pour l'instant : le premier sera pris à la prochaine modification.</p>}
       {liste && liste.length > 0 && (

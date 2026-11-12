@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { Check, EyeOff, FileText, Pencil, Trash2, Undo2, X } from 'lucide-react';
-import { api, texteRapport, dateFr, type AssertionVue, type DocumentDetail } from '../api';
+import { api, APPAREIL, texteRapport, dateFr, type AssertionVue, type DocumentDetail } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { BadgeStatut, LIBELLES_METHODE, LIBELLES_NATURE, useDialogue } from './communs';
@@ -181,7 +181,7 @@ export function PanneauDocument() {
               {!doc.assertions.length && <div className="vide">Aucune information n'a été extraite : le document reste dans le coffre.</div>}
               <div className="zone-danger">
                 <div className="petit"><strong>Effacer définitivement</strong></div>
-                <div className="petit second">L'original, son texte et les informations qu'il a apportées sont supprimés de cet ordinateur. Contrairement à l'annulation, c'est irréversible. Les exports déjà téléchargés ne sont pas concernés.</div>
+                <div className="petit second">L'original, son texte et les informations qu'il a apportées sont supprimés de {APPAREIL}. Contrairement à l'annulation, c'est irréversible. Les exports déjà téléchargés ne sont pas concernés.</div>
                 {confirmerEffacement ? (
                   <div className="ligne" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                     <button className="bouton petit danger-plein" onClick={async () => {

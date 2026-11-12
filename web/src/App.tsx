@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
-import { api, type Vehicule } from './api';
+import { BookOpenText, Camera, Car, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { api, APPAREIL, LOCAL, type Vehicule } from './api';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
 import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
@@ -145,7 +145,7 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller }: { suivis: Sui
         {(grand || fini) && aImporter > 0 && (
           <div className="progression-import" role="progressbar" aria-valuemin={0} aria-valuemax={aImporter} aria-valuenow={traites} aria-label="Documents traités">
             <div className="jauge"><div className="jauge-remplie" style={{ width: `${(traites / aImporter) * 100}%` }} /></div>
-            <span className="petit second">{traites} sur {aImporter} traité{traites > 1 ? 's' : ''}{fini ? '' : ' · lecture sur cet ordinateur, un document après l’autre'}</span>
+            <span className="petit second">{traites} sur {aImporter} traité{traites > 1 ? 's' : ''}{fini ? '' : ` · lecture sur ${APPAREIL}, un document après l’autre`}</span>
           </div>
         )}
         {fini && suivis.length > 1 && (
@@ -260,7 +260,7 @@ function Accueil({ importer, importerDossier }: { importer: () => void; importer
       <h1>La mémoire fiable de votre véhicule</h1>
       <p className="second" style={{ fontSize: 16 }}>
         Ajoutez vos documents : carte grise, factures, contrôles techniques, tickets de carburant, photos. L'application lit, relie et date chaque information,
-        garde sa preuve, et vous dit quelle est la prochaine chose à faire. Tout reste sur cet ordinateur.
+        garde sa preuve, et vous dit quelle est la prochaine chose à faire. Tout reste sur {APPAREIL}.
       </p>
       <div className="depot" style={{ marginTop: 24 }} onClick={importer}>
         <Upload size={28} />
@@ -291,6 +291,9 @@ export function App() {
   const [glisse, setGlisse] = useState(false);
   const entree = useRef<HTMLInputElement>(null);
   const entreeDossier = useRef<HTMLInputElement>(null);
+  const entreePhoto = useRef<HTMLInputElement>(null);
+  // Bouton appareil photo : version téléphone, ou écran tactile.
+  const appareilPhoto = LOCAL || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
   // Notifications locales des échéances proches, seulement si l'utilisateur les a activées.
   useEffect(() => surveillerEcheances(), []);
   useEffect(() => { if (version) void verifierEcheances().catch(() => undefined); }, [version]);
@@ -355,6 +358,7 @@ export function App() {
   }, [lancerImport]);
 
   const choisirFichiers = () => entree.current?.click();
+  const photographier = () => entreePhoto.current?.click();
   const choisirDossier = () => entreeDossier.current?.click();
   const vehicule = vehicules?.find((v) => v.id === vehiculeId);
 
@@ -382,6 +386,7 @@ export function App() {
   return (
     <>
       <input ref={entree} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreePhoto} type="file" hidden accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreeDossier} type="file" multiple hidden onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
@@ -407,7 +412,7 @@ export function App() {
             <div style={{ flex: 1 }} />
             <BoutonInstaller />
             <BasculeTheme />
-            <div className="muet petit" style={{ padding: '8px 10px' }}>Prototype local · données sur cet ordinateur</div>
+            <div className="muet petit" style={{ padding: '8px 10px' }}>{LOCAL ? 'Données sur cet appareil, nulle part ailleurs' : 'Prototype local · données sur cet ordinateur'}</div>
           </nav>
           <main className="principal" id="contenu-principal" tabIndex={-1}>
             <header className="entete">
@@ -420,6 +425,7 @@ export function App() {
               <button className="bouton bouton-recherche" onClick={() => setRecherche(true)} aria-label="Rechercher (Ctrl+K)" title="Rechercher (Ctrl+K)"><Search size={15} /> <kbd>Ctrl K</kbd></button>
               <SaisieRapide vehiculeId={vehiculeId} />
               <button className="bouton primaire" onClick={choisirFichiers}><Plus size={15} /> Ajouter des documents</button>
+              {appareilPhoto && <button className="bouton" onClick={photographier}><Camera size={15} /> Photographier</button>}
             </header>
             <div className="contenu">
               <div className="ligne-espacee" style={{ marginBottom: 18 }}>

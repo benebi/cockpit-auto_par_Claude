@@ -2,3 +2,4 @@ node_modules/
 .cockpit-data/
 *.log
 web/dist/
+web/dist-telephone/

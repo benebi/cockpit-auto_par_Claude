@@ -1,5 +1,6 @@
 import { ArrowRight, BookOpenText, CalendarClock, ClipboardCheck, Columns3, Disc3, FileSearch, FileStack, Fuel, HandCoins, Keyboard, Leaf, MessageSquareText, Scale, Search, ShieldCheck, Stamp, Trash2, Upload, Wallet, Warehouse, Wrench, Share2, NotebookPen, CalendarDays } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { APPAREIL } from '../api';
 
 /** Pré-remplit la saisie rapide de l'en-tête, sans rien enregistrer : l'utilisateur valide lui-même. */
 export const preremplirSaisie = (texte: string) => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: texte }));
@@ -13,7 +14,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
     {
       titre: 'Ajouter des informations',
       fonctions: [
-        { icone: <Upload size={18} />, titre: 'Déposer des documents', texte: "Carte grise, factures, devis, contrôles techniques, attestation d'assurance, tickets, CSV. Un dossier entier peut être déposé d'un coup. Photos et scans sont lus sur cet ordinateur ; chaque information garde sa preuve surlignée.", action: { libelle: 'Choisir des fichiers', faire: importer } },
+        { icone: <Upload size={18} />, titre: 'Déposer des documents', texte: `Carte grise, factures, devis, contrôles techniques, attestation d'assurance, tickets, CSV. Un dossier entier peut être déposé d'un coup. Photos et scans sont lus sur ${APPAREIL} ; chaque information garde sa preuve surlignée.`, action: { libelle: 'Choisir des fichiers', faire: importer } },
         { icone: <MessageSquareText size={18} />, titre: 'Écrire comme on parle', texte: "La barre en haut comprend les pleins, kilométrages, dépenses, pneus, freins et observations. Une observation reste une observation : jamais de diagnostic. Cliquez un exemple ci-dessous pour le placer dans la barre, puis validez." },
       ],
     },
@@ -21,7 +22,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
       titre: 'Suivre le véhicule',
       fonctions: [
         { icone: <Warehouse size={18} />, titre: 'Mon garage et les rappels', texte: 'Tous les véhicules, le plus urgent en premier, les échéances à venir, un agenda .ics et des notifications locales sur demande.', page: 'garage' },
-        { icone: <CalendarDays size={18} />, titre: 'Agenda du garage', texte: "Toutes les échéances de vos véhicules, mois par mois : contrôle technique, assurance, rappels, pense-bêtes. Chaque véhicule garde sa couleur, toujours doublée de sa plaque. Notifications sur cet ordinateur, sur demande.", page: 'agenda' },
+        { icone: <CalendarDays size={18} />, titre: 'Agenda du garage', texte: `Toutes les échéances de vos véhicules, mois par mois : contrôle technique, assurance, rappels, pense-bêtes. Chaque véhicule garde sa couleur, toujours doublée de sa plaque. Notifications sur ${APPAREIL}, sur demande.`, page: 'agenda' },
         { icone: <CalendarClock size={18} />, titre: 'Cockpit', texte: "L'action prioritaire expliquée avec sa source, les échéances, l'assurance et la classe Crit'Air probable.", page: 'cockpit' },
         { icone: <NotebookPen size={18} />, titre: 'Pense-bêtes', texte: "Sur le cockpit : une note avec une date ou un kilométrage. Datée, elle rejoint les échéances et l'agenda ; c'est vous qui la marquez faite, et tout s'annule.", page: 'cockpit' },
         { icone: <Columns3 size={18} />, titre: 'Comparer des véhicules', texte: 'Deux à quatre véhicules côte à côte : coûts, consommation, budget, entretien, contrôle technique. La valeur la plus basse est signalée.', page: 'comparer' },
@@ -64,7 +65,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
       <div className="carte decouvrir-intro">
         <ShieldCheck size={22} color="var(--accent)" />
         <div>
-          <strong>Tout reste sur cet ordinateur.</strong>
+          <strong>Tout reste sur {APPAREIL}.</strong>
           <div className="second">L'application lit vos documents, relie chaque information à sa preuve et s'abstient quand elle n'est pas sûre. Elle ne pose aucun diagnostic et n'affirme jamais qu'un véhicule est sain.</div>
         </div>
       </div>

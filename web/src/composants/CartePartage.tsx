@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, Link2, Link2Off, Share2 } from 'lucide-react';
-import { api, dateFr, type Partage } from '../api';
+import { api, dateFr, LOCAL, type Partage } from '../api';
 import { useApp } from '../contexte';
 
 const PAR_DEFAUT = ['entretien', 'controles', 'kilometrage'];
@@ -12,6 +12,23 @@ const ETATS: Record<Partage['etat'], { texte: string; classe: string }> = {
 
 /** Partage minimal et révocable : sections choisies, durée limitée, accès coupé d'un clic. */
 export function CartePartage({ vehiculeId }: { vehiculeId: string }) {
+  if (LOCAL) return <PartageIndisponible />;
+  return <CartePartageServeur vehiculeId={vehiculeId} />;
+}
+
+/** Sur le téléphone, rien n'est hébergé : un lien de consultation n'aurait personne pour y répondre. */
+function PartageIndisponible() {
+  return (
+    <div className="carte">
+      <div className="carte-titre"><h2 className="ligne"><Share2 size={16} /> Partage en lecture seule</h2></div>
+      <p className="second" style={{ margin: 0 }}>
+        Sur le téléphone, vos données ne quittent pas l'appareil : il n'y a donc pas de lien à envoyer. Pour transmettre l'historique, utilisez l'export du dossier vendeur ci-dessus, ou le partage par lien depuis l'application sur ordinateur.
+      </p>
+    </div>
+  );
+}
+
+function CartePartageServeur({ vehiculeId }: { vehiculeId: string }) {
   const { version, notifier } = useApp();
   const [donnees, setDonnees] = useState<{ partages: Partage[]; sections: Record<string, string>; durees: number[] } | null>(null);
   const [sections, setSections] = useState<string[]>(PAR_DEFAUT);

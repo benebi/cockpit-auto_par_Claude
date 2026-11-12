@@ -61,6 +61,8 @@ export class ApplicationCommune {
   readonly partages: Partages;
   protected readonly lecteur: Lecteur;
   private readonly octetsStockage: () => Uint8Array[];
+  /** « fichier » : les octets bruts de la base sont fouillés ; « enregistrements » : seulement ce que l'application relit (navigateur). */
+  readonly porteeVerification: 'fichier' | 'enregistrements';
   private pack = chargerPack();
   private definitionsDemarches = chargerDemarches();
 
@@ -70,6 +72,7 @@ export class ApplicationCommune {
     this.coffre = ports.coffre;
     this.lecteur = ports.lecteur;
     this.octetsStockage = ports.octetsStockage ?? (() => [new TextEncoder().encode(JSON.stringify(this.journal.toutes()))]);
+    this.porteeVerification = ports.octetsStockage ? 'fichier' : 'enregistrements';
     this.cockpit = new Cockpit(this.journal, horloge);
     this.partages = new Partages(ports.donnees, horloge);
     this.instantanes = new Instantanes(ports.instantanes, this.journal, this.coffre, horloge);
@@ -638,6 +641,7 @@ export class ApplicationCommune {
     this.instantanes.prendre(true);
     return {
       instantanesEffaces: instantanes.effaces,
+      portee: this.porteeVerification,
       nbDocuments,
       entreesReecrites: r.nbEntrees,
       fichiersSupprimes,

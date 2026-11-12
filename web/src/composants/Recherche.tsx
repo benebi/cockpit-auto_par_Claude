@@ -2,7 +2,7 @@ import { useDialogue } from './communs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Car, CornerDownLeft, FileText, Info, LayoutGrid, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { api, type ResultatRecherche } from '../api';
+import { api, APPAREIL, type ResultatRecherche } from '../api';
 import { useApp } from '../contexte';
 
 export interface PageNavigable { cle: string; libelle: string }
@@ -102,7 +102,7 @@ export function PaletteRecherche({ pages, fermer, allerPage, choisirVehicule }: 
           })}
         </ul>
         {q.trim().length >= 2 && !elements.length && <div className="vide" style={{ padding: 24 }}>Aucun résultat pour « {q.trim()} ».</div>}
-        {q.trim().length < 2 && <div className="muet petit" style={{ padding: '10px 18px 14px', borderTop: '1px solid var(--bord)' }}>Cherche dans vos véhicules, les informations extraites et le texte de vos documents. Tout reste sur cet ordinateur.</div>}
+        {q.trim().length < 2 && <div className="muet petit" style={{ padding: '10px 18px 14px', borderTop: '1px solid var(--bord)' }}>Cherche dans vos véhicules, les informations extraites et le texte de vos documents. Tout reste sur {APPAREIL}.</div>}
       </div>
     </div>
   );

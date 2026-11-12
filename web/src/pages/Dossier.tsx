@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Archive, CheckCircle2, Download, EyeOff, FileImage, FileSearch, FileText, FolderLock, Info, ShieldCheck, Trash2, Upload, FolderOpen } from 'lucide-react';
-import { api, dateFr, texteRapport, type ControleDossier, type DocumentResume } from '../api';
+import { api, APPAREIL, dateFr, texteRapport, type ControleDossier, type DocumentResume } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
@@ -37,7 +37,7 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
         </div>
         <div className="carte">
           <div className="carte-titre"><h2><FolderLock size={16} /> Coffre local</h2></div>
-          <p className="second" style={{ marginTop: 0 }}>{docs.length} document{docs.length > 1 ? 's' : ''}. Les originaux ne sont jamais modifiés ; ils restent sur cet ordinateur, nommés par leur empreinte.</p>
+          <p className="second" style={{ marginTop: 0 }}>{docs.length} document{docs.length > 1 ? 's' : ''}. Les originaux ne sont jamais modifiés ; ils restent sur {APPAREIL}, nommés par leur empreinte.</p>
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button className="bouton" onClick={importer}><Upload size={14} /> Ajouter des documents</button>
             <button className="bouton" onClick={importerDossier} title="Tous les PDF, photos et CSV d'un dossier et de ses sous-dossiers"><FolderOpen size={14} /> Importer un dossier</button>
@@ -82,7 +82,7 @@ function CarteSuppression({ vehiculeId, nbDocuments }: { vehiculeId: string; nbD
     <div className="carte zone-danger">
       <div className="carte-titre"><h2><Trash2 size={16} /> Supprimer ce véhicule</h2></div>
       <p className="second" style={{ marginTop: 0 }}>
-        Ses {nbDocuments} document{nbDocuments > 1 ? 's' : ''} sont effacés définitivement de cet ordinateur : originaux, texte lu, informations extraites et notes. Une vérification confirme ensuite qu'il n'en reste aucune trace. Téléchargez l'export complet avant si vous voulez garder une copie.
+        Ses {nbDocuments} document{nbDocuments > 1 ? 's' : ''} sont effacés définitivement de {APPAREIL} : originaux, texte lu, informations extraites et notes. Une vérification confirme ensuite qu'il n'en reste aucune trace. Téléchargez l'export complet avant si vous voulez garder une copie.
       </p>
       <form className="ligne" style={{ gap: 8, flexWrap: 'wrap' }} onSubmit={async (e) => {
         e.preventDefault();

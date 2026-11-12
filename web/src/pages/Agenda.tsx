@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, BellOff, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { activerNotifications, desactiverNotifications, notificationsActives, permission } from '../notifications';
-import { api, dateFr, type Rappel, type Vehicule } from '../api';
+import { api, APPAREIL, dateFr, type Rappel, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { Vide } from '../composants/communs';
 
@@ -123,7 +123,7 @@ function CarteNotifications() {
   return (
     <div className="carte ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
       <div style={{ flex: '1 1 320px' }}>
-        <h2 className="ligne" style={{ margin: 0, fontSize: 15 }}>{actives ? <Bell size={16} /> : <BellOff size={16} />} Me prévenir sur cet ordinateur</h2>
+        <h2 className="ligne" style={{ margin: 0, fontSize: 15 }}>{actives ? <Bell size={16} /> : <BellOff size={16} />} Me prévenir sur {APPAREIL}</h2>
         <p className="second petit" style={{ margin: '4px 0 0' }}>
           {p === 'denied'
             ? "Les notifications sont bloquées pour ce site dans le navigateur : autorisez-les dans les réglages du site (icône à gauche de l'adresse), puis revenez ici."
@@ -136,7 +136,7 @@ function CarteNotifications() {
         <button className="bouton primaire" disabled={p === 'denied'} onClick={async () => {
           const ok = await activerNotifications();
           setActives(ok);
-          notifier(ok ? { type: 'ok', titre: 'Notifications activées', texte: 'Les échéances proches s’afficheront sur cet ordinateur.' } : { type: 'attention', titre: 'Notifications non autorisées', texte: 'Le navigateur a refusé ; rien ne change.' });
+          notifier(ok ? { type: 'ok', titre: 'Notifications activées', texte: `Les échéances proches s’afficheront sur ${APPAREIL}.` } : { type: 'attention', titre: 'Notifications non autorisées', texte: 'Le navigateur a refusé ; rien ne change.' });
         }}><Bell size={14} /> Activer</button>
       )}
     </div>

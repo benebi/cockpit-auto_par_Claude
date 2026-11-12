@@ -83,12 +83,12 @@ export interface Critair {
   avertissement: string;
 }
 
-export interface RapportEffacement { nbDocuments: number; entreesReecrites: number; fichiersSupprimes: number; fichiersRestants: number; temoinsCherches: number; temoinsTrouves: number; instantanesEffaces?: number; verifie: boolean }
+export interface RapportEffacement { nbDocuments: number; entreesReecrites: number; fichiersSupprimes: number; fichiersRestants: number; temoinsCherches: number; temoinsTrouves: number; instantanesEffaces?: number; portee?: 'fichier' | 'enregistrements'; verifie: boolean }
 export interface Instantane { nom: string; jour: string; creeLe: string; nbEntrees: number; octets: number }
 
 export const texteRapport = (r: RapportEffacement) =>
   `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}, ${r.fichiersSupprimes} fichier${r.fichiersSupprimes > 1 ? 's' : ''} original${r.fichiersSupprimes > 1 ? 'aux' : ''} supprimé${r.fichiersSupprimes > 1 ? 's' : ''}, ${r.entreesReecrites} entrées du journal réécrites${r.instantanesEffaces ? `, ${r.instantanesEffaces} instantané${r.instantanesEffaces > 1 ? 's' : ''} automatique${r.instantanesEffaces > 1 ? 's' : ''} supprimé${r.instantanesEffaces > 1 ? 's' : ''} puis refait${r.instantanesEffaces > 1 ? 's' : ''} sans ce contenu` : ''}. ` +
-  (r.verifie ? `Vérification : aucune trace retrouvée dans la base (${r.temoinsCherches} extraits recherchés).` : `Vérification : ${r.temoinsTrouves} extrait(s) et ${r.fichiersRestants} fichier(s) subsistent.`);
+  (r.verifie ? (r.portee === 'enregistrements' ? `Vérification : aucune trace retrouvée dans les données de l'application (${r.temoinsCherches} extraits recherchés) ; le navigateur peut garder des copies internes jusqu'à son propre nettoyage.` : `Vérification : aucune trace retrouvée dans la base (${r.temoinsCherches} extraits recherchés).`) : `Vérification : ${r.temoinsTrouves} extrait(s) et ${r.fichiersRestants} fichier(s) subsistent.`);
 
 export interface LigneBudget { id: string; categorie: 'entretien' | 'energie' | 'assurance'; libelle: string; centimes: number | null; mois: string | null; base: 'document' | 'historique' | 'non_chiffre'; explication: string; documentId: string | null }
 export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' }
@@ -436,8 +436,16 @@ export class ErreurApi extends Error {
   }
 }
 
+/** Version téléphone : l'application tourne dans la page, les données restent sur l'appareil (build « local »). */
+export const LOCAL = import.meta.env.VITE_LOCAL === '1';
+/** Désignation de l'appareil dans les textes : les données sont « sur ce téléphone » ou « sur cet ordinateur ». */
+export const APPAREIL = LOCAL ? 'cet appareil' : 'cet ordinateur';
+
+const appeler = (url: string, init: RequestInit): Promise<Response> =>
+  LOCAL ? import('./local/moteur').then((m) => m.moteurLocal()).then((m) => m.traiter(new Request(new URL(url, location.origin), init))) : fetch(url, init);
+
 async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`/api${chemin}`, { ...init, headers: { 'X-Cockpit': '1', ...(init?.headers ?? {}) } });
+  const r = await appeler(`/api${chemin}`, { ...init, headers: { 'X-Cockpit': '1', ...(init?.headers ?? {}) } });
   if (!r.ok) {
     const corps = await r.json().catch(() => ({ erreur: r.statusText }));
     throw new ErreurApi(corps.erreur ?? 'Erreur', corps.code);

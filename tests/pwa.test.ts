@@ -23,6 +23,24 @@ describe('application installable', () => {
     expect(sw).not.toMatch(/\/api\/.*put/);
   });
 
+  it("version téléphone : l'API est relayée au moteur de la page, sa réponse n'est jamais mise en cache", () => {
+    const sw = lire('sw.js');
+    const relais = sw.indexOf("if (LOCAL && url.pathname.startsWith('/api/')) {");
+    expect(relais).toBeGreaterThan(0);
+    expect(relais).toBeLessThan(sw.indexOf('caches.open(CACHE).then((c) => c.put'));
+    const fonction = sw.slice(sw.indexOf('async function relayer'), sw.indexOf('// Clic sur une notification'));
+    expect(fonction).not.toMatch(/caches/);
+    expect(fonction).toContain("'Cache-Control': 'no-store'");
+  });
+
+  it('version téléphone : le moteur OCR et le modèle sont servis avec l’application, sans CDN', () => {
+    const lecteur = readFileSync(new URL('../web/src/local/lecteur.ts', import.meta.url), 'utf8');
+    expect(lecteur).toMatch(/workerPath: '\/ocr\//);
+    expect(lecteur).toMatch(/corePath: '\/ocr\//);
+    expect(lecteur).toMatch(/langPath: '\/ocr\//);
+    expect(lecteur).not.toMatch(/https?:\/\//);
+  });
+
   it('la page hors ligne ne charge aucun script ni ressource externe', () => {
     const html = lire('hors-ligne.html');
     expect(html).not.toMatch(/<script/i);

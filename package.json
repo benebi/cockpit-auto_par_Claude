@@ -18,7 +18,9 @@
     "cockpit": "node --disable-warning=ExperimentalWarning --import tsx src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
-    "check": "npm run typecheck && npm test && npm run build:web"
+    "check": "npm run typecheck && npm test && npm run build:web && npm run build:telephone",
+    "build:telephone": "vite build --config web/vite.config.ts --mode telephone",
+    "dev:telephone": "vite --config web/vite.config.ts --mode telephone"
   },
   "license": "UNLICENSED",
   "dependencies": {

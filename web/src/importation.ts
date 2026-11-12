@@ -80,6 +80,32 @@ export const nomFichier = (f: File) => chemins.get(f) || (f as File & { webkitRe
  * Import séquentiel (un document après l'autre : l'OCR local est coûteux). `arreter` est consulté entre deux documents :
  * le document en cours se termine, les suivants restent « non importés ».
  */
+/** Côté le plus long d'une photo de document : au-delà, l'OCR est lent sur téléphone sans être plus juste. */
+const COTE_MAX = 2400;
+
+/**
+ * Photo d'appareil : remise à l'endroit (orientation EXIF) et réduite si elle est très grande, avant l'OCR.
+ * L'image gardée comme original est celle qui a été lue, pour que les preuves surlignées tombent au bon endroit.
+ */
+export async function preparerPhoto(f: File): Promise<File> {
+  if (!/\.(jpe?g|png|webp)$/i.test(f.name) || typeof createImageBitmap !== 'function') return f;
+  try {
+    const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
+    const echelle = Math.min(1, COTE_MAX / Math.max(img.width, img.height));
+    if (echelle === 1 && !/\.jpe?g$/i.test(f.name)) { img.close(); return f; }
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * echelle);
+    canvas.height = Math.round(img.height * echelle);
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.close();
+    if (echelle === 1 && f.size < 3_000_000) return f;
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.9));
+    return blob ? new File([blob], f.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg', lastModified: f.lastModified }) : f;
+  } catch {
+    return f;
+  }
+}
+
 export async function importerFichiers(fichiers: File[], vehiculeId: string | undefined, suivi: (s: SuiviImport) => void, arreter: () => boolean = () => false): Promise<ResultatImport[]> {
   const resultats: ResultatImport[] = [];
   for (const [id, f] of fichiers.entries()) {
@@ -89,7 +115,7 @@ export async function importerFichiers(fichiers: File[], vehiculeId: string | un
     try {
       let r: ResultatImport;
       try {
-        r = await api.importer(f, vehiculeId);
+        r = await api.importer(await preparerPhoto(f), vehiculeId);
       } catch (e) {
         if (e instanceof ErreurApi && e.code === 'pdf_sans_texte') {
           suivi({ id, nom, etape: 'ocr' });
