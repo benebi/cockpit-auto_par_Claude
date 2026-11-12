@@ -9,7 +9,7 @@ export function BoutonRestaurer() {
   const entree = useRef<HTMLInputElement>(null);
   return (
     <>
-      <input ref={entree} type="file" hidden accept=".zip,application/zip" onChange={async (e) => {
+      <input ref={entree} type="file" hidden accept=".zip,application/zip,application/x-zip-compressed" onChange={async (e) => {
         const f = e.target.files?.[0];
         e.target.value = '';
         if (!f) return;

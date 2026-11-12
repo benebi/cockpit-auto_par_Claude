@@ -27,7 +27,13 @@ export function useNotificationsRappels() {
       if (!proches.length) return;
       ecrire(CLE_DERNIER, jour);
       const corps = proches.slice(0, 4).map((x) => `${x.libelle} · ${x.vehicule} : ${x.joursRestants < 0 ? `dépassée de ${-x.joursRestants} j` : x.joursRestants === 0 ? "aujourd'hui" : `dans ${x.joursRestants} j`}`).join('\n');
-      new Notification(proches.length > 1 ? `${proches.length} échéances proches` : 'Une échéance proche', { body: corps, tag: 'cockpit-rappels' });
+      // Chrome Android refuse « new Notification() » : on passe par le service worker quand il existe.
+      void (async () => {
+        const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+        const [titre, options] = [proches.length > 1 ? `${proches.length} échéances proches` : 'Une échéance proche', { body: corps, tag: 'cockpit-rappels' }];
+        if (sw) await sw.showNotification(titre, { ...options, icon: '/icone-192.png', data: { url: '/#/agenda' } });
+        else new Notification(titre, options);
+      })().catch(() => undefined);
     }).catch(() => undefined);
   }, [version]);
 }
