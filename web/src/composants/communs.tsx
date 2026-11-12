@@ -69,10 +69,22 @@ const FOCALISABLES = 'a[href], button:not([disabled]), input:not([disabled]), se
  * Comportement de boîte de dialogue au clavier : focus placé dans la boîte à l'ouverture, Tab qui reste à l'intérieur,
  * Échap pour fermer (si `fermer` est fourni), et retour du focus à l'élément d'origine à la fermeture.
  */
+/**
+ * Safari (iPhone et Mac) ne donne pas le focus à un bouton qu'on touche : à l'ouverture d'une fenêtre, le focus est
+ * sur <body> et il ne pourrait pas revenir au bouton d'origine. On retient donc le dernier élément touché.
+ */
+let dernierTouche: HTMLElement | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => {
+    dernierTouche = (e.target as Element | null)?.closest?.<HTMLElement>('button, a[href], [role="button"], [tabindex]:not([tabindex="-1"])') ?? null;
+  }, true);
+}
+
 export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, fermer?: () => void, focusInitial = true) {
   useEffect(() => {
     if (!actif) return;
-    const origine = document.activeElement as HTMLElement | null;
+    const actuel = document.activeElement as HTMLElement | null;
+    const origine = actuel && actuel !== document.body ? actuel : dernierTouche;
     const boite = ref.current;
     if (focusInitial && boite && !boite.contains(document.activeElement)) {
       // Une feuille de saisie s'ouvre sur son champ (clavier prêt), pas sur « Fermer ».

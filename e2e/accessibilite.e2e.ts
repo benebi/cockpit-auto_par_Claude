@@ -132,7 +132,11 @@ test('feuille « Noter » : le focus va sur le champ, et un toast ne recouvre ni
   const fermer = toast.getByRole('button', { name: 'Fermer la notification' });
   const b = (await fermer.boundingBox())!;
   expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
-  await fermer.click();
+  // Sous Safari émulé, Playwright jugeait ce bouton jamais « stable » : on vérifie nous-mêmes qu'il ne bouge pas sous le doigt.
+  const positions: string[] = [];
+  for (let i = 0; i < 5; i++) { const p = await fermer.boundingBox(); positions.push(p ? `${Math.round(p.x)},${Math.round(p.y)}` : 'absent'); await page.waitForTimeout(200); }
+  expect.soft(new Set(positions).size, `le bouton Fermer du toast bouge : ${positions.join(' → ')}`).toBe(1);
+  await fermer.click({ force: true });
   await expect(toast).toBeHidden();
 });
 
@@ -188,6 +192,9 @@ test('panneau document : retirer les informations demande une confirmation, loin
 
 // 320 px : WCAG 1.4.10 ; 206 px : un Pixel 7 (412 px) zoomé à 200 %.
 for (const largeur of [320, 206]) test(`aucune page ne défile horizontalement à ${largeur} px`, async ({ page }) => {
+  // Le zoom de Safari iPhone agrandit la page sans changer sa largeur de mise en page (pas de « reflow ») :
+  // la largeur de 206 px, qui simule un Android zoomé à 200 %, n'a pas d'équivalent sur iPhone.
+  test.skip(largeur < 320 && test.info().project.name === 'iphone', 'pas de reflow au zoom sur Safari iPhone');
   test.setTimeout(180_000);
   await page.setViewportSize({ width: largeur, height: 640 });
   await entrerDemo(page);
