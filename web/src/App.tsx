@@ -80,7 +80,12 @@ function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
   const Reco = (window as unknown as { SpeechRecognition?: new () => SpeechReco; webkitSpeechRecognition?: new () => SpeechReco }).SpeechRecognition
     ?? (window as unknown as { webkitSpeechRecognition?: new () => SpeechReco }).webkitSpeechRecognition;
   const envoyer = async () => {
-    if (!texte.trim()) return;
+    if (!texte.trim()) {
+      // Jamais un bouton qui « ne fait rien » : on explique quoi écrire.
+      champ.current?.focus();
+      notifier({ type: 'attention', titre: 'Écrivez d’abord ce que vous voulez noter', texte: 'Par exemple « plein 42 L 76,50 € à 88 500 km », « 91 200 km » ou « bruit à l’avant en freinant ». L’application le range au bon endroit.' });
+      return;
+    }
     try {
       const r = await api.noter(texte, vehiculeId);
       notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Ajouté' : 'En attente', texte: r.explication, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
@@ -101,9 +106,9 @@ function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
   };
   return (
     <form className="saisie-rapide" onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
-      <input ref={champ} className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="« plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en tournant »…" aria-label="Saisie rapide" />
+      <input ref={champ} className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Noter un plein, des km, une remarque…" title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" />
       {Reco && <button type="button" className={`bouton ${ecoute ? 'primaire' : ''}`} onClick={dicter} title="Dicter (utilise la reconnaissance vocale du navigateur)"><Mic size={15} /></button>}
-      <button type="submit" className="bouton" title="Ajouter"><Send size={15} /></button>
+      <button type="submit" className="bouton"><Send size={15} /> Noter</button>
     </form>
   );
 }
@@ -390,9 +395,9 @@ export function App() {
 
   return (
     <>
-      <input ref={entree} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      <input ref={entreePhoto} type="file" hidden accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      <input ref={entreeDossier} type="file" multiple hidden onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entree} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
           <Accueil importer={choisirFichiers} importerDossier={choisirDossier} />
@@ -430,7 +435,7 @@ export function App() {
               </div>
               <button className="bouton bouton-recherche" onClick={() => setRecherche(true)} aria-label="Rechercher (Ctrl+K)" title="Rechercher (Ctrl+K)"><Search size={15} /> <kbd>Ctrl K</kbd></button>
               <SaisieRapide vehiculeId={vehiculeId} />
-              <button className="bouton primaire" onClick={choisirFichiers}><Plus size={15} /> Ajouter des documents</button>
+              <button className="bouton primaire cache-mobile" onClick={choisirFichiers}><Plus size={15} /> Ajouter des documents</button>
               {appareilPhoto && <button className="bouton cache-mobile" onClick={photographier}><Camera size={15} /> Photographier</button>}
             </header>
             <div className="contenu">
@@ -451,7 +456,7 @@ export function App() {
             {([['garage', 'Garage', Warehouse], ['cockpit', 'Cockpit', Gauge]] as const).map(([cle, libelle, Icone]) => (
               <button key={cle} className={page === cle ? 'actif' : ''} aria-current={page === cle ? 'page' : undefined} onClick={() => aller(cle)}><Icone size={20} /><span>{libelle}</span></button>
             ))}
-            <button className="photo" onClick={appareilPhoto ? photographier : choisirFichiers} aria-label={appareilPhoto ? 'Photographier un document' : 'Ajouter des documents'}>{appareilPhoto ? <Camera size={24} /> : <Plus size={24} />}</button>
+            <button className="ajouter" onClick={choisirFichiers}><span className="rond"><Plus size={26} /></span><span>Ajouter</span></button>
             <button className={page === 'agenda' ? 'actif' : ''} aria-current={page === 'agenda' ? 'page' : undefined} onClick={() => aller('agenda')}><CalendarDays size={20} /><span>Agenda</span></button>
             <button onClick={() => setMenuOuvert(true)} aria-expanded={menuOuvert} aria-controls="navigation-principale"><Menu size={20} /><span>Menu{attente > 0 ? ` (${attente})` : ''}</span></button>
           </nav>

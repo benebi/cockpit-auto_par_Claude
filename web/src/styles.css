@@ -255,7 +255,10 @@ mark.preuve { background: #ffe58a; color: #172033; border-radius: 3px; padding: 
   .panneau-entete > .ligne:first-child { flex: 1 1 100%; }
   .barre-mobile button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; background: none; color: var(--texte-2); font: inherit; font-size: 11px; cursor: pointer; border-radius: 10px; }
   .barre-mobile button.actif { color: var(--accent-texte); font-weight: 600; }
-  .barre-mobile button.photo { align-self: center; justify-self: center; width: 56px; height: 56px; min-height: 0; border-radius: 50%; justify-content: center; background: var(--accent); color: var(--sur-accent); box-shadow: 0 4px 12px rgb(0 0 0 / .18); margin-top: -18px; }
+  .barre-mobile button.ajouter { color: var(--accent-texte); font-weight: 600; }
+  .barre-mobile button.ajouter .rond { display: grid; place-items: center; width: 52px; height: 52px; margin-top: -22px; border-radius: 50%; background: var(--accent); color: var(--sur-accent); box-shadow: 0 4px 12px rgb(0 0 0 / .18); }
+  /* La saisie « Noter » prend toute la largeur sous le choix du véhicule. */
+  .saisie-rapide { flex: 1 1 100%; max-width: none; }
   .toasts { bottom: calc(80px + env(safe-area-inset-bottom)); right: 12px; width: calc(100% - 24px); }
   .barre-mobile button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .g2, .g3 { grid-template-columns: 1fr; }
