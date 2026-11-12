@@ -78,8 +78,8 @@
     },
     "critair": {
       "nature": "regle_officielle",
-      "source": "Arrêté du 21 juin 2016 établissant la nomenclature des véhicules classés en fonction de leur niveau d'émission de polluants atmosphériques (voitures particulières)",
-      "aVerifier": true,
+      "source": "service-public.gouv.fr, fiche « Vignette ou pastille Crit'Air (certificat qualité de l'air) » (F33371), qui reprend l'arrêté du 21 juin 2016 établissant la nomenclature des véhicules",
+      "aVerifier": false,
       "portee": "Voitures particulières uniquement. La vignette officielle se commande sur certificat-air.gouv.fr et seule elle fait foi.",
       "energies": {
         "zero": [
@@ -91,7 +91,6 @@
           "GL",
           "GP",
           "GN",
-          "FE",
           "EG",
           "EN",
           "ES/GP",
@@ -146,7 +145,10 @@
             "classe": 5
           }
         ]
-      }
+      },
+      "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F33371",
+      "verifieLe": "2026-11-12",
+      "noteVerification": "Classes relues le 2026-11-12 sur F33371 : électrique et hydrogène en vignette verte ; gaz et hybrides rechargeables en classe 1 quelle que soit la date ; essence 1/2/3 et diesel 2/3/4/5 selon la norme Euro ou la date de 1re immatriculation ; avant 1997, non classés. Aucun diesel en classe 1. L'annexe de l'arrêté n'a pas pu être lue directement. Le superéthanol (FE) n'apparaît pas dans le tableau : l'application s'abstient pour ce code plutôt que de le classer."
     },
     "assurance": {
       "rappelJoursAvant": 30,

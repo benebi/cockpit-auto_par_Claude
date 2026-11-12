@@ -84,3 +84,14 @@ describe('rappels du garage', () => {
     expect(parPlaque['EX-904-TB']).toBe(1);
   });
 });
+
+describe("références Crit'Air relues", () => {
+  it("cite sa source officielle et s'abstient pour le superéthanol, absent du tableau", async () => {
+    const { readFileSync } = await import('node:fs');
+    const R = JSON.parse(readFileSync(new URL('../packs/fr/pack.json', import.meta.url), 'utf8')).regles.critair;
+    expect(R.lien).toContain('F33371');
+    expect(R.verifieLe).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(R.energies.un).not.toContain('FE');
+    expect(R.energies.un).toEqual(expect.arrayContaining(['EE', 'GL', 'GP', 'GN']));
+  });
+});

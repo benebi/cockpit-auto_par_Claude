@@ -40,7 +40,7 @@ export function vueCritair(etat: Etat, vehiculeId: string, regles: ReglesCritair
   const preuves = [energie.assertion.id];
   const E = regles.energies;
   if (E.zero.includes(code)) return { classe: 0, nonClasse: false, base: 'energie', raison: `Énergie « ${code} » : véhicule sans émission à l'échappement.`, preuves, ...base };
-  if (E.un.includes(code)) return { classe: 1, nonClasse: false, base: 'energie', raison: `Énergie « ${code} » : gaz, superéthanol ou hybride rechargeable.`, preuves, ...base };
+  if (E.un.includes(code)) return { classe: 1, nonClasse: false, base: 'energie', raison: `Énergie « ${code} » : gaz ou hybride rechargeable.`, preuves, ...base };
   const famille = E.essence.includes(code) ? 'essence' : E.diesel.includes(code) ? 'diesel' : null;
   if (!famille) return abstention(`Code d'énergie « ${code} » non reconnu : vérifiez la carte grise.`, preuves);
 
