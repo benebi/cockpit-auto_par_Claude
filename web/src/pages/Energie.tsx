@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Fuel, PlugZap } from 'lucide-react';
-import { api, dateFr, euros, kmFr, type Depenses } from '../api';
+import { AlertCircle, Fuel, PlugZap } from 'lucide-react';
+import { api, dateFr, euros, kmFr, type AnalyseEnergie, type Depenses } from '../api';
 import { useApp } from '../contexte';
-import { Courbe } from '../composants/graphiques';
+import { BarresEmpilees, couleurCategorie, Courbe } from '../composants/graphiques';
 import { Vide } from '../composants/communs';
 
 const LIEUX: Record<string, string> = { domicile: 'Domicile', travail: 'Travail', public: 'Borne publique', station: 'Station' };
@@ -11,7 +11,9 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
   const { version, ouvrirDocument } = useApp();
   const [d, setD] = useState<Depenses['energie'] | null>(null);
   const [docs, setDocs] = useState<Record<string, string>>({});
+  const [an, setAn] = useState<AnalyseEnergie | null>(null);
   useEffect(() => {
+    api.analyseEnergie(vehiculeId).then(setAn).catch(() => setAn(null));
     api.depenses(vehiculeId).then((x) => setD(x.energie)).catch(() => setD(null));
     api.historique(vehiculeId).then((h) => setDocs(Object.fromEntries(h.flatMap((e) => e.assertions.map((a) => [a.id, e.documentId ?? '']))))).catch(() => {});
   }, [vehiculeId, version]);
@@ -22,7 +24,14 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
     );
   }
   const electrique = d.pleins.some((p) => p.unite === 'kWh');
-  const points = d.pleins.filter((p) => p.conso !== null).map((p) => ({ x: Date.parse(p.date), y: p.conso!, etiquette: `${dateFr(p.date)} : ${p.conso!.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${p.unite}/100 km` }));
+  const uniteConso = d.pleins.find((p) => p.conso !== null)?.unite;
+  const analyse = an?.unites.find((u) => u.unite === uniteConso) ?? null;
+  const inhabituels = new Map((analyse?.inhabituels ?? []).map((x) => [x.assertionId, x]));
+  const mesures = d.pleins.filter((p) => p.conso !== null && p.unite === uniteConso);
+  const points = mesures.map((p) => ({ x: Date.parse(p.date), y: p.conso!, etiquette: `${dateFr(p.date)} : ${p.conso!.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${p.unite}/100 km${inhabituels.has(p.assertionId) ? ` · inhabituel (+${inhabituels.get(p.assertionId)!.ecartPourcent} %)` : ''}` }));
+  const signales = new Set(mesures.flatMap((p, i) => (inhabituels.has(p.assertionId) ? [i] : [])));
+  const fConso = (v: number, u: string) => `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${u}/100 km`;
+  const fPrix = (v: number, u: string) => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} €/${u}`;
   const prix = d.pleins.filter((p) => p.centimes !== null && p.quantite > 0).map((p) => ({ x: Date.parse(p.date), y: p.centimes! / 100 / p.quantite, etiquette: `${dateFr(p.date)} : ${(p.centimes! / 100 / p.quantite).toLocaleString('fr-FR', { maximumFractionDigits: 3 })} €/${p.unite}` }));
   const repartLieux = Object.entries(d.pleins.reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.lieu ?? 'station']: (acc[p.lieu ?? 'station'] ?? 0) + p.quantite }), {}));
 
@@ -46,8 +55,15 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
       <div className="grille g2">
         <div className="carte">
           <div className="carte-titre"><h2>Consommation par plein</h2><span className="muet petit">{electrique ? 'charge-à-charge' : 'plein-à-plein'}</span></div>
-          {points.length ? <Courbe points={points} format={(v) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} formatX={(v) => new Date(v).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} couleur="var(--serie-2)" />
+          {points.length ? <Courbe points={points} format={(v) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} formatX={(v) => new Date(v).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} couleur="var(--serie-2)"
+              reference={analyse?.habituelle ? { y: analyse.habituelle, libelle: `habituelle ${analyse.habituelle.toLocaleString('fr-FR')}` } : undefined} signales={signales} />
             : <div className="vide">Il faut deux pleins complets avec kilométrage pour mesurer la consommation.</div>}
+          {analyse?.habituelle != null && (
+            <div className="petit second" style={{ marginTop: 8 }}>
+              Pointillés : votre consommation habituelle (médiane de {analyse.nbMesures} mesures).
+              {analyse.inhabituels.length > 0 ? ` Cerclé : mesure au moins 20 % au-dessus (${analyse.inhabituels.length}).` : ' Aucune mesure nettement au-dessus.'}
+            </div>
+          )}
         </div>
         <div className="carte">
           <div className="carte-titre"><h2>Prix payé par unité</h2></div>
@@ -55,6 +71,49 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
           {electrique && <div className="legende" style={{ marginTop: 8 }}>{repartLieux.map(([l, q]) => <span key={l}>{LIEUX[l] ?? l} : {Math.round(q)} kWh</span>)}</div>}
         </div>
       </div>
+
+      {an && (
+        <div className="grille g2">
+          <div className="carte">
+            <div className="carte-titre"><h2>Énergie sur 12 mois</h2><span className="muet petit">{euros(an.parMois.reduce((s, m) => s + m.centimes, 0), 0)}</span></div>
+            <BarresEmpilees periodes={an.parMois.map((m) => m.mois)} series={[{ cle: 'energie', libelle: 'Énergie', couleur: couleurCategorie('energie') }]}
+              valeurs={(m) => an.parMois.find((x) => x.mois === m)?.centimes ?? 0} format={(v) => euros(v, 0)} hauteur={200}
+              libellePeriode={(m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')} />
+          </div>
+          <div className="carte">
+            <div className="carte-titre"><h2>Ce que disent vos pleins</h2></div>
+            {an.unites.map((u) => (
+              <div key={u.unite} className="pile" style={{ gap: 10 }}>
+                {u.alerte && (
+                  <div className="encart-attention" role="note">
+                    <AlertCircle size={16} />
+                    <div><strong>Deux dernières mesures au-dessus de l'habitude</strong> (au moins +{u.alerte.ecartPourcent} %). {an.explication}</div>
+                  </div>
+                )}
+                {u.prix && (
+                  <dl className="faits-energie">
+                    <div><dt>Prix moyen payé</dt><dd>{fPrix(u.prix.moyen, u.unite)}</dd></div>
+                    <div><dt>Dernier prix</dt><dd>{fPrix(u.prix.dernier.valeur, u.unite)}<span className="muet"> · {u.prix.dernier.valeur > u.prix.moyen ? 'au-dessus' : u.prix.dernier.valeur < u.prix.moyen ? 'en dessous' : 'égal'} de la moyenne</span></dd></div>
+                    <div><dt>Le moins cher</dt><dd>{fPrix(u.prix.min.valeur, u.unite)}<span className="muet"> · {dateFr(u.prix.min.date)}</span></dd></div>
+                    <div><dt>Le plus cher</dt><dd>{fPrix(u.prix.max.valeur, u.unite)}<span className="muet"> · {dateFr(u.prix.max.date)}</span></dd></div>
+                    {u.habituelle !== null && <div><dt>Consommation habituelle</dt><dd>{fConso(u.habituelle, u.unite)}<span className="muet"> · médiane de {u.nbMesures} mesures</span></dd></div>}
+                  </dl>
+                )}
+                {u.inhabituels.length > 0 && (
+                  <div className="petit">
+                    <strong>Mesures inhabituelles</strong>
+                    <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                      {u.inhabituels.map((x) => <li key={x.assertionId}>{dateFr(x.date)} : {fConso(x.conso, u.unite)} (+{x.ecartPourcent} %)</li>)}
+                    </ul>
+                    <div className="muet" style={{ marginTop: 4 }}>{an.explication}</div>
+                  </div>
+                )}
+                {u.habituelle === null && <div className="petit muet">Encore {Math.max(0, 4 - u.nbMesures)} mesure{4 - u.nbMesures > 1 ? 's' : ''} plein-à-plein pour établir votre consommation habituelle.</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="carte">
         <div className="carte-titre"><h2>Pleins et recharges</h2><span className="muet petit">{d.pleins.length} entrées</span></div>
@@ -71,7 +130,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
                   <td className="droite">{p.centimes !== null ? euros(p.centimes) : '—'}</td>
                   <td className="droite">{p.centimes !== null ? `${(p.centimes / 100 / p.quantite).toLocaleString('fr-FR', { maximumFractionDigits: 3 })} €` : '—'}</td>
                   <td>{p.complet ? <span className="badge">{p.unite === 'kWh' ? 'Charge complète' : 'Plein'}</span> : <span className="badge">{p.unite === 'kWh' ? 'Partielle' : 'Appoint'}</span>}</td>
-                  <td className="droite">{p.conso !== null ? `${p.conso.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}` : ''}</td>
+                  <td className="droite">{p.conso !== null ? `${p.conso.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}` : ''}{inhabituels.has(p.assertionId) && <span className="badge attention" style={{ marginLeft: 6 }}>+{inhabituels.get(p.assertionId)!.ecartPourcent} %</span>}</td>
                 </tr>
               ))}
             </tbody>

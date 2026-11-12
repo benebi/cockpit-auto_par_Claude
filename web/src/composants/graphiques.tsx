@@ -23,9 +23,11 @@ function Infobulle({ texte, x, y }: { texte: ReactNode; x: number; y: number }) 
 
 /** Barres empilées par période (ex. dépenses par année et par catégorie). */
 export function BarresEmpilees({
-  periodes, series, valeurs, format, hauteur = 220,
+  periodes, series, valeurs, format, hauteur = 220, libellePeriode = (p: string) => p,
 }: {
   periodes: string[];
+  /** Libellé court d'une période sous l'axe et dans l'infobulle. */
+  libellePeriode?: (p: string) => string;
   series: { cle: string; libelle: string; couleur: string }[];
   valeurs: (periode: string, serie: string) => number;
   format: (v: number) => string;
@@ -62,13 +64,13 @@ export function BarresEmpilees({
                 const y0 = Y(cumul + v);
                 const rect = (
                   <rect key={s.cle} x={x} y={y0} width={bw} height={Math.max(0, Y(cumul) - y0 - 1)} fill={s.couleur} rx={2}
-                    onMouseMove={(e) => setSurvol({ texte: <>{p} · {s.libelle} : <b>{format(v)}</b></>, x: e.clientX, y: e.clientY })}
+                    onMouseMove={(e) => setSurvol({ texte: <>{libellePeriode(p)} · {s.libelle} : <b>{format(v)}</b></>, x: e.clientX, y: e.clientY })}
                     onMouseLeave={() => setSurvol(null)} />
                 );
                 cumul += v;
                 return rect;
               })}
-              <text x={x + bw / 2} y={hauteur - 8} textAnchor="middle">{p}</text>
+              <text x={x + bw / 2} y={hauteur - 8} textAnchor="middle">{libellePeriode(p)}</text>
             </g>
           );
         })}
@@ -80,7 +82,7 @@ export function BarresEmpilees({
 
 /** Courbe avec points (ex. kilométrage, consommation). */
 export function Courbe({
-  points, format, formatX, hauteur = 200, couleur = 'var(--serie-1)', zero = false, pointsEstimes = [],
+  points, format, formatX, hauteur = 200, couleur = 'var(--serie-1)', zero = false, pointsEstimes = [], reference, signales,
 }: {
   points: { x: number; y: number; etiquette: string }[];
   format: (v: number) => string;
@@ -89,6 +91,10 @@ export function Courbe({
   couleur?: string;
   zero?: boolean;
   pointsEstimes?: { x: number; y: number; etiquette: string }[];
+  /** Ligne horizontale de repère (pointillés, avec son libellé). */
+  reference?: { y: number; libelle: string };
+  /** Indices des points à signaler : anneau plus large, en plus de l'info-bulle (jamais la couleur seule). */
+  signales?: Set<number>;
 }) {
   const [survol, setSurvol] = useState<{ texte: ReactNode; x: number; y: number } | null>(null);
   if (points.length === 0) return <div className="vide">Pas encore de données.</div>;
@@ -96,7 +102,7 @@ export function Courbe({
   const marge = { g: 64, d: 14, h: 12, b: 26 };
   const tous = [...points, ...pointsEstimes];
   const xs = tous.map((p) => p.x);
-  const ys = tous.map((p) => p.y);
+  const ys = [...tous.map((p) => p.y), ...(reference ? [reference.y] : [])];
   const xmin = Math.min(...xs), xmax = Math.max(...xs) === xmin ? xmin + 1 : Math.max(...xs);
   const brutMin = zero ? 0 : Math.min(...ys);
   const brutMax = Math.max(...ys);
@@ -119,6 +125,12 @@ export function Courbe({
           </g>
         ))}
         {ticksX.map((t, i) => <text key={i} x={X(t)} y={hauteur - 8} textAnchor={i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}>{formatX(t)}</text>)}
+        {reference && (
+          <g className="reference">
+            <line x1={marge.g} x2={largeur - marge.d} y1={Y(reference.y)} y2={Y(reference.y)} stroke="var(--texte-3)" strokeWidth={1.25} strokeDasharray="5 4" />
+            <text x={largeur - marge.d - 4} y={Y(reference.y) - 5} textAnchor="end">{reference.libelle}</text>
+          </g>
+        )}
         <path d={chemin} fill="none" stroke={couleur} strokeWidth={2} strokeLinejoin="round" />
         {pointsEstimes.map((p, i) => (
           <g key={`e${i}`}>
@@ -128,8 +140,11 @@ export function Courbe({
           </g>
         ))}
         {points.map((p, i) => (
-          <circle key={i} cx={X(p.x)} cy={Y(p.y)} r={3.5} fill={couleur} stroke="var(--surface)" strokeWidth={1.5}
-            onMouseMove={(e) => setSurvol({ texte: p.etiquette, x: e.clientX, y: e.clientY })} onMouseLeave={() => setSurvol(null)} />
+          <g key={i}>
+            {signales?.has(i) && <circle cx={X(p.x)} cy={Y(p.y)} r={8} fill="none" stroke="var(--attention)" strokeWidth={2} />}
+            <circle cx={X(p.x)} cy={Y(p.y)} r={signales?.has(i) ? 4.5 : 3.5} fill={couleur} stroke="var(--surface)" strokeWidth={1.5}
+              onMouseMove={(e) => setSurvol({ texte: p.etiquette, x: e.clientX, y: e.clientY })} onMouseLeave={() => setSurvol(null)} />
+          </g>
         ))}
       </svg>
       {survol && <Infobulle {...survol} />}

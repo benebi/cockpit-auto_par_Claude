@@ -1,3 +1,4 @@
+import { analyserEnergie } from '../core/energie.js';
 import { COMPOSANTS } from '../core/composants.js';
 import { vueBilan } from '../core/bilan.js';
 import { vueCarnet } from '../core/carnet.js';
@@ -228,6 +229,13 @@ export class Application {
       return n;
     };
     return this.cockpit.declarerIntervalle(vehiculeId, def.id, def.libelle, lire(mois, 240), lire(km, 500_000));
+  }
+
+  /** Consommation habituelle, mesures inhabituelles, prix payé et dépenses mensuelles d'énergie. */
+  analyseEnergie(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const r = this.pack.regles.energie ?? { seuilSurconsommation: 0.2, mesuresMin: 4, explication: '' };
+    return analyserEnergie(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), r);
   }
 
   bilan(vehiculeId: string, annee?: number) {

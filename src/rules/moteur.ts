@@ -30,6 +30,7 @@ export interface Action {
 import type { ReglesCritair } from '../core/critair.js';
 import { vueAssurance, type ReglesAssurance } from '../core/assurance.js';
 import { usageDe } from '../core/achat.js';
+import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
 
 export interface Pack {
   id: string;
@@ -46,6 +47,7 @@ export interface Pack {
     freins?: ReglesFreins;
     critair?: ReglesCritair;
     assurance?: ReglesAssurance;
+    energie?: ReglesEnergie;
   };
 }
 
@@ -255,6 +257,19 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       fermeture: "Une facture d'intervention plus récente, ou un kilométrage qui confirme que l'échéance n'est pas atteinte.",
       gravite: 'confort', nature: 'conseil_preventif', source: c.repere!.source, effort: 2,
     });
+  }
+
+  // Consommation : deux mesures de suite nettement au-dessus de l'habitude. Constat chiffré, jamais une cause.
+  if (R.energie) {
+    for (const u of analyserEnergie(etat, vehiculeId, aujourdhui, R.energie).unites.filter((x) => x.alerte)) {
+      const f = (v: number) => `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${u.unite}/100 km`;
+      actions.push({
+        id: `surconsommation-${u.unite}`, titre: 'Consommation plus élevée que d\'habitude',
+        pourquoi: `Vos deux dernières mesures (${u.alerte!.mesures.map((m) => `${f(m.conso)} le ${dateFr(m.date)}`).join(', ')}) dépassent d'au moins ${u.alerte!.ecartPourcent} % votre consommation habituelle (${f(u.habituelle!)}, médiane de ${u.nbMesures} mesures). ${R.energie.explication}`,
+        fermeture: 'Un plein complet suivant revenu près de votre consommation habituelle.',
+        gravite: 'confort', nature: 'conseil_preventif', effort: 1,
+      });
+    }
   }
 
   // Symptômes déclarés : rappelés tels quels pour le prochain passage chez un professionnel, sans interprétation.

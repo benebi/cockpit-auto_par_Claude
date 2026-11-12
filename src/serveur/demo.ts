@@ -116,8 +116,10 @@ Total TTC : 289,00 €`);
   for (let i = 0; i < 14; i++) {
     const date = new Date(debut + i * 11.5 * 86_400_000).toISOString().slice(0, 10);
     const litres = 41 + ((i * 7) % 9) + (i % 3) * 0.6;
+    // Un plein d'été plus gourmand (trajets chargés) : la page Énergie le signale comme inhabituel, sans en tirer de cause.
+    const surplus = i === 7 ? 11 : 0;
     const prix = 1.66 + ((i * 3) % 7) / 100;
-    pleins.push(`${fr(date)};${km};${litres.toFixed(2).replace('.', ',')};${(litres * prix).toFixed(2).replace('.', ',')};oui;gazole`);
+    pleins.push(`${fr(date)};${km};${(litres + surplus).toFixed(2).replace('.', ',')};${((litres + surplus) * prix).toFixed(2).replace('.', ',')};oui;gazole`);
     km += 690 + ((i * 53) % 140);
   }
   importer('pleins-308.csv', pleins.join('\n'), v1);
