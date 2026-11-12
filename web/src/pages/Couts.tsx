@@ -75,7 +75,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
         <div className="carte kpi"><div className="etiquette">Coût total de possession</div><div className="valeur" style={{ fontSize: 16, marginTop: 6 }}>Incomplet</div><div className="sous">Il manque le prix d'achat et la décote : à venir.</div></div>
       </div>
 
-      <div className="grille" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
+      <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
         <div className="carte">
           <div className="carte-titre"><h2>Dépenses par année</h2></div>
           <BarresEmpilees periodes={annees} series={categories.map((c) => ({ cle: c, libelle: d.libelles[c] ?? c, couleur: couleur(c) }))}

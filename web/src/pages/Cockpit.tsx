@@ -60,7 +60,7 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
       ))}
 
       {d.prioritaire ? (
-        <div className="grille" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', alignItems: 'start' }}>
+        <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', alignItems: 'start' }}>
           <CarteAction action={d.prioritaire} principale />
           <div className="grille" style={{ gap: 12 }}>
             {d.suivantes.map((a) => <CarteAction key={a.id} action={a} />)}
@@ -103,7 +103,7 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
         </div>
       </div>
 
-      <div className="grille" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
+      <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
         <div className="carte">
           <div className="carte-titre"><h2><Gauge size={16} /> Kilométrage</h2><span className="muet petit">{k.releves.length} relevé{k.releves.length > 1 ? 's' : ''}</span></div>
           <Courbe points={releves} format={(v) => `${Math.round(v / 1000)} k`} formatX={(v) => new Date(v).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' })}

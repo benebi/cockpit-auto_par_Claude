@@ -143,6 +143,11 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat === 'paiement.confirme')) titre = 'Paiement confirmé';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'energie.plein')) titre = 'Plein ou recharge';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'cout.depense')) titre = 'Dépense';
+    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat.startsWith('pneu.'))) titre = 'Pneus';
+    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'frein.mesure')) titre = 'Freins';
+    else if (as.some((a) => a.predicat.startsWith('annonce.'))) titre = 'Annonce';
+    else if (as.some((a) => a.predicat.startsWith('demarche.'))) titre = 'Démarche';
+    else if (as.some((a) => a.predicat === 'vehicule.usage')) titre = 'Statut du véhicule';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Observation';
     else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = 'Kilométrage';
     evts.push({ lotId, date, titre, details, etat: lot.etat });

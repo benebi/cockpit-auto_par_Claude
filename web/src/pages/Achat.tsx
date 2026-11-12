@@ -130,7 +130,7 @@ export function PageAchat({ vehiculeId, choisir, importer }: { vehiculeId: strin
             <FormulaireAnnonce key={`${a.annonce?.centimes}-${a.annonce?.km}`} vehiculeId={vehiculeId} a={a} />
           </div>
 
-          <div className="grille" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', alignItems: 'start' }}>
+          <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', alignItems: 'start' }}>
             <div className="carte">
               <div className="carte-titre"><h2>Questions à poser au vendeur</h2><button className="bouton petit" onClick={copier}><ClipboardCopy size={13} /> Copier</button></div>
               {themes.map((t) => (

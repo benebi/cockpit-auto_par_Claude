@@ -241,9 +241,17 @@ mark.preuve { background: #ffe58a; color: #172033; border-radius: 3px; padding: 
   .barre-laterale { position: static; height: auto; flex-direction: row; overflow-x: auto; padding: 8px; }
   .barre-laterale .marque, .nav-sep { display: none; }
   .nav-lien { width: auto; white-space: nowrap; }
-  .g2, .g3, .g4 { grid-template-columns: 1fr; }
+  .g2, .g3 { grid-template-columns: 1fr; }
+  .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi .valeur { font-size: 22px; }
   .entete { padding: 10px 16px; flex-wrap: wrap; }
   .contenu { padding: 16px; }
+  .grille.deux { grid-template-columns: 1fr !important; }
+  .barre-laterale { position: sticky; top: 0; z-index: 20; border-right: 0; border-bottom: 1px solid var(--bord); }
+  .barre-laterale > .muet, .barre-laterale > div[style*="flex: 1"] { display: none; }
+  .bascule-theme { margin: 0 0 0 6px; flex-shrink: 0; }
+  .entete .champ { min-width: 0; }
+  h1 { font-size: 22px; }
 }
 
 @keyframes tourner { to { transform: rotate(360deg); } }

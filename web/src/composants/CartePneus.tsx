@@ -33,7 +33,7 @@ export function CartePneus({ vehiculeId }: { vehiculeId: string }) {
         <h2><CircleDot size={16} /> Pneus</h2>
         {p.saison && <span className="badge accent">{SAISONS[p.saison.saison].icone} {SAISONS[p.saison.saison].libelle} depuis le {dateFr(p.saison.date)}</span>}
       </div>
-      <div className="grille" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', alignItems: 'center' }}>
+      <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', alignItems: 'center' }}>
         <div className="vue-dessus">
           {roue('avant_gauche')}{roue('avant_droit')}
           <div className="caisse"><span>avant ↑</span></div>

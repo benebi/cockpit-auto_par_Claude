@@ -84,7 +84,7 @@ function CarteControle({ controle }: { controle: ControleDossier }) {
         <h2><FileSearch size={16} /> Contrôle du dossier</h2>
         <span className={`badge ${attention ? 'attention' : 'ok'}`}>{attention ? `${attention} point${attention > 1 ? 's' : ''} à éclaircir` : 'Aucune incohérence détectée'}</span>
       </div>
-      <div className="grille" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', alignItems: 'start' }}>
+      <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', alignItems: 'start' }}>
         <div>
           {[...controle.points].sort((a, b) => ordre[a.niveau] - ordre[b.niveau]).map((p) => (
             <div key={p.id} className="point-controle">
