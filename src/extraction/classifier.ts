@@ -40,6 +40,14 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /(n°|numero|no)\s*(de\s+)?(contrat|police|societaire)/, poids: 0.15 },
     { motif: /periode de validite|valable du|du\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\s+au\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/, poids: 0.2 },
   ],
+  avis_contravention: [
+    { motif: /avis de contravention|avis d.amende forfaitaire|avis de contravention.{0,20}amende forfaitaire/, poids: 0.55 },
+    { motif: /amende forfaitaire/, poids: 0.3 },
+    { motif: /\bantai\b|agence nationale de traitement automatise des infractions/, poids: 0.2 },
+    { motif: /minoree/, poids: 0.15 },
+    { motif: /(n°|numero|no)\s*(de\s+l.)?avis/, poids: 0.1 },
+    { motif: /retrait de \d{1,2} points?|points? (retire|en jeu)/, poids: 0.1 },
+  ],
   devis: [
     { motif: /(^|\n)\s*devis\b/, poids: 0.6 },
     { motif: /validite|valable jusqu/, poids: 0.2 },

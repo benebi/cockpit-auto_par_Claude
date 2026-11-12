@@ -87,7 +87,7 @@ export function construireExport(etat: Etat, vehiculeId: string, coffre: Depot, 
     }
   } else {
     let n = 0;
-    for (const d of documents.filter((x) => x.type !== 'carte_grise' && x.type !== 'attestation_assurance' && x.type !== 'texte_libre')) {
+    for (const d of documents.filter((x) => x.type !== 'carte_grise' && x.type !== 'attestation_assurance' && x.type !== 'avis_contravention' && x.type !== 'texte_libre')) {
       n++;
       const base = `originaux-caviardes/${String(n).padStart(2, '0')}-${d.type}`;
       const pages = caviarderDocument(etat, coffre, d);

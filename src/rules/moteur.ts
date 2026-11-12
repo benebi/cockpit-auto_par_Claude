@@ -28,6 +28,7 @@ export interface Action {
 
 import type { ReglesCritair } from '../core/critair.js';
 import { vueAssurance, type ReglesAssurance } from '../core/assurance.js';
+import { vueContraventions, type ReglesContravention } from '../core/contraventions.js';
 import { usageDe } from '../core/achat.js';
 import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
 import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
@@ -48,6 +49,7 @@ export interface Pack {
     freins?: ReglesFreins;
     critair?: ReglesCritair;
     assurance?: ReglesAssurance;
+    contravention?: ReglesContravention;
     energie?: ReglesEnergie;
   };
 }
@@ -205,6 +207,42 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
           echeance: a.fin, joursRestants: a.joursRestants, effort: 1,
         });
       }
+    }
+  }
+
+  // Avis de contravention : délais de paiement et de contestation, comptés depuis l'envoi de l'avis.
+  if (R.contravention) {
+    const RC = R.contravention;
+    const eur = (c: number | null) => (c === null ? null : `${(c / 100).toLocaleString('fr-FR', { minimumFractionDigits: c % 100 ? 2 : 0 })} €`);
+    for (const c of vueContraventions(etat, vehiculeId, aujourdhui, RC)) {
+      if (c.etape === 'traitee') continue;
+      const quoi = c.infraction ? ` (${c.infraction})` : '';
+      const quand = c.dateInfraction ? ` du ${dateFr(c.dateInfraction)}` : '';
+      const fin = 'Pour payer : ' + RC.paiement + ' ; pour contester ou désigner le conducteur : ' + RC.contestation + ". L'application ne paie rien et n'envoie rien.";
+      if (!c.limites) {
+        actions.push({
+          id: `contravention-${c.id}`, titre: `Avis de contravention${quand} : vérifier la date d'envoi`,
+          pourquoi: `La date d'envoi de l'avis${quoi} n'a pas pu être lue : les délais en dépendent. Elle figure sur l'avis. ${fin}`,
+          fermeture: 'Votre indication : payée, contestée ou conducteur désigné.', gravite: 'legal', nature: 'regle_officielle', source: RC.source, effort: 1,
+        });
+        continue;
+      }
+      const l = c.limites;
+      if (l.minoree) echeances.push({ libelle: `Amende minorée${eur(c.minoreeCentimes) ? ` (${eur(c.minoreeCentimes)})` : ''}`, date: l.minoree, joursRestants: jours(aujourdhui, l.minoree) });
+      echeances.push({ libelle: `Amende forfaitaire${eur(c.forfaitaireCentimes) ? ` (${eur(c.forfaitaireCentimes)})` : ''}`, date: l.forfaitaire, joursRestants: jours(aujourdhui, l.forfaitaire) });
+      const montantDu = c.etape === 'minoree' ? eur(c.minoreeCentimes) : c.etape === 'forfaitaire' ? eur(c.forfaitaireCentimes) : eur(c.majoreeCentimes);
+      const details = [
+        l.minoree && c.etape === 'minoree' ? `${eur(c.minoreeCentimes)} jusqu'au ${dateFr(l.minoree)} (${dateFr(l.minoreeTelepaiement!)} en paiement en ligne)` : null,
+        c.etape !== 'majoree_possible' ? `${eur(c.forfaitaireCentimes) ?? "l'amende forfaitaire"} jusqu'au ${dateFr(l.forfaitaire)} (${dateFr(l.forfaitaireTelepaiement)} en paiement en ligne)` : null,
+        c.majoreeCentimes ? `au-delà, ${eur(c.majoreeCentimes)} (amende majorée)` : "au-delà, l'amende peut être majorée",
+      ].filter(Boolean).join(', puis ');
+      actions.push({
+        id: `contravention-${c.id}`,
+        titre: c.etape === 'majoree_possible' ? `Avis de contravention${quand} : délai de paiement dépassé` : `Payer ou contester l'avis de contravention${montantDu ? ` (${montantDu})` : ''}`,
+        pourquoi: `Avis envoyé le ${dateFr(c.dateEnvoi!)}${quoi}${c.points ? `, ${c.points} point${c.points > 1 ? 's' : ''} en jeu` : ''}. D'après les délais officiels : ${details}. Contestation ou désignation du conducteur avant le ${dateFr(l.contestation)}. ${fin}`,
+        fermeture: 'Votre indication : payée, contestée ou conducteur désigné.', gravite: 'legal', nature: 'regle_officielle', source: RC.source,
+        echeance: c.prochaineLimite!.date, joursRestants: c.prochaineLimite!.joursRestants, effort: 1,
+      });
     }
   }
 

@@ -7,6 +7,7 @@ import { useApp } from '../contexte';
 import { Courbe } from '../composants/graphiques';
 import { BadgeGravite, Delai, LIBELLES_NATURE } from '../composants/communs';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
+import { CarteContraventions } from '../composants/CarteContraventions';
 
 function CarteAction({ action, principale }: { action: Action; principale?: boolean }) {
   return (
@@ -103,6 +104,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           <div className="grille g2" style={{ marginTop: 12 }}>{d.autres.map((a) => <CarteAction key={a.id} action={a} />)}</div>
         </details>
       )}
+
+      <CarteContraventions vehiculeId={vehiculeId} />
 
       <div className="grille g4 cache-barre">
         <div className="carte kpi">

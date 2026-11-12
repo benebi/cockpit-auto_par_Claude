@@ -505,6 +505,16 @@ export class Cockpit {
     ]);
   }
 
+  /** Suite donnée par l'utilisateur à un avis de contravention : un lot séparé, donc annulable. */
+  declarerSuiteContravention(vehiculeId: string, avisId: string, type: 'payee' | 'contestee' | 'conducteur_designe'): string {
+    const avis = [...this.etat().assertions.values()].find((a) => a.lotId === avisId && a.vehiculeId === vehiculeId && a.predicat.startsWith('contravention.'));
+    if (!avis) throw new Error('Avis de contravention inconnu.');
+    const libelle = { payee: 'Amende payée', contestee: 'Avis contesté', conducteur_designe: 'Conducteur désigné' }[type];
+    return this.declarer(vehiculeId, 'contravention', `${libelle} (déclaré)`, `${libelle} : indiqué par vous.`, [
+      { predicat: 'contravention.suite', valeur: { type: 'texte', texte: `${type}:${avisId}` }, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
+    ]);
+  }
+
   /** Achat déclaré : prix, date et, si connu, kilométrage au compteur ce jour-là. */
   declarerAchat(vehiculeId: string, centimes: number, date: string, km: number | null): string {
     const texte = `Achat : ${(centimes / 100).toLocaleString('fr-FR')} € le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;

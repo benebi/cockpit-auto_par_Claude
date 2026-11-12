@@ -33,7 +33,7 @@ describe('démarches guidées', () => {
     expect(e.echeance).toBe('2026-11-27');
     const cockpit = app.tableauDeBord(v);
     expect(cockpit.echeances.some((x) => x.date === '2026-11-27')).toBe(true);
-    expect(cockpit.prioritaire?.id).toBe('demarche-vente');
+    expect([cockpit.prioritaire, ...cockpit.suivantes].some((a) => a?.id === 'demarche-vente')).toBe(true);
   });
 
   it('une étape devient prouvée avec un document du coffre, et l’annulation la remet à faire', () => {

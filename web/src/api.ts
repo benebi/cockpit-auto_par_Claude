@@ -95,6 +95,15 @@ export const texteRapportCourt = (r: RapportEffacement) =>
   `${r.nbDocuments} document${r.nbDocuments > 1 ? 's' : ''} effacé${r.nbDocuments > 1 ? 's' : ''}. ` +
   (r.verifie ? 'Vérification faite : aucune trace ne reste.' : `Attention : ${r.temoinsTrouves + r.fichiersRestants} trace(s) subsistent, voir le journal.`);
 
+export interface Contravention {
+  id: string; documentId: string | null; infraction: string | null; dateInfraction: string | null; dateEnvoi: string | null; numero: string | null;
+  minoreeCentimes: number | null; forfaitaireCentimes: number | null; majoreeCentimes: number | null; points: number | null;
+  limites: { minoree: string | null; minoreeTelepaiement: string | null; forfaitaire: string; forfaitaireTelepaiement: string; contestation: string } | null;
+  suite: { type: 'payee' | 'contestee' | 'conducteur_designe'; le: string | null; lotId: string } | null;
+  etape: 'minoree' | 'forfaitaire' | 'majoree_possible' | 'inconnue' | 'traitee';
+  prochaineLimite: { date: string; libelle: string; joursRestants: number } | null;
+}
+
 export interface LigneBudget { id: string; categorie: 'entretien' | 'energie' | 'assurance'; libelle: string; centimes: number | null; mois: string | null; base: 'document' | 'historique' | 'non_chiffre'; explication: string; documentId: string | null }
 export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' }
 
@@ -493,6 +502,8 @@ export const api = {
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),
   rapprochement: (csv: string) => requete<Rapprochement>('/rapprochement', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: csv }),
+  contraventions: (id: string) => requete<Contravention[]>(`/vehicules/${id}/contraventions`),
+  suiteContravention: (id: string, avisId: string, type: 'payee' | 'contestee' | 'conducteur_designe') => post<{ lotId: string }>(`/vehicules/${id}/contraventions/${encodeURIComponent(avisId)}/suite`, { type }),
   penseBetes: (id: string) => requete<PenseBete[]>(`/vehicules/${id}/pense-betes`),
   noterPenseBete: (id: string, texte: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes`, { texte, date, km }),
   penseBeteFait: (id: string, noteId: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes/${encodeURIComponent(noteId)}/fait`),

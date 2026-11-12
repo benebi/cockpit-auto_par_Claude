@@ -690,3 +690,5 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .carte-voiture .plaque { background: #fff; color: #172033; border-color: #fff; }
 .carte-voiture-chiffres .deux-lignes { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
 .saisie-feuille button[type="submit"] { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); }
+.contravention { display: flex; flex-direction: column; gap: 8px; }
+.montant-avis { font-size: 20px; font-weight: 700; white-space: nowrap; }

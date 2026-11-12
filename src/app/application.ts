@@ -24,6 +24,7 @@ import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
+import { vueContraventions } from '../core/contraventions.js';
 import { vueAssurance } from '../core/assurance.js';
 import { vueBudget } from '../core/budget.js';
 import { vuePossession } from '../core/possession.js';
@@ -180,6 +181,23 @@ export class ApplicationCommune {
     const etat = this.cockpit.etat();
     const r = this.pack.regles;
     return { ...vueBudget(etat, vehiculeId, this.cockpit.aujourdhui(), { ...(r.assurance ? { assurance: r.assurance } : {}), ct: r.ct_periodique }), usage: usageDe(etat, vehiculeId) };
+  }
+
+  /** Avis de contravention du véhicule, avec leurs délais. */
+  contraventions(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const r = this.pack.regles.contravention;
+    return r ? vueContraventions(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), r) : [];
+  }
+
+  suiteContravention(vehiculeId: string, avisId: string, type: string) {
+    this.verifierVehicule(vehiculeId);
+    if (type !== 'payee' && type !== 'contestee' && type !== 'conducteur_designe') throw new ErreurUtilisateur('Suite inconnue.');
+    try {
+      return this.cockpit.declarerSuiteContravention(vehiculeId, avisId, type);
+    } catch (e) {
+      throw new ErreurUtilisateur((e as Error).message);
+    }
   }
 
   /** Classe Crit'Air probable, ou null si le pack ne contient pas la règle. */
@@ -568,7 +586,7 @@ export class ApplicationCommune {
         id: d.id, nom: d.nomOriginal, type: d.type, recuLe: d.recuLe, typeMime: d.typeMime, ocr: d.confianceOcr ?? null,
         nbPages: d.pages.length, lotId: docs.get(d.id)!.lotId, etat: docs.get(d.id)!.etat,
         nbInformations: assertionsDe(etat, vehiculeId).filter((a) => a.preuve?.documentId === d.id).length,
-        sensible: d.type === 'carte_grise' || d.type === 'attestation_assurance',
+        sensible: d.type === 'carte_grise' || d.type === 'attestation_assurance' || d.type === 'avis_contravention',
       }))
       .sort((a, b) => b.recuLe.localeCompare(a.recuLe));
   }
@@ -578,8 +596,8 @@ export class ApplicationCommune {
     const etat = this.cockpit.etat();
     const d = etat.documents.get(documentId);
     if (!d) return null;
-    if (d.type === 'carte_grise' || d.type === 'attestation_assurance' || d.type === 'texte_libre') {
-      const raison = d.type === 'carte_grise' ? "La carte grise n'est jamais incluse dans le dossier vendeur." : d.type === 'attestation_assurance' ? "L'attestation d'assurance est personnelle : elle n'est pas incluse dans le dossier vendeur." : 'Vos notes personnelles ne sont pas incluses dans le dossier vendeur.';
+    if (d.type === 'carte_grise' || d.type === 'attestation_assurance' || d.type === 'avis_contravention' || d.type === 'texte_libre') {
+      const raison = d.type === 'carte_grise' ? "La carte grise n'est jamais incluse dans le dossier vendeur." : d.type === 'attestation_assurance' ? "L'attestation d'assurance est personnelle : elle n'est pas incluse dans le dossier vendeur." : d.type === 'avis_contravention' ? "Un avis de contravention est personnel : il n'est pas inclus dans le dossier vendeur." : 'Vos notes personnelles ne sont pas incluses dans le dossier vendeur.';
       return { exclu: true, raison, pages: [] };
     }
     return {

@@ -235,6 +235,47 @@ function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
   return faits;
 }
 
+/**
+ * Avis de contravention (amende forfaitaire) : dates, montants indiqués, points, infraction, plaque.
+ * Aucun montant n'est une dépense : seul l'utilisateur indique ensuite qu'il a payé.
+ */
+function extraireAvisContravention(pages: string[]): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  const DATE = '(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})';
+  const infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.infraction|infraction (?:constat[ée]e|commise)|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*)${DATE}`, 'i'));
+  const dateInfraction = lireDate(infraction?.groupes[0]);
+  const envoi = chercher(pages, new RegExp(`(?:date d.envoi(?: de l.avis)?|avis envoy[ée] le|envoy[ée] le|date d.[ée]dition)\\s*[:.]?\\s*(?:le\\s+)?${DATE}`, 'i'));
+  const dateEnvoi = lireDate(envoi?.groupes[0]);
+  // Un envoi antérieur à l'infraction est incohérent : on s'abstient plutôt que de dater faux.
+  const envoiValide = dateEnvoi && (!dateInfraction || dateEnvoi >= dateInfraction);
+  const dateDoc = dateInfraction ?? (envoiValide ? dateEnvoi : null);
+  if (infraction && dateInfraction) faits.push(fait('contravention.date_infraction', { type: 'date', date: dateInfraction }, infraction, 0.9, dateInfraction));
+  if (envoi && dateEnvoi && envoiValide) faits.push(fait('contravention.date_envoi', { type: 'date', date: dateEnvoi }, envoi, 0.9, dateDoc));
+  const numero = chercher(pages, /(?:n°|num[ée]ro|no)\s*(?:de\s+l.)?avis\s*[:.]?\s*(\d(?:[\d ]{8,16})\d)/i);
+  if (numero?.groupes[0]) faits.push(fait('contravention.numero', { type: 'texte', texte: numero.groupes[0].replace(/\s+/g, '') }, numero, 0.88, dateDoc));
+  const libelle = chercher(pages, /(?:nature de l.infraction|infraction|motif)\s*:\s*([^\n]{5,140})/i);
+  if (libelle?.groupes[0]) faits.push(fait('contravention.infraction', { type: 'texte', texte: libelle.groupes[0].trim() }, libelle, 0.82, dateDoc));
+  const MONTANT = '(\\d{1,4}(?:[.,]\\d{2})?)\\s*(?:€|eur(?:os)?)';
+  const montant = (predicat: string, motif: RegExp) => {
+    const t = chercher(pages, motif);
+    const centimes = lireMontant(t?.groupes[0]);
+    if (t && centimes !== null && centimes > 0) faits.push(fait(predicat, { type: 'montant', centimes, devise: 'EUR' }, t, 0.88, dateDoc, 'declaration_tiers'));
+    return centimes;
+  };
+  const mi = montant('contravention.montant_minore', new RegExp(`(?:amende|montant)?\\s*(?:forfaitaire\\s+)?minor[ée]e?[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  const fo = montant('contravention.montant_forfaitaire', new RegExp(`(?:amende|montant)\\s+forfaitaire(?!\\s+(?:minor|major))[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  const ma = montant('contravention.montant_majore', new RegExp(`(?:amende|montant)?\\s*(?:forfaitaire\\s+)?major[ée]e?[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  // Montants incohérents entre eux : on retire ceux qui ne respectent pas minorée < forfaitaire < majorée.
+  if ((mi !== null && fo !== null && mi >= fo) || (fo !== null && ma !== null && fo >= ma) || (mi !== null && ma !== null && mi >= ma)) {
+    for (let i = faits.length - 1; i >= 0; i--) if (faits[i]!.predicat.startsWith('contravention.montant_')) faits.splice(i, 1);
+  }
+  const points = chercher(pages, /(?:retrait\s+(?:de\s+)?(\d{1,2})\s+points?|(\d{1,2})\s+points?\s+(?:retir[ée]s?|en jeu))/i);
+  const nbPoints = points ? Number(points.groupes[0] ?? points.groupes[1]) : NaN;
+  if (points && nbPoints >= 1 && nbPoints <= 12) faits.push(fait('contravention.points', { type: 'nombre', nombre: nbPoints, unite: 'points' }, points, 0.85, dateDoc));
+  faits.push(...identifiants(pages, dateDoc));
+  return faits;
+}
+
 export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
   switch (type) {
     case 'carte_grise':
@@ -247,6 +288,8 @@ export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
       return extrairePvCt(pages);
     case 'attestation_assurance':
       return extraireAttestationAssurance(pages);
+    case 'avis_contravention':
+      return extraireAvisContravention(pages);
     case 'ticket_energie':
       return extraireTicketEnergie(pages);
     case 'releve_csv':

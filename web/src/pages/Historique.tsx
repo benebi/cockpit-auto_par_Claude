@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ClipboardCheck, FileText, Fuel, IdCard, MessageSquareText, Receipt, ScrollText, ShieldCheck, Wrench } from 'lucide-react';
+import { ClipboardCheck, FileText, Fuel, IdCard, MessageSquareText, Receipt, ScrollText, ShieldCheck, Stamp, Wrench } from 'lucide-react';
 import { api, dateFr, type EvenementHistorique } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
 
 const ICONES: Record<string, ReactNode> = {
-  carte_grise: <IdCard size={13} />, facture: <Wrench size={13} />, devis: <ScrollText size={13} />, pv_ct: <ClipboardCheck size={13} />, attestation_assurance: <ShieldCheck size={13} />,
+  carte_grise: <IdCard size={13} />, facture: <Wrench size={13} />, devis: <ScrollText size={13} />, pv_ct: <ClipboardCheck size={13} />, attestation_assurance: <ShieldCheck size={13} />, avis_contravention: <Stamp size={13} />,
   ticket_energie: <Fuel size={13} />, releve_csv: <Fuel size={13} />, texte_libre: <MessageSquareText size={13} />, inconnu: <FileText size={13} />,
 };
 
@@ -16,7 +16,7 @@ const FILTRES: { cle: string; libelle: string; types: string[] }[] = [
   { cle: 'ct', libelle: 'Contrôles techniques', types: ['pv_ct'] },
   { cle: 'energie', libelle: 'Énergie', types: ['ticket_energie', 'releve_csv'] },
   { cle: 'notes', libelle: 'Notes et observations', types: ['texte_libre'] },
-  { cle: 'admin', libelle: 'Administratif', types: ['carte_grise', 'attestation_assurance'] },
+  { cle: 'admin', libelle: 'Administratif', types: ['carte_grise', 'attestation_assurance', 'avis_contravention'] },
 ];
 
 export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {

@@ -110,6 +110,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
         case 'dossier': return json(200, app.dossier(id));
         case 'partages': return json(200, app.listePartages(id));
         case 'pense-betes': return json(200, app.penseBetes(id));
+        case 'contraventions': return json(200, app.contraventions(id));
         case 'attente': return json(200, app.attente(id));
         case 'export': {
           const mode = url.searchParams.get('mode') === 'vendeur' ? 'vendeur' : 'complet';
@@ -198,6 +199,10 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     if (p[0] === 'vehicules' && p[1] && p[2] === 'intervalles') {
       const corps = await corpsJson();
       return json(200, { lotId: app.definirIntervalle(p[1], String(corps.composant ?? ''), String(corps.mois ?? ''), String(corps.km ?? '')) });
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'contraventions' && p[3] && p[4] === 'suite') {
+      const corps = await corpsJson();
+      return json(200, { lotId: app.suiteContravention(p[1], p[3], String(corps.type ?? '')) });
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'pense-betes' && p[3] && p[4] === 'fait') {
       return json(200, { lotId: app.penseBeteFait(p[1], p[3]) });

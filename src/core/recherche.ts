@@ -76,7 +76,7 @@ export function rechercher(etat: Etat, requete: string, masquerVin: (vin: string
     const mot = mots.find((m) => sansAccents(texte).includes(m));
     res.push({
       type: 'document', titre: d.type === 'texte_libre' ? `Note : ${texte.slice(0, 60)}` : d.nomOriginal,
-      detail: [vId ? nomVehicule.get(vId) : 'Non rattaché', mot && d.type !== 'texte_libre' && d.type !== 'carte_grise' && d.type !== 'attestation_assurance' ? extrait(texte, mot) : dateFr(d.recuLe)].filter(Boolean).join(' · '),
+      detail: [vId ? nomVehicule.get(vId) : 'Non rattaché', mot && d.type !== 'texte_libre' && d.type !== 'carte_grise' && d.type !== 'attestation_assurance' && d.type !== 'avis_contravention' ? extrait(texte, mot) : dateFr(d.recuLe)].filter(Boolean).join(' · '),
       vehiculeId: vId, documentId: d.id, assertionId: null, date: d.recuLe.slice(0, 10),
     });
   }

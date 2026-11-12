@@ -150,6 +150,19 @@
       "verifieLe": "2026-11-12",
       "noteVerification": "Classes relues le 2026-11-12 sur F33371 : électrique et hydrogène en vignette verte ; gaz et hybrides rechargeables en classe 1 quelle que soit la date ; essence 1/2/3 et diesel 2/3/4/5 selon la norme Euro ou la date de 1re immatriculation ; avant 1997, non classés. Aucun diesel en classe 1. L'annexe de l'arrêté n'a pas pu être lue directement. Le superéthanol (FE) n'apparaît pas dans le tableau : l'application s'abstient pour ce code plutôt que de le classer."
     },
+    "contravention": {
+      "minoreeJours": 15,
+      "minoreeJoursTelepaiement": 30,
+      "forfaitaireJours": 45,
+      "forfaitaireJoursTelepaiement": 60,
+      "contestationJours": 45,
+      "nature": "regle_officielle",
+      "source": "Service-public.gouv.fr, fiche F18509 « Amende forfaitaire en cas de contravention au code de la route » (vérifiée le 11/01/2025) : délais comptés à partir de l'envoi de l'avis.",
+      "lienSource": "https://www.service-public.gouv.fr/particuliers/vosdroits/F18509",
+      "paiement": "amendes.gouv.fr",
+      "contestation": "usagers.antai.gouv.fr",
+      "aVerifier": false
+    },
     "assurance": {
       "rappelJoursAvant": 30,
       "nature": "regle_officielle",
