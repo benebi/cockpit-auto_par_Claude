@@ -692,3 +692,26 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .saisie-feuille button[type="submit"] { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); }
 .contravention { display: flex; flex-direction: column; gap: 8px; }
 .montant-avis { font-size: 20px; font-weight: 700; white-space: nowrap; }
+
+/* Suite du premier document : véhicule proposé prérempli, puis « Ajouter un autre document » ou « Accueil ». */
+.suite-doc { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 6px 2px 2px; }
+.suite-doc h2 { margin: 0; font-size: 22px; }
+.suite-doc-icone { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent-doux); color: var(--accent); animation: suite-apparait .35s ease-out; }
+.suite-doc-icone.ok { background: var(--ok-doux); color: var(--ok); }
+.suite-doc-texte { margin: 0; font-size: 16px; }
+.suite-doc-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 360px; margin-top: 4px; }
+.suite-doc-actions .bouton { justify-content: center; min-height: 50px; font-size: 16px; width: 100%; }
+.suite-doc-option { display: flex; flex-direction: row; justify-content: center; text-align: left; align-items: center; gap: 8px; min-height: 44px; color: var(--texte-2); cursor: pointer; }
+.suite-doc-option input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.suite-doc .lien { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--accent-texte); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.suite-doc .lien.second { color: var(--texte-3); }
+/* Plaque façon plaque française : bande bleue à gauche, caractères larges. */
+.plaque-saisie { display: flex; flex-direction: row; gap: 0; align-items: stretch; width: min(300px, 100%); border: 2px solid #1b1f2a; border-radius: 8px; overflow: hidden; background: #fff; box-shadow: var(--ombre); }
+.plaque-bande { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 34px; background: #0b3fa8; color: #fff; font-weight: 700; font-size: 14px; line-height: 1.1; }
+.plaque-etoiles { color: #ffd400; font-size: 11px; }
+.plaque-saisie input { flex: 1; min-width: 0; border: 0; padding: 10px 8px; font: 700 26px/1.1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 2px; text-align: center; color: #111; background: transparent; text-transform: uppercase; }
+.plaque-saisie input::placeholder { color: #a5abb8; }
+.plaque-saisie:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.plaque-mini { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; border: 1.5px solid currentColor; border-radius: 4px; padding: 0 5px; }
+@keyframes suite-apparait { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .suite-doc-icone { animation: none; } }

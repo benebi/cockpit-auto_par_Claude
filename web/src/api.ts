@@ -242,6 +242,17 @@ export interface ResultatImport {
   contradictions: string[];
   nbAppliques: number;
   nbProposes: number;
+  vehicule?: ResumeVehicule | null;
+}
+
+export interface ResumeVehicule {
+  id: string;
+  nouveau: boolean;
+  confirme: boolean;
+  plaque: string | null;
+  vin: string | null;
+  marque: string | null;
+  modele: string | null;
 }
 
 export interface Attente {
@@ -529,6 +540,7 @@ export const api = {
     }),
   importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),
   noter: (texte: string, vehiculeId?: string) => post<ResultatImport>('/noter', { texte, vehiculeId }),
+  identifierVehicule: (id: string, plaque: string, usage?: 'etude') => post<{ appliques: string[]; vehicule: ResumeVehicule | null }>(`/vehicules/${id}/identifier`, { plaque, usage }),
   confirmerVehicule: (id: string) => post<{ appliques: string[] }>(`/vehicules/${id}/confirmer`),
   annulerLot: (id: string) => post(`/lots/${id}/annuler`),
   rattacherLot: (id: string, vehiculeId: string) => post(`/lots/${id}/rattacher`, { vehiculeId }),

@@ -176,6 +176,11 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       if (!texte) throw new ErreurUtilisateur('Texte vide.');
       return json(200, c.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
     }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'identifier') {
+      const corps = await corpsJson();
+      const usage = corps.usage === 'etude' ? 'etude' : undefined;
+      return json(200, app.identifierVehicule(p[1], String(corps.plaque ?? ''), usage));
+    }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'usage') {
       const corps = await corpsJson();
       if (corps.usage !== 'etude' && corps.usage !== 'possede') throw new ErreurUtilisateur('Statut inconnu.');

@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import { Camera, Car, CheckCircle2, Eye, Home, Loader2 } from 'lucide-react';
+import { api, type ResultatImport, type ResumeVehicule } from '../api';
+import { useApp } from '../contexte';
+import { libelleType } from '../importation';
+
+const nom = (v: Pick<ResumeVehicule, 'marque' | 'modele'>) => [v.marque, v.modele].filter(Boolean).join(' ');
+
+/**
+ * Juste après un document qui fait apparaître un véhicule nouveau (carte grise, facture, contravention…) :
+ * le véhicule est proposé prérempli, plaque corrigeable, et créé d'un geste. Pas de « est-ce bien le vôtre ? » :
+ * il est considéré comme le vôtre, « à l'étude avant achat » reste une option discrète.
+ * Ensuite : ajouter un autre document, ou aller à l'accueil.
+ */
+export function SuitePremierDocument({ resultat, ajouter, accueil, fermer }: {
+  resultat: ResultatImport & { vehicule: ResumeVehicule };
+  ajouter: () => void;
+  accueil: () => void;
+  fermer: () => void;
+}) {
+  const { rafraichir, notifier, ouvrirDocument } = useApp();
+  const v = resultat.vehicule;
+  const [plaque, setPlaque] = useState(v.plaque ?? '');
+  const [etude, setEtude] = useState(false);
+  const [enCours, setEnCours] = useState(false);
+  const [cree, setCree] = useState<ResumeVehicule | null>(null);
+  const [erreur, setErreur] = useState('');
+
+  const creer = async () => {
+    setEnCours(true);
+    setErreur('');
+    try {
+      const r = await api.identifierVehicule(v.id, plaque, etude ? 'etude' : undefined);
+      setCree(r.vehicule ?? { ...v, plaque: plaque || null, confirme: true });
+      rafraichir();
+    } catch (e) {
+      setErreur((e as Error).message);
+    } finally {
+      setEnCours(false);
+    }
+  };
+
+  const nePasCreer = async () => {
+    if (resultat.lotId) await api.annulerLot(resultat.lotId);
+    notifier({ type: 'info', titre: 'Aucun véhicule créé', texte: 'Le document reste rangé dans vos documents, à classer.' });
+    rafraichir();
+    fermer();
+  };
+
+  if (cree) {
+    const titre = nom(cree) || 'Votre véhicule';
+    return (
+      <div className="suite-doc" aria-live="polite">
+        <span className="suite-doc-icone ok"><CheckCircle2 size={34} /></span>
+        <h2 id="titre-import">C’est prêt !</h2>
+        <p className="suite-doc-texte">
+          <strong>{titre}</strong>{cree.plaque ? <> · <span className="plaque-mini">{cree.plaque}</span></> : null}
+          {etude ? ' est dans vos véhicules à l’étude.' : ' est dans votre garage.'}
+        </p>
+        <p className="petit second">
+          {libelleType(resultat.type)} rangé{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
+          {' '}Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.
+        </p>
+        <div className="suite-doc-actions">
+          <button className="bouton primaire grand" onClick={() => { fermer(); ajouter(); }} autoFocus>
+            <Camera size={18} /> Ajouter un autre document
+          </button>
+          <button className="bouton grand" onClick={() => { fermer(); accueil(); }}>
+            <Home size={18} /> Aller à l’accueil
+          </button>
+        </div>
+        <button className="lien petit" onClick={() => ouvrirDocument(resultat.documentId)}><Eye size={14} /> Voir ce qui a été lu</button>
+      </div>
+    );
+  }
+
+  return (
+    <form className="suite-doc" onSubmit={(e) => { e.preventDefault(); void creer(); }}>
+      <span className="suite-doc-icone"><Car size={34} /></span>
+      <h2 id="titre-import">{v.plaque ? 'Votre véhicule est trouvé' : 'Ajoutons votre véhicule'}</h2>
+      <p className="petit second" style={{ margin: 0 }}>
+        Lu sur : {libelleType(resultat.type).toLowerCase()}
+        {!v.plaque && ' · aucune plaque lisible, tapez-la si vous l’avez sous la main'}
+      </p>
+      <label className="plaque-saisie">
+        <span className="plaque-bande" aria-hidden="true"><span className="plaque-etoiles">★</span>F</span>
+        <input
+          value={plaque}
+          onChange={(e) => setPlaque(e.target.value.toUpperCase())}
+          placeholder="AB-123-CD"
+          aria-label="Plaque d’immatriculation"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="done"
+          maxLength={14}
+        />
+      </label>
+      {v.plaque && <p className="petit second" style={{ margin: 0 }}>Vérifiez la plaque : touchez-la pour la corriger.</p>}
+      {(v.marque || v.modele || v.vin) && (
+        <p className="suite-doc-texte">{nom(v)}{v.vin ? <span className="petit second"> · VIN {v.vin}</span> : null}</p>
+      )}
+      {erreur && <p className="petit" style={{ color: 'var(--danger)', margin: 0 }}>{erreur}</p>}
+      <div className="suite-doc-actions">
+        <button type="submit" className="bouton primaire grand" disabled={enCours}>
+          {enCours ? <Loader2 size={18} className="tourne" /> : <CheckCircle2 size={18} />} Créer mon véhicule
+        </button>
+      </div>
+      <label className="suite-doc-option petit">
+        <input type="checkbox" checked={etude} onChange={(e) => setEtude(e.target.checked)} />
+        Je l’étudie avant de l’acheter (achat d’occasion)
+      </label>
+      <button type="button" className="lien petit second" onClick={() => void nePasCreer()}>Ne pas créer de véhicule</button>
+    </form>
+  );
+}

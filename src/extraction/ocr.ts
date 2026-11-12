@@ -1,7 +1,11 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
-import { pageDepuisResultat, type PageOcr } from './ocrCommun.js';
+import jpeg from 'jpeg-js';
+import { pageDepuisResultat, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
+import { lirePhoto } from './lectureOptique.js';
+import { grisVersRgba } from './pretraitement.js';
+import { ecrirePng, lirePng, type ImageRgba } from '../plateforme/png.js';
 
 /**
  * OCR entièrement local (tesseract.js + modèle français embarqué dans node_modules).
@@ -24,10 +28,26 @@ async function obtenirWorker(cache: string): Promise<Worker> {
   return worker;
 }
 
+/** Décode une photo JPEG ou PNG ; null pour un format que l'on ne sait pas décoder ici (WEBP). */
+export function decoderImage(octets: Uint8Array): ImageRgba | null {
+  if (octets[0] === 0xff && octets[1] === 0xd8) {
+    const j = jpeg.decode(octets, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 1024 });
+    return { largeur: j.width, hauteur: j.height, pixels: j.data };
+  }
+  return lirePng(octets);
+}
+
 export async function ocr(image: Uint8Array, cache: string): Promise<PageOcr> {
   const w = await obtenirWorker(cache);
-  const r = await w.recognize(Buffer.from(image), {}, { text: true, blocks: true });
-  return pageDepuisResultat(r.data);
+  const photo = decoderImage(image);
+  if (!photo) {
+    const r = await w.recognize(Buffer.from(image), {}, { text: true, blocks: true });
+    return pageDepuisResultat(r.data as ResultatTesseract);
+  }
+  return lirePhoto(photo, async (g) => {
+    const r = await w.recognize(Buffer.from(ecrirePng(grisVersRgba(g))), {}, { text: true, blocks: true });
+    return r.data as ResultatTesseract;
+  });
 }
 
 export async function arreterOcr(): Promise<void> {
