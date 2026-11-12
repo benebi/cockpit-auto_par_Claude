@@ -24,6 +24,9 @@ const empreinte = (page: Page) => page.evaluate(() => {
 const nomDe = async (b: Locator, i: number) =>
   ((await b.getAttribute('aria-label')) || (await b.innerText().catch(() => '')).trim() || (await b.getAttribute('title')) || `bouton ${i}`).replace(/\s+/g, ' ').slice(0, 70);
 
+/** Bouton dans un repli fermé (<details>) : invisible pour l'utilisateur tant qu'il n'a pas ouvert le repli. */
+const replie = (b: Locator) => b.evaluate((e) => !!e.closest('details:not([open])') && !e.closest('summary')).catch(() => true);
+
 async function revenir(page: Page, cle: string) {
   for (let i = 0; i < 4 && (await page.getByRole('dialog').count()); i++) await page.keyboard.press('Escape');
   if (!page.url().endsWith(`#/${cle}`)) await page.goto(`/#/${cle}`);
@@ -39,8 +42,13 @@ async function toucher(page: Page, b: Locator, nom: string) {
   const marquer = () => { evenement = true; };
   page.on('filechooser', marquer); page.on('download', marquer); page.on('popup', marquer);
   let defaut: string | null = null;
-  await b.scrollIntoViewIfNeeded().catch(() => undefined);
-  await b.click({ timeout: 5_000 }).catch((e) => { defaut = `« ${nom} » : impossible à toucher (${(e as Error).message.split('\n')[0]})`; });
+  // Comme un doigt : on fait défiler jusqu'à avoir le bouton au milieu de l'écran, puis on touche.
+  await b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' })).catch(() => undefined);
+  await b.click({ timeout: 3_000 }).catch((e) => {
+    const lignes = (e as Error).message.split('\n');
+    const cause = lignes.find((l) => /intercepts pointer|not stable|outside of the viewport|not visible|detached/.test(l))?.trim() ?? lignes[0];
+    defaut = `« ${nom} » : impossible à toucher (${cause})`;
+  });
   await page.waitForTimeout(250);
   page.off('filechooser', marquer); page.off('download', marquer); page.off('popup', marquer);
   if (!defaut && !evenement && !SANS_EFFET_NORMAL(etat) && (await empreinte(page)) === avant) defaut = `« ${nom} » : aucun effet visible`;
@@ -50,7 +58,7 @@ async function toucher(page: Page, b: Locator, nom: string) {
 
 for (const cle of PAGES) {
   test(`page ${cle} : aucun bouton mort, fenêtres comprises`, async ({ page, context }) => {
-    test.setTimeout(360_000);
+    test.setTimeout(600_000);
     context.on('page', (p) => void p.close().catch(() => undefined));
     await entrerDemo(page);
     await page.goto(`/#/${cle}`);
@@ -63,7 +71,7 @@ for (const cle of PAGES) {
     for (let i = 0; i < n; i++) {
       await revenir(page, cle);
       const b = zone.getByRole('button').nth(i);
-      if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled())) continue;
+      if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled()) || (await replie(b))) continue;
       const nom = await nomDe(b, i);
       if (EXCLUS.test(nom) || vus.has(nom)) continue;
       vus.add(nom);

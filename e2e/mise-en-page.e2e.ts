@@ -84,3 +84,33 @@ test('les notifications ne sont pas cachées par la barre du bas', async ({ page
   const [t, barre] = await Promise.all([toast.boundingBox(), page.locator('.barre-mobile').boundingBox()]);
   if (t && barre) expect(t.y + t.height, 'la notification passe sous la barre du bas').toBeLessThanOrEqual(barre.y + 1);
 });
+
+for (const cle of ['cockpit', 'couts', 'historique', 'dossier', 'garage']) {
+  test(`page ${cle} : la fin de la page reste accessible au-dessus de la barre du bas`, async ({ page }) => {
+    await entrerDemo(page);
+    await page.goto(`/#/${cle}`);
+    await page.waitForTimeout(600);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(300);
+    const cache = await page.evaluate(() => {
+      const barre = document.querySelector('.barre-mobile')?.getBoundingClientRect();
+      if (!barre) return [];
+      // Recouvert = le point touché au centre du bouton appartient à la barre du bas.
+      const cibles = [...document.querySelectorAll('#contenu-principal button, #contenu-principal a[href]')].filter((e) => {
+        const r = e.getBoundingClientRect();
+        const y = r.top + r.height / 2;
+        if (r.height === 0 || y < barre.top || y > innerHeight) return false;
+        if (e.closest('details:not([open])') && !e.closest('summary')) return false;
+        // Contenu replié (accordéon fermé) : rogné par un parent, donc invisible et non concerné.
+        for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+          if (getComputedStyle(a).overflowY === 'visible') continue;
+          const ra = a.getBoundingClientRect();
+          if (y < ra.top || y > ra.bottom) return false;
+        }
+        return !!document.elementFromPoint(r.left + r.width / 2, y)?.closest('.barre-mobile');
+      });
+      return cibles.map((e) => (e.getAttribute('aria-label') || (e as HTMLElement).innerText).trim().slice(0, 50));
+    });
+    expect(cache, 'boutons coincés sous la barre du bas même tout en bas de la page').toEqual([]);
+  });
+}
