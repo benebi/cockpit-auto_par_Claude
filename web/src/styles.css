@@ -728,3 +728,7 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .champ-paiement { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 14px; }
 .bouton-plein { width: 100%; justify-content: center; min-height: 48px; }
 .petit-badge { margin-left: 6px; font-size: 11px; vertical-align: middle; }
+
+/* Choix du type d'un document non reconnu : des puces qui passent à la ligne, assez grandes pour le doigt. */
+.choix-type { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 4px 0; }
+.choix-type .bouton { min-height: 40px; }

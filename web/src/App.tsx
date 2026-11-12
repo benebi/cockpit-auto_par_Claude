@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, enDemo, LOCAL, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
 import { SuitePremierDocument } from './composants/SuitePremierDocument';
+import { ChoixTypeDocument } from './composants/ChoixTypeDocument';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
 import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
@@ -156,6 +157,8 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
 
   // « Retirer » : le document est abandonné pour de bon (lecture ratée, mauvais fichier), sans rien laisser derrière lui.
   const [retires, setRetires] = useState<Set<string>>(new Set());
+  // Documents non reconnus dont l'utilisateur a donné le type (ou choisi de le laisser tel quel).
+  const [reclasses, setReclasses] = useState<Record<string, ResultatImport | 'laisse'>>({});
   const retirer = async (documentIds: string[]) => {
     const faits: string[] = [];
     try {
@@ -238,16 +241,23 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
                 )}
               </div>
               {s.erreur && <div className="petit" style={{ color: 'var(--danger)' }}>{s.erreur}</div>}
-              {s.resultat && (
+              {s.resultat && (() => {
+                const choix = reclasses[s.resultat.documentId];
+                const r = choix && choix !== 'laisse' ? choix : s.resultat;
+                return (
                 <div className="petit second">
-                  {libelleType(s.resultat.type)} · {s.resultat.explication}
+                  {libelleType(r.type)} · {r.explication}
                   {!s.resultat.doublon && <> · {s.resultat.nbAppliques} appliquée{s.resultat.nbAppliques > 1 ? 's' : ''}, {s.resultat.nbProposes} à vérifier</>}
                   <div className="ligne" style={{ marginTop: 6 }}>
                     <button className="bouton petit" onClick={() => ouvrirDocument(s.resultat!.documentId)}>Voir les preuves</button>
                     {!s.resultat.doublon && (retires.has(s.resultat.documentId) ? <span className="badge">Retiré</span> : <button className="bouton discret petit" onClick={() => void retirer([s.resultat!.documentId])} title="Lecture ratée ou mauvais fichier : le document est retiré sans rien laisser">Retirer</button>)}
                   </div>
+                  {!s.resultat.doublon && r.type === 'inconnu' && !choix && !retires.has(s.resultat.documentId) && (
+                    <ChoixTypeDocument documentId={s.resultat.documentId} choisi={(nouveau) => setReclasses((x) => ({ ...x, [s.resultat!.documentId]: nouveau ?? 'laisse' }))} />
+                  )}
                 </div>
-              )}
+                );
+              })()}
             </li>
           ))}
         </ul>

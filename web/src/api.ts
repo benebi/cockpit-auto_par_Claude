@@ -533,6 +533,7 @@ export const api = {
     return { zip: new Uint8Array(await r.arrayBuffer()), aujourdhui: nom };
   },
   restaurer: (fichier: Blob) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
+  reclasserDocument: (id: string, type: string) => post<ResultatImport>(`/documents/${id}/type`, { type }),
   abandonnerImport: (id: string) => post<RapportEffacement & { vehiculesRetires: string[] }>(`/documents/${id}/abandonner`),
   effacerDocument: (id: string) => post<RapportEffacement>(`/documents/${id}/effacer`, { confirmation: true }),
   supprimerVehicule: (id: string) => post<RapportEffacement>(`/vehicules/${id}/supprimer`, { confirmation: 'SUPPRIMER' }),

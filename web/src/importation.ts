@@ -2,7 +2,7 @@ import { api, ErreurApi, type ResultatImport } from './api';
 import { preparerPhoto } from './photo';
 
 const LIBELLES_TYPES: Record<string, string> = {
-  carte_grise: 'Carte grise', facture: 'Facture', devis: 'Devis', pv_ct: 'Contrôle technique', attestation_assurance: "Attestation d'assurance", avis_contravention: 'Avis de contravention', ticket_energie: 'Ticket carburant ou recharge',
+  carte_grise: 'Carte grise', facture: 'Facture', devis: 'Devis', pv_ct: 'Contrôle technique', attestation_assurance: "Attestation d'assurance", avis_contravention: 'Avis de contravention', avis_fps: 'Avis de paiement de stationnement', ticket_energie: 'Ticket carburant ou recharge',
   releve_csv: 'Relevé CSV', texte_libre: 'Note', inconnu: 'Document non reconnu',
 };
 export const libelleType = (t: string) => LIBELLES_TYPES[t] ?? t;

@@ -14,7 +14,10 @@ import type { Journal } from '../core/journal.js';
 import { CATALOGUE, definition } from '../core/catalogue.js';
 import { Cockpit, type ResultatImport } from '../core/cockpit.js';
 import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } from '../core/etat.js';
-import type { Assertion, Valeur } from '../core/types.js';
+import type { Assertion, TypeDocument, Valeur } from '../core/types.js';
+
+/** Types qu'on peut choisir pour un document non reconnu. */
+export const TYPES_RECLASSABLES = ['carte_grise', 'facture', 'devis', 'pv_ct', 'attestation_assurance', 'avis_contravention', 'avis_fps', 'ticket_energie', 'inconnu'] as const;
 import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
 import { caviarderDocument } from '../caviardage.js';
 import { controlerDossier } from '../core/coherence.js';
@@ -641,6 +644,14 @@ export class ApplicationCommune {
     if (!d || d.efface) throw new ErreurUtilisateur('Document introuvable ou déjà effacé.');
     const r = this.cockpit.effacerDocuments([documentId], "Effacé définitivement par l'utilisateur.");
     return this.verifierEffacement(r, 1);
+  }
+
+  /** L'utilisateur dit ce qu'est un document que la lecture n'a pas reconnu (ou a mal classé). */
+  reclasserDocument(documentId: string, type: string): ResultatImport {
+    const d = this.cockpit.etat().documents.get(documentId);
+    if (!d || d.efface) throw new ErreurUtilisateur('Document introuvable ou déjà effacé.');
+    if (!(TYPES_RECLASSABLES as readonly string[]).includes(type)) throw new ErreurUtilisateur('Type de document inconnu.');
+    return this.cockpit.reclasserDocument(documentId, type as TypeDocument);
   }
 
   /** Abandonne un document tout juste importé : effacé, avec le véhicule qu'il avait seul fait proposer. */

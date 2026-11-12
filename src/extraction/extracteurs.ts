@@ -294,6 +294,31 @@ function extraireAvisContravention(pages: string[]): FaitExtrait[] {
   return faits;
 }
 
+/**
+ * Avis de paiement d'un forfait post-stationnement (FPS) : rangé avec les contraventions, mais ce n'est pas une amende.
+ * Ses délais dépendent de la commune : aucune échéance n'est calculée (pas de date d'envoi), seulement les montants lus.
+ */
+function extraireAvisFps(pages: string[]): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  const DATE = '(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})';
+  const constat = chercher(pages, new RegExp(`(?:date (?:et heure )?(?:du constat|de l.avis|du stationnement)|constat[ée] le|stationnement (?:constat[ée] )?le)[^\\n\\d]{0,20}?${DATE}`, 'i'));
+  const dateConstat = lireDate(constat?.groupes[0]);
+  const dateDoc = dateConstat ?? toutesDates(pages)[0]?.date ?? null;
+  if (constat && dateConstat) faits.push(fait('contravention.date_infraction', { type: 'date', date: dateConstat }, constat, 0.88, dateConstat));
+  const titre = chercher(pages, /forfaits? (?:de )?post[- ]?stationnement|\bFPS\b/i);
+  if (titre) faits.push(fait('contravention.infraction', { type: 'texte', texte: 'Forfait post-stationnement (stationnement payant)' }, titre, 0.9, dateDoc));
+  const numero = chercher(pages, /(?:n°|num[ée]ro|no)\s*(?:de\s+l.)?(?:avis|fps)\s*[:.]?\s*(\d(?:[\d ]{8,24})\d)/i);
+  if (numero?.groupes[0]) faits.push(fait('contravention.numero', { type: 'texte', texte: numero.groupes[0].replace(/\s+/g, '') }, numero, 0.85, dateDoc));
+  const MONTANT = '(\\d{1,4}(?:[.,]\\d{2})?)\\s*(?:€|eur(?:os)?)';
+  const lire = (motif: RegExp) => { const t = chercher(pages, motif); const c = lireMontant(t?.groupes[0]); return t && c !== null && c > 0 ? { t, c } : null; };
+  const minore = lire(new RegExp(`(?:montant|forfait)?[^\\n\\d]{0,30}minor[ée][^\\n]{0,50}?${MONTANT}`, 'i'));
+  const fps = lire(new RegExp(`(?:montant (?:du |de l.)?|forfait )(?:forfait )?(?:de )?(?:post[- ]?stationnement|fps|à payer|dû)(?!\\s*minor)[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  if (fps) faits.push(fait('contravention.montant_forfaitaire', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, 0.85, dateDoc, 'declaration_tiers'));
+  if (minore && (!fps || minore.c < fps.c)) faits.push(fait('contravention.montant_minore', { type: 'montant', centimes: minore.c, devise: 'EUR' }, minore.t, 0.85, dateDoc, 'declaration_tiers'));
+  faits.push(...identifiants(pages, dateDoc));
+  return faits;
+}
+
 export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
   switch (type) {
     case 'carte_grise':
@@ -308,6 +333,8 @@ export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
       return extraireAttestationAssurance(pages);
     case 'avis_contravention':
       return extraireAvisContravention(pages);
+    case 'avis_fps':
+      return extraireAvisFps(pages);
     case 'ticket_energie':
       return extraireTicketEnergie(pages);
     case 'releve_csv':

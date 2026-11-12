@@ -108,6 +108,32 @@ export class Cockpit {
     return this.appliquer(document, faits, entree.methode, entree.vehiculeId, entree.vehiculeSuggere);
   }
 
+  /**
+   * L'utilisateur dit ce qu'est un document (non reconnu, ou mal classé) : ce que l'ancienne lecture avait apporté
+   * est annulé, puis le document est relu comme le type choisi, sur le même véhicule.
+   */
+  reclasserDocument(documentId: string, type: TypeDocument): ResultatImport {
+    const etat = this.etat();
+    const doc = etat.documents.get(documentId);
+    if (!doc || doc.efface) throw new Error(`Document inconnu : ${documentId}`);
+    if (type === 'texte_libre' || type === 'releve_csv') throw new Error(`Type non proposé : ${type}`);
+    const lots = [...etat.lots.values()].filter((l) => l.documentId === documentId && l.etat !== 'annule');
+    const vehiculeId = lots.map((l) => l.vehiculeId).find((v): v is string => !!v && etat.vehicules.has(v));
+    const nouveauVehicule = !!vehiculeId && !etat.vehicules.get(vehiculeId)!.confirme;
+    for (const l of lots) this.journal.ajouter({ type: 'lot_etat', lotId: l.id, etat: 'annule', motif: `Document reclassé : ${type}.` });
+    const document: DocumentRecu = { ...doc, type, confianceType: 1 };
+    this.journal.ajouter({ type: 'document', document });
+    let faits = extraire(type, doc.pages);
+    if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule(doc.pages)];
+    const ocr = doc.confianceOcr !== undefined;
+    if (ocr) {
+      const facteur = Math.min(1, doc.confianceOcr! / 0.95) * 0.97;
+      faits = faits.map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
+    }
+    const r = this.appliquer(document, faits, ocr ? 'ocr' : 'texte_pdf', vehiculeId);
+    return nouveauVehicule && r.vehiculeId ? { ...r, vehicule: this.resumeVehicule(r.vehiculeId, true) } : r;
+  }
+
   /** Saisie en langage naturel (« 87 452 km », « vibration au freinage »). */
   noter(texte: string, vehiculeId?: string): ResultatImport {
     const etat = this.etat();
@@ -208,6 +234,11 @@ export class Cockpit {
       }
     }
 
+    if (document.type === 'inconnu') {
+      // On dit ce qu'on a lu, sans inventer ce qu'est le document : l'utilisateur choisit son type d'un geste.
+      const lu = plaques[0] ? `la plaque ${plaques[0]}` : vins.length ? 'le numéro de série (VIN)' : 'quelques informations';
+      explication = `J'ai lu ${lu}, mais je ne reconnais pas ce document : dites-moi ce que c'est. ${explication}`.trim();
+    }
     this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: etatLot, explication, contradictions } });
 
     // 2. Écriture des assertions. Le statut dépend de la règle propre à chaque prédicat.

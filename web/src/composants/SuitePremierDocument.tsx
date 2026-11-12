@@ -3,6 +3,7 @@ import { Camera, Car, CheckCircle2, Eye, Home, Loader2 } from 'lucide-react';
 import { api, type ResultatImport, type ResumeVehicule } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
+import { ChoixTypeDocument } from './ChoixTypeDocument';
 
 const nom = (v: Pick<ResumeVehicule, 'marque' | 'modele'>) => [v.marque, v.modele].filter(Boolean).join(' ');
 
@@ -27,6 +28,10 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
   const [enCours, setEnCours] = useState(false);
   const [cree, setCree] = useState<ResumeVehicule | null>(null);
   const [erreur, setErreur] = useState('');
+  // Type du document : celui lu, ou celui que l'utilisateur a choisi quand la lecture ne l'a pas reconnu.
+  const [type, setType] = useState(resultat.type);
+  const [typeLaisse, setTypeLaisse] = useState(false);
+  const inconnu = type === 'inconnu' && !typeLaisse;
 
   const creer = async () => {
     setEnCours(true);
@@ -60,7 +65,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           {etude ? ' est dans vos véhicules à l’étude.' : ' est dans votre garage.'}
         </p>
         <p className="petit second">
-          {libelleType(resultat.type)} rangé{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
+          {type === 'inconnu' ? 'Document' : libelleType(type)} rangé{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
           {' '}Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.
         </p>
         <div className="suite-doc-actions">
@@ -80,10 +85,19 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
     <form className="suite-doc" onSubmit={(e) => { e.preventDefault(); void creer(); }}>
       <span className="suite-doc-icone"><Car size={34} /></span>
       <h2 id="titre-import">{v.plaque ? 'Votre véhicule est trouvé' : 'Ajoutons votre véhicule'}</h2>
-      <p className="petit second" style={{ margin: 0 }}>
-        Lu sur : {libelleType(resultat.type).toLowerCase()}
-        {!v.plaque && ' · aucune plaque lisible, tapez-la si vous l’avez sous la main'}
-      </p>
+      {inconnu ? (
+        <>
+          <p className="suite-doc-texte" style={{ margin: 0 }}>
+            J’ai lu {v.plaque ? <>la plaque <strong>{v.plaque}</strong></> : 'ce document'}, mais je ne reconnais pas ce document. C’est :
+          </p>
+          <ChoixTypeDocument documentId={resultat.documentId} choisi={(r) => (r ? setType(r.type) : setTypeLaisse(true))} />
+        </>
+      ) : (
+        <p className="petit second" style={{ margin: 0 }}>
+          Lu sur : {type === 'inconnu' ? 'un document non classé' : libelleType(type).toLowerCase()}
+          {!v.plaque && ' · aucune plaque lisible, tapez-la si vous l’avez sous la main'}
+        </p>
+      )}
       <label className="plaque-saisie">
         <span className="plaque-bande" aria-hidden="true"><span className="plaque-etoiles">★</span>F</span>
         <input
