@@ -1,6 +1,6 @@
 import type { Depot } from './plateforme/depot.js';
 import jpeg from 'jpeg-js';
-import { ecrirePng, estPng, lirePng } from './plateforme/png.js';
+import { ecrirePng, estPng, lirePng, type ImageRgba } from './plateforme/png.js';
 import type { Etat } from './core/etat.js';
 import type { DocumentRecu, MotOcr } from './core/types.js';
 import { vinValide } from './extraction/outils.js';
@@ -77,8 +77,11 @@ export function texteCaviarde(texte: string, plages: Plage[]): string {
   return sortie + texte.slice(curseur);
 }
 
-/** Recouvre en noir les mots OCR qui touchent une plage sensible. Renvoie un PNG, ou null si le format n'est pas pris en charge. */
-export function imageCaviardee(octets: Uint8Array, mots: MotOcr[], plages: Plage[]): Uint8Array | null {
+/**
+ * Recouvre en noir les mots OCR qui touchent une plage sensible. Renvoie un PNG, ou null si le format n'est pas pris en charge.
+ * `coteMax` : l'image produite est réduite (après le masquage) pour un aperçu rapide à fabriquer et à afficher.
+ */
+export function imageCaviardee(octets: Uint8Array, mots: MotOcr[], plages: Plage[], options: { coteMax?: number } = {}): Uint8Array | null {
   let largeur: number;
   let hauteur: number;
   let pixels: Uint8Array;
@@ -93,13 +96,26 @@ export function imageCaviardee(octets: Uint8Array, mots: MotOcr[], plages: Plage
   } else {
     return null;
   }
-  const marge = 3;
+  masquer({ largeur, hauteur, pixels }, mots, plages);
+  const facteur = options.coteMax ? Math.ceil(Math.max(largeur, hauteur) / options.coteMax) : 1;
+  // Aperçu : PNG compressé rapidement (niveau 1), l'image réduite reste nette pour la lecture à l'écran.
+  if (facteur > 1) return ecrirePng(reduire({ largeur, hauteur, pixels }, facteur), 1);
+  return ecrirePng({ largeur, hauteur, pixels }, options.coteMax ? 1 : 6);
+}
+
+/**
+ * Recouvre en noir, dans l'image, les mots qui touchent une plage sensible. `echelle` : rapport entre l'image
+ * et celle sur laquelle l'OCR a placé les mots (aperçu décodé en plus petit par la plateforme).
+ */
+export function masquer(img: ImageRgba, mots: MotOcr[], plages: Plage[], echelle = 1): void {
+  const { largeur, hauteur, pixels } = img;
+  const marge = Math.max(1, Math.round(3 * echelle));
   for (const m of mots) {
     if (!plages.some(([a, b]) => m.fin > a && m.debut < b)) continue;
-    const x0 = Math.max(0, Math.floor(m.x0) - marge);
-    const y0 = Math.max(0, Math.floor(m.y0) - marge);
-    const x1 = Math.min(largeur, Math.ceil(m.x1) + marge);
-    const y1 = Math.min(hauteur, Math.ceil(m.y1) + marge);
+    const x0 = Math.max(0, Math.floor(m.x0 * echelle) - marge);
+    const y0 = Math.max(0, Math.floor(m.y0 * echelle) - marge);
+    const x1 = Math.min(largeur, Math.ceil(m.x1 * echelle) + marge);
+    const y1 = Math.min(hauteur, Math.ceil(m.y1 * echelle) + marge);
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const i = (y * largeur + x) * 4;
@@ -107,7 +123,26 @@ export function imageCaviardee(octets: Uint8Array, mots: MotOcr[], plages: Plage
       }
     }
   }
-  return ecrirePng({ largeur, hauteur, pixels });
+}
+
+/** Réduction par moyenne de blocs facteur × facteur : un masque noir reste noir (aucun pixel d'origine ne réapparaît). */
+function reduire(img: { largeur: number; hauteur: number; pixels: Uint8Array }, f: number) {
+  const largeur = Math.max(1, Math.floor(img.largeur / f));
+  const hauteur = Math.max(1, Math.floor(img.hauteur / f));
+  const pixels = new Uint8Array(largeur * hauteur * 4);
+  const n = f * f;
+  for (let y = 0; y < hauteur; y++) {
+    for (let x = 0; x < largeur; x++) {
+      let r = 0, g = 0, b = 0;
+      for (let dy = 0; dy < f; dy++) {
+        let i = ((y * f + dy) * img.largeur + x * f) * 4;
+        for (let dx = 0; dx < f; dx++, i += 4) { r += img.pixels[i]!; g += img.pixels[i + 1]!; b += img.pixels[i + 2]!; }
+      }
+      const o = (y * largeur + x) * 4;
+      pixels[o] = r / n; pixels[o + 1] = g / n; pixels[o + 2] = b / n; pixels[o + 3] = 255;
+    }
+  }
+  return { largeur, hauteur, pixels };
 }
 
 /** Fichier image de chaque page dans le coffre, s'il existe. */
@@ -126,14 +161,14 @@ export interface PageCaviardee {
 }
 
 /** Version partageable d'un document : chaque page caviardée en image (si possible) et en texte. */
-export function caviarderDocument(etat: Etat, coffre: Depot, doc: DocumentRecu): PageCaviardee[] {
+export function caviarderDocument(etat: Etat, coffre: Depot, doc: DocumentRecu, options: { coteMax?: number } = {}): PageCaviardee[] {
   const connues = valeursIdentite(etat, doc.id);
   const images = imagesDuDocument(coffre, doc);
   return doc.pages.map((texte, i) => {
     const plages = plagesSensibles(texte, connues);
     const fichier = images[i];
     const octets = fichier && doc.mots?.[i] ? coffre.lire(fichier) : null;
-    const image = octets ? imageCaviardee(octets, doc.mots![i]!, plages) : null;
+    const image = octets ? imageCaviardee(octets, doc.mots![i]!, plages, options) : null;
     return { page: i + 1, image, texte: texteCaviarde(texte, plages), nbMasques: plages.length };
   });
 }

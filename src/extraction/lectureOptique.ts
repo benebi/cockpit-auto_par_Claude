@@ -2,7 +2,7 @@ import type { MotOcr } from '../core/types.js';
 import type { ImageRgba } from '../plateforme/png.js';
 import { pageDepuisResultat, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
 import { nettoyerLecture } from './reperage.js';
-import { demiTour, imagePourOcr, redresserPhoto, type Gris, type VersOrigine } from './pretraitement.js';
+import { demiTour, imagePourOcr, redresserPhoto, type Gris, type PhotoRedressee, type VersOrigine } from './pretraitement.js';
 
 /** Moteur de reconnaissance propre à la plateforme (tesseract.js sous Node ou dans le navigateur). */
 export type Reconnaisseur = (image: Gris) => Promise<ResultatTesseract>;
@@ -21,8 +21,9 @@ export interface LecturePhoto extends PageOcr {
  * si la lecture est douteuse, la page est aussi lue retournée et la meilleure lecture est gardée.
  * Les cadres des mots sont replacés sur la photo d'origine, pour que les preuves surlignées tombent juste.
  */
-export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur): Promise<LecturePhoto> {
-  const r = redresserPhoto(photo);
+export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur, options: { redressee?: boolean } = {}): Promise<LecturePhoto> {
+  // Photo déjà redressée par l'interface (version téléphone) : on ne refait pas ce travail coûteux, la page est lue telle quelle.
+  const r: PhotoRedressee = options.redressee ? { image: photo, versOrigine: (x, y) => ({ x, y }), feuille: null, angle: 0 } : redresserPhoto(photo);
   let page = pageDepuisResultat(await reconnaitre(imagePourOcr(r.image)));
   let vers: VersOrigine = r.versOrigine;
   let retournee = false;

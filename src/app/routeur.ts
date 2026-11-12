@@ -28,6 +28,31 @@ export const TYPES: Record<string, string> = {
   '.csv': 'text/csv; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
 };
 
+/**
+ * Types servis pour un fichier du coffre : uniquement des formats inertes. Jamais text/html ni image/svg+xml,
+ * même si un tel fichier s'y trouvait (version antérieure, sauvegarde fabriquée) : il serait servi en binaire à télécharger.
+ */
+export const TYPES_COFFRE: Record<string, string> = {
+  '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+  '.txt': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8',
+};
+/** CSP d'un fichier du coffre : rien ne s'exécute. `sandbox` empêche le lecteur PDF des navigateurs : elle est omise pour les PDF. */
+export const cspCoffre = (pdf: boolean) => `default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; object-src 'self'${pdf ? '' : '; sandbox'}`;
+/** CSP des pages HTML produites par l'application (carnet, bilan) : aucune ressource ni script. */
+const CSP_PAGE = "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'";
+
+export function reponseCoffre(nom: string, octets: Uint8Array): Reponse {
+  const type = TYPES_COFFRE[extension(nom)] ?? 'application/octet-stream';
+  const pdf = type === 'application/pdf';
+  return fichier(200, {
+    'Content-Type': type,
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': cspCoffre(pdf),
+    'Content-Disposition': type === 'application/octet-stream' ? 'attachment' : 'inline',
+    'Cache-Control': 'private, max-age=3600',
+  }, octets);
+}
+
 export const LIMITE_OCTETS = 40 * 1024 * 1024;
 export const LIMITE_SAUVEGARDE = 1024 * 1024 * 1024;
 export const LIMITE_RELEVE = 5 * 1024 * 1024;
@@ -35,7 +60,7 @@ export const LIMITE_RELEVE = 5 * 1024 * 1024;
 export const messageLimite = (limite: number) =>
   limite === LIMITE_SAUVEGARDE ? 'Sauvegarde trop volumineuse (1 Go maximum).' : limite === LIMITE_RELEVE ? 'Relevé trop volumineux (5 Mo maximum).' : 'Fichier trop volumineux (40 Mo maximum).';
 
-const json = (statut: number, corps: unknown): Reponse => ({ statut, entetes: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, corps: JSON.stringify(corps) });
+const json = (statut: number, corps: unknown): Reponse => ({ statut, entetes: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, corps: JSON.stringify(corps) });
 const fichier = (statut: number, entetes: Record<string, string>, corps: Uint8Array | string): Reponse => ({ statut, entetes, corps });
 
 function depuisBase64(t: string): Uint8Array {
@@ -58,7 +83,8 @@ export async function traiterApi(app: ApplicationCommune, req: Requete): Promise
     console.error(e);
     return json(500, { erreur: 'Erreur interne.' });
   }
-  if (req.methode === 'POST' && r.statut < 400) app.instantanes.prendreSansErreur();
+  // Instantané automatique après une écriture réussie, mais hors de la réponse : elle n'attend pas la copie de l'espace.
+  if (req.methode === 'POST' && r.statut < 400) app.differer(() => app.instantanes.prendreSansErreur());
   return r;
 }
 
@@ -79,7 +105,8 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
 
   // GET
   if (m === 'GET') {
-    if (p[0] === 'vehicules' && !p[1]) return json(200, { vehicules: app.vehicules(), vide: app.estVide(), aujourdhui: c.aujourdhui() });
+    if (p[0] === 'vehicules' && !p[1]) return json(200, { vehicules: app.vehicules(), vide: app.estVide(), aujourdhui: c.aujourdhui(), demo: app.etatDemo() });
+    if (p[0] === 'sante') return json(200, { etat: 'ok' });
     if (p[0] === 'vehicules' && p[1]) {
       const id = p[1];
       if (!c.etat().vehicules.has(id)) return json(404, { erreur: 'Véhicule inconnu.' });
@@ -102,10 +129,10 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
           return fichier(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances.ics"`, 'Cache-Control': 'no-store' }, app.agenda(id));
         }
         case 'bilan.html': {
-          return fichier(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" }, app.bilanImprimable(id, Number(url.searchParams.get('annee')) || undefined));
+          return fichier(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP_PAGE }, app.bilanImprimable(id, Number(url.searchParams.get('annee')) || undefined));
         }
         case 'carnet.html': {
-          return fichier(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, app.carnet(id));
+          return fichier(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP_PAGE }, app.carnet(id));
         }
         case 'dossier': return json(200, app.dossier(id));
         case 'partages': return json(200, app.listePartages(id));
@@ -141,7 +168,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     if (p[0] === 'attente') return json(200, app.attente());
     if (p[0] === 'journal') return json(200, app.journalVue());
     if (p[0] === 'documents' && p[1] && p[2] === 'caviarde') {
-      const d = app.documentCaviarde(p[1]);
+      const d = await app.documentCaviarde(p[1]);
       return d ? json(200, d) : json(404, { erreur: 'Document inconnu.' });
     }
     if (p[0] === 'documents' && p[1]) {
@@ -151,7 +178,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     if (p[0] === 'coffre' && p[1]) {
       const f = app.fichierCoffre(p[1]);
       if (!f) return json(404, { erreur: 'Fichier inconnu.' });
-      return fichier(200, { 'Content-Type': TYPES[extension(p[1])] ?? 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'Content-Disposition': 'inline' }, f);
+      return reponseCoffre(p[1], f);
     }
     return json(404, { erreur: 'Route inconnue.' });
   }
@@ -162,7 +189,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const nom = decodeURIComponent(String(req.entetes['x-nom-fichier'] ?? 'document'));
       const octets = await req.corps(LIMITE_OCTETS);
       const suggere = req.entetes['x-vehicule'] || undefined;
-      return json(200, await app.importer(nom, octets, suggere));
+      return json(200, await app.importer(nom, octets, suggere, { redressee: req.entetes['x-redressee'] === '1' }));
     }
     if (p[0] === 'import-pages') {
       const corps = await corpsJson();
@@ -278,7 +305,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     }
     if (p[0] === 'restauration') {
       const zip = await req.corps(LIMITE_SAUVEGARDE);
-      return json(200, app.restaurer(zip));
+      return json(200, await app.restaurer(zip));
     }
     if (p[0] === 'demo') {
       if (!app.estVide()) throw new ErreurUtilisateur('Les données de démonstration ne se chargent que dans un espace vide.');

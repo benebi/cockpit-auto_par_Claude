@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
-import { api, APPAREIL, enDemo, LOCAL, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
+import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
+import { EcranSecours } from './composants/Secours';
 import { SuitePremierDocument } from './composants/SuitePremierDocument';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
@@ -422,11 +423,21 @@ export function App() {
     window.addEventListener('hashchange', surHash);
     return () => window.removeEventListener('hashchange', surHash);
   }, []);
+  // Démo : déduite des données par le moteur (jamais d'un drapeau gardé à part). Secours : base illisible sur le téléphone.
+  const [demo, setDemo] = useState<EtatDemo | null>(null);
+  const [secours, setSecours] = useState<{ raison: string | null } | null>(null);
   useEffect(() => {
     api.vehicules().then((r) => {
       setVehicules(r.vehicules);
+      setDemo(r.demo ?? null);
       if (r.vehicules.length && !r.vehicules.some((v) => v.id === vehiculeId)) setVehiculeId(r.vehicules[0]!.id);
-    }).catch(() => setVehicules([]));
+    }).catch((e) => {
+      if (e instanceof ErreurApi && e.code === 'corrompu') {
+        void api.sante().then((s) => setSecours({ raison: s.raison ?? null })).catch(() => setSecours({ raison: null }));
+        return;
+      }
+      setVehicules([]);
+    });
     api.attente().then((a) => setAttente(a.total)).catch(() => {});
   }, [version]);
   useEffect(() => {
@@ -509,7 +520,7 @@ export function App() {
       <input ref={entree} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      {vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
+      {secours ? <EcranSecours raison={secours.raison} /> : vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
           <Accueil photographier={photographier} importer={choisirFichiers} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
           {attente > 0 && <div style={{ textAlign: 'center' }}><button className="bouton" onClick={() => aller('validation')}><Inbox size={14} /> {attente} document{attente > 1 ? 's' : ''} en attente</button></div>}
@@ -562,13 +573,13 @@ export function App() {
                   {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
               </div>
-              {enDemo() && (
+              {demo?.presente && (
                 <div className="bandeau-demo" role="status">
                   <span><strong>Démo</strong> · données fictives</span>
                   <button className="lien-demo" onClick={() => setQuitterDemo(true)}><LogOut size={15} /> Quitter la démo</button>
                 </div>
               )}
-              {page === 'cockpit' && !enDemo() && <BandeauDecouvrir aller={aller} />}
+              {page === 'cockpit' && !demo?.presente && <BandeauDecouvrir aller={aller} />}
               {contenu()}
             </div>
           </main>
@@ -594,7 +605,7 @@ export function App() {
         </Feuille>
       )}
       {feuilleAjout && <FeuilleAjout noter={() => setFeuilleNoter(true)} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={choisirFichiers} fermer={() => setFeuilleAjout(false)} />}
-      {quitterDemo && <FeuilleQuitterDemo fermer={() => setQuitterDemo(false)} />}
+      {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} />}
       {recherche && vehicules && vehicules.length > 0 && (

@@ -52,6 +52,21 @@ export function sha256(donnees: Uint8Array | string): Uint8Array {
 export const hex = (o: Uint8Array) => Array.from(o, (x) => x.toString(16).padStart(2, '0')).join('');
 export const sha256Hex = (d: Uint8Array | string) => hex(sha256(d));
 
+/**
+ * SHA-256 natif quand la plateforme le permet (WebCrypto : navigateur et Node), sinon la version JS ci-dessus.
+ * Le natif traite plusieurs centaines de Mo/s, contre ~24 Mo/s pour la version JS, sans bloquer la page.
+ */
+export async function sha256HexAsync(donnees: Uint8Array | string): Promise<string> {
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle) {
+    try {
+      const m = typeof donnees === 'string' ? new TextEncoder().encode(donnees) : donnees;
+      return hex(new Uint8Array(await subtle.digest('SHA-256', m as Uint8Array<ArrayBuffer>)));
+    } catch { /* contexte non sécurisé, tampon partagé : repli sur la version JS */ }
+  }
+  return sha256Hex(donnees);
+}
+
 /** Comparaison en temps constant de deux chaînes de même longueur attendue. */
 export function egalConstant(a: string, b: string): boolean {
   if (a.length !== b.length) return false;

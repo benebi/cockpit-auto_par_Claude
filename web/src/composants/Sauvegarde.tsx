@@ -13,6 +13,11 @@ export function BoutonRestaurer() {
         const f = e.target.files?.[0];
         e.target.value = '';
         if (!f) return;
+        // Taille contrôlée avant toute lecture du fichier en mémoire.
+        if (f.size > 1024 * 1024 * 1024) {
+          notifier({ type: 'danger', titre: 'Restauration refusée', texte: 'Sauvegarde trop volumineuse (1 Go maximum).' });
+          return;
+        }
         try {
           const r = await api.restaurer(f);
           notifier({ type: 'ok', titre: 'Sauvegarde restaurée', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées du journal et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });

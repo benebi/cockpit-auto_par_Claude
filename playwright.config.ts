@@ -7,7 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
  * L'application construite (npm run build:telephone) est servie par vite preview, comme en production.
  * PROJETS=android limite aux projets disponibles (par exemple sans WebKit installé).
  */
-const PORT = 4173;
+// PORT_E2E : un autre port si 4173 sert déjà un autre build.
+const PORT = Number(process.env.PORT_E2E) || 4173;
 const tous = [
   { name: 'android', use: { ...devices['Pixel 7'] } },
   { name: 'iphone', use: { ...devices['iPhone 14'] } },

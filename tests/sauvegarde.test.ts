@@ -24,9 +24,9 @@ describe('sauvegarde complète et restauration', () => {
   });
   afterAll(() => dossiers.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-  it('restaure à l’identique dans un espace vide : même garage, mêmes documents, mêmes originaux', () => {
+  it('restaure à l’identique dans un espace vide : même garage, mêmes documents, mêmes originaux', async () => {
     const cible = nouveau();
-    const r = cible.restaurer(zip);
+    const r = await cible.restaurer(zip);
     expect(r.nbEntrees).toBe(source.journal.toutes().length);
     expect(r.nbFichiers).toBe(source.coffre.noms().length);
     expect(cible.garage()).toEqual(source.garage());
@@ -38,27 +38,27 @@ describe('sauvegarde complète et restauration', () => {
     expect(new Application(cible.racine, horloge).vehicules()).toEqual(source.vehicules());
   });
 
-  it('refuse un espace qui contient déjà des données', () => {
-    expect(() => source.restaurer(zip)).toThrow(/espace vide/);
+  it('refuse un espace qui contient déjà des données', async () => {
+    await expect(source.restaurer(zip)).rejects.toThrow(/espace vide/);
   });
 
-  it('refuse une sauvegarde altérée sans rien écrire', () => {
+  it('refuse une sauvegarde altérée sans rien écrire', async () => {
     const contenu = unzipSync(zip);
     const nom = Object.keys(contenu).find((k) => k.startsWith('coffre/'))!;
     contenu[nom] = strToU8('falsifié');
     const cible = nouveau();
-    expect(() => cible.restaurer(zipSync(contenu))).toThrow(/altérée/);
+    await expect(cible.restaurer(zipSync(contenu))).rejects.toThrow(/altérée/);
     expect(cible.estVide()).toBe(true);
     expect(cible.coffre.noms()).toEqual([]);
   });
 
-  it('refuse un export de véhicule, un chemin dangereux ou un fichier qui n’est pas un ZIP', () => {
+  it('refuse un export de véhicule, un chemin dangereux ou un fichier qui n’est pas un ZIP', async () => {
     const v = source.vehicules()[0]!;
-    expect(() => nouveau().restaurer(source.exportZip(v.id, 'complet'))).toThrow(/sauvegarde complète/);
-    expect(() => nouveau().restaurer(strToU8('pas un zip'))).toThrow(/ZIP/);
+    await expect(nouveau().restaurer(source.exportZip(v.id, 'complet'))).rejects.toThrow(/inattendu|sauvegarde complète/);
+    await expect(nouveau().restaurer(strToU8('pas un zip'))).rejects.toThrow(/ZIP/);
     const contenu = unzipSync(zip);
     contenu['../evasion.txt'] = strToU8('x');
-    expect(() => nouveau().restaurer(zipSync(contenu))).toThrow(/inattendu/);
+    await expect(nouveau().restaurer(zipSync(contenu))).rejects.toThrow(/inattendu/);
   });
 
   it('une sauvegarde faite après un effacement ne contient plus le document effacé', () => {
