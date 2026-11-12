@@ -34,6 +34,7 @@ import { Instantanes } from '../instantanes.js';
 import { creerSauvegarde, restaurerSauvegarde, SauvegardeInvalide } from '../sauvegarde.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages, type Lecteur } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
+import { normaliserSaisiePlaque } from '../extraction/reperage.js';
 import { calculerCockpit, chargerPack } from '../rules/moteur.js';
 
 /** Ce que la plateforme fournit : sur l'ordinateur, des fichiers ; sur le téléphone, IndexedDB. */
@@ -401,6 +402,16 @@ export class ApplicationCommune {
         couverture: this.controle(v.id).couverture,
       };
     });
+  }
+
+  /** Premier document : le véhicule proposé est créé (plaque éventuellement corrigée), sans autre question. */
+  identifierVehicule(vehiculeId: string, plaqueSaisie: string, usage?: Usage) {
+    this.verifierVehicule(vehiculeId);
+    const plaque = normaliserSaisiePlaque(plaqueSaisie);
+    if (plaqueSaisie.trim() && !plaque) throw new ErreurUtilisateur('Plaque illisible : par exemple AB-123-CD.');
+    const appliques = this.cockpit.identifierVehicule(vehiculeId, plaque);
+    if (usage === 'etude') this.definirUsage(vehiculeId, 'etude');
+    return { appliques, vehicule: this.cockpit.resumeVehicule(vehiculeId) };
   }
 
   definirUsage(vehiculeId: string, usage: Usage) {

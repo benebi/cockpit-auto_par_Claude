@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
-import { api, APPAREIL, enDemo, LOCAL, type Vehicule } from './api';
+import { api, APPAREIL, enDemo, LOCAL, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
+import { SuitePremierDocument } from './composants/SuitePremierDocument';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
 import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
@@ -136,7 +137,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '' }: { vehicu
 }
 interface SpeechReco { lang: string; start(): void; onresult: (e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void; onend: () => void }
 
-function SuiviImports({ suivis, enCours, arreter, fermer, aller }: { suivis: SuiviImport[]; enCours: boolean; arreter: () => void; fermer: () => void; aller: (p: string) => void }) {
+function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { suivis: SuiviImport[]; enCours: boolean; arreter: () => void; fermer: () => void; aller: (p: string) => void; ajouter: () => void }) {
   const { ouvrirDocument, rafraichir, notifier } = useApp();
   const [annule, setAnnule] = useState(false);
   const traites = suivis.filter((s) => s.etape === 'fini' || s.etape === 'erreur').length;
@@ -161,6 +162,20 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller }: { suivis: Sui
     notifier({ type: 'info', titre: `${lots.length} import${lots.length > 1 ? 's' : ''} annulé${lots.length > 1 ? 's' : ''}`, texte: 'Les documents restent dans le journal ; leurs informations ne sont plus prises en compte.' });
     rafraichir();
   };
+
+  // Un véhicule nouveau est apparu (premier document, ou plaque inconnue) : on le propose tout de suite, prérempli.
+  const [detail, setDetail] = useState(false);
+  const nouveau = fini && !annule ? res.find((r): r is ResultatImport & { vehicule: ResumeVehicule } => !r.doublon && !!r.vehicule?.nouveau && !r.vehicule.confirme) : undefined;
+  if (nouveau && !detail) {
+    return (
+      <div className="voile modale-centre">
+        <div ref={boite} className="modale" role="dialog" aria-modal="true" aria-labelledby="titre-import" tabIndex={-1}>
+          <SuitePremierDocument resultat={nouveau} ajouter={ajouter} accueil={() => aller('cockpit')} fermer={fermer} />
+          {suivis.length > 1 && <div className="suite-doc"><button className="lien petit" onClick={() => setDetail(true)}>Détail des {aImporter} documents importés</button></div>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="voile modale-centre">
@@ -549,7 +564,7 @@ export function App() {
       {feuilleAjout && <FeuilleAjout noter={() => setFeuilleNoter(true)} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={choisirFichiers} fermer={() => setFeuilleAjout(false)} />}
       {quitterDemo && <FeuilleQuitterDemo fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
-      {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} />}
+      {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} />}
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
           pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'personnaliser', libelle: 'Personnaliser l’affichage' }, { cle: 'journal', libelle: 'Sauvegarde et journal' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}

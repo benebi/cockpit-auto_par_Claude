@@ -8,7 +8,7 @@ export interface PageOcr {
   hauteur: number;
 }
 
-interface ResultatTesseract {
+export interface ResultatTesseract {
   text: string;
   confidence?: number;
   blocks?: { paragraphs: { lines: { words: { text: string; bbox: { x0: number; y0: number; x1: number; y1: number } }[] }[] }[] }[] | null;

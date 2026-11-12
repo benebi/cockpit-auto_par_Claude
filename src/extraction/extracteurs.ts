@@ -1,5 +1,6 @@
 import type { TypeDocument } from '../core/types.js';
 import { extraireCsvEnergie, extraireLangageNaturel } from './langage.js';
+import { detecterVehicule } from './reperage.js';
 import {
   chercher,
   chercherTout,
@@ -32,19 +33,9 @@ const fait = (
 /** Ligne étiquetée façon carte grise : « D.1 RENAULT ». */
 const champ = (code: string) => new RegExp(`(?:^|\\n)[ \\t]*${code.replace('.', '\\.')}[.:]?[ \\t]+([^\\n]+)`);
 
+/** Plaque et VIN de n'importe quel document : repérage tolérant aux erreurs de lecture optique (voir reperage.ts). */
 function identifiants(pages: string[], dateDoc: string | null): FaitExtrait[] {
-  const faits: FaitExtrait[] = [];
-  const etiquetee = chercher(pages, /immatriculation\s*[:.]?\s*([A-Z]{2}[- ]?\d{3}[- ]?[A-Z]{2})\b/i);
-  const plaque = etiquetee ?? chercher(pages, MOTIF_PLAQUE);
-  const valPlaque = plaque ? normaliserPlaque(etiquetee ? (etiquetee.groupes[0] ?? '') : plaque.extrait) : null;
-  if (plaque && valPlaque) {
-    faits.push(fait('vehicule.plaque', { type: 'texte', texte: valPlaque }, plaque, etiquetee ? 0.97 : 0.8, dateDoc));
-  }
-  const vin = chercher(pages, /(?:vin|n°\s*de\s*s[ée]rie|ch[aâ]ssis)\s*[:.]?\s*([A-HJ-NPR-Z0-9]{17})\b/i);
-  if (vin?.groupes[0] && vinValide(vin.groupes[0].toUpperCase())) {
-    faits.push(fait('vehicule.vin', { type: 'texte', texte: vin.groupes[0].toUpperCase() }, vin, 0.97, dateDoc));
-  }
-  return faits;
+  return detecterVehicule(pages, dateDoc);
 }
 
 function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
@@ -66,6 +57,8 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   const e = chercher(pages, champ('E'));
   const vin = e?.groupes[0]?.trim().toUpperCase();
   if (e && vin && vinValide(vin)) faits.push(fait('vehicule.vin', { type: 'texte', texte: vin }, e, 0.98, dateDoc));
+  // Champs A et E mal lus sur une photo (« Es VF1… », « A, GH-482-KT ») : repérage tolérant en secours.
+  for (const f of detecterVehicule(pages, dateDoc)) if (!faits.some((x) => x.predicat === f.predicat)) faits.push(f);
   if (b && dateB) faits.push(fait('vehicule.date_premiere_immatriculation', { type: 'date', date: dateB }, b, 0.95, dateB));
   const d1 = chercher(pages, champ('D.1'));
   if (d1?.groupes[0]) faits.push(fait('vehicule.marque', { type: 'texte', texte: d1.groupes[0].trim() }, d1, 0.9, dateDoc));

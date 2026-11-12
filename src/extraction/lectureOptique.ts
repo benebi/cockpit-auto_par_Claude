@@ -1,0 +1,60 @@
+import type { MotOcr } from '../core/types.js';
+import type { ImageRgba } from '../plateforme/png.js';
+import { pageDepuisResultat, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
+import { nettoyerLecture } from './reperage.js';
+import { demiTour, imagePourOcr, redresserPhoto, type Gris, type VersOrigine } from './pretraitement.js';
+
+/** Moteur de reconnaissance propre à la plateforme (tesseract.js sous Node ou dans le navigateur). */
+export type Reconnaisseur = (image: Gris) => Promise<ResultatTesseract>;
+
+/** En dessous, on essaie aussi la page à l'envers : une photo retournée se lit très mal. */
+const CONFIANCE_DOUTEUSE = 0.62;
+
+export interface LecturePhoto extends PageOcr {
+  /** Corrections appliquées, pour l'explication et les tests. */
+  corrections: { feuille: boolean; angle: number; retournee: boolean };
+}
+
+/**
+ * Lecture optique robuste d'une photo de document prise au téléphone :
+ * recadrage et redressement de la feuille, inclinaison, mode paysage, éclairage, puis OCR ;
+ * si la lecture est douteuse, la page est aussi lue retournée et la meilleure lecture est gardée.
+ * Les cadres des mots sont replacés sur la photo d'origine, pour que les preuves surlignées tombent juste.
+ */
+export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur): Promise<LecturePhoto> {
+  const r = redresserPhoto(photo);
+  let page = pageDepuisResultat(await reconnaitre(imagePourOcr(r.image)));
+  let vers: VersOrigine = r.versOrigine;
+  let retournee = false;
+  if (page.confiance < CONFIANCE_DOUTEUSE) {
+    const t = demiTour(r.image);
+    const autre = pageDepuisResultat(await reconnaitre(imagePourOcr(t.image)));
+    if (score(autre) > score(page)) {
+      page = autre;
+      retournee = true;
+      vers = (x, y) => { const p = t.vers(x, y); return r.versOrigine(p.x, p.y); };
+    }
+  }
+  const mots = page.mots.map((m) => replacer(m, vers, photo));
+  return {
+    texte: nettoyerLecture(page.texte), confiance: page.confiance, mots, largeur: photo.largeur, hauteur: photo.hauteur,
+    corrections: { feuille: !!r.feuille, angle: r.angle, retournee },
+  };
+}
+
+/** Une lecture vaut par sa confiance et par la quantité de vrais mots lus. */
+function score(p: PageOcr): number {
+  const mots = (p.texte.match(/\p{L}{3,}/gu) ?? []).length;
+  return p.confiance * Math.sqrt(mots + 1);
+}
+
+function replacer(m: MotOcr, vers: VersOrigine, photo: ImageRgba): MotOcr {
+  const coins = [vers(m.x0, m.y0), vers(m.x1, m.y0), vers(m.x1, m.y1), vers(m.x0, m.y1)];
+  const xs = coins.map((c) => c.x), ys = coins.map((c) => c.y);
+  const borne = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v)));
+  return {
+    debut: m.debut, fin: m.fin,
+    x0: borne(Math.min(...xs), photo.largeur), y0: borne(Math.min(...ys), photo.hauteur),
+    x1: borne(Math.max(...xs), photo.largeur), y1: borne(Math.max(...ys), photo.hauteur),
+  };
+}

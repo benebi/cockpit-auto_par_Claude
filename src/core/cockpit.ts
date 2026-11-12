@@ -6,7 +6,8 @@ import type { Assertion, DocumentRecu, EntreeJournal, EtatLot, Methode, MotOcr, 
 import { vueDernierCt, vueKilometrage } from './vues.js';
 import { classer } from '../extraction/classifier.js';
 import { extraire, extraireTexteLibre } from '../extraction/extracteurs.js';
-import type { FaitExtrait } from '../extraction/outils.js';
+import { detecterVehicule } from '../extraction/reperage.js';
+import { masquerVin, type FaitExtrait } from '../extraction/outils.js';
 
 export interface EntreeDocument {
   nom: string;
@@ -36,6 +37,20 @@ export interface ResultatImport {
   contradictions: string[];
   nbAppliques: number;
   nbProposes: number;
+  /** Véhicule auquel le document est rattaché, tel qu'il est connu après l'import (pour le parcours du premier document). */
+  vehicule?: ResumeVehicule | null;
+}
+
+export interface ResumeVehicule {
+  id: string;
+  /** Créé à partir de ce document. */
+  nouveau: boolean;
+  confirme: boolean;
+  plaque: string | null;
+  /** VIN masqué (4 derniers caractères lisibles). */
+  vin: string | null;
+  marque: string | null;
+  modele: string | null;
 }
 
 /**
@@ -77,6 +92,10 @@ export class Cockpit {
     };
     this.journal.ajouter({ type: 'document', document });
     let faits = type === 'texte_libre' ? extraireTexteLibre(entree.pages.join('\n'), this.aujourdhui()) : extraire(type, entree.pages);
+    // Quel que soit le document (même non reconnu), une plaque ou un VIN lisible identifie le véhicule.
+    if (type !== 'texte_libre' && type !== 'releve_csv' && !faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) {
+      faits = [...faits, ...detecterVehicule(entree.pages)];
+    }
     if (entree.methode === 'ocr') {
       // Une lecture optique est moins sûre qu'un texte numérique : la confiance est abaissée
       // selon la qualité de l'OCR, ce qui fait basculer les valeurs douteuses en « à vérifier ».
@@ -106,7 +125,7 @@ export class Cockpit {
     const lotId = nouvelId('lot');
     const base = { documentId: document.id, lotId, doublon: false, type: document.type, nbAppliques: 0, nbProposes: 0 };
 
-    if (document.type === 'inconnu') {
+    if (document.type === 'inconnu' && !faits.length) {
       const explication = `Type de document non reconnu (confiance ${document.confianceType.toFixed(2)}) : rien n'a été appliqué. Le document reste dans le coffre, à classer.`;
       this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId: null, etat: 'en_attente', explication, contradictions: [] } });
       return { ...base, etat: 'en_attente', vehiculeId: null, explication, contradictions: [] };
@@ -216,7 +235,7 @@ export class Cockpit {
       nbProposes += this.proposerClotures(vehiculeId, lotId, document.id, faits);
     }
 
-    return { ...base, etat: etatLot, vehiculeId, explication, contradictions, nbAppliques, nbProposes };
+    return { ...base, etat: etatLot, vehiculeId, explication, contradictions, nbAppliques, nbProposes, vehicule: vehiculeId ? this.resumeVehicule(vehiculeId, creerVehicule) : null };
   }
 
   private proposerClotures(vehiculeId: string, lotId: string, documentId: string, faits: FaitExtrait[]): number {
@@ -246,6 +265,51 @@ export class Cockpit {
   }
 
   /** L'utilisateur confirme une fois l'identité du véhicule : ses lots en attente sans contradiction s'appliquent. */
+  resumeVehicule(vehiculeId: string, nouveau = false): ResumeVehicule | null {
+    const etat = this.etat();
+    const v = etat.vehicules.get(vehiculeId);
+    if (!v) return null;
+    const id = identite(etat, vehiculeId, true);
+    const vin = id['vehicule.vin']?.valeur;
+    return {
+      id: vehiculeId, nouveau, confirme: v.confirme, plaque: id['vehicule.plaque']?.valeur ?? null, vin: vin ? masquerVin(vin) : null,
+      marque: id['vehicule.marque']?.valeur ?? null, modele: id['vehicule.modele']?.valeur ?? null,
+    };
+  }
+
+  /**
+   * Crée pour de bon le véhicule proposé par un document : la plaque saisie ou corrigée par l'utilisateur
+   * remplace celle qui a été lue (l'ancienne reste dans l'historique), puis l'identité est confirmée.
+   */
+  identifierVehicule(vehiculeId: string, plaque: string | null): string[] {
+    const etat = this.etat();
+    if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
+    if (plaque) {
+      const actuelle = identite(etat, vehiculeId, true)['vehicule.plaque'];
+      if (actuelle && actuelle.valeur !== plaque) {
+        this.corriger(actuelle.assertion.id, { type: 'texte', texte: plaque });
+      } else if (!actuelle) {
+        const maintenant = this.horloge().toISOString();
+        const document: DocumentRecu = {
+          id: nouvelId('note'), empreinte: sha256Hex(`${maintenant}|plaque|${plaque}`), nomOriginal: 'saisie de la plaque',
+          typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [`Plaque : ${plaque}`], recuLe: maintenant,
+        };
+        this.journal.ajouter({ type: 'document', document });
+        const lotId = nouvelId('lot');
+        this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: 'applique', explication: "Plaque saisie par l'utilisateur.", contradictions: [] } });
+        this.journal.ajouter({
+          type: 'assertion',
+          assertion: {
+            id: nouvelId('as'), lotId, vehiculeId, predicat: 'vehicule.plaque', valeur: { type: 'texte', texte: plaque }, dateEffet: this.aujourdhui(),
+            nature: 'declaration_utilisateur', methode: 'humain', confiance: 1, statut: 'confirmee', sensibilite: definition('vehicule.plaque').sensibilite,
+            preuve: { documentId: document.id, page: 1, extrait: plaque, debut: 9, fin: 9 + plaque.length }, enregistreeLe: maintenant,
+          },
+        });
+      }
+    }
+    return this.confirmerVehicule(vehiculeId);
+  }
+
   confirmerVehicule(vehiculeId: string): string[] {
     const etat = this.etat();
     if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
