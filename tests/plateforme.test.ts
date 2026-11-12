@@ -74,8 +74,8 @@ describe('plateforme portable', () => {
 describe('noyau portable', () => {
   it("l'application commune se construit pour le navigateur, sans aucun module propre à Node", async () => {
     const { build } = await import('esbuild');
-    const r = await build({ entryPoints: ['src/app/application.ts', 'src/app/demo.ts'], bundle: true, platform: 'browser', format: 'esm', write: false, outdir: 'x', logLevel: 'silent' });
+    const r = await build({ entryPoints: ['src/app/application.ts', 'src/app/demo.ts', 'src/app/routeur.ts'], bundle: true, platform: 'browser', format: 'esm', write: false, outdir: 'x', logLevel: 'silent' });
     expect(r.errors).toEqual([]);
-    expect(r.outputFiles.length).toBe(2);
+    expect(r.outputFiles.length).toBe(3);
   }, 30_000);
 });
