@@ -1,6 +1,6 @@
 import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { lirePhoto } from '../../../src/extraction/lectureOptique.js';
-import type { ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
+import { PSM, type ModeLecture, type ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
 import type { Gris } from '../../../src/extraction/pretraitement.js';
 import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js';
 import { imageDepuisOctets } from '../photo';
@@ -12,6 +12,8 @@ import { imageDepuisOctets } from '../photo';
  */
 type Travailleur = Awaited<ReturnType<typeof import('tesseract.js').createWorker>>;
 let travailleur: Promise<Travailleur> | null = null;
+
+let modeActuel: ModeLecture | null = null;
 
 function ocrPret(): Promise<Travailleur> {
   travailleur ??= import('tesseract.js').then(({ createWorker }) =>
@@ -53,7 +55,10 @@ export const lecteurNavigateur: Lecteur = {
   async ocr(image) {
     const w = await ocrPret();
     const photo = await imageDepuisOctets(image);
-    const reconnaitre = async (g: Gris) => (await w.recognize(canvasDepuisGris(g), {}, { text: true, blocks: true })).data as unknown as ResultatTesseract;
+    const reconnaitre = async (g: Gris, mode: ModeLecture) => {
+      if (modeActuel !== mode) { await w.setParameters({ tessedit_pageseg_mode: PSM[mode] } as never); modeActuel = mode; }
+      return (await w.recognize(canvasDepuisGris(g), {}, { text: true, blocks: true })).data as unknown as ResultatTesseract;
+    };
     if (!photo) {
       const { pageDepuisResultat } = await import('../../../src/extraction/ocrCommun.js');
       const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });

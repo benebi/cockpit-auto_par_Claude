@@ -52,6 +52,9 @@ describe('repérage du VIN', () => {
     expect(repererVins(['VIN : VF7SXHMZ6KT512344'])[0]?.valeur).toBe('VF7SXHMZ6KT512344');
     expect(repererVins(["N° d'identification : VF3LCYHZPHSO24681"])[0]?.valeur).toBe('VF3LCYHZPHS024681');
     expect(repererVins(['E. VF1RJA00268 123457'])[0]?.valeur).toBe('VF1RJA00268123457');
+    // Fin de série lue en lettres (S/5, B/8) et trait parasite lu « I ».
+    expect(repererVins(['VIN : VF7SXHMZ6KT51234S'])[0]?.valeur).toBe('VF7SXHMZ6KT512345');
+    expect(repererVins(["N° d'identification : UU1IWSSEJHUZ119131"])[0]?.valeur).toBe('UU1WSSEJHUZ119131');
   });
 
   it("ignore une suite de 17 caractères sans étiquette qui n'a pas la forme d'un VIN", () => {
