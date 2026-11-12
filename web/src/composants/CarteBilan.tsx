@@ -62,7 +62,7 @@ export function CarteBilan({ vehiculeId }: { vehiculeId: string }) {
             <>
               <p className="petit muet cache-mobile" style={{ margin: '16px 0 6px' }}>Barre colorée : {b.annee} · barre grise : {b.annee - 1}, à la même échelle.</p>
               <table className="tableau bilan-categories">
-                <thead><tr><th>Poste</th><th className="cache-mobile" style={{ width: '40%' }} /><th className="droite">{b.annee}</th><th className="droite">{b.annee - 1}</th><th className="droite">Écart</th></tr></thead>
+                <thead><tr><th>Poste</th><th className="cache-mobile" style={{ width: '40%' }}><span className="visuellement-cache">Comparaison en barres</span></th><th className="droite">{b.annee}</th><th className="droite">{b.annee - 1}</th><th className="droite">Écart</th></tr></thead>
                 <tbody>
                   {b.depenses.parCategorie.map((c) => (
                     <tr key={c.categorie}>

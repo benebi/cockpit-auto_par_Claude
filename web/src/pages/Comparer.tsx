@@ -106,7 +106,7 @@ export function PageComparer({ vehicules, choisir }: { vehicules: Vehicule[]; ch
             <table className="tableau comparaison">
               <thead>
                 <tr>
-                  <th />
+                  <th><span className="visuellement-cache">Critère</span></th>
                   {lignes.map((l) => (
                     <th key={l.id}>
                       <button className="bouton-nu entete-comparaison" onClick={() => choisir(l.id)} title="Ouvrir le cockpit de ce véhicule">

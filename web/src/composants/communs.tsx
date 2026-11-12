@@ -1,5 +1,5 @@
 import { AlertTriangle, BadgeCheck, CircleDollarSign, Database, FileQuestion, Info, Scale, ShieldAlert, Sparkles } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode, type RefObject } from 'react';
 import type { Action } from '../api';
 
 export const LIBELLES_NATURE: Record<string, string> = {
@@ -56,9 +56,42 @@ export function Vide({ icone, titre, texte, children }: { icone?: ReactNode; tit
   return (
     <div className="vide">
       {icone}
-      <h3 style={{ color: 'var(--texte-2)', margin: '8px 0 4px' }}>{titre}</h3>
+      <h2 style={{ color: 'var(--texte-2)', margin: '8px 0 4px', fontSize: 16 }}>{titre}</h2>
       {texte && <p style={{ margin: '0 0 12px' }}>{texte}</p>}
       {children}
     </div>
   );
+}
+
+const FOCALISABLES = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Comportement de boîte de dialogue au clavier : focus placé dans la boîte à l'ouverture, Tab qui reste à l'intérieur,
+ * Échap pour fermer (si `fermer` est fourni), et retour du focus à l'élément d'origine à la fermeture.
+ */
+export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, fermer?: () => void, focusInitial = true) {
+  useEffect(() => {
+    if (!actif) return;
+    const origine = document.activeElement as HTMLElement | null;
+    const boite = ref.current;
+    if (focusInitial && boite && !boite.contains(document.activeElement)) {
+      const premier = boite.querySelector<HTMLElement>(FOCALISABLES);
+      (premier ?? boite).focus();
+    }
+    const clavier = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && fermer) { e.preventDefault(); fermer(); return; }
+      if (e.key !== 'Tab' || !ref.current) return;
+      const elts = [...ref.current.querySelectorAll<HTMLElement>(FOCALISABLES)].filter((x) => x.offsetParent !== null);
+      if (!elts.length) return;
+      const premier = elts[0]!;
+      const dernier = elts[elts.length - 1]!;
+      if (e.shiftKey && (document.activeElement === premier || !ref.current.contains(document.activeElement))) { e.preventDefault(); dernier.focus(); }
+      else if (!e.shiftKey && (document.activeElement === dernier || !ref.current.contains(document.activeElement))) { e.preventDefault(); premier.focus(); }
+    };
+    document.addEventListener('keydown', clavier);
+    return () => {
+      document.removeEventListener('keydown', clavier);
+      if (origine && document.contains(origine)) origine.focus();
+    };
+  }, [actif, fermer, ref, focusInitial]);
 }

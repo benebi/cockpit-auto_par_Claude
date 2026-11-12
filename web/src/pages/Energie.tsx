@@ -63,7 +63,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
             <thead><tr><th>Date</th><th>Kilométrage</th><th>Énergie</th><th className="droite">Quantité</th><th className="droite">Montant</th><th className="droite">Prix unitaire</th><th>Type</th><th className="droite">Conso.</th></tr></thead>
             <tbody>
               {[...d.pleins].reverse().map((p) => (
-                <tr key={p.assertionId} className="cliquable" onClick={() => docs[p.assertionId] && ouvrirDocument(docs[p.assertionId]!, p.assertionId)}>
+                <tr key={p.assertionId} className={docs[p.assertionId] ? 'cliquable' : ''} tabIndex={docs[p.assertionId] ? 0 : undefined} aria-label={docs[p.assertionId] ? 'Voir la preuve' : undefined} onClick={() => docs[p.assertionId] && ouvrirDocument(docs[p.assertionId]!, p.assertionId)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && docs[p.assertionId]) { e.preventDefault(); ouvrirDocument(docs[p.assertionId]!, p.assertionId); } }}>
                   <td>{dateFr(p.date)}</td>
                   <td className="chiffre">{p.km !== null ? kmFr(p.km) : <span className="muet">—</span>}</td>
                   <td>{p.vecteur === 'electricite' ? 'Électricité' : p.vecteur.charAt(0).toUpperCase() + p.vecteur.slice(1)}{p.lieu && p.unite === 'kWh' ? <span className="muet"> · {LIEUX[p.lieu]}</span> : null}</td>

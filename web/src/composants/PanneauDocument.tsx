@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { Check, EyeOff, FileText, Pencil, Trash2, Undo2, X } from 'lucide-react';
 import { api, texteRapport, dateFr, type AssertionVue, type DocumentDetail } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
-import { BadgeStatut, LIBELLES_METHODE, LIBELLES_NATURE } from './communs';
+import { BadgeStatut, LIBELLES_METHODE, LIBELLES_NATURE, useDialogue } from './communs';
 
 /** Surligne l'extrait de preuve dans le texte de la page. */
 function TexteAvecPreuve({ texte, debut, fin }: { texte: string; debut?: number; fin?: number }) {
@@ -99,11 +99,8 @@ export function PanneauDocument() {
     if (ouvert && vue === 'partage') api.documentCaviarde(ouvert.id).then(setCav).catch(() => setCav(null));
   }, [ouvert, vue, version]);
 
-  useEffect(() => {
-    const echap = (e: KeyboardEvent) => e.key === 'Escape' && fermerDocument();
-    window.addEventListener('keydown', echap);
-    return () => window.removeEventListener('keydown', echap);
-  }, [fermerDocument]);
+  const boite = useRef<HTMLDivElement>(null);
+  useDialogue(boite, !!ouvert, fermerDocument);
 
   const choisie = useMemo(() => doc?.assertions.find((a) => a.id === choix) ?? doc?.assertions[0], [doc, choix]);
   if (!ouvert) return null;
@@ -112,7 +109,7 @@ export function PanneauDocument() {
 
   return (
     <div className="voile" onClick={fermerDocument}>
-      <aside className="panneau" onClick={(e) => e.stopPropagation()} aria-label="Document et preuves">
+      <div ref={boite} className="panneau" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Document et preuves" tabIndex={-1}>
         <div className="panneau-entete">
           <div className="ligne" style={{ minWidth: 0 }}>
             <FileText size={18} />
@@ -206,7 +203,7 @@ export function PanneauDocument() {
             </div>
           </div>
         )}
-      </aside>
+      </div>
     </div>
   );
 }

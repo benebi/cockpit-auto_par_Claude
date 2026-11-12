@@ -9,7 +9,7 @@ export function PastilleCritair({ classe, nonClasse, taille = 28 }: { classe: nu
   const fond = classe === null ? 'var(--neutre-doux)' : COULEURS[classe];
   return (
     <span className="pastille-critair" style={{ width: taille, height: taille, background: fond, color: classe === 2 ? '#3a2e00' : classe === null ? 'var(--texte-2)' : '#fff', fontSize: taille * 0.5 }}
-      title={classe === null ? 'Non classé : antérieur aux classes Crit’Air' : `Crit’Air ${classe} probable`} aria-label={classe === null ? 'Non classé' : `Crit'Air ${classe} probable`}>
+      title={classe === null ? 'Non classé : antérieur aux classes Crit’Air' : `Crit’Air ${classe} probable`} role="img" aria-label={classe === null ? 'Non classé' : `Crit'Air ${classe} probable`}>
       {classe === null ? 'NC' : classe === 0 ? <Leaf size={taille * 0.5} /> : classe}
     </span>
   );

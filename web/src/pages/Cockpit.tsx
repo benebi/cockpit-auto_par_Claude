@@ -15,7 +15,7 @@ function CarteAction({ action, principale }: { action: Action; principale?: bool
         <BadgeGravite gravite={action.gravite} />
         {action.joursRestants !== undefined && action.echeance && <Delai jours={action.joursRestants} />}
       </div>
-      {principale ? <h1>{action.titre}</h1> : <h3>{action.titre}</h3>}
+      <h2 className="titre-action">{action.titre}</h2>
       <div className="raison">{action.pourquoi}</div>
       <div className="meta-action">
         <span><CheckCircle2 size={13} /> Se ferme avec : {action.fermeture}</span>

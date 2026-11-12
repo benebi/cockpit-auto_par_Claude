@@ -120,10 +120,10 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table className="tableau">
-            <thead><tr><th>Date</th><th>Catégorie</th><th>Détail</th><th className="droite">Montant</th><th>Paiement</th><th /></tr></thead>
+            <thead><tr><th>Date</th><th>Catégorie</th><th>Détail</th><th className="droite">Montant</th><th>Paiement</th><th><span className="visuellement-cache">Preuve</span></th></tr></thead>
             <tbody>
               {d.lignes.map((l) => (
-                <tr key={l.assertionId} className={docs[l.lotId] ? 'cliquable' : ''} onClick={() => docs[l.lotId] && ouvrirDocument(docs[l.lotId]!, l.assertionId)}>
+                <tr key={l.assertionId} className={docs[l.lotId] ? 'cliquable' : ''} tabIndex={docs[l.lotId] ? 0 : undefined} onClick={() => docs[l.lotId] && ouvrirDocument(docs[l.lotId]!, l.assertionId)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && docs[l.lotId]) { e.preventDefault(); ouvrirDocument(docs[l.lotId]!, l.assertionId); } }}>
                   <td>{dateFr(l.date)}</td>
                   <td><span className="ligne"><i style={{ width: 8, height: 8, borderRadius: 2, background: couleur(l.categorie), display: 'inline-block' }} />{d.libelles[l.categorie]}</span></td>
                   <td>{l.libelle}</td>

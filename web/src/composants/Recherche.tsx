@@ -1,3 +1,4 @@
+import { useDialogue } from './communs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Car, CornerDownLeft, FileText, Info, LayoutGrid, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -65,10 +66,12 @@ export function PaletteRecherche({ pages, fermer, allerPage, choisirVehicule }: 
     if (r.documentId) ouvrirDocument(r.documentId, r.assertionId ?? undefined);
   };
 
+  const boite = useRef<HTMLDivElement>(null);
+  useDialogue(boite, true, undefined, false);
   const sorte = (e: Element) => (e.sorte === 'page' ? 'page' : e.r.type);
   return (
     <div className="voile modale-centre recherche-voile" onClick={fermer}>
-      <div className="palette" role="dialog" aria-label="Rechercher" onClick={(e) => e.stopPropagation()}>
+      <div ref={boite} className="palette" role="dialog" aria-modal="true" aria-label="Rechercher" onClick={(e) => e.stopPropagation()}>
         <div className="palette-entree">
           <Search size={18} />
           <input ref={entree} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher : vidange, distribution, FN-318-QR, assureur…" aria-label="Rechercher" role="combobox" aria-expanded={elements.length > 0} aria-controls="palette-resultats"

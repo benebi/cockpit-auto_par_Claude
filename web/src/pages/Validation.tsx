@@ -58,7 +58,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
         <div className="carte">
           <div className="carte-titre"><h2>Informations à vérifier ({a.assertions.length})</h2></div>
           <table className="tableau">
-            <thead><tr><th>Information</th><th>Valeur proposée</th><th>Véhicule</th><th>Statut</th><th /></tr></thead>
+            <thead><tr><th>Information</th><th>Valeur proposée</th><th>Véhicule</th><th>Statut</th><th><span className="visuellement-cache">Actions</span></th></tr></thead>
             <tbody>
               {a.assertions.map((x) => (
                 <tr key={x.id}>

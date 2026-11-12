@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpenText, Car, Columns3, FolderOpen, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, type Vehicule } from './api';
+import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
 import { FORMATS_ACCEPTES, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
@@ -121,6 +122,8 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller }: { suivis: Sui
   const infos = res.filter((r) => !r.doublon).reduce((t, r) => t + r.nbAppliques + r.nbProposes, 0);
   const lots = res.filter((r) => r.lotId && !r.doublon).map((r) => r.lotId!);
   const grand = suivis.length > 6;
+  const boite = useRef<HTMLDivElement>(null);
+  useDialogue(boite, true, fini ? fermer : undefined);
 
   const toutAnnuler = async () => {
     for (const id of lots) await api.annulerLot(id);
@@ -131,9 +134,9 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller }: { suivis: Sui
 
   return (
     <div className="voile modale-centre">
-      <div className="modale">
+      <div ref={boite} className="modale" role="dialog" aria-modal="true" aria-labelledby="titre-import" tabIndex={-1}>
         <div className="ligne-espacee">
-          <h2>Import de {aImporter} document{aImporter > 1 ? 's' : ''}</h2>
+          <h2 id="titre-import">Import de {aImporter} document{aImporter > 1 ? 's' : ''}</h2>
           {fini ? <button className="bouton primaire" onClick={fermer}>Terminé</button> : <button className="bouton" onClick={arreter} title="Le document en cours se termine, les suivants ne sont pas importés">Arrêter</button>}
         </div>
         {(grand || fini) && aImporter > 0 && (
@@ -359,6 +362,8 @@ export function App() {
         </>
       ) : (
         <div className="app">
+          {/* Lien d'évitement : la navigation par hash ne doit pas changer de page, on déplace seulement le focus. */}
+          <a className="lien-evitement" href="#contenu-principal" onClick={(e) => { e.preventDefault(); document.getElementById('contenu-principal')?.focus(); }}>Aller au contenu</a>
           <nav className="barre-laterale" aria-label="Navigation principale">
             <div className="marque"><img src="/icone.svg" alt="" /> Cockpit automobile</div>
             {PAGES.map((p) => (
@@ -373,7 +378,7 @@ export function App() {
             <BasculeTheme />
             <div className="muet petit" style={{ padding: '8px 10px' }}>Prototype local · données sur cet ordinateur</div>
           </nav>
-          <main className="principal">
+          <main className="principal" id="contenu-principal" tabIndex={-1}>
             <header className="entete">
               <div className="ligne" style={{ minWidth: 0 }}>
                 <Car size={18} />
