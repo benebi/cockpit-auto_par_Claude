@@ -15,6 +15,7 @@ const TYPES: Record<string, string> = {
 const LIMITE_OCTETS = 40 * 1024 * 1024;
 
 const LIMITE_SAUVEGARDE = 1024 * 1024 * 1024;
+const LIMITE_RELEVE = 5 * 1024 * 1024;
 
 async function lireCorps(req: IncomingMessage, limite = LIMITE_OCTETS): Promise<Buffer> {
   const morceaux: Buffer[] = [];
@@ -280,6 +281,10 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
     if (p[0] === 'assertions' && p[1] && p[2] === 'corriger') {
       const corps = await corpsJson();
       return json(res, 200, { id: app.corriger(p[1], String(corps.valeur ?? '')) });
+    }
+    if (p[0] === 'rapprochement') {
+      const texte = (await lireCorps(req, LIMITE_RELEVE)).toString('utf8');
+      return json(res, 200, app.rapprochement(texte));
     }
     if (p[0] === 'paiements') {
       const corps = await corpsJson();

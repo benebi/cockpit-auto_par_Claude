@@ -34,6 +34,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
       titre: 'Dépenses',
       fonctions: [
         { icone: <Wallet size={18} />, titre: 'Coûts et budget', texte: "Dépenses par année, paiements prouvés distincts des mentions « acquittée », budget des 12 prochains mois justifié ligne à ligne.", page: 'couts' },
+        { icone: <Wallet size={18} />, titre: 'Rapprocher un relevé bancaire', texte: "Page Coûts : importez le CSV de votre banque, l'application propose les débits du même montant que vos factures non payées. Vous confirmez ligne à ligne ; le relevé n'est pas conservé.", page: 'couts' },
         { icone: <Scale size={18} />, titre: 'Coût total de possession', texte: "Déclarez le prix d'achat et votre estimation de revente : coût net, par mois et par kilomètre.", page: 'couts' },
       ],
     },

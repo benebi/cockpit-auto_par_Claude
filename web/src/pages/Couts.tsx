@@ -7,6 +7,7 @@ import { CarteBudget } from '../composants/CarteBudget';
 import { CartePossession } from '../composants/CartePossession';
 import { CarteBilan } from '../composants/CarteBilan';
 import { Vide } from '../composants/communs';
+import { BoutonRapprochement } from '../composants/Rapprochement';
 
 const ORDRE = ORDRE_CATEGORIES;
 const couleur = couleurCategorie;
@@ -116,7 +117,10 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
       <div className="carte">
         <div className="carte-titre">
           <h2><Receipt size={16} /> Toutes les dépenses</h2>
-          <button className="bouton petit" onClick={() => setPaiement('')}><Plus size={13} /> Confirmer un paiement</button>
+          <div className="ligne" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <BoutonRapprochement />
+            <button className="bouton petit" onClick={() => setPaiement('')}><Plus size={13} /> Confirmer un paiement</button>
+          </div>
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table className="tableau">

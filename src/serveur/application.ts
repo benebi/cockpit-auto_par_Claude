@@ -3,6 +3,7 @@ import { COMPOSANTS } from '../core/composants.js';
 import { vueBilan } from '../core/bilan.js';
 import { vueAteliers } from '../core/ateliers.js';
 import { vuePenseBetes } from '../core/pensebetes.js';
+import { lireReleve, rapprocher, ReleveIllisible } from '../core/rapprochement.js';
 import { vueCarnet } from '../core/carnet.js';
 import { carnetHtml } from '../carnet.js';
 import { bilanHtml } from '../bilanHtml.js';
@@ -220,6 +221,18 @@ export class Application {
     const R = this.pack.regles;
     const vue = vueCarnet(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), masquerVin, R.entretien_reperes?.composants, R.entretien_reperes?.source);
     return carnetHtml(vue, this.tableauDeBord(vehiculeId).echeances, this.cockpit.aujourdhui());
+  }
+
+  /** Rapproche un relevé bancaire CSV des factures non payées. Le relevé n'est ni écrit sur disque ni journalisé. */
+  rapprochement(texte: string) {
+    try {
+      const vehicules = this.vehicules().filter((v) => v.confirme && v.usage !== 'etude')
+        .map((v) => ({ id: v.id, titre: [[v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule', v.plaque].filter(Boolean).join(' · ') }));
+      return rapprocher(this.cockpit.etat(), vehicules, lireReleve(texte));
+    } catch (e) {
+      if (e instanceof ReleveIllisible) throw new ErreurUtilisateur(e.message);
+      throw e;
+    }
   }
 
   penseBetes(vehiculeId: string) {

@@ -334,6 +334,11 @@ export interface LigneComparaison {
   nbActions: number;
 }
 
+export interface Rapprochement {
+  suggestions: { vehiculeId: string; vehicule: string; assertionId: string; date: string | null; libelle: string; centimes: number; candidats: { date: string; libelle: string; ecartJours: number }[] }[];
+  releve: { nbLignes: number; nbDebits: number; du: string | null; au: string | null };
+}
+
 export interface PenseBete {
   id: string;
   lotId: string;
@@ -467,6 +472,7 @@ export const api = {
   budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),
+  rapprochement: (csv: string) => requete<Rapprochement>('/rapprochement', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: csv }),
   penseBetes: (id: string) => requete<PenseBete[]>(`/vehicules/${id}/pense-betes`),
   noterPenseBete: (id: string, texte: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes`, { texte, date, km }),
   penseBeteFait: (id: string, noteId: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes/${encodeURIComponent(noteId)}/fait`),
