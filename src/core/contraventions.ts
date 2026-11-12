@@ -36,7 +36,8 @@ export interface VueContravention {
   points: number | null;
   /** Dates limites, absentes si la date d'envoi n'a pas été lue (on ne devine pas). */
   limites: { minoree: string | null; minoreeTelepaiement: string | null; forfaitaire: string; forfaitaireTelepaiement: string; contestation: string } | null;
-  suite: { type: SuiteContravention; le: string | null; lotId: string } | null;
+  /** Suite indiquée ; centimesPayes = montant déclaré par l'utilisateur (jamais déduit de l'avis). */
+  suite: { type: SuiteContravention; le: string | null; lotId: string; centimesPayes: number | null } | null;
   /** Montant applicable aujourd'hui selon les délais, sans tenir compte d'un paiement en ligne. */
   etape: 'minoree' | 'forfaitaire' | 'majoree_possible' | 'inconnue' | 'traitee';
   prochaineLimite: { date: string; libelle: string; joursRestants: number } | null;
@@ -61,7 +62,8 @@ export function vueContraventions(etat: Etat, vehiculeId: string, aujourdhui: st
   for (const s of assertionsDe(etat, vehiculeId, 'contravention.suite')) {
     if (s.valeur.type !== 'texte') continue;
     const [type, avis] = s.valeur.texte.split(':');
-    if (avis && type && type in SUITES) suites.set(avis, { type: type as SuiteContravention, le: s.dateEffet, lotId: s.lotId });
+    const paye = assertionsDe(etat, vehiculeId, 'cout.depense').find((d) => d.lotId === s.lotId);
+    if (avis && type && type in SUITES) suites.set(avis, { type: type as SuiteContravention, le: s.dateEffet, lotId: s.lotId, centimesPayes: montant(paye) });
   }
   return [...lots.entries()]
     .map(([id, faits]): VueContravention => {

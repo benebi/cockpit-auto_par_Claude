@@ -75,7 +75,7 @@ export type ElementFrein = 'plaquettes' | 'disques' | 'liquide';
 
 export type PositionPneu = 'avant' | 'arriere' | 'avant_gauche' | 'avant_droit' | 'arriere_gauche' | 'arriere_droit' | 'tous';
 
-export type CategorieCout = 'entretien' | 'energie' | 'assurance' | 'taxes' | 'peage_stationnement' | 'accessoires' | 'lavage' | 'achat' | 'autre';
+export type CategorieCout = 'entretien' | 'energie' | 'assurance' | 'taxes' | 'peage_stationnement' | 'accessoires' | 'lavage' | 'amende' | 'achat' | 'autre';
 
 /** Zone de preuve : un extrait exact du document source. */
 export interface Preuve {

@@ -207,7 +207,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'contraventions' && p[3] && p[4] === 'suite') {
       const corps = await corpsJson();
-      return json(200, { lotId: app.suiteContravention(p[1], p[3], String(corps.type ?? '')) });
+      return json(200, { lotId: app.suiteContravention(p[1], p[3], String(corps.type ?? ''), corps.centimes ?? null) });
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'pense-betes' && p[3] && p[4] === 'fait') {
       return json(200, { lotId: app.penseBeteFait(p[1], p[3]) });

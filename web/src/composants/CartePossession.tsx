@@ -5,7 +5,7 @@ import { api, dateFr, euros, kmFr, type Possession } from '../api';
 import { useApp } from '../contexte';
 import { couleurCategorie, Repartition } from './graphiques';
 
-const LIBELLES: Record<string, string> = { entretien: 'Entretien', energie: 'Énergie', assurance: 'Assurance', taxes: 'Taxes', peage_stationnement: 'Péage et stationnement', accessoires: 'Accessoires', lavage: 'Lavage', autre: 'Autre' };
+const LIBELLES: Record<string, string> = { entretien: 'Entretien', energie: 'Énergie', assurance: 'Assurance', taxes: 'Taxes', peage_stationnement: 'Péage et stationnement', accessoires: 'Accessoires', lavage: 'Lavage', amende: 'Amendes', autre: 'Autre' };
 
 function FormulaireAchat({ vehiculeId, p, fermer }: { vehiculeId: string; p: Possession; fermer: () => void }) {
   const { rafraichir, notifier } = useApp();

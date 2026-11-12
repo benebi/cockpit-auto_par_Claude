@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 export const SERIES = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)', 'var(--serie-5)', 'var(--serie-6)', 'var(--serie-7)'];
 
 /** Ordre fixe des catégories de dépense : une catégorie garde sa couleur sur toutes les pages. */
-export const ORDRE_CATEGORIES = ['entretien', 'energie', 'assurance', 'taxes', 'peage_stationnement', 'accessoires', 'lavage', 'achat', 'autre'];
+export const ORDRE_CATEGORIES = ['entretien', 'energie', 'assurance', 'taxes', 'peage_stationnement', 'accessoires', 'lavage', 'amende', 'achat', 'autre'];
 /** Au-delà de la palette, une catégorie prend le gris neutre (« autres ») : jamais une teinte réutilisée. */
 export const couleurCategorie = (c: string) => {
   const i = ORDRE_CATEGORIES.indexOf(c);

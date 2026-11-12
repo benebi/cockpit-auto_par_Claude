@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, CircleHelp, Droplets, Fuel, Landmark, Package, ParkingMeter, Plus, Receipt, ShieldCheck, Wallet, Wrench } from 'lucide-react';
+import { BadgeCheck, CircleHelp, Droplets, Fuel, Landmark, Package, ParkingMeter, Plus, Receipt, ShieldCheck, Wallet, Wrench, Stamp } from 'lucide-react';
 import { api, euros, type Depenses } from '../api';
 import { useApp } from '../contexte';
 import { BarresEmpilees, couleurCategorie, ORDRE_CATEGORIES, Repartition } from '../composants/graphiques';
@@ -65,7 +65,7 @@ const moisFr = (iso: string) => {
   const t = new Date(`${iso.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
-const ICONES_CATEGORIE: Record<string, typeof Receipt> = { energie: Fuel, entretien: Wrench, assurance: ShieldCheck, taxes: Landmark, peage_stationnement: ParkingMeter, accessoires: Package, lavage: Droplets };
+const ICONES_CATEGORIE: Record<string, typeof Receipt> = { energie: Fuel, entretien: Wrench, assurance: ShieldCheck, taxes: Landmark, peage_stationnement: ParkingMeter, accessoires: Package, lavage: Droplets, amende: Stamp };
 /** Le montant est déjà à droite : on le retire de la fin du libellé (« Plein 42 L · 72,42 € »). */
 const sansMontant = (t: string) => t.replace(/\s*·\s*[\d\s\u00a0\u202f.,]+\s?€\s*$/u, '');
 const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });

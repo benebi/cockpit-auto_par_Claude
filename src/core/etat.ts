@@ -116,6 +116,7 @@ export const LIBELLES_CATEGORIES: Record<string, string> = {
   peage_stationnement: 'Péages et stationnement',
   accessoires: 'Accessoires',
   lavage: 'Lavage',
+  amende: 'Amendes',
   achat: 'Achat',
   autre: 'Autres',
 };

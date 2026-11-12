@@ -600,12 +600,20 @@ export class Cockpit {
   }
 
   /** Suite donnée par l'utilisateur à un avis de contravention : un lot séparé, donc annulable. */
-  declarerSuiteContravention(vehiculeId: string, avisId: string, type: 'payee' | 'contestee' | 'conducteur_designe'): string {
+  /**
+   * Un avis porte plusieurs montants (minoré, forfaitaire, majoré) : on ne suppose jamais celui qui a été payé.
+   * Seul le montant indiqué par l'utilisateur devient une dépense ; sans montant, l'amende est payée mais ne compte pas dans les coûts.
+   */
+  declarerSuiteContravention(vehiculeId: string, avisId: string, type: 'payee' | 'contestee' | 'conducteur_designe', centimesPayes: number | null = null): string {
     const avis = [...this.etat().assertions.values()].find((a) => a.lotId === avisId && a.vehiculeId === vehiculeId && a.predicat.startsWith('contravention.'));
     if (!avis) throw new Error('Avis de contravention inconnu.');
+    if (centimesPayes !== null && (type !== 'payee' || !Number.isInteger(centimesPayes) || centimesPayes <= 0)) throw new Error('Montant payé invalide.');
     const libelle = { payee: 'Amende payée', contestee: 'Avis contesté', conducteur_designe: 'Conducteur désigné' }[type];
-    return this.declarer(vehiculeId, 'contravention', `${libelle} (déclaré)`, `${libelle} : indiqué par vous.`, [
-      { predicat: 'contravention.suite', valeur: { type: 'texte', texte: `${type}:${avisId}` }, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
+    const montant = centimesPayes !== null ? ` : ${(centimesPayes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimesPayes % 100 ? 2 : 0 })} €` : '';
+    const jour = this.aujourdhui();
+    return this.declarer(vehiculeId, 'contravention', `${libelle}${montant} (déclaré)`, `${libelle}${montant} : indiqué par vous.`, [
+      { predicat: 'contravention.suite', valeur: { type: 'texte', texte: `${type}:${avisId}` }, nature: 'declaration_utilisateur', dateEffet: jour },
+      ...(centimesPayes !== null ? [{ predicat: 'cout.depense', valeur: { type: 'montant' as const, centimes: centimesPayes, devise: 'EUR', categorie: 'amende' as const }, nature: 'declaration_utilisateur' as const, dateEffet: jour }] : []),
     ]);
   }
 

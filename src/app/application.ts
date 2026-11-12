@@ -191,11 +191,13 @@ export class ApplicationCommune {
     return r ? vueContraventions(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), r) : [];
   }
 
-  suiteContravention(vehiculeId: string, avisId: string, type: string) {
+  suiteContravention(vehiculeId: string, avisId: string, type: string, centimes: unknown = null) {
     this.verifierVehicule(vehiculeId);
     if (type !== 'payee' && type !== 'contestee' && type !== 'conducteur_designe') throw new ErreurUtilisateur('Suite inconnue.');
+    const montant = centimes === null || centimes === undefined || centimes === '' ? null : Number(centimes);
+    if (montant !== null && (type !== 'payee' || !Number.isInteger(montant) || montant <= 0 || montant > 1_000_000)) throw new ErreurUtilisateur('Montant payé invalide.');
     try {
-      return this.cockpit.declarerSuiteContravention(vehiculeId, avisId, type);
+      return this.cockpit.declarerSuiteContravention(vehiculeId, avisId, type, montant);
     } catch (e) {
       throw new ErreurUtilisateur((e as Error).message);
     }

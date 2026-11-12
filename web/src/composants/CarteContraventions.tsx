@@ -3,6 +3,52 @@ import { CheckCircle2, ExternalLink, FileText, Stamp } from 'lucide-react';
 import { api, dateFr, euros, type Contravention } from '../api';
 import { useApp } from '../contexte';
 import { Delai } from './communs';
+import { Feuille } from './Feuilles';
+
+const eur = (c: number) => euros(c, c % 100 ? 2 : 0);
+
+/** Montants imprimés sur l'avis, chacun avec sa date limite : l'avis en porte plusieurs, on n'en choisit aucun à la place de l'utilisateur. */
+function montantsAvis(c: Contravention) {
+  const l = c.limites;
+  return [
+    c.minoreeCentimes !== null ? { cle: 'minoree', libelle: 'Minorée', centimes: c.minoreeCentimes, quand: l?.minoree ? `jusqu’au ${dateFr(l.minoree)}${l.minoreeTelepaiement ? ` (${dateFr(l.minoreeTelepaiement)} en ligne)` : ''}` : null } : null,
+    c.forfaitaireCentimes !== null ? { cle: 'forfaitaire', libelle: 'Forfaitaire', centimes: c.forfaitaireCentimes, quand: l ? `jusqu’au ${dateFr(l.forfaitaire)} (${dateFr(l.forfaitaireTelepaiement)} en ligne)` : null } : null,
+    c.majoreeCentimes !== null ? { cle: 'majoree', libelle: 'Majorée', centimes: c.majoreeCentimes, quand: l ? `après le ${dateFr(l.forfaitaireTelepaiement)}` : null } : null,
+  ].filter((x): x is { cle: string; libelle: string; centimes: number; quand: string | null } => x !== null);
+}
+
+/** « Payée » : on demande combien, car l'avis ne dit pas quel montant a été réglé. */
+function FeuillePaiement({ c, fermer, valider }: { c: Contravention; fermer: () => void; valider: (centimes: number | null) => Promise<void> }) {
+  const [choix, setChoix] = useState<string>('');
+  const [libre, setLibre] = useState('');
+  const options = montantsAvis(c);
+  const centimesLibres = (() => { const n = Number(libre.replace(/\s|€/g, '').replace(',', '.')); return libre.trim() && Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; })();
+  const centimes = choix === 'autre' ? centimesLibres : choix === 'inconnu' || !choix ? null : options.find((o) => o.cle === choix)?.centimes ?? null;
+  const pret = choix === 'inconnu' || centimes !== null;
+  return (
+    <Feuille titre="Combien avez-vous payé ?" fermer={fermer}>
+      <p className="muet petit" style={{ marginTop: 0 }}>L’avis indique plusieurs montants selon la date du paiement. Seul le montant que vous choisissez sera compté dans vos coûts.</p>
+      <div className="choix-montants" role="radiogroup" aria-label="Montant payé">
+        {options.map((o) => (
+          <button key={o.cle} role="radio" aria-checked={choix === o.cle} className={`bouton choix-montant${choix === o.cle ? ' actif' : ''}`} onClick={() => setChoix(o.cle)}>
+            <span>{o.libelle}</span><strong>{eur(o.centimes)}</strong>
+          </button>
+        ))}
+        <button role="radio" aria-checked={choix === 'autre'} className={`bouton choix-montant${choix === 'autre' ? ' actif' : ''}`} onClick={() => setChoix('autre')}><span>Autre montant</span></button>
+        <button role="radio" aria-checked={choix === 'inconnu'} className={`bouton choix-montant${choix === 'inconnu' ? ' actif' : ''}`} onClick={() => setChoix('inconnu')}><span>Je ne sais plus</span></button>
+      </div>
+      {choix === 'autre' && (
+        <label className="champ-paiement">Montant payé (€)
+          <input className="champ" inputMode="decimal" autoFocus value={libre} onChange={(e) => setLibre(e.target.value)} placeholder="ex. 90" />
+        </label>
+      )}
+      {choix === 'inconnu' && <p className="muet petit">L’amende sera marquée payée, sans montant : rien ne sera ajouté à vos coûts.</p>}
+      <button className="bouton primaire bouton-plein" disabled={!pret} onClick={() => void valider(centimes).then(fermer)}>
+        <CheckCircle2 size={16} /> {centimes !== null ? `Payée : ${eur(centimes)}` : 'Marquer payée'}
+      </button>
+    </Feuille>
+  );
+}
 
 const SUITES = { payee: 'Payée', contestee: 'Contestée', conducteur_designe: 'Conducteur désigné' } as const;
 
@@ -10,12 +56,13 @@ const SUITES = { payee: 'Payée', contestee: 'Contestée', conducteur_designe: '
 export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
   const { version, rafraichir, notifier, ouvrirDocument } = useApp();
   const [liste, setListe] = useState<Contravention[]>([]);
+  const [paiement, setPaiement] = useState<Contravention | null>(null);
   useEffect(() => { api.contraventions(vehiculeId).then(setListe).catch(() => setListe([])); }, [vehiculeId, version]);
   if (!liste.length) return null;
-  const indiquer = async (c: Contravention, type: keyof typeof SUITES) => {
+  const indiquer = async (c: Contravention, type: keyof typeof SUITES, centimes: number | null = null) => {
     try {
-      const r = await api.suiteContravention(vehiculeId, c.id, type);
-      notifier({ type: 'ok', titre: `Avis marqué « ${SUITES[type]} »`, texte: 'Le rappel est retiré du cockpit et de l’agenda.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
+      const r = await api.suiteContravention(vehiculeId, c.id, type, centimes);
+      notifier({ type: 'ok', titre: centimes !== null ? `Amende payée : ${eur(centimes)}` : `Avis marqué « ${SUITES[type]} »`, texte: 'Le rappel est retiré du cockpit et de l’agenda.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
       rafraichir();
     } catch (e) {
       notifier({ type: 'danger', titre: 'Non enregistré', texte: (e as Error).message });
@@ -26,7 +73,8 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
       <div className="carte-titre"><h2><Stamp size={16} /> Contraventions</h2></div>
       <ul className="liste">
         {liste.map((c) => {
-          const montant = c.etape === 'minoree' ? c.minoreeCentimes : c.etape === 'forfaitaire' ? c.forfaitaireCentimes : c.etape === 'majoree_possible' ? c.majoreeCentimes : null;
+          const montants = montantsAvis(c);
+          const enCours = c.etape === 'minoree' ? 'minoree' : c.etape === 'forfaitaire' ? 'forfaitaire' : c.etape === 'majoree_possible' ? 'majoree' : null;
           return (
             <li key={c.id} className="contravention">
               <div className="ligne-espacee" style={{ alignItems: 'flex-start' }}>
@@ -36,16 +84,27 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
                     {[c.dateInfraction ? `le ${dateFr(c.dateInfraction)}` : null, c.points ? `${c.points} point${c.points > 1 ? 's' : ''} en jeu` : null, c.numero ? `avis ${c.numero}` : null].filter(Boolean).join(' · ')}
                   </div>
                 </div>
-                {c.suite ? <span className="badge ok"><CheckCircle2 size={12} /> {SUITES[c.suite.type]}</span> : montant !== null ? <span className="montant-avis">{euros(montant, montant % 100 ? 2 : 0)}</span> : null}
+                {c.suite && <span className="badge ok"><CheckCircle2 size={12} /> {SUITES[c.suite.type]}{c.suite.centimesPayes !== null ? ` · ${eur(c.suite.centimesPayes)}` : ''}</span>}
               </div>
+              {!c.suite && montants.length > 0 && (
+                <ul className="montants-avis" aria-label="Montants indiqués sur l’avis">
+                  {montants.map((m) => (
+                    <li key={m.cle} className={m.cle === enCours ? 'en-cours' : undefined}>
+                      <span>{m.libelle}{m.cle === enCours ? <span className="badge info petit-badge">en ce moment</span> : null}{m.quand ? <span className="muet"> · {m.quand}</span> : null}</span>
+                      <strong>{eur(m.centimes)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {c.suite?.type === 'payee' && c.suite.centimesPayes === null && <div className="muet petit">Montant payé non indiqué : non compté dans les coûts.</div>}
               {!c.suite && c.prochaineLimite && (
                 <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}>
                   <span className="petit">{c.prochaineLimite.libelle} : {dateFr(c.prochaineLimite.date)}</span>
                   <Delai jours={c.prochaineLimite.joursRestants} />
                 </div>
               )}
-              {!c.suite && c.limites && c.etape === 'minoree' && c.limites.minoreeTelepaiement && (
-                <div className="muet petit">Payé en ligne, le tarif minoré vaut jusqu’au {dateFr(c.limites.minoreeTelepaiement)}. Contestation ou désignation avant le {dateFr(c.limites.contestation)}.</div>
+              {!c.suite && c.limites && (
+                <div className="muet petit">Contestation ou désignation avant le {dateFr(c.limites.contestation)}.</div>
               )}
               {!c.suite && !c.limites && <div className="petit" style={{ color: 'var(--attention)' }}>Date d’envoi non lue : vérifiez-la sur l’avis, les délais en dépendent.</div>}
               {!c.suite && (
@@ -57,7 +116,7 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
                   <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}>
                     <span className="muet petit">C’est fait ?</span>
                     {(Object.keys(SUITES) as (keyof typeof SUITES)[]).map((t) => (
-                      <button key={t} className="bouton petit" onClick={() => void indiquer(c, t)}>{SUITES[t]}</button>
+                      <button key={t} className="bouton petit" onClick={() => (t === 'payee' ? setPaiement(c) : void indiquer(c, t))}>{SUITES[t]}</button>
                     ))}
                   </div>
                 </>
@@ -67,6 +126,7 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
           );
         })}
       </ul>
+      {paiement && <FeuillePaiement c={paiement} fermer={() => setPaiement(null)} valider={(centimes) => indiquer(paiement, 'payee', centimes)} />}
       <div className="muet petit" style={{ marginTop: 8 }}>Délais officiels comptés depuis la date d’envoi de l’avis (service-public.gouv.fr). L’application ne paie rien et n’envoie rien.</div>
     </div>
   );

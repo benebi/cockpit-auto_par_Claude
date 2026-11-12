@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classer } from '../src/extraction/classifier.js';
 import { extraire } from '../src/extraction/extracteurs.js';
 import { vueContraventions } from '../src/core/contraventions.js';
+import { vueDepenses } from '../src/core/vues.js';
 import { chargerPack } from '../src/rules/moteur.js';
 import { ApplicationCommune } from '../src/app/application.js';
 import { chargerDemo } from '../src/app/demo.js';
@@ -67,6 +68,28 @@ describe('avis de contravention', () => {
     expect(app.contraventions(v.id)[0]).toMatchObject({ etape: 'traitee', suite: { type: 'payee' } });
     const apres = app.tableauDeBord(v.id);
     expect([apres.prioritaire, ...apres.suivantes, ...apres.autres].some((a) => a?.id.startsWith('contravention-'))).toBe(false);
+  });
+
+  it('ne suppose jamais le montant payé : seul le montant indiqué compte dans les coûts', () => {
+    const app = applicationMemoire('2026-11-12');
+    chargerDemo(app);
+    const v = app.vehicules().find((x) => x.plaque === 'FN-318-QR')!;
+    const [c] = app.contraventions(v.id);
+    const amendes = () => vueDepenses(app.cockpit.etat(), v.id).lignes.filter((l) => l.categorie === 'amende');
+    expect(amendes()).toHaveLength(0);
+    // Payée sans montant : l'avis est traité, rien n'entre dans les coûts.
+    const sans = app.suiteContravention(v.id, c!.id, 'payee');
+    expect(app.contraventions(v.id)[0]?.suite).toMatchObject({ type: 'payee', centimesPayes: null });
+    expect(amendes()).toHaveLength(0);
+    app.cockpit.annulerLot(sans);
+    // Payée au tarif forfaitaire : 135 € comptés, et l'annulation les retire.
+    const lot = app.suiteContravention(v.id, c!.id, 'payee', 13500);
+    expect(app.contraventions(v.id)[0]?.suite).toMatchObject({ type: 'payee', centimesPayes: 13500 });
+    expect(amendes().map((l) => l.centimes)).toEqual([13500]);
+    app.cockpit.annulerLot(lot);
+    expect(amendes()).toHaveLength(0);
+    expect(() => app.suiteContravention(v.id, c!.id, 'contestee', 9000)).toThrow();
+    expect(() => app.suiteContravention(v.id, c!.id, 'payee', -5)).toThrow();
   });
 
   it('passe en délai dépassé après 45 jours', () => {
