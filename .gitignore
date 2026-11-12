@@ -7,3 +7,4 @@ web/dist-telephone/
 # Tests navigateur
 e2e/resultats/
 e2e/rapport/
+.claude/
