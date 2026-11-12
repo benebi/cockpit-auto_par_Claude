@@ -227,8 +227,38 @@ mark.preuve { background: #ffe58a; color: #172033; border-radius: 3px; padding: 
 .infobulle { position: fixed; pointer-events: none; background: var(--texte); color: var(--surface); font-size: 12px; padding: 6px 9px; border-radius: 6px; z-index: 50; white-space: nowrap; }
 
 /* Accueil */
-.accueil { max-width: 760px; margin: 8vh auto; padding: 0 20px; }
-.accueil h1 { font-size: 30px; margin-bottom: 10px; }
+/* Accueil : un écran, une action évidente, trois étapes en images. */
+.accueil { max-width: 460px; margin: 0 auto; padding: max(20px, 4vh) 20px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; min-height: 100dvh; box-sizing: border-box; width: 100%; }
+.accueil h1 { font-size: clamp(28px, 8vw, 36px); line-height: 1.12; margin: 14px 0 6px; letter-spacing: -0.02em; }
+.accueil-accroche { font-size: 17px; color: var(--texte-2); margin: 0 0 18px; }
+.accueil-illustration { position: relative; width: 148px; height: 102px; }
+.accueil-carte { position: absolute; inset: 6px 20px 8px 0; background: var(--surface); border: 2px solid var(--bord-fort); border-radius: 14px; box-shadow: var(--ombre-haute); transform: rotate(-6deg); overflow: hidden; padding: 15px 14px; display: flex; flex-direction: column; gap: 8px; }
+.accueil-carte-ligne { display: block; height: 8px; border-radius: 4px; background: var(--neutre-doux); }
+.accueil-carte-ligne.l1 { width: 55%; background: var(--accent-doux); }
+.accueil-carte-ligne.l2 { width: 85%; }
+.accueil-carte-ligne.l3 { width: 70%; }
+.accueil-faisceau { position: absolute; left: 0; right: 0; top: 0; height: 26px; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 28%, transparent), transparent); border-bottom: 2px solid var(--accent); animation: accueil-scan 2.4s ease-in-out infinite alternate; }
+.accueil-voiture { position: absolute; right: 0; bottom: 0; width: 62px; height: 62px; border-radius: 50%; background: var(--accent); color: var(--sur-accent); display: grid; place-items: center; box-shadow: var(--ombre-haute); animation: accueil-rebond 2.4s ease-in-out infinite; }
+.accueil-etapes { list-style: none; padding: 0; margin: 0 0 20px; display: grid; gap: 8px; width: 100%; text-align: left; }
+.accueil-etapes li { display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--bord); border-radius: 16px; padding: 10px 14px; box-shadow: var(--ombre); animation: accueil-entree 0.45s ease-out both; }
+.accueil-etapes li > span:last-child { line-height: 1.35; }
+.accueil-pastille { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; }
+.accueil-etapes li:nth-child(1) .accueil-pastille { background: var(--accent-doux); color: var(--accent-texte); }
+.accueil-etapes li:nth-child(2) .accueil-pastille { background: var(--ok-doux); color: var(--ok); }
+.accueil-etapes li:nth-child(3) .accueil-pastille { background: var(--attention-doux); color: var(--attention); }
+.accueil-actions { display: grid; gap: 10px; width: 100%; }
+.accueil-actions .bouton { justify-content: center; width: 100%; min-height: 54px; border-radius: 16px; font-size: 17px; font-weight: 600; gap: 10px; white-space: normal; min-width: 0; text-align: center; }
+.accueil-principal { box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 35%, transparent); }
+.accueil-liens { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin-top: 8px; }
+.accueil-liens .bouton, .accueil-liens .lien { background: none; border: 0; box-shadow: none; padding: 8px 4px; color: var(--accent-texte); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 44px; }
+.accueil-liens .bouton svg { display: none; }
+.accueil-confiance { margin-top: auto; padding-top: 14px; color: var(--texte-3); font-size: 14px; }
+@keyframes accueil-scan { from { transform: translateY(-4px); } to { transform: translateY(78px); } }
+@keyframes accueil-rebond { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes accueil-entree { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .accueil-faisceau, .accueil-voiture, .accueil-etapes li { animation: none; }
+}
 .vide { text-align: center; padding: 36px 16px; color: var(--texte-3); }
 .onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--bord); margin-bottom: 16px; }
 .onglet { padding: 8px 12px; border: 0; background: none; cursor: pointer; color: var(--texte-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -561,3 +591,7 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .ligne-agenda:hover span:nth-child(2) { text-decoration: underline; }
 @media (max-width: 600px) { .cal-jour { min-height: 54px; padding: 3px; } .cal-evt { font-size: 0; height: 6px; padding: 0; border-left-width: 0; border-radius: 3px; background: var(--c, var(--texte-3)); } .cal-evt.depasse { outline: 2px solid var(--attention); outline-offset: 1px; } .cal-entete { padding: 4px 2px; text-align: center; } }
 .pastille-vehicule { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+@media (max-width: 360px) {
+  .accueil-actions .bouton { font-size: 16px; }
+  .accueil-illustration { transform: scale(0.85); margin: -6px 0; }
+}

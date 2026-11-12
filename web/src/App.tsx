@@ -257,30 +257,53 @@ function BasculeTheme() {
   );
 }
 
-function Accueil({ importer, importerDossier }: { importer: () => void; importerDossier: () => void }) {
+const ETAPES_ACCUEIL = [
+  { icone: Camera, titre: 'Une photo', texte: 'carte grise, facture, ticket…' },
+  { icone: Sparkles, titre: 'L’appli range tout', texte: 'dates, km, montants, avec la preuve.' },
+  { icone: CalendarDays, titre: 'Elle vous prévient', texte: 'contrôle technique, entretien…' },
+] as const;
+
+function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { photographier: () => void; importer: () => void; importerDossier: () => void; appareilPhoto: boolean }) {
   const { rafraichir, notifier } = useApp();
+  const [demo, setDemo] = useState(false);
+  const essayer = async () => {
+    setDemo(true);
+    try { await api.demo(); notifier({ type: 'ok', titre: 'Bienvenue dans la démo', texte: 'Trois voitures fictives pour tout essayer. Rien n’est envoyé.' }); rafraichir(); } finally { setDemo(false); }
+  };
   return (
-    <div className="accueil">
-      <img src="/icone.svg" alt="" width={48} height={48} />
-      <h1>La mémoire fiable de votre véhicule</h1>
-      <p className="second" style={{ fontSize: 16 }}>
-        Ajoutez vos documents : carte grise, factures, contrôles techniques, tickets de carburant, photos. L'application lit, relie et date chaque information,
-        garde sa preuve, et vous dit quelle est la prochaine chose à faire. Tout reste sur {APPAREIL}.
-      </p>
-      <div className="depot" style={{ marginTop: 24 }} onClick={importer}>
-        <Upload size={28} />
-        <h2 style={{ margin: '10px 0 4px' }}>Glissez vos documents ici</h2>
-        <div className="muet">PDF, photos (JPG, PNG), scans, CSV. Commencez par la carte grise si vous l'avez. Un dossier entier peut être déposé.</div>
+    <main className="accueil">
+      <div className="accueil-illustration" aria-hidden="true">
+        <div className="accueil-carte">
+          <span className="accueil-carte-ligne l1" /><span className="accueil-carte-ligne l2" /><span className="accueil-carte-ligne l3" />
+          <span className="accueil-faisceau" />
+        </div>
+        <span className="accueil-voiture"><Car size={34} /></span>
       </div>
-      <div className="ligne" style={{ marginTop: 18, justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <span className="muet">ou</span>
-        <button className="bouton" onClick={importerDossier}><FolderOpen size={15} /> Choisir un dossier</button>
-        <BoutonRestaurer />
-        <button className="bouton" onClick={async () => { await api.demo(); notifier({ type: 'ok', titre: 'Démonstration chargée', texte: 'Trois véhicules fictifs avec leurs documents.' }); rafraichir(); }}>
-          <Car size={15} /> Essayer avec des données de démonstration
+      <h1>Votre voiture,<br />sans la paperasse</h1>
+      <p className="accueil-accroche">Prenez vos papiers en photo. L’appli s’occupe du reste.</p>
+      <ol className="accueil-etapes">
+        {ETAPES_ACCUEIL.map(({ icone: Icone, titre, texte }, i) => (
+          <li key={titre} style={{ animationDelay: `${120 + i * 120}ms` }}>
+            <span className="accueil-pastille"><Icone size={20} /></span>
+            <span><strong>{titre}</strong> <span className="second">{texte}</span></span>
+          </li>
+        ))}
+      </ol>
+      <div className="accueil-actions">
+        <button className="bouton primaire accueil-principal" onClick={appareilPhoto ? photographier : importer}>
+          {appareilPhoto ? <Camera size={20} /> : <Upload size={20} />} {appareilPhoto ? 'Photographier ma carte grise' : 'Ajouter ma carte grise'}
+        </button>
+        <button className="bouton accueil-secondaire" onClick={() => void essayer()} disabled={demo}>
+          {demo ? <Loader2 size={18} className="tourne" /> : <Car size={18} />} Essayer avec une voiture de démo
         </button>
       </div>
-    </div>
+      <div className="accueil-liens">
+        <button className="lien" onClick={importer}>{appareilPhoto ? 'Choisir une photo ou un PDF' : 'Choisir des fichiers'}</button>
+        {!appareilPhoto && <button className="lien" onClick={importerDossier}>Choisir un dossier</button>}
+        <BoutonRestaurer />
+      </div>
+      <p className="accueil-confiance"><span aria-hidden="true">🔒</span> Tout reste sur {APPAREIL}. Rien n’est envoyé.</p>
+    </main>
   );
 }
 
@@ -400,7 +423,7 @@ export function App() {
       <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
-          <Accueil importer={choisirFichiers} importerDossier={choisirDossier} />
+          <Accueil photographier={photographier} importer={choisirFichiers} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
           {attente > 0 && <div style={{ textAlign: 'center' }}><button className="bouton" onClick={() => aller('validation')}><Inbox size={14} /> {attente} document{attente > 1 ? 's' : ''} en attente</button></div>}
         </>
       ) : (
