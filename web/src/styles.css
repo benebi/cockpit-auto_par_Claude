@@ -382,3 +382,4 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .carte.zone-danger { margin-top: 0; padding: 18px; }
 .bouton.danger-plein { background: var(--danger); border-color: var(--danger); color: #fff; }
 .bouton.danger-plein:disabled { opacity: .45; cursor: not-allowed; }
+.champ-etiquete { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--texte-2); }

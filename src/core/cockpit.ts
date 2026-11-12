@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { definition } from './catalogue.js';
 import { assertionsDe, estActive, identite, projeter, texteValeur, type Etat } from './etat.js';
 import { nouvelId, type Journal } from './journal.js';
-import type { Assertion, DocumentRecu, EntreeJournal, EtatLot, Methode, MotOcr, TypeDocument, Valeur } from './types.js';
+import type { Assertion, DocumentRecu, EntreeJournal, EtatLot, Methode, MotOcr, Nature, TypeDocument, Valeur } from './types.js';
 import { vueDernierCt, vueKilometrage } from './vues.js';
 import { classer } from '../extraction/classifier.js';
 import { extraire, extraireTexteLibre } from '../extraction/extracteurs.js';
@@ -452,6 +452,51 @@ export class Cockpit {
     if (centimes !== null) ajouter('annonce.prix', { type: 'montant', centimes, devise: 'EUR', categorie: 'achat' }, 'financier');
     if (km !== null) ajouter('annonce.kilometrage', { type: 'nombre', nombre: km, unite: 'km' }, 'technique');
     return lotId;
+  }
+
+  /**
+   * Déclaration structurée de l'utilisateur (achat, estimation de revente) : une note, un lot, des assertions confirmées.
+   * Chaque déclaration forme un lot annulable.
+   */
+  private declarer(vehiculeId: string, nom: string, texte: string, explication: string, faits: { predicat: string; valeur: Valeur; nature: Nature; dateEffet: string }[]): string {
+    if (!this.etat().vehicules.has(vehiculeId)) throw new Error('Véhicule inconnu.');
+    const maintenant = this.horloge().toISOString();
+    const note: DocumentRecu = {
+      id: nouvelId('note'), empreinte: createHash('sha256').update(`${nom}|${texte}|${maintenant}`).digest('hex'),
+      nomOriginal: nom, typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [texte], recuLe: maintenant,
+    };
+    this.journal.ajouter({ type: 'document', document: note });
+    const lotId = nouvelId('lot');
+    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: note.id, vehiculeId, etat: 'applique', explication, contradictions: [] } });
+    for (const f of faits) {
+      this.journal.ajouter({
+        type: 'assertion',
+        assertion: {
+          id: nouvelId('as'), lotId, vehiculeId, predicat: f.predicat, valeur: f.valeur, dateEffet: f.dateEffet, nature: f.nature, methode: 'humain',
+          confiance: 1, statut: 'confirmee', sensibilite: definition(f.predicat).sensibilite, preuve: { documentId: note.id, page: 1, extrait: texte, debut: 0, fin: texte.length }, enregistreeLe: maintenant,
+        },
+      });
+    }
+    return lotId;
+  }
+
+  /** Achat déclaré : prix, date et, si connu, kilométrage au compteur ce jour-là. */
+  declarerAchat(vehiculeId: string, centimes: number, date: string, km: number | null): string {
+    const texte = `Achat : ${(centimes / 100).toLocaleString('fr-FR')} € le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
+    return this.declarer(vehiculeId, 'achat', texte, "Prix d'achat déclaré par vous.", [
+      { predicat: 'achat.prix', valeur: { type: 'montant', centimes, devise: 'EUR', categorie: 'achat' }, nature: 'declaration_utilisateur', dateEffet: date },
+      { predicat: 'achat.date', valeur: { type: 'date', date }, nature: 'declaration_utilisateur', dateEffet: date },
+      ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' }, nature: 'declaration_utilisateur' as const, dateEffet: date }] : []),
+    ]);
+  }
+
+  /** Valeur de revente : toujours une estimation de l'utilisateur, jamais une cote. */
+  declarerRevente(vehiculeId: string, centimes: number): string {
+    const date = this.aujourdhui();
+    const texte = `Valeur de revente estimée : ${(centimes / 100).toLocaleString('fr-FR')} €`;
+    return this.declarer(vehiculeId, 'estimation', texte, 'Estimation de revente déclarée par vous.', [
+      { predicat: 'revente.estimation', valeur: { type: 'montant', centimes, devise: 'EUR' }, nature: 'estimation', dateEffet: date },
+    ]);
   }
 
   /** Lots et informations en attente d'une décision humaine. */

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BadgeCheck, CircleHelp, Plus, Receipt, Wallet } from 'lucide-react';
-import { api, dateFr, euros, type Depenses } from '../api';
+import { api, dateFr, euros, type Depenses, type Possession } from '../api';
 import { useApp } from '../contexte';
 import { BarresEmpilees, couleurCategorie, ORDRE_CATEGORIES, Repartition } from '../composants/graphiques';
 import { CarteBudget } from '../composants/CarteBudget';
+import { CartePossession } from '../composants/CartePossession';
 import { Vide } from '../composants/communs';
 
 const ORDRE = ORDRE_CATEGORIES;
@@ -49,6 +50,24 @@ function FormulairePaiement({ vehiculeId, montantInitial, fermer }: { vehiculeId
   );
 }
 
+function KpiPossession({ vehiculeId }: { vehiculeId: string }) {
+  const { version } = useApp();
+  const [p, setP] = useState<Possession | null>(null);
+  useEffect(() => {
+    api.possession(vehiculeId).then(setP).catch(() => setP(null));
+  }, [vehiculeId, version]);
+  return (
+    <div className="carte kpi">
+      <div className="etiquette">Coût total au kilomètre</div>
+      {p?.coutParKm != null ? (
+        <><div className="valeur">{p.coutParKm.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</div><div className="sous">achat, dépenses{p.revente ? ' et revente estimée' : ''}, depuis l'achat</div></>
+      ) : (
+        <><div className="valeur" style={{ fontSize: 16, marginTop: 6 }}>Incomplet</div><div className="sous">{p?.manque.length ? `Il manque ${p.manque[0]}.` : 'Kilométrage insuffisant depuis l’achat.'}</div></>
+      )}
+    </div>
+  );
+}
+
 export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
   const { version, ouvrirDocument } = useApp();
   const [d, setD] = useState<Depenses | null>(null);
@@ -72,11 +91,12 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
       <div className="grille g4">
         <div className="carte kpi"><div className="etiquette">Total connu</div><div className="valeur">{euros(d.totalCentimes, 0)}</div><div className="sous">factures, énergie et dépenses déclarées</div></div>
         <div className="carte kpi"><div className="etiquette">Factures payées (prouvé)</div><div className="valeur">{euros(confirmees, 0)}</div><div className="sous">sur {euros(totalFactures, 0)} facturés</div></div>
-        <div className="carte kpi"><div className="etiquette">Coût au kilomètre (12 mois)</div><div className="valeur">{d.coutParKm !== null ? `${d.coutParKm.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €` : '—'}</div><div className="sous">{d.distance ? `dépenses connues sur ${d.distance.toLocaleString('fr-FR')} km parcourus` : 'Kilométrage insuffisant'}</div></div>
-        <div className="carte kpi"><div className="etiquette">Coût total de possession</div><div className="valeur" style={{ fontSize: 16, marginTop: 6 }}>Incomplet</div><div className="sous">Il manque le prix d'achat et la décote : à venir.</div></div>
+        <div className="carte kpi"><div className="etiquette">Coût au kilomètre (12 mois)</div><div className="valeur">{d.coutParKm !== null ? `${d.coutParKm.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : '—'}</div><div className="sous">{d.distance ? `dépenses connues sur ${d.distance.toLocaleString('fr-FR')} km parcourus` : 'Kilométrage insuffisant'}</div></div>
+        <KpiPossession vehiculeId={vehiculeId} />
       </div>
 
       <CarteBudget vehiculeId={vehiculeId} />
+      <CartePossession vehiculeId={vehiculeId} />
 
       <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)' }}>
         <div className="carte">

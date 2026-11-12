@@ -4,7 +4,11 @@ export const SERIES = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'va
 
 /** Ordre fixe des catégories de dépense : une catégorie garde sa couleur sur toutes les pages. */
 export const ORDRE_CATEGORIES = ['entretien', 'energie', 'assurance', 'taxes', 'peage_stationnement', 'accessoires', 'lavage', 'achat', 'autre'];
-export const couleurCategorie = (c: string) => SERIES[ORDRE_CATEGORIES.indexOf(c) % SERIES.length] ?? 'var(--serie-7)';
+/** Au-delà de la palette, une catégorie prend le gris neutre (« autres ») : jamais une teinte réutilisée. */
+export const couleurCategorie = (c: string) => {
+  const i = ORDRE_CATEGORIES.indexOf(c);
+  return i >= 0 && i < SERIES.length ? SERIES[i]! : 'var(--texte-3)';
+};
 
 function pasLisible(max: number): number {
   if (max <= 0) return 1;

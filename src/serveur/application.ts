@@ -17,6 +17,7 @@ import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueAssurance } from '../core/assurance.js';
 import { vueBudget } from '../core/budget.js';
+import { vuePossession } from '../core/possession.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { creerSauvegarde, restaurerSauvegarde, SauvegardeInvalide } from '../sauvegarde.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
@@ -112,6 +113,30 @@ export class Application {
       usage: usageDe(etat, vehiculeId),
       assurance: this.pack.regles.assurance ? vueAssurance(etat, vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.assurance) : null,
     };
+  }
+
+  possession(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    return vuePossession(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui());
+  }
+
+  private lireEuros(brut: string): number {
+    const centimes = Math.round(Number(brut.replace(/[\s€]/g, '').replace(',', '.')) * 100);
+    if (!Number.isFinite(centimes) || centimes <= 0 || centimes > 10_000_000_00) throw new ErreurUtilisateur('Montant invalide.');
+    return centimes;
+  }
+
+  declarerAchat(vehiculeId: string, prix: string, date: string, km: string) {
+    this.verifierVehicule(vehiculeId);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > this.cockpit.aujourdhui()) throw new ErreurUtilisateur("Date d'achat invalide.");
+    const kilometres = km.trim() ? Number(km.replace(/\D/g, '')) : null;
+    if (kilometres !== null && !(kilometres >= 0 && kilometres < 2_000_000)) throw new ErreurUtilisateur('Kilométrage invalide.');
+    return this.cockpit.declarerAchat(vehiculeId, this.lireEuros(prix), date, kilometres);
+  }
+
+  declarerRevente(vehiculeId: string, prix: string) {
+    this.verifierVehicule(vehiculeId);
+    return this.cockpit.declarerRevente(vehiculeId, this.lireEuros(prix));
   }
 
   budget(vehiculeId: string) {

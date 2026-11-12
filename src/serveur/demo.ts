@@ -122,6 +122,8 @@ Total TTC : 289,00 €`);
   }
   importer('pleins-308.csv', pleins.join('\n'), v1);
 
+  app.cockpit.declarerAchat(v1, 1_450_000, '2022-09-14', 41_200);
+  app.cockpit.declarerRevente(v1, 1_150_000);
   app.cockpit.noter(`assurance annuelle 486 € le ${fr('2026-01-05')}`, v1);
   importer('attestation-assurance-308.txt', `ATTESTATION D'ASSURANCE (document fictif de démonstration)
 Assureur : MUTUELLE EXEMPLE

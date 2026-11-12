@@ -14,6 +14,8 @@ const CATEGORIES: [RegExp, CategorieCout][] = [
   [/lavage|nettoyage/, 'lavage'],
   [/accessoire|tapis|chaine|coffre de toit|porte.?velo|dashcam/, 'accessoires'],
   [/entretien|vidange|garage|reparation|pneu|revision/, 'entretien'],
+  // En dernier : « achat pneus » reste de l'entretien, « achat 9 500 € » est le prix du véhicule.
+  [/\bachat\b|achete|prix d.achat/, 'achat'],
 ];
 
 const VECTEURS: [RegExp, string][] = [
