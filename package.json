@@ -11,19 +11,33 @@
     "cockpit": "./bin/cockpit.mjs"
   },
   "scripts": {
+    "app": "npm run build:web && npm run serveur",
+    "serveur": "node --disable-warning=ExperimentalWarning --import tsx src/serveur/index.ts",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build:web": "vite build --config web/vite.config.ts",
     "cockpit": "node --disable-warning=ExperimentalWarning --import tsx src/cli.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
+    "check": "npm run typecheck && npm test && npm run build:web"
   },
   "license": "UNLICENSED",
   "dependencies": {
-    "pdfjs-dist": "^5.4.296"
+    "@tesseract.js-data/fra": "^1.0.0",
+    "fflate": "^0.8.3",
+    "pdfjs-dist": "^5.4.296",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.18.13",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "lucide-react": "^1.72.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
+    "vite": "^7.3.8",
     "vitest": "^3.2.4"
   }
 }

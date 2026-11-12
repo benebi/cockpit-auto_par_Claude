@@ -127,13 +127,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
         nature: 'regle_officielle', source: R.contre_visite.source, echeance: limite, joursRestants: restants, effort: 3,
       });
     }
-    const prochain = ajouterMois(ct.date, 12 * R.ct_periodique.periodiciteAns);
+    const prochain = ajouterMois(ct.dateControlePeriodique, 12 * R.ct_periodique.periodiciteAns);
     const restants = jours(aujourdhui, prochain);
     echeances.push({ libelle: 'Prochain contrôle technique', date: prochain, joursRestants: restants });
     if (restants <= R.ct_periodique.rappelJoursAvant) {
       actions.push({
         id: 'ct-periodique', titre: `Faire le contrôle technique avant le ${dateFr(prochain)}`,
-        pourquoi: `Dernier contrôle connu le ${dateFr(ct.date)} ; périodicité de ${R.ct_periodique.periodiciteAns} ans.`,
+        pourquoi: `Dernier contrôle périodique connu le ${dateFr(ct.dateControlePeriodique)} ; périodicité de ${R.ct_periodique.periodiciteAns} ans.`,
         fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
         source: R.ct_periodique.source, echeance: prochain, joursRestants: restants, effort: 3,
       });
@@ -193,6 +193,17 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       id: 'recommandations', titre: `${recos.length} recommandation${recos.length > 1 ? 's' : ''} d'atelier à examiner`,
       pourquoi: recos.map((r) => texteValeur(r)).join(' ; '), fermeture: 'Une facture de réalisation ou votre décision de ne pas la suivre.',
       gravite: 'confort', nature: 'recommandation_constructeur', effort: 2,
+    });
+  }
+
+  // Symptômes déclarés : rappelés tels quels pour le prochain passage chez un professionnel, sans interprétation.
+  const derniereFacture = assertionsDe(etat, vehiculeId, 'cout.facture').map((a) => a.dateEffet ?? '').sort().at(-1) ?? '';
+  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture);
+  if (symptomes.length) {
+    actions.push({
+      id: 'symptomes', titre: `Signaler ${symptomes.length > 1 ? `${symptomes.length} observations` : 'votre observation'} à un professionnel`,
+      pourquoi: `${symptomes.map((s) => `« ${texteValeur(s)} » (${dateFr(s.dateEffet ?? '')})`).join(' ; ')}. L'application ne pose aucun diagnostic, seul un professionnel peut établir une cause.`,
+      fermeture: 'Une facture ou un compte rendu postérieur à l’observation.', gravite: 'confort', nature: 'observation_utilisateur', effort: 2,
     });
   }
 

@@ -33,10 +33,23 @@ export type Sensibilite = 'identite' | 'financier' | 'identifiant_vehicule' | 'a
 export type Valeur =
   | { type: 'texte'; texte: string }
   | { type: 'nombre'; nombre: number; unite: string }
-  | { type: 'montant'; centimes: number; devise: string }
+  | { type: 'montant'; centimes: number; devise: string; categorie?: CategorieCout }
   | { type: 'date'; date: string } // AAAA-MM-JJ
   | { type: 'defaut_ct'; code: string; libelle: string; gravite: 'mineure' | 'majeure' | 'critique' }
-  | { type: 'operation'; libelle: string };
+  | { type: 'operation'; libelle: string }
+  | {
+      type: 'plein';
+      /** essence, gazole, gpl, gnv, e85, electricite, hydrogene… */
+      vecteur: string;
+      quantite: number;
+      unite: 'L' | 'kWh' | 'kg';
+      centimes: number | null;
+      /** Plein complet (ou charge à 100 %) : nécessaire au calcul plein-à-plein. */
+      complet: boolean;
+      lieu?: 'domicile' | 'travail' | 'public' | 'station';
+    };
+
+export type CategorieCout = 'entretien' | 'energie' | 'assurance' | 'taxes' | 'peage_stationnement' | 'accessoires' | 'lavage' | 'achat' | 'autre';
 
 /** Zone de preuve : un extrait exact du document source. */
 export interface Preuve {
@@ -69,7 +82,17 @@ export interface Assertion {
   enregistreeLe: string;
 }
 
-export type TypeDocument = 'carte_grise' | 'facture' | 'devis' | 'pv_ct' | 'texte_libre' | 'inconnu';
+export type TypeDocument = 'carte_grise' | 'facture' | 'devis' | 'pv_ct' | 'ticket_energie' | 'releve_csv' | 'texte_libre' | 'inconnu';
+
+/** Mot reconnu par OCR avec sa position dans l'image et dans le texte de la page. */
+export interface MotOcr {
+  debut: number;
+  fin: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 
 export interface DocumentRecu {
   id: string;
@@ -80,6 +103,12 @@ export interface DocumentRecu {
   type: TypeDocument;
   confianceType: number;
   pages: string[];
+  /** Positions des mots par page, pour surligner une preuve sur une photo ou un scan. */
+  mots?: MotOcr[][];
+  /** Confiance moyenne de l'OCR (0–1), absente pour un texte lu directement. */
+  confianceOcr?: number;
+  /** Extension du fichier original dans le coffre. */
+  extension?: string;
   recuLe: string;
 }
 

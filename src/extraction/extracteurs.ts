@@ -1,4 +1,5 @@
 import type { TypeDocument } from '../core/types.js';
+import { extraireCsvEnergie, extraireLangageNaturel } from './langage.js';
 import {
   chercher,
   chercherTout,
@@ -85,6 +86,7 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
   for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
     const ligne = (t.groupes[0] ?? '').trim();
     if (!MOTS_OPERATIONS.test(ligne)) continue;
+    if (/^(garage|atelier|centre auto|carrosserie)\b/i.test(ligne)) continue;
     if (/^(recommandation|[àa] pr[ée]voir|conseil)/i.test(ligne) && predicat === 'operation.realisee') continue;
     const libelle = ligne.replace(/\s+\d[\d\s .]*,\d{2}\s*(€|eur)?.*$/i, '').trim();
     if (libelle.length < 4) continue;
@@ -129,6 +131,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (d && dateCt) faits.push(fait('ct.date', { type: 'date', date: dateCt }, d, 0.95, dateCt));
   faits.push(...identifiants(pages, dateCt));
   faits.push(...kilometrage(pages, dateCt));
+  const cv = chercher(pages, /proc[eè]s[- ]verbal de contre[- ]visite|nature du contr[ôo]le\s*:\s*contre[- ]visite/i);
+  if (cv) faits.push(fait('ct.nature', { type: 'texte', texte: 'contre_visite' }, cv, 0.95, dateCt));
   const centre = chercher(pages, /(?:^|\n)[ \t]*centre\s*(?:de\s+contr[ôo]le)?\s*[:.]\s*([^\n]+)/i);
   if (centre?.groupes[0]) faits.push(fait('ct.centre', { type: 'texte', texte: centre.groupes[0].trim() }, centre, 0.8, dateCt));
 
@@ -176,30 +180,29 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   return faits;
 }
 
-/** Saisie en langage naturel : « 87 452 km », « vibration au freinage ». */
+/** Saisie en langage naturel : voir langage.ts. */
 export function extraireTexteLibre(texte: string, aujourdhui: string): FaitExtrait[] {
-  const km = texte.match(/(\d{1,3}(?:[\s .]\d{3})+|\d{3,7})\s*km\b/i);
-  const kmVal = lireEntier(km?.[1]);
-  if (km && kmVal !== null) {
-    const debut = km.index ?? 0;
-    return [{
-      predicat: 'odometre.releve',
-      valeur: { type: 'nombre', nombre: kmVal, unite: 'km' },
-      dateEffet: aujourdhui,
-      nature: 'declaration_utilisateur',
-      confiance: 0.9,
-      preuve: { page: 1, extrait: km[0], debut, fin: debut + km[0].length },
-    }];
-  }
-  // Un symptôme reste une observation : aucune cause n'est déduite.
-  return [{
-    predicat: 'observation.symptome',
-    valeur: { type: 'texte', texte: texte.trim() },
-    dateEffet: aujourdhui,
-    nature: 'declaration_utilisateur',
-    confiance: 1,
-    preuve: { page: 1, extrait: texte.trim(), debut: 0, fin: texte.length },
-  }];
+  return extraireLangageNaturel(texte, aujourdhui);
+}
+
+/** Ticket de station ou reçu de recharge. */
+function extraireTicketEnergie(pages: string[]): FaitExtrait[] {
+  const faits: FaitExtrait[] = [];
+  const d = chercher(pages, /(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/);
+  const date = lireDate(d?.groupes[0]);
+  const kwh = chercher(pages, /(\d+(?:[.,]\d+)?)\s*kwh\b/i);
+  const litres = chercher(pages, /(?:volume|quantit[ée])?\s*[:.]?\s*(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/i);
+  const total = chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i);
+  const q = kwh ?? litres;
+  if (!q?.groupes[0]) return faits;
+  const quantite = Number(q.groupes[0].replace(',', '.'));
+  const texte = pages.join('\n').toLowerCase();
+  const vecteur = kwh ? 'electricite' : /gazole|diesel|b7/.test(texte) ? 'gazole' : /e85/.test(texte) ? 'e85' : /gpl/.test(texte) ? 'gpl' : /sp95|sp98|e10|sans plomb/.test(texte) ? 'essence' : 'carburant';
+  faits.push({
+    predicat: 'energie.plein', dateEffet: date, nature: 'releve', confiance: date ? 0.88 : 0.6, preuve: preuveDe(q),
+    valeur: { type: 'plein', vecteur, quantite, unite: kwh ? 'kWh' : 'L', centimes: lireMontant(total?.groupes[0]), complet: !kwh, lieu: kwh ? 'public' : 'station' },
+  });
+  return faits;
 }
 
 export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
@@ -212,6 +215,10 @@ export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
       return extraireFactureOuDevis(pages, true);
     case 'pv_ct':
       return extrairePvCt(pages);
+    case 'ticket_energie':
+      return extraireTicketEnergie(pages);
+    case 'releve_csv':
+      return extraireCsvEnergie(pages.join('\n'));
     default:
       return [];
   }

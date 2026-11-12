@@ -105,6 +105,18 @@ export interface Identite {
   [predicat: string]: { valeur: string; assertion: Assertion; contradictoire: boolean } | undefined;
 }
 
+export const LIBELLES_CATEGORIES: Record<string, string> = {
+  entretien: 'Entretien et réparations',
+  energie: 'Énergie',
+  assurance: 'Assurance',
+  taxes: 'Taxes et administratif',
+  peage_stationnement: 'Péages et stationnement',
+  accessoires: 'Accessoires',
+  lavage: 'Lavage',
+  achat: 'Achat',
+  autre: 'Autres',
+};
+
 const RESULTATS_CT: Record<string, string> = {
   favorable: 'Favorable',
   defavorable_majeure: 'Défavorable (contre-visite)',
@@ -114,6 +126,7 @@ const RESULTATS_CT: Record<string, string> = {
 export const texteValeur = (a: Assertion): string => {
   const v = a.valeur;
   if (a.predicat === 'ct.resultat' && v.type === 'texte') return `Résultat : ${RESULTATS_CT[v.texte] ?? v.texte}`;
+  if (a.predicat === 'ct.nature' && v.type === 'texte') return v.texte === 'contre_visite' ? 'Contre-visite' : 'Contrôle périodique';
   if (a.predicat === 'ct.defaut_clos' && v.type === 'texte') return `Défaillance ${v.texte.split(':').at(-1)} réparée`;
   if (a.predicat === 'ct.date_limite_contre_visite' && v.type === 'date') return `Contre-visite avant le ${v.date.split('-').reverse().join('/')}`;
   switch (v.type) {
@@ -122,13 +135,18 @@ export const texteValeur = (a: Assertion): string => {
     case 'nombre':
       return `${v.nombre.toLocaleString('fr-FR')} ${v.unite}`;
     case 'montant':
-      return `${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} ${v.devise === 'EUR' ? '€' : v.devise}`;
+      return `${v.categorie && a.predicat === 'cout.depense' ? `${LIBELLES_CATEGORIES[v.categorie]} · ` : ''}${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} ${v.devise === 'EUR' ? '€' : v.devise}`;
     case 'date':
       return v.date.split('-').reverse().join('/');
     case 'defaut_ct':
       return `${v.code} ${v.libelle} (${v.gravite})`;
     case 'operation':
       return v.libelle;
+    case 'plein': {
+      const q = `${v.quantite.toLocaleString('fr-FR')} ${v.unite} ${v.vecteur === 'electricite' ? "d'électricité" : v.vecteur}`;
+      const prix = v.centimes !== null ? ` · ${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €` : '';
+      return `${v.unite === 'kWh' ? 'Recharge' : v.complet ? 'Plein' : 'Appoint'} ${q}${prix}`;
+    }
   }
 };
 

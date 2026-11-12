@@ -38,11 +38,14 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'recommandation.atelier': { libelle: 'Recommandation atelier', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
   'ct.date': { libelle: 'Date du contrôle technique', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   'ct.resultat': { libelle: 'Résultat du contrôle technique', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
+  'ct.nature': { libelle: 'Nature du contrôle', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   'ct.centre': { libelle: 'Centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
   'ct.defaut': { libelle: 'Défaillance constatée', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
   'ct.date_limite_contre_visite': { libelle: 'Date limite de contre-visite', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   // Une facture peut proposer la clôture d'un défaut, jamais la déclarer seule.
   'ct.defaut_clos': { libelle: 'Défaillance réparée', sensibilite: 'technique', seuilAuto: 1, jamaisAuto: true, cardinalite: 'multiple' },
+  'energie.plein': { libelle: 'Plein ou recharge', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
+  'cout.depense': { libelle: 'Dépense', sensibilite: 'financier', seuilAuto: 0.85, cardinalite: 'multiple' },
   'observation.symptome': { libelle: 'Symptôme observé', sensibilite: 'technique', seuilAuto: 0.5, cardinalite: 'multiple' },
 };
 

@@ -1,13 +1,45 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import type { Methode } from '../core/types.js';
+import type { Methode, MotOcr } from '../core/types.js';
+import { ocr } from './ocr.js';
 
 export interface FichierLu {
   octets: Uint8Array;
   typeMime: string;
   pages: string[];
   methode: Methode;
+  mots?: MotOcr[][];
+  confianceOcr?: number;
+}
+
+const MIME: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+
+/** Lit un fichier déjà en mémoire (import depuis l'interface). */
+export async function lireOctets(nom: string, octets: Uint8Array, cacheOcr: string): Promise<FichierLu> {
+  const ext = path.extname(nom).toLowerCase();
+  if (ext === '.pdf') {
+    const pages = await lirePdf(octets);
+    if (!pages.join('').trim()) {
+      throw new FormatNonPrisEnCharge('PDF sans texte (scan) : convertissez ses pages en images pour la reconnaissance optique.', 'pdf_sans_texte');
+    }
+    return { octets, typeMime: 'application/pdf', pages, methode: 'texte_pdf' };
+  }
+  if (ext === '.txt' || ext === '.csv') {
+    return { octets, typeMime: ext === '.csv' ? 'text/csv' : 'text/plain', pages: new TextDecoder().decode(octets).split('\f'), methode: 'texte_pdf' };
+  }
+  if (MIME[ext]) {
+    const page = await ocr(octets, cacheOcr);
+    return { octets, typeMime: MIME[ext]!, pages: [page.texte], mots: [page.mots], confianceOcr: page.confiance, methode: 'ocr' };
+  }
+  throw new FormatNonPrisEnCharge(`Format non pris en charge : ${ext || 'sans extension'} (formats acceptés : PDF, JPG, PNG, WEBP, TXT, CSV).`);
+}
+
+/** Plusieurs images formant un seul document (scan multipage, pages d'un PDF scanné). */
+export async function lirePagesImages(images: Uint8Array[], cacheOcr: string): Promise<{ pages: string[]; mots: MotOcr[][]; confianceOcr: number }> {
+  const res = [];
+  for (const img of images) res.push(await ocr(img, cacheOcr));
+  return { pages: res.map((r) => r.texte), mots: res.map((r) => r.mots), confianceOcr: res.reduce((s, r) => s + r.confiance, 0) / Math.max(1, res.length) };
 }
 
 /** Texte d'un PDF page par page, en conservant les retours à la ligne. */
@@ -28,23 +60,12 @@ async function lirePdf(octets: Uint8Array): Promise<string[]> {
   return pages;
 }
 
-export class FormatNonPrisEnCharge extends Error {}
+export class FormatNonPrisEnCharge extends Error {
+  constructor(message: string, readonly code = 'format') {
+    super(message);
+  }
+}
 
-export async function lireFichier(chemin: string): Promise<FichierLu> {
-  const octets = new Uint8Array(readFileSync(chemin));
-  const ext = path.extname(chemin).toLowerCase();
-  if (ext === '.pdf') {
-    const pages = await lirePdf(octets);
-    if (!pages.join('').trim()) {
-      throw new FormatNonPrisEnCharge('PDF sans texte (scan) : la reconnaissance optique (OCR) arrive dans une prochaine étape.');
-    }
-    return { octets, typeMime: 'application/pdf', pages, methode: 'texte_pdf' };
-  }
-  if (ext === '.txt') {
-    return { octets, typeMime: 'text/plain', pages: new TextDecoder().decode(octets).split('\f'), methode: 'texte_pdf' };
-  }
-  if (['.jpg', '.jpeg', '.png', '.heic', '.webp'].includes(ext)) {
-    throw new FormatNonPrisEnCharge('Photo : la reconnaissance optique (OCR) arrive dans une prochaine étape.');
-  }
-  throw new FormatNonPrisEnCharge(`Format non pris en charge : ${ext || 'sans extension'}.`);
+export async function lireFichier(chemin: string, cacheOcr = path.join(process.cwd(), '.cockpit-data', 'ocr')): Promise<FichierLu> {
+  return lireOctets(path.basename(chemin), new Uint8Array(readFileSync(chemin)), cacheOcr);
 }

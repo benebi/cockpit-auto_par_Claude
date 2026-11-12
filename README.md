@@ -4,12 +4,16 @@ Nom interne du projet. L'application construit la mémoire fiable et prouvée d'
 
 Document d'architecture : [Cockpit automobile — Architecture et plan MVP](https://claude.ai/artifact/1bF3BcgP6BLFowvERb9kpN).
 
-## État : phase 1, prototype local
+## État : phase 2, application locale avec interface
 
-Tout tourne sur l'ordinateur, sans compte, sans serveur et sans API payante.
+Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'écoute que `127.0.0.1`.
 
-- **Documents reconnus** : carte grise française, facture d'atelier, devis, procès-verbal de contrôle technique (PDF contenant du texte ou fichier `.txt`), saisie libre (« 87 452 km », « vibration au freinage »).
-- **Pas encore** : photos et scans (OCR), dictée, e-mail, interface graphique, pays autres que la France.
+- **Documents reconnus** : carte grise française, facture d'atelier, devis, procès-verbal de contrôle technique et de contre-visite, ticket de carburant ou de recharge, relevé CSV de pleins. PDF texte, PDF scanné, photo (JPEG, PNG, WebP) ou `.txt`.
+- **Lecture optique locale** (Tesseract, français) : chaque information lue sur une photo est encadrée sur l'image d'origine, et sa confiance est réduite selon la qualité de lecture.
+- **Saisie en langage naturel**, au clavier ou en dictée du navigateur : « plein 42 L 76,50 € à 88 500 km », « péage 23,40 € », « 91 200 km », « bruit à l'avant en tournant » (gardé comme observation, jamais diagnostiqué).
+- **Cinq espaces** : Cockpit (action prioritaire expliquée, échéances, kilométrage, KPI), Historique (frise filtrable, chaque fait ouvre sa preuve surlignée), Coûts (par catégorie et par année, paiements confirmés distincts des « acquittée »), Énergie (consommation plein-à-plein, prix), Dossier (export ZIP complet ou vendeur).
+- **Validation** : file des documents et informations en attente, rattachement à un véhicule, annulation d'un document en un clic.
+- **Pas encore** : pays autres que la France, rappels par notification, dossier d'achat d'occasion, démarches administratives.
 
 ## Démarrer
 
@@ -17,15 +21,23 @@ Node.js 22.13 ou plus récent.
 
 ```sh
 npm install
+npm run app
+```
+
+Ouvrez ensuite http://localhost:4317. Sur l'écran d'accueil, « Essayer avec des données de démonstration » charge deux véhicules fictifs (une Peugeot 308 diesel et une Renault Zoé électrique). Vous pouvez aussi glisser vos propres documents n'importe où dans la fenêtre.
+
+Les données sont écrites dans `./.cockpit-data` (option `--donnees <dossier>` ou variable `COCKPIT_DONNEES`) : `journal.db` (SQLite) et `coffre/` (originaux nommés par leur empreinte SHA-256). Pour repartir de zéro, supprimez ce dossier.
+
+Développement de l'interface avec rechargement à chaud : `npm run serveur` dans un terminal, `npm run dev:web` dans un autre.
+
+La ligne de commande de la phase 1 reste disponible :
+
+```sh
 npm run cockpit -- importer ~/Documents/voiture/*.pdf
-npm run cockpit -- confirmer-vehicule <id affiché>
 npm run cockpit -- cockpit
-npm run cockpit -- historique
 npm run cockpit -- exporter ~/Bureau/dossier-vendeur --vendeur
 npm run cockpit -- aide
 ```
-
-Les données sont écrites dans `./.cockpit-data` (option `--donnees <dossier>`) : `journal.db` (SQLite) et `coffre/` (originaux nommés par leur empreinte SHA-256).
 
 ## Principes appliqués dans le code
 
@@ -48,7 +60,7 @@ Les règles du pack France portent `aVerifier: true` : leurs références doiven
 ## Vérifier
 
 ```sh
-npm run check   # typecheck + tests
+npm run check   # typecheck (serveur et interface), tests, build de l'interface
 ```
 
 Les documents de `tests/fixtures/` sont fictifs.

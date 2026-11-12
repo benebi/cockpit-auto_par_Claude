@@ -1,0 +1,264 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { CATALOGUE, definition } from '../core/catalogue.js';
+import { Cockpit, type ResultatImport } from '../core/cockpit.js';
+import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } from '../core/etat.js';
+import { JournalSqlite } from '../core/journal.js';
+import type { Assertion, Valeur } from '../core/types.js';
+import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
+import { exporterZip, type ModeExport } from '../export.js';
+import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
+import { masquerVin } from '../extraction/outils.js';
+import { calculerCockpit, chargerPack } from '../rules/moteur.js';
+
+/**
+ * Façade applicative utilisée par le serveur local : elle relie le noyau, le coffre
+ * des originaux et les vues, et ne renvoie que des données prêtes à afficher.
+ */
+export class Application {
+  readonly cockpit: Cockpit;
+  readonly journal: JournalSqlite;
+  readonly coffre: string;
+  readonly cacheOcr: string;
+  private pack = chargerPack();
+
+  constructor(readonly racine: string, horloge: () => Date = () => new Date()) {
+    mkdirSync(racine, { recursive: true });
+    this.coffre = path.join(racine, 'coffre');
+    this.cacheOcr = path.join(racine, 'ocr');
+    mkdirSync(this.coffre, { recursive: true });
+    this.journal = new JournalSqlite(path.join(racine, 'journal.db'), horloge);
+    this.cockpit = new Cockpit(this.journal, horloge);
+  }
+
+  fermer() {
+    this.journal.fermer();
+  }
+
+  private ranger(octets: Uint8Array, nom: string) {
+    const empreinte = createHash('sha256').update(octets).digest('hex');
+    const dest = path.join(this.coffre, `${empreinte}${path.extname(nom).toLowerCase()}`);
+    if (!existsSync(dest)) writeFileSync(dest, octets);
+  }
+
+  /** Import d'un fichier depuis l'interface (PDF texte, photo, TXT, CSV). */
+  async importer(nom: string, octets: Uint8Array, vehiculeSuggere?: string): Promise<ResultatImport> {
+    const lu = await lireOctets(nom, octets, this.cacheOcr);
+    const r = this.cockpit.importerDocument({ nom, typeMime: lu.typeMime, octets, pages: lu.pages, methode: lu.methode, ...(vehiculeSuggere ? { vehiculeSuggere } : {}), ...(lu.mots ? { mots: lu.mots } : {}), ...(lu.confianceOcr !== undefined ? { confianceOcr: lu.confianceOcr } : {}) });
+    if (!r.doublon) this.ranger(octets, nom);
+    return r;
+  }
+
+  /** Document formé de plusieurs images (scan multipage, PDF scanné rendu en images par l'interface). */
+  async importerPages(nom: string, original: Uint8Array | null, images: Uint8Array[]): Promise<ResultatImport> {
+    const lu = await lirePagesImages(images, this.cacheOcr);
+    const octets = original ?? new Uint8Array(Buffer.concat(images.map((i) => Buffer.from(i))));
+    const r = this.cockpit.importerDocument({ nom, typeMime: original ? 'application/pdf' : 'image/*', octets, pages: lu.pages, methode: 'ocr', mots: lu.mots, confianceOcr: lu.confianceOcr });
+    if (!r.doublon) {
+      if (original) this.ranger(original, nom);
+      // Les pages rendues sont gardées pour afficher les preuves surlignées.
+      const doc = this.cockpit.etat().documents.get(r.documentId);
+      images.forEach((img, i) => doc && writeFileSync(path.join(this.coffre, `${doc.empreinte}.page${i + 1}.png`), img));
+    }
+    return r;
+  }
+
+  vehicules() {
+    const etat = this.cockpit.etat();
+    return [...etat.vehicules.values()].map((v) => {
+      const id = identite(etat, v.id, true);
+      const vin = id['vehicule.vin']?.valeur;
+      return {
+        id: v.id,
+        confirme: v.confirme,
+        marque: id['vehicule.marque']?.valeur ?? null,
+        modele: id['vehicule.modele']?.valeur ?? null,
+        plaque: id['vehicule.plaque']?.valeur ?? null,
+        vin: vin ? masquerVin(vin) : null,
+        energie: id['vehicule.energie']?.valeur ?? null,
+        premiereImmatriculation: id['vehicule.date_premiere_immatriculation']?.valeur ?? null,
+      };
+    });
+  }
+
+  tableauDeBord(vehiculeId: string) {
+    const etat = this.cockpit.etat();
+    const vue = calculerCockpit(etat, vehiculeId, this.cockpit.aujourdhui(), this.pack);
+    const dep = vueDepenses(etat, vehiculeId);
+    const ener = vueEnergie(etat, vehiculeId);
+    const ct = vueDernierCt(etat, vehiculeId);
+    return {
+      ...vue,
+      kilometrage: { ...vue.kilometrage, releves: vue.kilometrage.releves.map((r) => ({ date: r.date, km: r.km, nature: r.assertion.nature, assertionId: r.assertion.id })) },
+      depenses: { totalCentimes: dep.totalCentimes, coutParKm: dep.coutParKm, parCategorie: dep.parCategorie.map((c) => ({ ...c, libelle: LIBELLES_CATEGORIES[c.categorie] ?? c.categorie })) },
+      energie: { consommation: ener.consommation, coutParCentKm: ener.coutParCentKm, nbPleins: ener.pleins.length },
+      ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
+      enAttente: this.attente(vehiculeId).total,
+    };
+  }
+
+  private assertionVue(a: Assertion) {
+    const etat = this.cockpit.etat();
+    return {
+      id: a.id,
+      predicat: a.predicat,
+      libelle: CATALOGUE[a.predicat]?.libelle ?? a.predicat,
+      valeur: a.predicat === 'vehicule.vin' && a.valeur.type === 'texte' ? masquerVin(a.valeur.texte) : texteValeur(a),
+      type: a.valeur.type,
+      dateEffet: a.dateEffet,
+      nature: a.nature,
+      methode: a.methode,
+      confiance: a.confiance,
+      statut: a.statut,
+      active: estActive(etat, a),
+      sensibilite: a.sensibilite,
+      documentId: a.preuve?.documentId ?? null,
+      lotId: a.lotId,
+      vehiculeId: a.vehiculeId,
+      remplace: a.remplace ?? null,
+    };
+  }
+
+  historique(vehiculeId: string) {
+    const etat = this.cockpit.etat();
+    return chronologie(etat, vehiculeId).map((e) => {
+      const lot = etat.lots.get(e.lotId)!;
+      const doc = etat.documents.get(lot.documentId);
+      const assertions = [...etat.assertions.values()].filter((a) => a.lotId === e.lotId && a.statut !== 'retiree');
+      return {
+        ...e,
+        type: doc?.type ?? 'inconnu',
+        documentId: doc?.id ?? null,
+        nomDocument: doc?.nomOriginal ?? null,
+        explication: lot.explication,
+        contradictions: lot.contradictions,
+        assertions: assertions.filter((a) => a.statut !== 'corrigee').map((a) => this.assertionVue(a)),
+      };
+    });
+  }
+
+  depenses(vehiculeId: string) {
+    const etat = this.cockpit.etat();
+    const d = vueDepenses(etat, vehiculeId);
+    return { ...d, libelles: LIBELLES_CATEGORIES, energie: vueEnergie(etat, vehiculeId) };
+  }
+
+  kilometrage(vehiculeId: string) {
+    const k = vueKilometrage(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui());
+    return { ...k, releves: k.releves.map((r) => ({ date: r.date, km: r.km, nature: r.assertion.nature, assertionId: r.assertion.id })) };
+  }
+
+  dossier(vehiculeId: string) {
+    const etat = this.cockpit.etat();
+    const lots = [...etat.lots.values()].filter((l) => l.vehiculeId === vehiculeId);
+    const docs = new Map<string, { lotId: string; etat: string }>();
+    for (const l of lots) docs.set(l.documentId, { lotId: l.id, etat: l.etat });
+    return [...etat.documents.values()]
+      .filter((d) => docs.has(d.id) && !(d.type === 'texte_libre' && d.nomOriginal === 'saisie'))
+      .map((d) => ({
+        id: d.id, nom: d.nomOriginal, type: d.type, recuLe: d.recuLe, typeMime: d.typeMime, ocr: d.confianceOcr ?? null,
+        nbPages: d.pages.length, lotId: docs.get(d.id)!.lotId, etat: docs.get(d.id)!.etat,
+        nbInformations: assertionsDe(etat, vehiculeId).filter((a) => a.preuve?.documentId === d.id).length,
+        sensible: d.type === 'carte_grise',
+      }))
+      .sort((a, b) => b.recuLe.localeCompare(a.recuLe));
+  }
+
+  document(documentId: string) {
+    const etat = this.cockpit.etat();
+    const d = etat.documents.get(documentId);
+    if (!d) return null;
+    const fichiers = readdirSync(this.coffre).filter((f) => f.startsWith(d.empreinte));
+    const lot = [...etat.lots.values()].find((l) => l.documentId === documentId);
+    return {
+      id: d.id, nom: d.nomOriginal, type: d.type, typeMime: d.typeMime, recuLe: d.recuLe, confianceType: d.confianceType,
+      confianceOcr: d.confianceOcr ?? null, pages: d.pages, mots: d.mots ?? null,
+      images: d.mots ? d.pages.map((_, i) => fichiers.find((f) => f.endsWith(`.page${i + 1}.png`)) ?? (i === 0 ? fichiers.find((f) => /\.(jpe?g|png|webp)$/i.test(f)) : undefined) ?? null) : null,
+      original: fichiers.find((f) => !f.includes('.page')) ?? null,
+      lot: lot && { id: lot.id, etat: lot.etat, explication: lot.explication, contradictions: lot.contradictions, vehiculeId: lot.vehiculeId },
+      assertions: [...etat.assertions.values()].filter((a) => a.preuve?.documentId === documentId && a.statut !== 'retiree').map((a) => ({ ...this.assertionVue(a), preuve: a.preuve })),
+    };
+  }
+
+  fichierCoffre(nom: string): Buffer | null {
+    if (!/^[a-f0-9]{64}(\.page\d+\.png|\.[a-z0-9]{1,5})?$/.test(nom)) return null;
+    const chemin = path.join(this.coffre, nom);
+    return existsSync(chemin) ? readFileSync(chemin) : null;
+  }
+
+  attente(vehiculeId?: string) {
+    const etat = this.cockpit.etat();
+    const lots = [...etat.lots.values()]
+      .filter((l) => l.etat === 'en_attente' && (!vehiculeId || l.vehiculeId === vehiculeId || l.vehiculeId === null))
+      .map((l) => {
+        const doc = etat.documents.get(l.documentId);
+        return {
+          id: l.id, explication: l.explication, contradictions: l.contradictions, vehiculeId: l.vehiculeId, documentId: l.documentId,
+          nomDocument: doc?.nomOriginal ?? null, type: doc?.type ?? 'inconnu',
+          vehiculeAConfirmer: l.vehiculeId ? !etat.vehicules.get(l.vehiculeId)?.confirme : false,
+          assertions: [...etat.assertions.values()].filter((a) => a.lotId === l.id && a.statut !== 'retiree').map((a) => this.assertionVue(a)),
+        };
+      });
+    const assertions = [...etat.assertions.values()]
+      .filter((a) => a.statut === 'proposee' && etat.lots.get(a.lotId)?.etat === 'applique' && (!vehiculeId || a.vehiculeId === vehiculeId))
+      .map((a) => ({ ...this.assertionVue(a), extrait: a.preuve?.extrait ?? null }));
+    return { lots, assertions, total: lots.length + assertions.length };
+  }
+
+  journalVue(limite = 200) {
+    return this.journal.toutes().slice(-limite).reverse().map((e) => {
+      let resume = '';
+      switch (e.type) {
+        case 'document': resume = `Document reçu : ${e.document.nomOriginal} (${e.document.type})`; break;
+        case 'vehicule_cree': resume = `Véhicule proposé (${e.vehiculeId})`; break;
+        case 'vehicule_confirme': resume = `Identité confirmée (${e.vehiculeId})`; break;
+        case 'lot': resume = `${e.lot.etat === 'applique' ? 'Appliqué' : 'Mis en attente'} : ${e.lot.explication}`; break;
+        case 'lot_etat': resume = `${e.etat === 'annule' ? 'Annulation' : e.etat === 'applique' ? 'Application' : 'Mise en attente'} : ${e.motif}`; break;
+        case 'assertion': resume = `${definition(e.assertion.predicat).libelle} = ${e.assertion.predicat === 'vehicule.vin' && e.assertion.valeur.type === 'texte' ? masquerVin(e.assertion.valeur.texte) : texteValeur(e.assertion)} (${e.assertion.statut === 'auto_appliquee' ? 'automatique' : e.assertion.statut}, confiance ${e.assertion.confiance.toFixed(2)})`; break;
+        case 'assertion_statut': resume = `Statut → ${e.statut} : ${e.motif}`; break;
+      }
+      return { seq: e.seq, le: e.le, type: e.type, resume };
+    });
+  }
+
+  corriger(assertionId: string, brut: string) {
+    const a = this.cockpit.etat().assertions.get(assertionId);
+    if (!a) throw new ErreurUtilisateur('Information inconnue.');
+    let valeur: Valeur;
+    switch (a.valeur.type) {
+      case 'nombre': {
+        const n = Number(brut.replace(/[\s ]/g, '').replace(',', '.'));
+        if (!Number.isFinite(n)) throw new ErreurUtilisateur('Nombre attendu.');
+        valeur = { ...a.valeur, nombre: n };
+        break;
+      }
+      case 'montant': {
+        const n = Math.round(Number(brut.replace(/[\s €]/g, '').replace(',', '.')) * 100);
+        if (!Number.isFinite(n)) throw new ErreurUtilisateur('Montant attendu, par exemple 310,60.');
+        valeur = { ...a.valeur, centimes: n };
+        break;
+      }
+      case 'date': {
+        const m = brut.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/) ?? brut.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) throw new ErreurUtilisateur('Date attendue (JJ/MM/AAAA).');
+        valeur = { type: 'date', date: brut.includes('/') ? `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}` : brut };
+        break;
+      }
+      default:
+        valeur = { type: 'texte', texte: brut.trim() };
+    }
+    return this.cockpit.corriger(assertionId, valeur);
+  }
+
+  exportZip(vehiculeId: string, mode: ModeExport) {
+    return exporterZip(this.cockpit.etat(), vehiculeId, this.coffre, mode, this.cockpit.aujourdhui());
+  }
+
+  estVide() {
+    return this.journal.toutes().length === 0;
+  }
+}
+
+export class ErreurUtilisateur extends Error {}
+export { FormatNonPrisEnCharge };

@@ -1,0 +1,148 @@
+import { useState, type ReactNode } from 'react';
+
+export const SERIES = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)', 'var(--serie-5)', 'var(--serie-6)', 'var(--serie-7)'];
+
+function pasLisible(max: number): number {
+  if (max <= 0) return 1;
+  const brut = max / 4;
+  const p = 10 ** Math.floor(Math.log10(brut));
+  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((v) => v >= brut) ?? brut;
+}
+
+function Infobulle({ texte, x, y }: { texte: ReactNode; x: number; y: number }) {
+  return <div className="infobulle" style={{ left: x + 12, top: y - 34 }}>{texte}</div>;
+}
+
+/** Barres empilées par période (ex. dépenses par année et par catégorie). */
+export function BarresEmpilees({
+  periodes, series, valeurs, format, hauteur = 220,
+}: {
+  periodes: string[];
+  series: { cle: string; libelle: string; couleur: string }[];
+  valeurs: (periode: string, serie: string) => number;
+  format: (v: number) => string;
+  hauteur?: number;
+}) {
+  const [survol, setSurvol] = useState<{ texte: ReactNode; x: number; y: number } | null>(null);
+  const largeur = 640;
+  const marge = { g: 56, d: 8, h: 10, b: 26 };
+  const totaux = periodes.map((p) => series.reduce((s, x) => s + valeurs(p, x.cle), 0));
+  const pas = pasLisible(Math.max(...totaux, 0));
+  const max = Math.max(pas * Math.ceil(Math.max(...totaux, 0) / pas), pas);
+  const h = hauteur - marge.h - marge.b;
+  const bande = (largeur - marge.g - marge.d) / Math.max(periodes.length, 1);
+  const bw = Math.min(56, bande * 0.62);
+  const Y = (v: number) => marge.h + h - (v / max) * h;
+  const graduations = Array.from({ length: Math.round(max / pas) + 1 }, (_, i) => i * pas);
+  return (
+    <>
+      <svg className="graphique" viewBox={`0 0 ${largeur} ${hauteur}`} width="100%" role="img" aria-label="Graphique en barres empilées">
+        {graduations.map((g) => (
+          <g key={g}>
+            <line className="grille-axe" x1={marge.g} x2={largeur - marge.d} y1={Y(g)} y2={Y(g)} />
+            <text x={marge.g - 8} y={Y(g) + 4} textAnchor="end">{format(g)}</text>
+          </g>
+        ))}
+        {periodes.map((p, i) => {
+          let cumul = 0;
+          const x = marge.g + i * bande + (bande - bw) / 2;
+          return (
+            <g key={p}>
+              {series.map((s) => {
+                const v = valeurs(p, s.cle);
+                if (!v) return null;
+                const y0 = Y(cumul + v);
+                const rect = (
+                  <rect key={s.cle} x={x} y={y0} width={bw} height={Math.max(0, Y(cumul) - y0 - 1)} fill={s.couleur} rx={2}
+                    onMouseMove={(e) => setSurvol({ texte: <>{p} · {s.libelle} : <b>{format(v)}</b></>, x: e.clientX, y: e.clientY })}
+                    onMouseLeave={() => setSurvol(null)} />
+                );
+                cumul += v;
+                return rect;
+              })}
+              <text x={x + bw / 2} y={hauteur - 8} textAnchor="middle">{p}</text>
+            </g>
+          );
+        })}
+      </svg>
+      {survol && <Infobulle {...survol} />}
+    </>
+  );
+}
+
+/** Courbe avec points (ex. kilométrage, consommation). */
+export function Courbe({
+  points, format, formatX, hauteur = 200, couleur = 'var(--serie-1)', zero = false, pointsEstimes = [],
+}: {
+  points: { x: number; y: number; etiquette: string }[];
+  format: (v: number) => string;
+  formatX: (v: number) => string;
+  hauteur?: number;
+  couleur?: string;
+  zero?: boolean;
+  pointsEstimes?: { x: number; y: number; etiquette: string }[];
+}) {
+  const [survol, setSurvol] = useState<{ texte: ReactNode; x: number; y: number } | null>(null);
+  if (points.length === 0) return <div className="vide">Pas encore de données.</div>;
+  const largeur = 640;
+  const marge = { g: 64, d: 14, h: 12, b: 26 };
+  const tous = [...points, ...pointsEstimes];
+  const xs = tous.map((p) => p.x);
+  const ys = tous.map((p) => p.y);
+  const xmin = Math.min(...xs), xmax = Math.max(...xs) === xmin ? xmin + 1 : Math.max(...xs);
+  const brutMin = zero ? 0 : Math.min(...ys);
+  const brutMax = Math.max(...ys);
+  const pas = pasLisible(brutMax - brutMin || brutMax || 1);
+  const ymin = Math.floor(brutMin / pas) * pas;
+  const ymax = Math.max(Math.ceil(brutMax / pas) * pas, ymin + pas);
+  const X = (v: number) => marge.g + ((v - xmin) / (xmax - xmin)) * (largeur - marge.g - marge.d);
+  const Y = (v: number) => marge.h + (1 - (v - ymin) / (ymax - ymin)) * (hauteur - marge.h - marge.b);
+  const graduations = Array.from({ length: Math.round((ymax - ymin) / pas) + 1 }, (_, i) => ymin + i * pas);
+  const ticksX = Array.from({ length: 5 }, (_, i) => xmin + ((xmax - xmin) * i) / 4);
+  const chemin = points.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(' ');
+  const dernier = points.at(-1)!;
+  return (
+    <>
+      <svg className="graphique" viewBox={`0 0 ${largeur} ${hauteur}`} width="100%" role="img" aria-label="Courbe">
+        {graduations.map((g) => (
+          <g key={g}>
+            <line className="grille-axe" x1={marge.g} x2={largeur - marge.d} y1={Y(g)} y2={Y(g)} />
+            <text x={marge.g - 8} y={Y(g) + 4} textAnchor="end">{format(g)}</text>
+          </g>
+        ))}
+        {ticksX.map((t, i) => <text key={i} x={X(t)} y={hauteur - 8} textAnchor={i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}>{formatX(t)}</text>)}
+        <path d={chemin} fill="none" stroke={couleur} strokeWidth={2} strokeLinejoin="round" />
+        {pointsEstimes.map((p, i) => (
+          <g key={`e${i}`}>
+            <line x1={X(dernier.x)} y1={Y(dernier.y)} x2={X(p.x)} y2={Y(p.y)} stroke={couleur} strokeWidth={1.5} strokeDasharray="4 4" />
+            <circle cx={X(p.x)} cy={Y(p.y)} r={4} fill="var(--surface)" stroke={couleur} strokeWidth={1.5} strokeDasharray="2 2"
+              onMouseMove={(e) => setSurvol({ texte: p.etiquette, x: e.clientX, y: e.clientY })} onMouseLeave={() => setSurvol(null)} />
+          </g>
+        ))}
+        {points.map((p, i) => (
+          <circle key={i} cx={X(p.x)} cy={Y(p.y)} r={3.5} fill={couleur} stroke="var(--surface)" strokeWidth={1.5}
+            onMouseMove={(e) => setSurvol({ texte: p.etiquette, x: e.clientX, y: e.clientY })} onMouseLeave={() => setSurvol(null)} />
+        ))}
+      </svg>
+      {survol && <Infobulle {...survol} />}
+    </>
+  );
+}
+
+/** Répartition horizontale (parts d'un total). */
+export function Repartition({ elements, format }: { elements: { libelle: string; valeur: number; couleur: string }[]; format: (v: number) => string }) {
+  const total = elements.reduce((s, e) => s + e.valeur, 0) || 1;
+  return (
+    <div className="colonne" style={{ gap: 10 }}>
+      <div style={{ display: 'flex', height: 12, borderRadius: 999, overflow: 'hidden', background: 'var(--neutre-doux)' }}>
+        {elements.map((e) => <div key={e.libelle} title={`${e.libelle} : ${format(e.valeur)}`} style={{ width: `${(e.valeur / total) * 100}%`, background: e.couleur }} />)}
+      </div>
+      {elements.map((e) => (
+        <div key={e.libelle} className="ligne-espacee">
+          <span className="ligne"><i style={{ width: 10, height: 10, borderRadius: 3, background: e.couleur, display: 'inline-block' }} />{e.libelle}</span>
+          <span className="chiffre">{format(e.valeur)} <span className="muet">· {Math.round((e.valeur / total) * 100)} %</span></span>
+        </div>
+      ))}
+    </div>
+  );
+}

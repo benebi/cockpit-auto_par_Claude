@@ -1,0 +1,178 @@
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { Application } from './application.js';
+
+/**
+ * Données de démonstration entièrement fictives : deux véhicules, leurs documents
+ * et leurs pleins. Les dates sont décalées pour rester « récentes » à la date du jour.
+ */
+const REFERENCE = Date.parse('2026-11-12T00:00:00Z');
+
+export function chargerDemo(app: Application) {
+  const decalage = Date.parse(`${app.cockpit.aujourdhui()}T00:00:00Z`) - REFERENCE;
+  const iso = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + decalage).toISOString().slice(0, 10);
+  const fr = (d: string) => iso(d).split('-').reverse().join('/');
+
+  const importer = (nom: string, texte: string, vehiculeId?: string) => {
+    const octets = new TextEncoder().encode(texte);
+    const r = app.cockpit.importerDocument({ nom, typeMime: nom.endsWith('.csv') ? 'text/csv' : 'text/plain', octets, pages: [texte], methode: 'texte_pdf', ...(vehiculeId ? { vehiculeId } : {}) });
+    const empreinte = createHash('sha256').update(octets).digest('hex');
+    writeFileSync(path.join(app.coffre, `${empreinte}${path.extname(nom)}`), octets);
+    return r;
+  };
+
+  // --- Véhicule 1 : Peugeot 308 diesel -------------------------------------------------
+  const cg = importer('carte-grise-308.txt', `RÉPUBLIQUE FRANÇAISE (document fictif de démonstration)
+CERTIFICAT D'IMMATRICULATION
+A. FN-318-QR
+B. ${fr('2019-04-10')}
+C.1 PROPRIETAIRE EXEMPLE
+D.1 PEUGEOT
+D.2 LBYHZ
+D.3 308
+E. VF3LBYHZ8KS512345
+I. ${fr('2022-09-14')}
+P.3 GO`);
+  const v1 = cg.vehiculeId!;
+  app.cockpit.confirmerVehicule(v1);
+
+  importer('pv-ct-2023.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
+Centre : Contrôle Auto Exemple
+Date du contrôle : ${fr('2023-04-02')}
+Immatriculation : FN-318-QR
+Kilométrage relevé : 52 310 km
+Résultat : Favorable`);
+
+  const vidange = importer('facture-vidange-2024.txt', `Garage Exemple Mécanique
+FACTURE n° 24-0311 du ${fr('2024-03-15')}
+Immatriculation : FN-318-QR
+Kilométrage : 61 870 km
+Vidange huile moteur 5W30 et filtre à huile      119,90 €
+Filtre à air                                      34,00 €
+Main-d'œuvre                                       36,00 €
+Total TTC : 189,90 €
+Facture acquittée`);
+
+  importer('facture-pneus-2024.txt', `Centre Auto Exemple Pneus
+FACTURE n° P-8841 du ${fr('2024-11-05')}
+Immatriculation : FN-318-QR
+Kilométrage : 69 400 km
+2 pneus avant 205/55 R16 91V                      248,00 €
+Montage, équilibrage, valves                       42,00 €
+Géométrie parallélisme                             22,00 €
+Total TTC : 312,00 €`);
+
+  importer('devis-distribution-2025.txt', `Garage Exemple Mécanique
+DEVIS n° D-25-019 du ${fr('2025-03-01')}
+Immatriculation : FN-318-QR
+Remplacement kit de distribution et pompe à eau   612,00 €
+Liquide de refroidissement                          38,00 €
+Valable jusqu'au ${fr('2025-04-30')}
+Total TTC : 650,00 €`);
+
+  importer('pv-ct-2025.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
+Centre : Contrôle Auto Exemple
+Date du contrôle : ${fr('2025-03-28')}
+Immatriculation : FN-318-QR
+Kilométrage relevé : 76 940 km
+Résultat : Défavorable pour défaillances majeures (contre-visite)
+Défaillances majeures
+1.2.1.b.2 Disque de frein avant droit usé
+Défaillances mineures
+6.1.6.a.1 Batterie, fixation insuffisante
+Date limite de contre-visite : ${fr('2025-05-28')}`);
+
+  importer('facture-freins-2025.txt', `Garage Exemple Mécanique
+FACTURE n° 25-0412 du ${fr('2025-04-12')}
+Immatriculation : FN-318-QR
+Kilométrage : 77 210 km
+Remplacement disques et plaquettes avant          246,40 €
+Main-d'œuvre freinage                              72,00 €
+Total TTC : 318,40 €
+Facture acquittée`);
+
+  importer('pv-contre-visite-2025.txt', `PROCÈS-VERBAL DE CONTRE-VISITE
+Centre : Contrôle Auto Exemple
+Date du contrôle : ${fr('2025-04-16')}
+Immatriculation : FN-318-QR
+Kilométrage relevé : 77 290 km
+Résultat : Favorable`);
+
+  importer('facture-revision-2026.txt', `Garage Exemple Mécanique
+FACTURE n° 26-0520 du ${fr('2026-05-20')}
+Immatriculation : FN-318-QR
+Kilométrage : 86 120 km
+Révision constructeur : vidange, filtres huile, air, habitacle et gazole   249,00 €
+Remplacement balais d'essuie-glace avant          40,00 €
+Recommandation : remplacer le kit de distribution avant 120 000 km ou 6 ans
+Total TTC : 289,00 €`);
+
+  // Pleins (export CSV d'un tableur) : 14 pleins complets de gazole.
+  const pleins: string[] = ['date;km;litres;montant;complet;carburant'];
+  let km = 86_300;
+  const debut = Date.parse('2026-05-26T00:00:00Z');
+  for (let i = 0; i < 14; i++) {
+    const date = new Date(debut + i * 11.5 * 86_400_000).toISOString().slice(0, 10);
+    const litres = 41 + ((i * 7) % 9) + (i % 3) * 0.6;
+    const prix = 1.66 + ((i * 3) % 7) / 100;
+    pleins.push(`${fr(date)};${km};${litres.toFixed(2).replace('.', ',')};${(litres * prix).toFixed(2).replace('.', ',')};oui;gazole`);
+    km += 690 + ((i * 53) % 140);
+  }
+  importer('pleins-308.csv', pleins.join('\n'), v1);
+
+  app.cockpit.noter(`assurance annuelle 486 € le ${fr('2026-01-05')}`, v1);
+  app.cockpit.noter(`péage A6 23,40 € le ${fr('2026-08-02')}`, v1);
+  app.cockpit.noter(`bruit de roulement à l'avant droit au-delà de 90 km/h, depuis ${fr('2026-10-20')}`, v1);
+  // Un paiement confirmé par relevé, l'autre facture reste « acquittée » déclarée seulement.
+  const etat = app.cockpit.etat();
+  const montantVidange = [...etat.assertions.values()].find((a) => a.lotId === vidange.lotId && a.predicat === 'cout.facture');
+  if (montantVidange?.valeur.type === 'montant') {
+    app.cockpit.confirmerPaiement(v1, montantVidange.valeur.centimes, iso('2024-03-15'), 'Relevé bancaire de mars 2024 (exemple)');
+  }
+
+  // --- Véhicule 2 : Renault Zoé électrique ---------------------------------------------
+  const cg2 = importer('carte-grise-zoe.txt', `RÉPUBLIQUE FRANÇAISE (document fictif de démonstration)
+CERTIFICAT D'IMMATRICULATION
+A. GK-552-ZE
+B. ${fr('2021-06-18')}
+C.1 PROPRIETAIRE EXEMPLE
+D.1 RENAULT
+D.3 ZOE
+E. VF1AG000565432198
+P.3 EL`);
+  const v2 = cg2.vehiculeId!;
+  app.cockpit.confirmerVehicule(v2);
+
+  importer('pv-ct-zoe-2025.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
+Centre : Contrôle Auto Exemple
+Date du contrôle : ${fr('2025-06-10')}
+Immatriculation : GK-552-ZE
+Kilométrage relevé : 41 200 km
+Résultat : Favorable
+Défaillances mineures
+4.1.1.a.1 Feu de position arrière gauche, fonctionnement intermittent`);
+
+  importer('facture-zoe-2025.txt', `Garage Exemple Électrique
+FACTURE n° E-7781 du ${fr('2025-06-20')}
+Immatriculation : GK-552-ZE
+Kilométrage : 41 380 km
+Contrôle batterie 12 V et remplacement filtre habitacle    89,00 €
+Ampoule feu arrière gauche                                  12,00 €
+Main-d'œuvre                                                28,00 €
+Total TTC : 129,00 €`);
+
+  const recharges: string[] = ['date;km;kwh;montant;complet'];
+  let kmZ = 47_900;
+  const debutZ = Date.parse('2026-08-01T00:00:00Z');
+  for (let i = 0; i < 16; i++) {
+    const date = new Date(debutZ + i * 6 * 86_400_000).toISOString().slice(0, 10);
+    const domicile = i % 4 !== 3;
+    const kwh = domicile ? 24 + (i % 5) : 31;
+    const prix = domicile ? 0.2068 : 0.49;
+    recharges.push(`${fr(date)};${kmZ};${kwh.toFixed(1).replace('.', ',')};${(kwh * prix).toFixed(2).replace('.', ',')};${domicile ? 'oui' : 'non'}`);
+    kmZ += 150 + ((i * 37) % 60);
+  }
+  importer('recharges-zoe.csv', recharges.join('\n'), v2);
+  app.cockpit.noter(`recharge 18 kWh 8,82 € borne rapide à ${kmZ + 40} km`, v2);
+}

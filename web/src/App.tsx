@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BookOpenText, Car, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
+import { api, type Vehicule } from './api';
+import { useApp } from './contexte';
+import { importerFichiers, libelleType, type SuiviImport } from './importation';
+import { PanneauDocument } from './composants/PanneauDocument';
+import { PageCockpit } from './pages/Cockpit';
+import { PageHistorique } from './pages/Historique';
+import { PageCouts } from './pages/Couts';
+import { PageEnergie } from './pages/Energie';
+import { PageDossier } from './pages/Dossier';
+import { PageValidation } from './pages/Validation';
+import { PageJournal } from './pages/Journal';
+
+const PAGES = [
+  { cle: 'cockpit', libelle: 'Cockpit', icone: Gauge },
+  { cle: 'historique', libelle: 'Historique', icone: History },
+  { cle: 'couts', libelle: 'Coûts', icone: Wallet },
+  { cle: 'energie', libelle: 'Énergie', icone: Fuel },
+  { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
+] as const;
+
+const TITRES: Record<string, string> = { cockpit: 'Cockpit', historique: 'Historique', couts: 'Coûts', energie: 'Énergie', dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
+const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
+const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
+
+/** Saisie en langage naturel, avec dictée si le navigateur la propose. */
+function SaisieRapide({ vehiculeId }: { vehiculeId?: string }) {
+  const { notifier, rafraichir } = useApp();
+  const [texte, setTexte] = useState('');
+  const [ecoute, setEcoute] = useState(false);
+  const Reco = (window as unknown as { SpeechRecognition?: new () => SpeechReco; webkitSpeechRecognition?: new () => SpeechReco }).SpeechRecognition
+    ?? (window as unknown as { webkitSpeechRecognition?: new () => SpeechReco }).webkitSpeechRecognition;
+  const envoyer = async () => {
+    if (!texte.trim()) return;
+    try {
+      const r = await api.noter(texte, vehiculeId);
+      notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Ajouté' : 'En attente', texte: r.explication, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
+      setTexte('');
+      rafraichir();
+    } catch (e) {
+      notifier({ type: 'danger', titre: 'Non enregistré', texte: (e as Error).message });
+    }
+  };
+  const dicter = () => {
+    if (!Reco) return;
+    const r = new Reco();
+    r.lang = 'fr-FR';
+    r.onresult = (e) => setTexte((t) => `${t} ${e.results[0]?.[0]?.transcript ?? ''}`.trim());
+    r.onend = () => setEcoute(false);
+    setEcoute(true);
+    r.start();
+  };
+  return (
+    <form className="saisie-rapide" onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
+      <input className="champ" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="« plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en tournant »…" aria-label="Saisie rapide" />
+      {Reco && <button type="button" className={`bouton ${ecoute ? 'primaire' : ''}`} onClick={dicter} title="Dicter (utilise la reconnaissance vocale du navigateur)"><Mic size={15} /></button>}
+      <button type="submit" className="bouton" title="Ajouter"><Send size={15} /></button>
+    </form>
+  );
+}
+interface SpeechReco { lang: string; start(): void; onresult: (e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void; onend: () => void }
+
+function SuiviImports({ suivis, fermer }: { suivis: SuiviImport[]; fermer: () => void }) {
+  const { ouvrirDocument, rafraichir } = useApp();
+  const finis = suivis.every((s) => s.etape === 'fini' || s.etape === 'erreur');
+  return (
+    <div className="voile modale-centre">
+      <div className="modale">
+        <div className="ligne-espacee"><h2>Import de {suivis.length} document{suivis.length > 1 ? 's' : ''}</h2>{finis && <button className="bouton primaire" onClick={fermer}>Terminé</button>}</div>
+        <ul className="liste" style={{ marginTop: 14 }}>
+          {suivis.map((s) => (
+            <li key={s.nom}>
+              <div className="ligne-espacee">
+                <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.nom}</strong>
+                {s.etape === 'envoi' && <span className="badge"><Loader2 size={12} className="tourne" /> Lecture…</span>}
+                {s.etape === 'ocr' && <span className="badge accent"><Loader2 size={12} className="tourne" /> Lecture optique locale…</span>}
+                {s.etape === 'erreur' && <span className="badge danger">Non importé</span>}
+                {s.etape === 'fini' && s.resultat && (
+                  <span className={`badge ${s.resultat.doublon ? '' : s.resultat.etat === 'applique' ? 'ok' : 'attention'}`}>
+                    {s.resultat.doublon ? 'Déjà connu' : s.resultat.etat === 'applique' ? 'Appliqué' : 'En attente'}
+                  </span>
+                )}
+              </div>
+              {s.erreur && <div className="petit" style={{ color: 'var(--danger)' }}>{s.erreur}</div>}
+              {s.resultat && (
+                <div className="petit second">
+                  {libelleType(s.resultat.type)} · {s.resultat.explication}
+                  {!s.resultat.doublon && <> · {s.resultat.nbAppliques} appliquée{s.resultat.nbAppliques > 1 ? 's' : ''}, {s.resultat.nbProposes} à vérifier</>}
+                  <div className="ligne" style={{ marginTop: 6 }}>
+                    <button className="bouton petit" onClick={() => ouvrirDocument(s.resultat!.documentId)}>Voir les preuves</button>
+                    {s.resultat.lotId && !s.resultat.doublon && <button className="bouton discret petit" onClick={async () => { await api.annulerLot(s.resultat!.lotId!); rafraichir(); }}>Annuler</button>}
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function Accueil({ importer }: { importer: () => void }) {
+  const { rafraichir, notifier } = useApp();
+  return (
+    <div className="accueil">
+      <img src="/icone.svg" alt="" width={48} height={48} />
+      <h1>La mémoire fiable de votre véhicule</h1>
+      <p className="second" style={{ fontSize: 16 }}>
+        Ajoutez vos documents : carte grise, factures, contrôles techniques, tickets de carburant, photos. L'application lit, relie et date chaque information,
+        garde sa preuve, et vous dit quelle est la prochaine chose à faire. Tout reste sur cet ordinateur.
+      </p>
+      <div className="depot" style={{ marginTop: 24 }} onClick={importer}>
+        <Upload size={28} />
+        <h2 style={{ margin: '10px 0 4px' }}>Glissez vos documents ici</h2>
+        <div className="muet">PDF, photos (JPG, PNG), scans, CSV. Commencez par la carte grise si vous l'avez.</div>
+      </div>
+      <div className="ligne" style={{ marginTop: 18, justifyContent: 'center' }}>
+        <span className="muet">ou</span>
+        <button className="bouton" onClick={async () => { await api.demo(); notifier({ type: 'ok', titre: 'Démonstration chargée', texte: 'Deux véhicules fictifs avec leurs documents.' }); rafraichir(); }}>
+          <Car size={15} /> Essayer avec des données de démonstration
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function App() {
+  const { version, rafraichir } = useApp();
+  const [vehicules, setVehicules] = useState<Vehicule[] | null>(null);
+  const [vehiculeId, setVehiculeId] = useState<string | undefined>(() => localStorage.getItem('vehicule') ?? undefined);
+  const [page, setPage] = useState(lireHash()[0] ?? 'cockpit');
+  const [attente, setAttente] = useState(0);
+  const [suivis, setSuivis] = useState<SuiviImport[] | null>(null);
+  const [glisse, setGlisse] = useState(false);
+  const entree = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const surHash = () => setPage(lireHash()[0] ?? 'cockpit');
+    window.addEventListener('hashchange', surHash);
+    return () => window.removeEventListener('hashchange', surHash);
+  }, []);
+  useEffect(() => {
+    api.vehicules().then((r) => {
+      setVehicules(r.vehicules);
+      if (r.vehicules.length && !r.vehicules.some((v) => v.id === vehiculeId)) setVehiculeId(r.vehicules[0]!.id);
+    }).catch(() => setVehicules([]));
+    api.attente().then((a) => setAttente(a.total)).catch(() => {});
+  }, [version]);
+  useEffect(() => {
+    if (vehiculeId) try { localStorage.setItem('vehicule', vehiculeId); } catch { /* stockage indisponible */ }
+  }, [vehiculeId]);
+
+  const aller = useCallback((p: string) => { window.location.hash = `/${p}`; }, []);
+
+  const lancerImport = useCallback(async (fichiers: File[]) => {
+    if (!fichiers.length) return;
+    const etats = new Map<string, SuiviImport>(fichiers.map((f) => [f.name, { nom: f.name, etape: 'envoi' }]));
+    setSuivis([...etats.values()]);
+    const resultats = await importerFichiers(fichiers, vehiculeId, (s) => {
+      etats.set(s.nom, s);
+      setSuivis([...etats.values()]);
+    });
+    const nouveau = resultats.find((r) => r.vehiculeId && r.vehiculeId !== vehiculeId && !r.doublon);
+    if (nouveau?.vehiculeId) setVehiculeId(nouveau.vehiculeId);
+    rafraichir();
+  }, [vehiculeId, rafraichir]);
+
+  useEffect(() => {
+    let compteur = 0;
+    const entrer = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) { compteur++; setGlisse(true); e.preventDefault(); } };
+    const sortir = () => { compteur = Math.max(0, compteur - 1); if (!compteur) setGlisse(false); };
+    const survol = (e: DragEvent) => e.preventDefault();
+    const deposer = (e: DragEvent) => { e.preventDefault(); compteur = 0; setGlisse(false); lancerImport([...(e.dataTransfer?.files ?? [])]); };
+    window.addEventListener('dragenter', entrer);
+    window.addEventListener('dragleave', sortir);
+    window.addEventListener('dragover', survol);
+    window.addEventListener('drop', deposer);
+    return () => { window.removeEventListener('dragenter', entrer); window.removeEventListener('dragleave', sortir); window.removeEventListener('dragover', survol); window.removeEventListener('drop', deposer); };
+  }, [lancerImport]);
+
+  const choisirFichiers = () => entree.current?.click();
+  const vehicule = vehicules?.find((v) => v.id === vehiculeId);
+
+  const contenu = () => {
+    if (page === 'validation') return <PageValidation vehicules={vehicules ?? []} />;
+    if (page === 'journal') return <PageJournal />;
+    if (!vehiculeId) return null;
+    switch (page) {
+      case 'historique': return <PageHistorique vehiculeId={vehiculeId} />;
+      case 'couts': return <PageCouts vehiculeId={vehiculeId} />;
+      case 'energie': return <PageEnergie vehiculeId={vehiculeId} />;
+      case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} />;
+      default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} />;
+    }
+  };
+
+  return (
+    <>
+      <input ref={entree} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      {vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
+        <>
+          <Accueil importer={choisirFichiers} />
+          {attente > 0 && <div style={{ textAlign: 'center' }}><button className="bouton" onClick={() => aller('validation')}><Inbox size={14} /> {attente} document{attente > 1 ? 's' : ''} en attente</button></div>}
+        </>
+      ) : (
+        <div className="app">
+          <nav className="barre-laterale" aria-label="Navigation principale">
+            <div className="marque"><img src="/icone.svg" alt="" /> Cockpit automobile</div>
+            {PAGES.map((p) => (
+              <button key={p.cle} className={`nav-lien ${page === p.cle ? 'actif' : ''}`} onClick={() => aller(p.cle)}><p.icone size={17} /> {p.libelle}</button>
+            ))}
+            <div className="nav-sep" />
+            <button className={`nav-lien ${page === 'validation' ? 'actif' : ''}`} onClick={() => aller('validation')}><Inbox size={17} /> À valider {attente > 0 && <span className="pastille">{attente}</span>}</button>
+            <button className={`nav-lien ${page === 'journal' ? 'actif' : ''}`} onClick={() => aller('journal')}><BookOpenText size={17} /> Journal</button>
+            <div style={{ flex: 1 }} />
+            <div className="muet petit" style={{ padding: '8px 10px' }}>Prototype local · données sur cet ordinateur</div>
+          </nav>
+          <main className="principal">
+            <header className="entete">
+              <div className="ligne" style={{ minWidth: 0 }}>
+                <Car size={18} />
+                <select className="champ" value={vehiculeId} onChange={(e) => setVehiculeId(e.target.value)} aria-label="Véhicule" style={{ fontWeight: 600, maxWidth: 260 }}>
+                  {vehicules.map((v) => <option key={v.id} value={v.id}>{nomVehicule(v)}{v.plaque ? ` · ${v.plaque}` : ''}{v.confirme ? '' : ' (à confirmer)'}</option>)}
+                </select>
+              </div>
+              <SaisieRapide vehiculeId={vehiculeId} />
+              <button className="bouton primaire" onClick={choisirFichiers}><Plus size={15} /> Ajouter des documents</button>
+            </header>
+            <div className="contenu">
+              <div className="ligne-espacee" style={{ marginBottom: 18 }}>
+                <div>
+                  <h1>{TITRES[page] ?? 'Cockpit'}</h1>
+                  {vehicule && page !== 'journal' && page !== 'validation' && (
+                    <div className="muet">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · VIN ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
+                  )}
+                </div>
+              </div>
+              {contenu()}
+            </div>
+          </main>
+        </div>
+      )}
+      {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
+      {suivis && <SuiviImports suivis={suivis} fermer={() => setSuivis(null)} />}
+      <PanneauDocument />
+    </>
+  );
+}

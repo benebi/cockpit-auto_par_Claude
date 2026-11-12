@@ -1,0 +1,184 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Application, ErreurUtilisateur, FormatNonPrisEnCharge } from './application.js';
+import { chargerDemo } from './demo.js';
+
+const RACINE_WEB = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
+};
+
+const LIMITE_OCTETS = 40 * 1024 * 1024;
+
+async function lireCorps(req: IncomingMessage): Promise<Buffer> {
+  const morceaux: Buffer[] = [];
+  let taille = 0;
+  for await (const m of req) {
+    taille += (m as Buffer).length;
+    if (taille > LIMITE_OCTETS) throw new ErreurUtilisateur('Fichier trop volumineux (40 Mo maximum).');
+    morceaux.push(m as Buffer);
+  }
+  return Buffer.concat(morceaux);
+}
+
+const json = (res: ServerResponse, statut: number, corps: unknown) => {
+  res.writeHead(statut, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(corps));
+};
+
+export function creerServeur(app: Application, port: number) {
+  const hotesAutorises = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+
+  return createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+    // Protection contre le DNS rebinding : seul l'hôte local est servi.
+    if (!hotesAutorises.has(req.headers.host ?? '')) {
+      res.writeHead(421).end('Hôte non autorisé');
+      return;
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+
+    try {
+      if (url.pathname.startsWith('/api/')) {
+        // Toute écriture exige un en-tête que seul notre interface envoie (protection CSRF).
+        if (req.method !== 'GET' && req.headers['x-cockpit'] !== '1') {
+          json(res, 403, { erreur: 'Requête refusée.' });
+          return;
+        }
+        await routeApi(app, req, res, url);
+        return;
+      }
+      servirStatique(res, url.pathname);
+    } catch (e) {
+      if (e instanceof FormatNonPrisEnCharge) json(res, 422, { erreur: e.message, code: e.code });
+      else if (e instanceof ErreurUtilisateur || (e instanceof Error && /inconnu/i.test(e.message))) json(res, 400, { erreur: e.message });
+      else {
+        console.error(e);
+        json(res, 500, { erreur: 'Erreur interne.' });
+      }
+    }
+  });
+}
+
+function servirStatique(res: ServerResponse, chemin: string) {
+  const relatif = path.normalize(decodeURIComponent(chemin)).replace(/^([/\\])+/, '');
+  let fichier = path.join(RACINE_WEB, relatif);
+  if (!fichier.startsWith(RACINE_WEB) || !existsSync(fichier) || statSync(fichier).isDirectory()) fichier = path.join(RACINE_WEB, 'index.html');
+  if (!existsSync(fichier)) {
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }).end("Interface non construite : lancez « npm run app ».");
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': TYPES[path.extname(fichier)] ?? 'application/octet-stream',
+    'Cache-Control': fichier.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; script-src 'self'",
+  });
+  res.end(readFileSync(fichier));
+}
+
+async function routeApi(app: Application, req: IncomingMessage, res: ServerResponse, url: URL) {
+  const p = url.pathname.replace(/^\/api/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const m = req.method ?? 'GET';
+  const corpsJson = async () => {
+    const b = await lireCorps(req);
+    return (b.length ? JSON.parse(b.toString('utf8')) : {}) as Record<string, unknown>;
+  };
+  const c = app.cockpit;
+
+  // GET
+  if (m === 'GET') {
+    if (p[0] === 'vehicules' && !p[1]) return json(res, 200, { vehicules: app.vehicules(), vide: app.estVide(), aujourdhui: c.aujourdhui() });
+    if (p[0] === 'vehicules' && p[1]) {
+      const id = p[1];
+      if (!c.etat().vehicules.has(id)) return json(res, 404, { erreur: 'Véhicule inconnu.' });
+      switch (p[2]) {
+        case 'cockpit': return json(res, 200, app.tableauDeBord(id));
+        case 'historique': return json(res, 200, app.historique(id));
+        case 'depenses': return json(res, 200, app.depenses(id));
+        case 'kilometrage': return json(res, 200, app.kilometrage(id));
+        case 'dossier': return json(res, 200, app.dossier(id));
+        case 'attente': return json(res, 200, app.attente(id));
+        case 'export': {
+          const mode = url.searchParams.get('mode') === 'vendeur' ? 'vendeur' : 'complet';
+          const zip = app.exportZip(id, mode);
+          res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="cockpit-${mode}-${c.aujourdhui()}.zip"` });
+          res.end(Buffer.from(zip));
+          return;
+        }
+      }
+    }
+    if (p[0] === 'attente') return json(res, 200, app.attente());
+    if (p[0] === 'journal') return json(res, 200, app.journalVue());
+    if (p[0] === 'documents' && p[1]) {
+      const d = app.document(p[1]);
+      return d ? json(res, 200, d) : json(res, 404, { erreur: 'Document inconnu.' });
+    }
+    if (p[0] === 'coffre' && p[1]) {
+      const f = app.fichierCoffre(p[1]);
+      if (!f) return json(res, 404, { erreur: 'Fichier inconnu.' });
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(p[1])] ?? 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'Content-Disposition': 'inline' });
+      res.end(f);
+      return;
+    }
+    return json(res, 404, { erreur: 'Route inconnue.' });
+  }
+
+  // POST
+  if (m === 'POST') {
+    if (p[0] === 'import') {
+      const nom = decodeURIComponent(String(req.headers['x-nom-fichier'] ?? 'document'));
+      const octets = await lireCorps(req);
+      const suggere = typeof req.headers['x-vehicule'] === 'string' ? req.headers['x-vehicule'] : undefined;
+      return json(res, 200, await app.importer(nom, new Uint8Array(octets), suggere));
+    }
+    if (p[0] === 'import-pages') {
+      const corps = await corpsJson();
+      const images = (corps.pages as string[]).map((d) => new Uint8Array(Buffer.from(d.replace(/^data:image\/\w+;base64,/, ''), 'base64')));
+      const original = typeof corps.original === 'string' ? new Uint8Array(Buffer.from(corps.original, 'base64')) : null;
+      return json(res, 200, await app.importerPages(String(corps.nom ?? 'scan'), original, images));
+    }
+    if (p[0] === 'noter') {
+      const corps = await corpsJson();
+      const texte = String(corps.texte ?? '').trim();
+      if (!texte) throw new ErreurUtilisateur('Texte vide.');
+      return json(res, 200, c.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'confirmer') return json(res, 200, { appliques: c.confirmerVehicule(p[1]) });
+    if (p[0] === 'lots' && p[1] && p[2] === 'annuler') {
+      c.annulerLot(p[1]);
+      return json(res, 200, { ok: true });
+    }
+    if (p[0] === 'lots' && p[1] && p[2] === 'rattacher') {
+      const corps = await corpsJson();
+      c.rattacherLot(p[1], String(corps.vehiculeId));
+      return json(res, 200, { ok: true });
+    }
+    if (p[0] === 'assertions' && p[1] && p[2] === 'confirmer') {
+      c.confirmerAssertion(p[1]);
+      return json(res, 200, { ok: true });
+    }
+    if (p[0] === 'assertions' && p[1] && p[2] === 'corriger') {
+      const corps = await corpsJson();
+      return json(res, 200, { id: app.corriger(p[1], String(corps.valeur ?? '')) });
+    }
+    if (p[0] === 'paiements') {
+      const corps = await corpsJson();
+      const centimes = Math.round(Number(String(corps.montant).replace(/\s/g, '').replace(',', '.')) * 100);
+      if (!Number.isFinite(centimes) || !/^\d{4}-\d{2}-\d{2}$/.test(String(corps.date)) || !String(corps.justificatif ?? '').trim()) {
+        throw new ErreurUtilisateur('Montant, date et justificatif sont nécessaires.');
+      }
+      return json(res, 200, { id: c.confirmerPaiement(String(corps.vehiculeId), centimes, String(corps.date), String(corps.justificatif)) });
+    }
+    if (p[0] === 'demo') {
+      if (!app.estVide()) throw new ErreurUtilisateur('Les données de démonstration ne se chargent que dans un espace vide.');
+      chargerDemo(app);
+      return json(res, 200, { ok: true });
+    }
+  }
+  return json(res, 404, { erreur: 'Route inconnue.' });
+}

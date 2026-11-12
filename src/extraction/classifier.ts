@@ -6,7 +6,7 @@ interface Indice {
   poids: number;
 }
 
-const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre'>, Indice[]> = {
+const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_csv'>, Indice[]> = {
   carte_grise: [
     { motif: /certificat d.immatriculation/, poids: 0.6 },
     { motif: /(^|\n)\s*d\.1\b/, poids: 0.15 },
@@ -18,12 +18,21 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre'>, Indice[]
     { motif: /proces[- ]verbal/, poids: 0.3 },
     { motif: /defaillances?/, poids: 0.2 },
     { motif: /contre[- ]visite/, poids: 0.1 },
+    { motif: /proces[- ]verbal de contre[- ]visite/, poids: 0.3 },
   ],
   facture: [
     { motif: /(^|\n)\s*facture\b/, poids: 0.5 },
     { motif: /total\s+(ttc|net a payer|a payer)/, poids: 0.3 },
     { motif: /\btva\b/, poids: 0.1 },
     { motif: /main[- ]d.(oe|œ)uvre/, poids: 0.1 },
+  ],
+  ticket_energie: [
+    { motif: /\b(sp95|sp98|e10|e85|gazole|gpl|b7)\b/, poids: 0.35 },
+    { motif: /\d+(?:[.,]\d+)?\s*(?:l|litres)\b/, poids: 0.2 },
+    { motif: /prix\s*(?:\/|au|par)\s*(?:l|litre)|eur\/l|€\/l/, poids: 0.25 },
+    { motif: /\bkwh\b/, poids: 0.3 },
+    { motif: /recharge|borne|session/, poids: 0.25 },
+    { motif: /station|carburant|pompe/, poids: 0.15 },
   ],
   devis: [
     { motif: /(^|\n)\s*devis\b/, poids: 0.6 },
@@ -37,6 +46,8 @@ export const SEUIL_CLASSEMENT = 0.5;
 
 export function classer(pages: string[]): { type: TypeDocument; confiance: number } {
   const texte = normaliser(pages.join('\n'));
+  const premiere = texte.split('\n')[0] ?? '';
+  if (/^"?date"?[;,]/.test(premiere) && /(litre|kwh|km|montant)/.test(premiere)) return { type: 'releve_csv', confiance: 0.95 };
   let meilleur: { type: TypeDocument; confiance: number } = { type: 'inconnu', confiance: 0 };
   for (const [type, indices] of Object.entries(INDICES)) {
     const score = Math.min(1, indices.reduce((s, i) => (i.motif.test(texte) ? s + i.poids : s), 0));

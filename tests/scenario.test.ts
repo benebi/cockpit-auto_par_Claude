@@ -172,7 +172,9 @@ describe('cockpit', () => {
     expect(obs).toHaveLength(1);
     expect(obs[0]!.nature).toBe('declaration_utilisateur');
     const vue = calculerCockpit(c.etat(), r.vehiculeId!, '2026-04-01');
-    expect(JSON.stringify(vue)).not.toMatch(/diagnostic|cause probable/i);
+    expect(JSON.stringify(vue)).not.toMatch(/cause probable|probablement|diagnostic :/i);
+    // Le symptôme est rappelé tel quel, comme observation de l'utilisateur.
+    expect(vue.prioritaire?.id === 'symptomes' || vue.suivantes.some((a) => a.id === 'symptomes') || vue.autres.some((a) => a.id === 'symptomes')).toBe(true);
   });
 
   it('une saisie de kilométrage est un relevé déclaré, pas une estimation', () => {

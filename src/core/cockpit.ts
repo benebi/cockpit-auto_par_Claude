@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { definition } from './catalogue.js';
 import { assertionsDe, estActive, identite, projeter, texteValeur, type Etat } from './etat.js';
 import { nouvelId, type Journal } from './journal.js';
-import type { Assertion, DocumentRecu, EtatLot, Methode, TypeDocument, Valeur } from './types.js';
+import type { Assertion, DocumentRecu, EtatLot, Methode, MotOcr, TypeDocument, Valeur } from './types.js';
 import { vueDernierCt, vueKilometrage } from './vues.js';
 import { classer } from '../extraction/classifier.js';
 import { extraire, extraireTexteLibre } from '../extraction/extracteurs.js';
@@ -15,7 +15,15 @@ export interface EntreeDocument {
   octets?: Uint8Array;
   pages: string[];
   methode: Methode;
+  mots?: MotOcr[][];
+  confianceOcr?: number;
+  /** Véhicule choisi explicitement par l'utilisateur (document sans plaque ni VIN, relevé CSV…). */
+  vehiculeId?: string;
+  /** Véhicule affiché au moment de l'import : utilisé seulement si le document ne porte ni plaque ni VIN. */
+  vehiculeSuggere?: string;
 }
+
+const extensionDe = (nom: string) => (nom.includes('.') ? nom.slice(nom.lastIndexOf('.')).toLowerCase() : '');
 
 export interface ResultatImport {
   documentId: string;
@@ -65,10 +73,19 @@ export class Cockpit {
     const document: DocumentRecu = {
       id: nouvelId('doc'), empreinte, nomOriginal: entree.nom, typeMime: entree.typeMime, type, confianceType: confiance,
       pages: entree.pages, recuLe: this.horloge().toISOString(),
+      ...(entree.mots ? { mots: entree.mots } : {}),
+      ...(entree.confianceOcr !== undefined ? { confianceOcr: entree.confianceOcr } : {}),
+      extension: extensionDe(entree.nom),
     };
     this.journal.ajouter({ type: 'document', document });
-    const faits = type === 'texte_libre' ? extraireTexteLibre(entree.pages.join('\n'), this.aujourdhui()) : extraire(type, entree.pages);
-    return this.appliquer(document, faits, entree.methode);
+    let faits = type === 'texte_libre' ? extraireTexteLibre(entree.pages.join('\n'), this.aujourdhui()) : extraire(type, entree.pages);
+    if (entree.methode === 'ocr') {
+      // Une lecture optique est moins sûre qu'un texte numérique : la confiance est abaissée
+      // selon la qualité de l'OCR, ce qui fait basculer les valeurs douteuses en « à vérifier ».
+      const facteur = Math.min(1, (entree.confianceOcr ?? 0.5) / 0.95) * 0.97;
+      faits = faits.map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
+    }
+    return this.appliquer(document, faits, entree.methode, entree.vehiculeId, entree.vehiculeSuggere);
   }
 
   /** Saisie en langage naturel (« 87 452 km », « vibration au freinage »). */
@@ -86,7 +103,7 @@ export class Cockpit {
     return this.appliquer(document, faits, 'texte_libre', cible);
   }
 
-  private appliquer(document: DocumentRecu, faits: FaitExtrait[], methode: Methode, vehiculeImpose?: string): ResultatImport {
+  private appliquer(document: DocumentRecu, faits: FaitExtrait[], methode: Methode, vehiculeImpose?: string, vehiculeSuggere?: string): ResultatImport {
     const etat = this.etat();
     const lotId = nouvelId('lot');
     const base = { documentId: document.id, lotId, doublon: false, type: document.type, nbAppliques: 0, nbProposes: 0 };
@@ -118,6 +135,9 @@ export class Cockpit {
         explication = `${candidats.length} véhicules correspondent : choisissez celui auquel rattacher ce document.`;
       } else if (plaques.length || vins.length || etat.vehicules.size === 0) {
         creerVehicule = true;
+      } else if (vehiculeSuggere && etat.vehicules.has(vehiculeSuggere)) {
+        vehiculeId = vehiculeSuggere;
+        vehiculeImpose = vehiculeSuggere;
       } else {
         explication = "Aucune plaque ni VIN lisible sur ce document : choisissez le véhicule concerné.";
       }
@@ -156,7 +176,9 @@ export class Cockpit {
       } else {
         etatLot = 'applique';
         explication = vehiculeImpose
-          ? 'Ajouté au véhicule.'
+          ? vehiculeSuggere === vehiculeImpose && !plaques.length && !vins.length && document.type !== 'texte_libre'
+            ? 'Rattaché au véhicule affiché : le document ne porte ni plaque ni VIN.'
+            : 'Ajouté au véhicule.'
           : `Rattaché automatiquement : ${plaques.length && id['vehicule.plaque']?.valeur && plaques.includes(id['vehicule.plaque'].valeur) ? `plaque ${plaques[0]}` : 'VIN'} identique, un seul véhicule candidat, aucune contradiction.`;
       }
     }
@@ -182,7 +204,16 @@ export class Cockpit {
       else nbProposes++;
     }
 
-    // 3. Une facture peut proposer la clôture d'une défaillance de CT, jamais la déclarer résolue.
+    // 3. Un contrôle favorable rend inutiles les propositions de clôture de défaillances antérieures.
+    if (vehiculeId && etatLot === 'applique' && document.type === 'pv_ct' && faits.some((f) => f.predicat === 'ct.resultat' && f.valeur.type === 'texte' && f.valeur.texte === 'favorable')) {
+      for (const a of this.etat().assertions.values()) {
+        if (a.vehiculeId === vehiculeId && a.predicat === 'ct.defaut_clos' && a.statut === 'proposee') {
+          this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'retiree', motif: 'Rendu inutile par un contrôle technique favorable plus récent.' });
+        }
+      }
+    }
+
+    // 4. Une facture peut proposer la clôture d'une défaillance de CT, jamais la déclarer résolue.
     if (vehiculeId && document.type === 'facture') {
       nbProposes += this.proposerClotures(vehiculeId, lotId, document.id, faits);
     }
@@ -221,6 +252,12 @@ export class Cockpit {
     const etat = this.etat();
     if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
     this.journal.ajouter({ type: 'vehicule_confirme', vehiculeId });
+    // Confirmer l'identité vaut confirmation des valeurs d'identité proposées (plaque, VIN, marque…).
+    for (const a of etat.assertions.values()) {
+      if (a.vehiculeId === vehiculeId && a.statut === 'proposee' && a.predicat.startsWith('vehicule.')) {
+        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'confirmee', motif: "Identité du véhicule confirmée par l'utilisateur." });
+      }
+    }
     const appliques: string[] = [];
     for (const lot of etat.lots.values()) {
       if (lot.vehiculeId === vehiculeId && lot.etat === 'en_attente' && lot.contradictions.length === 0) {

@@ -1,0 +1,232 @@
+/** Client de l'API locale. Toutes les écritures portent l'en-tête X-Cockpit (protection CSRF côté serveur). */
+
+export interface Vehicule {
+  id: string;
+  confirme: boolean;
+  marque: string | null;
+  modele: string | null;
+  plaque: string | null;
+  vin: string | null;
+  energie: string | null;
+  premiereImmatriculation: string | null;
+}
+
+export interface Action {
+  id: string;
+  titre: string;
+  pourquoi: string;
+  fermeture: string;
+  gravite: 'securite' | 'legal' | 'financier' | 'donnees' | 'confort';
+  nature: string;
+  source?: string;
+  echeance?: string;
+  joursRestants?: number;
+  effort: number;
+  score: number;
+}
+
+export interface Releve {
+  date: string;
+  km: number;
+  nature: string;
+  assertionId: string;
+}
+
+export interface TableauDeBord {
+  vehiculeId: string;
+  confirme: boolean;
+  resume: string;
+  prioritaire: Action | null;
+  suivantes: Action[];
+  autres: Action[];
+  echeances: { libelle: string; date: string; joursRestants: number }[];
+  kilometrage: {
+    releves: Releve[];
+    dernier: { date: string; km: number; ageJours: number; nature: string } | null;
+    rythmeJournalier: number | null;
+    estimationAujourdhui: number | null;
+    incoherences: string[];
+  };
+  couts: { factureCentimes: number; nbFactures: number; paiementsConfirmesCentimes: number; mentionsAcquittees: number; devisCentimes: number };
+  depenses: { totalCentimes: number; coutParKm: number | null; parCategorie: { categorie: string; centimes: number; libelle: string }[] };
+  energie: { consommation: { unite: string; parCent: number; kmMesures: number; methode: string }[]; coutParCentKm: number | null; nbPleins: number };
+  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
+  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
+  manques: string[];
+  alertes: string[];
+  enAttente: number;
+}
+
+export interface AssertionVue {
+  id: string;
+  predicat: string;
+  libelle: string;
+  valeur: string;
+  type: string;
+  dateEffet: string | null;
+  nature: string;
+  methode: string;
+  confiance: number;
+  statut: string;
+  active: boolean;
+  sensibilite: string;
+  documentId: string | null;
+  lotId: string;
+  vehiculeId: string | null;
+  remplace: string | null;
+  extrait?: string | null;
+  preuve?: { documentId: string; page: number; extrait: string; debut: number; fin: number } | null;
+}
+
+export interface EvenementHistorique {
+  lotId: string;
+  date: string | null;
+  titre: string;
+  details: string[];
+  etat: string;
+  type: string;
+  documentId: string | null;
+  nomDocument: string | null;
+  explication: string;
+  contradictions: string[];
+  assertions: AssertionVue[];
+}
+
+export interface LigneDepense {
+  assertionId: string;
+  date: string | null;
+  categorie: string;
+  libelle: string;
+  centimes: number;
+  statut: string;
+  paiement: 'confirme' | 'acquittee_declaree' | 'inconnu' | 'sans_objet';
+  lotId: string;
+}
+
+export interface Plein {
+  assertionId: string;
+  date: string;
+  km: number | null;
+  vecteur: string;
+  quantite: number;
+  unite: string;
+  centimes: number | null;
+  complet: boolean;
+  lieu?: string;
+  conso: number | null;
+}
+
+export interface Depenses {
+  parCategorie: { categorie: string; centimes: number }[];
+  parAnCategorie: { annee: string; categorie: string; centimes: number }[];
+  lignes: LigneDepense[];
+  totalCentimes: number;
+  coutParKm: number | null;
+  distance: number;
+  libelles: Record<string, string>;
+  energie: {
+    pleins: Plein[];
+    totaux: { unite: string; quantite: number; centimes: number }[];
+    consommation: { unite: string; parCent: number; kmMesures: number; methode: string }[];
+    coutParCentKm: number | null;
+    couverture: number | null;
+  };
+}
+
+export interface DocumentResume {
+  id: string;
+  nom: string;
+  type: string;
+  recuLe: string;
+  typeMime: string;
+  ocr: number | null;
+  nbPages: number;
+  lotId: string;
+  etat: string;
+  nbInformations: number;
+  sensible: boolean;
+}
+
+export interface DocumentDetail {
+  id: string;
+  nom: string;
+  type: string;
+  typeMime: string;
+  recuLe: string;
+  confianceType: number;
+  confianceOcr: number | null;
+  pages: string[];
+  mots: { debut: number; fin: number; x0: number; y0: number; x1: number; y1: number }[][] | null;
+  images: (string | null)[] | null;
+  original: string | null;
+  lot?: { id: string; etat: string; explication: string; contradictions: string[]; vehiculeId: string | null };
+  assertions: AssertionVue[];
+}
+
+export interface ResultatImport {
+  documentId: string;
+  lotId: string | null;
+  doublon: boolean;
+  type: string;
+  etat: string | null;
+  vehiculeId: string | null;
+  explication: string;
+  contradictions: string[];
+  nbAppliques: number;
+  nbProposes: number;
+}
+
+export interface Attente {
+  lots: { id: string; explication: string; contradictions: string[]; vehiculeId: string | null; documentId: string; nomDocument: string | null; type: string; vehiculeAConfirmer: boolean; assertions: AssertionVue[] }[];
+  assertions: AssertionVue[];
+  total: number;
+}
+
+export class ErreurApi extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
+async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`/api${chemin}`, { ...init, headers: { 'X-Cockpit': '1', ...(init?.headers ?? {}) } });
+  if (!r.ok) {
+    const corps = await r.json().catch(() => ({ erreur: r.statusText }));
+    throw new ErreurApi(corps.erreur ?? 'Erreur', corps.code);
+  }
+  return r.json() as Promise<T>;
+}
+
+const post = <T,>(chemin: string, corps?: unknown) =>
+  requete<T>(chemin, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps ?? {}) });
+
+export const api = {
+  vehicules: () => requete<{ vehicules: Vehicule[]; vide: boolean; aujourdhui: string }>('/vehicules'),
+  cockpit: (id: string) => requete<TableauDeBord>(`/vehicules/${id}/cockpit`),
+  historique: (id: string) => requete<EvenementHistorique[]>(`/vehicules/${id}/historique`),
+  depenses: (id: string) => requete<Depenses>(`/vehicules/${id}/depenses`),
+  dossier: (id: string) => requete<DocumentResume[]>(`/vehicules/${id}/dossier`),
+  attente: () => requete<Attente>('/attente'),
+  journal: () => requete<{ seq: number; le: string; type: string; resume: string }[]>('/journal'),
+  document: (id: string) => requete<DocumentDetail>(`/documents/${id}`),
+  importer: (fichier: File, vehiculeId?: string) =>
+    requete<ResultatImport>('/import', {
+      method: 'POST',
+      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name), ...(vehiculeId ? { 'X-Vehicule': vehiculeId } : {}) },
+      body: fichier,
+    }),
+  importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),
+  noter: (texte: string, vehiculeId?: string) => post<ResultatImport>('/noter', { texte, vehiculeId }),
+  confirmerVehicule: (id: string) => post<{ appliques: string[] }>(`/vehicules/${id}/confirmer`),
+  annulerLot: (id: string) => post(`/lots/${id}/annuler`),
+  rattacherLot: (id: string, vehiculeId: string) => post(`/lots/${id}/rattacher`, { vehiculeId }),
+  confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
+  corriger: (id: string, valeur: string) => post(`/assertions/${id}/corriger`, { valeur }),
+  paiement: (vehiculeId: string, montant: string, date: string, justificatif: string) => post('/paiements', { vehiculeId, montant, date, justificatif }),
+  demo: () => post('/demo'),
+};
+
+export const euros = (centimes: number, decimales = 2) =>
+  (centimes / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+export const dateFr = (iso: string | null | undefined) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date inconnue');
+export const kmFr = (km: number) => `${Math.round(km).toLocaleString('fr-FR')} km`;

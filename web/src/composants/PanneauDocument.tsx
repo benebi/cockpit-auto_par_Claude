@@ -1,0 +1,159 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Check, FileText, Pencil, Undo2, X } from 'lucide-react';
+import { api, dateFr, type AssertionVue, type DocumentDetail } from '../api';
+import { useApp } from '../contexte';
+import { libelleType } from '../importation';
+import { BadgeStatut, LIBELLES_METHODE, LIBELLES_NATURE } from './communs';
+
+/** Surligne l'extrait de preuve dans le texte de la page. */
+function TexteAvecPreuve({ texte, debut, fin }: { texte: string; debut?: number; fin?: number }) {
+  if (debut === undefined || fin === undefined) return <pre className="page-texte">{texte}</pre>;
+  return (
+    <pre className="page-texte">
+      {texte.slice(0, debut)}
+      <mark className="preuve" ref={(el) => el?.scrollIntoView({ block: 'center' })}>{texte.slice(debut, fin)}</mark>
+      {texte.slice(fin)}
+    </pre>
+  );
+}
+
+/** Image (photo ou page scannée) avec un cadre sur les mots qui forment la preuve. */
+function ImageAvecPreuve({ src, mots, debut, fin }: { src: string; mots: DocumentDetail['mots'] extends (infer T)[] | null ? T : never; debut?: number; fin?: number }) {
+  const [taille, setTaille] = useState<{ l: number; h: number } | null>(null);
+  const cadres = debut === undefined || fin === undefined ? [] : mots.filter((m) => m.fin > debut && m.debut < fin);
+  return (
+    <div className="image-preuve">
+      <img src={src} alt="Original du document" onLoad={(e) => setTaille({ l: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+      {taille && cadres.map((m, i) => (
+        <div key={i} className="cadre-preuve" style={{ left: `${(m.x0 / taille.l) * 100}%`, top: `${(m.y0 / taille.h) * 100}%`, width: `${((m.x1 - m.x0) / taille.l) * 100}%`, height: `${((m.y1 - m.y0) / taille.h) * 100}%` }} />
+      ))}
+    </div>
+  );
+}
+
+function LigneInformation({ a, choisie, choisir, apresAction }: { a: AssertionVue; choisie: boolean; choisir: () => void; apresAction: () => void }) {
+  const { notifier } = useApp();
+  const [edition, setEdition] = useState(false);
+  const [valeur, setValeur] = useState('');
+  const corriger = async () => {
+    try {
+      await api.corriger(a.id, valeur);
+      notifier({ type: 'ok', titre: 'Correction enregistrée', texte: "L'ancienne valeur reste visible dans le journal." });
+      setEdition(false);
+      apresAction();
+    } catch (e) {
+      notifier({ type: 'danger', titre: 'Correction impossible', texte: (e as Error).message });
+    }
+  };
+  return (
+    <li style={{ background: choisie ? 'var(--accent-doux)' : undefined, borderRadius: 8, padding: '8px 10px', cursor: 'pointer' }} onClick={choisir}>
+      <div className="ligne-espacee">
+        <span className="muet petit">{a.libelle}</span>
+        <BadgeStatut statut={a.statut} active={a.active} />
+      </div>
+      {edition ? (
+        <div className="ligne" style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
+          <input className="champ" autoFocus value={valeur} onChange={(e) => setValeur(e.target.value)} placeholder={a.valeur} onKeyDown={(e) => e.key === 'Enter' && corriger()} />
+          <button className="bouton primaire petit" onClick={corriger}>Enregistrer</button>
+          <button className="bouton discret petit" onClick={() => setEdition(false)}>Annuler</button>
+        </div>
+      ) : (
+        <div className="ligne-espacee" style={{ marginTop: 2 }}>
+          <strong>{a.valeur}</strong>
+          <span className="ligne" onClick={(e) => e.stopPropagation()}>
+            {a.statut === 'proposee' && (
+              <button className="bouton petit" title="Confirmer" onClick={async () => { await api.confirmer(a.id); notifier({ type: 'ok', titre: 'Information confirmée' }); apresAction(); }}>
+                <Check size={14} /> Confirmer
+              </button>
+            )}
+            {a.type !== 'defaut_ct' && a.type !== 'operation' && a.type !== 'plein' && (
+              <button className="bouton discret petit" title="Corriger" onClick={() => { setValeur(''); setEdition(true); }}><Pencil size={14} /></button>
+            )}
+          </span>
+        </div>
+      )}
+      <div className="muet petit" style={{ marginTop: 2 }}>
+        {LIBELLES_NATURE[a.nature] ?? a.nature} · {LIBELLES_METHODE[a.methode] ?? a.methode} · confiance {Math.round(a.confiance * 100)} %{a.dateEffet ? ` · ${dateFr(a.dateEffet)}` : ''}
+      </div>
+    </li>
+  );
+}
+
+export function PanneauDocument() {
+  const { document: ouvert, fermerDocument, version, rafraichir, notifier } = useApp();
+  const [doc, setDoc] = useState<DocumentDetail | null>(null);
+  const [choix, setChoix] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!ouvert) return;
+    setChoix(ouvert.assertionId);
+    api.document(ouvert.id).then(setDoc).catch(() => setDoc(null));
+  }, [ouvert, version]);
+
+  useEffect(() => {
+    const echap = (e: KeyboardEvent) => e.key === 'Escape' && fermerDocument();
+    window.addEventListener('keydown', echap);
+    return () => window.removeEventListener('keydown', echap);
+  }, [fermerDocument]);
+
+  const choisie = useMemo(() => doc?.assertions.find((a) => a.id === choix) ?? doc?.assertions[0], [doc, choix]);
+  if (!ouvert) return null;
+  const page = choisie?.preuve?.page ?? 1;
+  const image = doc?.images?.[page - 1];
+
+  return (
+    <div className="voile" onClick={fermerDocument}>
+      <aside className="panneau" onClick={(e) => e.stopPropagation()} aria-label="Document et preuves">
+        <div className="panneau-entete">
+          <div className="ligne" style={{ minWidth: 0 }}>
+            <FileText size={18} />
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc ? libelleType(doc.type) : 'Document'}</h2>
+              {doc && <div className="muet petit">{doc.nom} · reçu le {dateFr(doc.recuLe)}{doc.confianceOcr !== null ? ` · lecture optique ${Math.round(doc.confianceOcr * 100)} %` : ''}</div>}
+            </div>
+          </div>
+          <div className="ligne">
+            {doc?.original && <a className="bouton petit" href={`/api/coffre/${doc.original}`} target="_blank" rel="noreferrer">Ouvrir l'original</a>}
+            {doc?.lot && doc.lot.etat !== 'annule' && (
+              <button className="bouton petit danger" onClick={async () => {
+                await api.annulerLot(doc.lot!.id);
+                notifier({ type: 'ok', titre: 'Document annulé', texte: "Tout ce qu'il avait apporté est retiré. Le journal garde la trace." });
+                rafraichir();
+                fermerDocument();
+              }}><Undo2 size={14} /> Annuler ce document</button>
+            )}
+            <button className="bouton discret" onClick={fermerDocument} aria-label="Fermer"><X size={18} /></button>
+          </div>
+        </div>
+        {!doc ? <div className="vide">Chargement…</div> : (
+          <div className="panneau-corps">
+            <div>
+              {doc.pages.length > 1 && <div className="muet petit" style={{ marginBottom: 6 }}>Page {page} sur {doc.pages.length}</div>}
+              {image && doc.mots ? (
+                <ImageAvecPreuve src={`/api/coffre/${image}`} mots={doc.mots[page - 1] ?? []} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
+              ) : (
+                <TexteAvecPreuve texte={doc.pages[page - 1] ?? ''} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
+              )}
+            </div>
+            <div>
+              {doc.lot && (
+                <div className="carte" style={{ padding: 12, marginBottom: 12, background: 'var(--surface-2)', boxShadow: 'none' }}>
+                  <div className="petit"><strong>Décision :</strong> {doc.lot.explication}</div>
+                  {doc.lot.contradictions.map((c) => <div key={c} className="petit" style={{ color: 'var(--danger)', marginTop: 4 }}>{c}</div>)}
+                </div>
+              )}
+              <h3 style={{ marginBottom: 8 }}>Informations extraites ({doc.assertions.length})</h3>
+              <p className="muet petit" style={{ marginTop: 0 }}>Cliquez une information pour voir sa preuve surlignée dans le document.</p>
+              <ul className="liste" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {doc.assertions.map((a) => (
+                  <LigneInformation key={a.id} a={a} choisie={choisie?.id === a.id} choisir={() => setChoix(a.id)} apresAction={rafraichir} />
+                ))}
+              </ul>
+              {!doc.assertions.length && <div className="vide">Aucune information n'a été extraite : le document reste dans le coffre.</div>}
+            </div>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}

@@ -71,6 +71,10 @@ export interface VueCt {
   resultat: string | null;
   defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertion: Assertion }[];
   dateLimiteContreVisite: string | null;
+  /** La dernière visite est une contre-visite. */
+  estContreVisite: boolean;
+  /** Date du dernier contrôle périodique (hors contre-visite), base de la prochaine échéance. */
+  dateControlePeriodique: string;
 }
 
 /** Dernier contrôle technique connu, avec ses défaillances et leur éventuelle clôture prouvée. */
@@ -82,6 +86,8 @@ export function vueDernierCt(etat: Etat, vehiculeId: string): VueCt | null {
   const clos = new Set(
     assertionsDe(etat, vehiculeId, 'ct.defaut_clos').map((a) => (a.valeur.type === 'texte' ? a.valeur.texte : '')),
   );
+  const lotsCv = new Set(assertionsDe(etat, vehiculeId, 'ct.nature').filter((a) => a.valeur.type === 'texte' && a.valeur.texte === 'contre_visite').map((a) => a.lotId));
+  const periodique = dates.find((a) => !lotsCv.has(a.lotId)) ?? dernier;
   const res = memeLot('ct.resultat')[0];
   const lim = memeLot('ct.date_limite_contre_visite')[0];
   return {
@@ -93,6 +99,8 @@ export function vueDernierCt(etat: Etat, vehiculeId: string): VueCt | null {
         : [],
     ),
     dateLimiteContreVisite: lim?.valeur.type === 'date' ? lim.valeur.date : null,
+    estContreVisite: lotsCv.has(dernier.lotId),
+    dateControlePeriodique: periodique.valeur.type === 'date' ? periodique.valeur.date : dernier.valeur.date,
   };
 }
 
@@ -110,6 +118,8 @@ const TITRES: Record<string, string> = {
   devis: 'Devis',
   pv_ct: 'Contrôle technique',
   texte_libre: 'Note',
+  ticket_energie: 'Ticket carburant ou recharge',
+  releve_csv: 'Relevé de pleins',
   inconnu: 'Document à classer',
 };
 
@@ -128,7 +138,172 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     const details = as
       .filter((a) => !a.predicat.startsWith('vehicule.') && a.predicat !== 'document.date' && a.predicat !== 'titulaire.nom' && a.predicat !== 'ct.date')
       .map((a) => `${texteValeur(a)}${estActive(etat, a) ? '' : ' (à vérifier)'}`);
-    evts.push({ lotId, date, titre: TITRES[doc?.type ?? 'inconnu'] ?? 'Document', details, etat: lot.etat });
+    let titre = TITRES[doc?.type ?? 'inconnu'] ?? 'Document';
+    if (as.some((a) => a.predicat === 'ct.nature' && a.valeur.type === 'texte' && a.valeur.texte === 'contre_visite')) titre = 'Contre-visite';
+    else if (as.some((a) => a.predicat === 'paiement.confirme')) titre = 'Paiement confirmé';
+    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'energie.plein')) titre = 'Plein ou recharge';
+    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'cout.depense')) titre = 'Dépense';
+    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Observation';
+    else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = 'Kilométrage';
+    evts.push({ lotId, date, titre, details, etat: lot.etat });
   }
   return evts.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+}
+
+export interface PleinVue {
+  assertionId: string;
+  date: string;
+  km: number | null;
+  vecteur: string;
+  quantite: number;
+  unite: string;
+  centimes: number | null;
+  complet: boolean;
+  lieu?: string;
+  /** Consommation du plein-à-plein qui se termine ici (L ou kWh /100 km). */
+  conso: number | null;
+}
+
+export interface VueEnergie {
+  pleins: PleinVue[];
+  totaux: { unite: string; quantite: number; centimes: number }[];
+  /** Consommation moyenne pondérée par unité, sur les intervalles plein-à-plein mesurés. */
+  consommation: { unite: string; parCent: number; kmMesures: number; methode: 'plein_a_plein' | 'approximation' }[];
+  coutParCentKm: number | null;
+  /** Part des kilomètres parcourus pour lesquels l'énergie consommée est connue. */
+  couverture: number | null;
+}
+
+export function vueEnergie(etat: Etat, vehiculeId: string): VueEnergie {
+  const kmParLot = new Map<string, number>();
+  for (const a of assertionsDe(etat, vehiculeId, 'odometre.releve')) {
+    if (a.valeur.type === 'nombre' && a.preuve) kmParLot.set(`${a.lotId}|${a.preuve.debut}`, a.valeur.nombre);
+    if (a.valeur.type === 'nombre') kmParLot.set(a.lotId, a.valeur.nombre);
+  }
+  const pleins: PleinVue[] = assertionsDe(etat, vehiculeId, 'energie.plein')
+    .flatMap((a) =>
+      a.valeur.type === 'plein' && a.dateEffet
+        ? [{
+            assertionId: a.id, date: a.dateEffet,
+            km: kmParLot.get(`${a.lotId}|${a.preuve?.debut}`) ?? kmParLot.get(a.lotId) ?? null,
+            vecteur: a.valeur.vecteur, quantite: a.valeur.quantite, unite: a.valeur.unite, centimes: a.valeur.centimes,
+            complet: a.valeur.complet, lieu: a.valeur.lieu, conso: null,
+          }]
+        : [],
+    )
+    .sort((x, y) => x.date.localeCompare(y.date) || (x.km ?? 0) - (y.km ?? 0));
+
+  const consommation: VueEnergie['consommation'] = [];
+  let kmCouverts = 0;
+  for (const unite of [...new Set(pleins.map((p) => p.unite))]) {
+    const serie = pleins.filter((p) => p.unite === unite);
+    let depuis: PleinVue | null = null;
+    let cumul = 0;
+    let q = 0;
+    let km = 0;
+    for (const p of serie) {
+      cumul += p.quantite;
+      if (p.complet && p.km !== null) {
+        if (depuis && depuis.km !== null && p.km > depuis.km) {
+          p.conso = (cumul / (p.km - depuis.km)) * 100;
+          q += cumul;
+          km += p.km - depuis.km;
+        }
+        depuis = p;
+        cumul = 0;
+      }
+    }
+    if (km > 0) {
+      consommation.push({ unite, parCent: (q / km) * 100, kmMesures: km, methode: 'plein_a_plein' });
+      kmCouverts += km;
+    } else {
+      const avecKm = serie.filter((p) => p.km !== null);
+      const premier = avecKm[0];
+      const dernier = avecKm.at(-1);
+      if (premier && dernier && dernier.km! > premier.km!) {
+        const quantite = serie.filter((p) => p.date > premier.date && p.date <= dernier.date).reduce((s, p) => s + p.quantite, 0);
+        consommation.push({ unite, parCent: (quantite / (dernier.km! - premier.km!)) * 100, kmMesures: dernier.km! - premier.km!, methode: 'approximation' });
+      }
+    }
+  }
+  const totaux = [...new Set(pleins.map((p) => p.unite))].map((unite) => ({
+    unite,
+    quantite: pleins.filter((p) => p.unite === unite).reduce((s, p) => s + p.quantite, 0),
+    centimes: pleins.filter((p) => p.unite === unite).reduce((s, p) => s + (p.centimes ?? 0), 0),
+  }));
+  const kmTous = pleins.filter((p) => p.km !== null).map((p) => p.km!);
+  const distance = kmTous.length > 1 ? Math.max(...kmTous) - Math.min(...kmTous) : 0;
+  const coutTotal = pleins.slice(1).reduce((s, p) => s + (p.centimes ?? 0), 0);
+  return {
+    pleins,
+    totaux,
+    consommation,
+    coutParCentKm: distance > 0 && pleins.every((p) => p.centimes !== null) ? (coutTotal / distance) * 100 : null,
+    couverture: distance > 0 ? Math.min(1, kmCouverts / distance) : null,
+  };
+}
+
+export interface VueDepenses {
+  parCategorie: { categorie: string; centimes: number }[];
+  parAnCategorie: { annee: string; categorie: string; centimes: number }[];
+  lignes: { assertionId: string; date: string | null; categorie: string; libelle: string; centimes: number; statut: 'facture' | 'declare' | 'devis'; paiement: 'confirme' | 'acquittee_declaree' | 'inconnu' | 'sans_objet'; lotId: string }[];
+  totalCentimes: number;
+  /** Coût au kilomètre sur la période couverte par les relevés (null si inconnu). */
+  coutParKm: number | null;
+  distance: number;
+}
+
+/** Toutes les dépenses connues, par catégorie et par année, avec l'état du paiement. */
+export function vueDepenses(etat: Etat, vehiculeId: string): VueDepenses {
+  const lignes: VueDepenses['lignes'] = [];
+  const acquittees = new Set(assertionsDe(etat, vehiculeId, 'facture.mention_acquittee').map((a) => a.lotId));
+  const paiements = assertionsDe(etat, vehiculeId, 'paiement.confirme');
+  for (const a of assertionsDe(etat, vehiculeId, 'cout.facture')) {
+    if (a.valeur.type !== 'montant') continue;
+    const atelier = assertionsDe(etat, vehiculeId, 'atelier.nom').find((x) => x.lotId === a.lotId);
+    const montant = a.valeur.centimes;
+    const paye = paiements.some((p) => p.valeur.type === 'montant' && p.valeur.centimes === montant);
+    lignes.push({
+      assertionId: a.id, date: a.dateEffet, categorie: 'entretien', libelle: atelier ? texteValeur(atelier) : 'Facture', centimes: montant,
+      statut: 'facture', paiement: paye ? 'confirme' : acquittees.has(a.lotId) ? 'acquittee_declaree' : 'inconnu', lotId: a.lotId,
+    });
+  }
+  for (const a of assertionsDe(etat, vehiculeId, 'cout.depense')) {
+    if (a.valeur.type !== 'montant') continue;
+    lignes.push({ assertionId: a.id, date: a.dateEffet, categorie: a.valeur.categorie ?? 'autre', libelle: a.preuve?.extrait ?? 'Dépense', centimes: a.valeur.centimes, statut: 'declare', paiement: 'sans_objet', lotId: a.lotId });
+  }
+  for (const a of assertionsDe(etat, vehiculeId, 'energie.plein')) {
+    if (a.valeur.type !== 'plein' || a.valeur.centimes === null) continue;
+    lignes.push({ assertionId: a.id, date: a.dateEffet, categorie: 'energie', libelle: texteValeur(a), centimes: a.valeur.centimes, statut: 'declare', paiement: 'sans_objet', lotId: a.lotId });
+  }
+  lignes.sort((x, y) => (y.date ?? '').localeCompare(x.date ?? ''));
+  const agreg = new Map<string, number>();
+  const agregAn = new Map<string, number>();
+  for (const l of lignes) {
+    agreg.set(l.categorie, (agreg.get(l.categorie) ?? 0) + l.centimes);
+    const cle = `${(l.date ?? '????').slice(0, 4)}|${l.categorie}`;
+    agregAn.set(cle, (agregAn.get(cle) ?? 0) + l.centimes);
+  }
+  // Coût au km sur les 12 derniers mois connus : dépenses de la période / distance relevée sur la période.
+  const releves = assertionsDe(etat, vehiculeId, 'odometre.releve')
+    .flatMap((a) => (a.valeur.type === 'nombre' && a.dateEffet ? [{ date: a.dateEffet, km: a.valeur.nombre }] : []))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const fin = releves.at(-1);
+  let distance = 0;
+  let depensesPeriode = 0;
+  if (fin) {
+    const debutPeriode = new Date(Date.parse(fin.date) - 365 * 86_400_000).toISOString().slice(0, 10);
+    const avant = [...releves].reverse().find((r) => r.date <= debutPeriode) ?? releves[0]!;
+    distance = fin.km - avant.km;
+    depensesPeriode = lignes.filter((l) => (l.date ?? '') > avant.date && (l.date ?? '') <= fin.date).reduce((s, l) => s + l.centimes, 0);
+  }
+  const total = lignes.reduce((s, l) => s + l.centimes, 0);
+  return {
+    parCategorie: [...agreg].map(([categorie, centimes]) => ({ categorie, centimes })).sort((a, b) => b.centimes - a.centimes),
+    parAnCategorie: [...agregAn].map(([k, centimes]) => ({ annee: k.split('|')[0]!, categorie: k.split('|')[1]!, centimes })).sort((a, b) => a.annee.localeCompare(b.annee)),
+    lignes,
+    totalCentimes: total,
+    coutParKm: distance > 0 ? depensesPeriode / 100 / distance : null,
+    distance,
+  };
 }
