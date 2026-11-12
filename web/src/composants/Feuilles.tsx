@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Camera, Download, FileUp, Loader2, LogOut, PenLine, Trash2, X } from 'lucide-react';
+import { Camera, Download, FileUp, Loader2, LogOut, PenLine, Trash2, X, Images } from 'lucide-react';
 import { api, APPAREIL, texteRapportCourt } from '../api';
 import { useApp } from '../contexte';
 import { useDialogue } from './communs';
@@ -23,19 +23,40 @@ export function Feuille({ titre, fermer, children }: { titre: string; fermer: ()
 }
 
 /** Choix d'ajout : scanner avec l'appareil photo, ou choisir une photo ou un fichier déjà sur l'appareil. */
-export function FeuilleAjout({ titre = 'Ajouter', aide, photographier, choisir, noter, fermer }: { titre?: string; aide?: string; photographier: () => void; choisir: () => void; noter?: () => void; fermer: () => void }) {
+/** Écran tactile : on sépare galerie et fichiers, pour que « choisir » ne propose jamais l'appareil photo (Android). */
+const tactile = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** Demande à l'application d'ouvrir le bon sélecteur (les champs fichier vivent dans App, hors de la feuille qui se ferme). */
+export const demanderFichiers = (source: 'galerie' | 'documents') => window.dispatchEvent(new CustomEvent('cockpit:choisir', { detail: source }));
+
+export function FeuilleAjout({ titre = 'Ajouter', aide, photographier, choisir, noter, fermer, sansPhoto }: { titre?: string; aide?: string; photographier: () => void; choisir: () => void; noter?: () => void; fermer: () => void; sansPhoto?: boolean }) {
+  const mobile = tactile();
   return (
     <Feuille titre={titre} fermer={fermer}>
       {aide && <p className="second feuille-aide">{aide}</p>}
       <div className="feuille-choix">
-        <button className="choix-grand primaire" onClick={() => { fermer(); photographier(); }}>
-          <span className="choix-icone"><Camera size={24} /></span>
-          <span><strong>Scanner avec l’appareil photo</strong><span className="petit">Carte grise, facture, ticket, contrôle technique…</span></span>
-        </button>
-        <button className="choix-grand" onClick={() => { fermer(); choisir(); }}>
-          <span className="choix-icone"><FileUp size={24} /></span>
-          <span><strong>Choisir une photo ou un PDF</strong><span className="petit">Déjà dans la galerie, les fichiers ou reçu par e-mail</span></span>
-        </button>
+        {!sansPhoto && (
+          <button className="choix-grand primaire" onClick={() => { fermer(); photographier(); }}>
+            <span className="choix-icone"><Camera size={24} /></span>
+            <span><strong>Scanner avec l’appareil photo</strong><span className="petit">Carte grise, facture, ticket, contrôle technique…</span></span>
+          </button>
+        )}
+        {mobile ? (
+          <>
+            <button className="choix-grand" onClick={() => { fermer(); demanderFichiers('galerie'); }}>
+              <span className="choix-icone"><Images size={24} /></span>
+              <span><strong>Choisir dans la galerie</strong><span className="petit">Une photo déjà prise, une capture d’écran</span></span>
+            </button>
+            <button className="choix-grand" onClick={() => { fermer(); demanderFichiers('documents'); }}>
+              <span className="choix-icone"><FileUp size={24} /></span>
+              <span><strong>Choisir un PDF ou un fichier</strong><span className="petit">Reçu par e-mail, dans Fichiers ou Téléchargements</span></span>
+            </button>
+          </>
+        ) : (
+          <button className="choix-grand" onClick={() => { fermer(); choisir(); }}>
+            <span className="choix-icone"><FileUp size={24} /></span>
+            <span><strong>Choisir une photo ou un PDF</strong><span className="petit">Déjà sur l’appareil ou reçu par e-mail</span></span>
+          </button>
+        )}
         {noter && (
           <button className="choix-grand" onClick={() => { fermer(); noter(); }}>
             <span className="choix-icone"><PenLine size={24} /></span>

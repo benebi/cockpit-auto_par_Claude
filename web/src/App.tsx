@@ -387,8 +387,17 @@ export function App() {
   const entree = useRef<HTMLInputElement>(null);
   const entreeDossier = useRef<HTMLInputElement>(null);
   const entreePhoto = useRef<HTMLInputElement>(null);
+  // Téléphone : galerie (photos seules) et documents (sans type image) séparés, sinon Android propose aussi l'appareil photo.
+  const entreeGalerie = useRef<HTMLInputElement>(null);
+  const entreeDocuments = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const ouvrir = (e: Event) => ((e as CustomEvent<string>).detail === 'galerie' ? entreeGalerie : entreeDocuments).current?.click();
+    window.addEventListener('cockpit:choisir', ouvrir);
+    return () => window.removeEventListener('cockpit:choisir', ouvrir);
+  }, []);
   // Bouton appareil photo : version téléphone, ou écran tactile.
   const appareilPhoto = LOCAL || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+  const tactile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Notifications locales des échéances proches, seulement si l'utilisateur les a activées.
   useEffect(() => surveillerEcheances(), []);
   useEffect(() => { if (version) void verifierEcheances().catch(() => undefined); }, [version]);
@@ -420,6 +429,7 @@ export function App() {
   // Téléphone : la navigation complète s'ouvre en panneau depuis la barre du bas, et se referme au changement de page.
   const [menuOuvert, setMenuOuvert] = useState(false);
   const [feuilleAjout, setFeuilleAjout] = useState(false);
+  const [feuilleCharger, setFeuilleCharger] = useState(false);
   const [feuilleNoter, setFeuilleNoter] = useState(false);
   const [quitterDemo, setQuitterDemo] = useState(false);
   useEffect(() => setMenuOuvert(false), [page]);
@@ -460,7 +470,8 @@ export function App() {
     return () => { window.removeEventListener('dragenter', entrer); window.removeEventListener('dragleave', sortir); window.removeEventListener('dragover', survol); window.removeEventListener('drop', deposer); };
   }, [lancerImport]);
 
-  const choisirFichiers = () => entree.current?.click();
+  // Écran tactile : « choisir » passe par la feuille d'ajout (galerie ou fichiers), jamais par un sélecteur qui mêle l'appareil photo.
+  const choisirFichiers = () => (tactile ? setFeuilleAjout(true) : entree.current?.click());
   const photographier = () => entreePhoto.current?.click();
   const choisirDossier = () => entreeDossier.current?.click();
   const vehicule = vehicules?.find((v) => v.id === vehiculeId);
@@ -490,11 +501,13 @@ export function App() {
   return (
     <>
       <input ref={entree} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreeGalerie} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreeDocuments} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="application/pdf,.pdf,text/plain,.txt,text/csv,.csv" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
-          <Accueil photographier={photographier} importer={choisirFichiers} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
+          <Accueil photographier={photographier} importer={() => (tactile ? setFeuilleCharger(true) : entree.current?.click())} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
           {attente > 0 && <div style={{ textAlign: 'center' }}><button className="bouton" onClick={() => aller('validation')}><Inbox size={14} /> {attente} document{attente > 1 ? 's' : ''} en attente</button></div>}
         </>
       ) : (
@@ -576,7 +589,8 @@ export function App() {
           </div>
         </Feuille>
       )}
-      {feuilleAjout && <FeuilleAjout noter={() => setFeuilleNoter(true)} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={choisirFichiers} fermer={() => setFeuilleAjout(false)} />}
+      {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
+      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
       {quitterDemo && <FeuilleQuitterDemo fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} />}
