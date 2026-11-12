@@ -85,3 +85,25 @@
 @media (max-width: 359px) {
   #contenu-principal { overflow-wrap: anywhere; }
 }
+/*
+ * Plateformes mobiles (revue Android / iOS) : hauteurs dynamiques avec repli, clavier virtuel, zones de sécurité.
+ */
+/* 100dvh seul est ignoré par Safari < 15.4 et Chrome < 108 : la valeur en vh sert de repli. */
+.modale { max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); }
+.accueil { min-height: 100vh; min-height: 100dvh; }
+.feuille { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px - var(--clavier, 0px)); }
+/* Clavier ouvert (iPhone) : la feuille remonte au-dessus de lui au lieu de passer dessous (voir plateforme.ts). */
+.voile-feuille { bottom: var(--clavier, 0px); }
+html.clavier-ouvert .barre-mobile { display: none; }
+/* viewport-fit=cover : rien sous l'encoche en paysage, ni sous la barre d'état de la web app installée. */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+@media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }
+
+/* Fenêtre secondaire (application ouverte ailleurs), protection des données, nouvelle version. */
+.ecran-ailleurs { justify-content: center; gap: 12px; }
+.protection-donnees { text-align: left; border: 1px solid var(--bord); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; display: grid; gap: 6px; }
+.protection-donnees p { margin: 0; }
+.protection-donnees.alerte { border-color: var(--attention, #b7791f); }
+.protection-donnees.ok { border-color: var(--ok, #2f855a); }
+.bandeau-mise-a-jour { position: fixed; left: 12px; right: 12px; top: calc(8px + env(safe-area-inset-top)); z-index: 80; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--bord); border-radius: 12px; box-shadow: var(--ombre-haute); }
+.bandeau-mise-a-jour span { flex: 1 1 160px; }

@@ -6,6 +6,47 @@ import { Feuille } from './Feuilles';
 import {
   chiffrerSauvegarde, dechiffrerSauvegarde, estChiffree, EXTENSION_CHIFFREE, LONGUEUR_MIN_MOT_DE_PASSE, MotDePasseIncorrect, problemeMotDePasse,
 } from '../../../src/chiffrement';
+import { ShieldAlert, ShieldCheck } from 'lucide-react';
+import { EVENEMENT_FICHIER_PRODUIT, remettre } from '../telechargement';
+import { demanderProtection, etatProtection, surProtection, type EtatProtection } from '../protection';
+
+/**
+ * Protection des données contre l'effacement par le navigateur, dite telle qu'elle est (version téléphone) :
+ * stockage persistant accordé ou non, règle des 7 jours de Safari hors écran d'accueil, navigation privée.
+ */
+export function EtatProtectionDonnees() {
+  const [etat, setEtat] = useState<EtatProtection | null>(null);
+  const [demande, setDemande] = useState(false);
+  const [refus, setRefus] = useState(false);
+  useEffect(() => {
+    const lire = () => { void etatProtection().then(setEtat).catch(() => setEtat(null)); };
+    lire();
+    return surProtection(lire);
+  }, []);
+  if (!etat) return null;
+  const ios7jours = etat.ios && !etat.installee;
+  const protege = etat.persiste === true && !ios7jours && !etat.espaceReduit;
+  const mo = (o: number) => `${Math.max(1, Math.round(o / 1_048_576)).toLocaleString('fr-FR')} Mo`;
+  return (
+    <div className={`protection-donnees ${protege ? 'ok' : 'alerte'}`} role="status" data-persiste={String(etat.persiste)}>
+      <strong className="ligne" style={{ gap: 6 }}>
+        {protege ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}
+        {protege ? 'Données protégées sur cet appareil' : 'Données non protégées contre l’effacement'}
+      </strong>
+      {etat.persiste === true && <p>Le navigateur s’est engagé à ne pas les effacer pour faire de la place.</p>}
+      {etat.persiste === false && <p>Le navigateur peut les effacer s’il manque de place sur l’appareil. Il accorde en général la protection une fois l’application installée.</p>}
+      {etat.persiste === null && <p>Ce navigateur ne dit pas s’il peut les effacer pour faire de la place.</p>}
+      {ios7jours && <p><strong>Sur iPhone et iPad, dans Safari :</strong> tout est effacé après 7 jours sans ouvrir l’application. Ajoutez-la à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil ») et ouvrez-la depuis son icône.</p>}
+      {etat.espaceReduit && <p>Très peu d’espace disponible : c’est sans doute une fenêtre de navigation privée, dont tout disparaît à la fermeture.</p>}
+      {etat.usage !== null && etat.quota !== null && <p className="petit second">{mo(etat.usage)} utilisés sur {mo(etat.quota)} disponibles pour l’application.</p>}
+      {etat.persiste === false && (
+        <button className="bouton petit" disabled={demande} onClick={() => { setDemande(true); setRefus(false); void demanderProtection().then((ok) => setRefus(!ok)).finally(() => setDemande(false)); }}>Demander la protection</button>
+      )}
+      {refus && <p className="petit" role="status">Le navigateur n’a pas accordé la protection pour l’instant. Il l’accorde en général une fois l’application installée ou ouverte régulièrement.</p>}
+      {!protege && <p className="petit second">Dans tous les cas, une sauvegarde rangée ailleurs reste la seule protection contre la perte du téléphone.</p>}
+    </div>
+  );
+}
 
 type Restauration = { nbEntrees: number; nbFichiers: number; creeLe: string };
 
@@ -103,17 +144,9 @@ export function BoutonRestaurer() {
   );
 }
 
-/** Propose le fichier à l'utilisateur (téléchargement ; sur téléphone, « Enregistrer dans Fichiers »). */
+/** Propose le fichier à l'utilisateur (feuille de partage sur iPhone, sinon téléchargement ; voir telechargement.ts). */
 function telecharger(octets: Uint8Array, nom: string) {
-  const url = URL.createObjectURL(new Blob([octets as BlobPart], { type: 'application/octet-stream' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nom;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  void remettre(new File([octets as BlobPart], nom, { type: 'application/octet-stream' }));
 }
 
 /** Feuille de choix du mot de passe, puis enregistrement de la sauvegarde chiffrée. */
@@ -185,12 +218,20 @@ export function CarteSauvegarde() {
     try { localStorage.setItem(CLE_DERNIERE, maintenant); } catch { /* stockage indisponible */ }
     setDerniere(maintenant);
   };
+  // Téléphone : la date n'est notée qu'une fois le fichier réellement produit (voir telechargement.ts).
+  useEffect(() => {
+    if (!LOCAL) return;
+    const surFichier = (e: Event) => { if ((e as CustomEvent<{ chemin: string }>).detail?.chemin === '/api/sauvegarde') noter(); };
+    window.addEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
+    return () => window.removeEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
+  }, []);
   return (
     <div className="carte carte-sauvegarde">
       <span className={`sauvegarde-icone ${etat.alerte ? 'alerte' : ''}`} aria-hidden="true"><DatabaseBackup size={26} /></span>
       <h2>Mettez vos données à l’abri</h2>
       <p className={`sauvegarde-etat ${etat.alerte ? 'alerte' : ''}`}>{etat.texte}</p>
-      <a className="bouton primaire bouton-large" href="/api/sauvegarde" onClick={noter}><Download size={18} /> Enregistrer une sauvegarde</a>
+      {LOCAL && <EtatProtectionDonnees />}
+      <a className="bouton primaire bouton-large" href="/api/sauvegarde" onClick={LOCAL ? undefined : noter}><Download size={18} /> Enregistrer une sauvegarde</a>
       <button className="bouton bouton-large" style={{ marginTop: 8 }} onClick={() => setProteger(true)}><KeyRound size={18} /> Avec un mot de passe</button>
       <p className="petit second" style={{ margin: '10px 0 0' }}>
         Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, un drive ou envoyez-le-vous par e-mail : il se restaure sur un autre {LOCAL ? 'téléphone' : 'appareil'}, après vérification de chaque fichier. Sans mot de passe, il contient vos documents en clair ; avec, il est chiffré et illisible sans lui.

@@ -1,0 +1,223 @@
+import { readFileSync } from 'node:fs';
+import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte } from './outils.js';
+import type { Page } from '@playwright/test';
+
+/**
+ * Comportements propres aux téléphones (revue Android / iOS / PWA) : hors ligne après une seule visite,
+ * cache du service worker sans aucune donnée, bouton Retour qui ferme les calques, deux fenêtres ouvertes,
+ * fichiers HEIC ou sans extension, clavier virtuel, partage des fichiers sur iPhone.
+ */
+
+/** Attend que le service worker ait fini son précache et contrôle la page. */
+async function attendreServiceWorker(page: Page) {
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30_000 });
+}
+
+/** Dépose des fichiers sur la page, comme un glisser-déposer (indépendant des boutons et sélecteurs). */
+async function deposer(page: Page, fichiers: { nom: string; type: string; contenu: Buffer }[]) {
+  const dt = await page.evaluateHandle((liste) => {
+    const dt = new DataTransfer();
+    for (const f of liste) dt.items.add(new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.nom, { type: f.type }));
+    return dt;
+  }, fichiers.map((f) => ({ nom: f.nom, type: f.type, b64: f.contenu.toString('base64') })));
+  await page.dispatchEvent('body', 'drop', { dataTransfer: dt });
+}
+
+test.describe('Hors ligne et service worker', () => {
+  test('après une seule visite, l’application s’ouvre sans réseau, avec ses données', async ({ page, context }) => {
+    await entrerDemo(page);
+    await attendreServiceWorker(page);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.goto('/#/agenda');
+    await expect(page.getByRole('heading', { name: /Agenda/ })).toBeVisible();
+    // Le lecteur OCR et pdf.js sont précachés : le premier import hors ligne ne casse pas sur un fichier absent.
+    const ocr = await page.evaluate(async () => {
+      const cles = (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname)))).flat();
+      return { coeur: cles.some((c) => /tesseract-core-.*\.wasm\.js$/.test(c)), modele: cles.includes('/ocr/fra.traineddata.gz'), pdf: cles.some((c) => /\/assets\/pdf-.*\.js$/.test(c)) };
+    });
+    expect(ocr).toEqual({ coeur: true, modele: true, pdf: true });
+    await context.setOffline(false);
+  });
+
+  test('le cache ne contient que l’interface : aucune donnée, aucun HTML à la place d’un script', async ({ page, context }) => {
+    await entrerDemo(page);
+    await attendreServiceWorker(page);
+    await page.goto('/#/dossier');
+    await page.goto('/#/journal');
+    await expect(page.getByRole('heading', { name: 'Sauvegarde' })).toBeVisible();
+    // Un script absent après un déploiement : 404, et rien n'est gardé sous son nom (fenêtre à part : l'erreur 404
+    // attendue n'y est pas comptée comme un défaut).
+    const autre = await context.newPage();
+    await autre.goto('/#/garage');
+    const statutAbsent = await autre.evaluate(async () => (await fetch('/assets/ancien-inexistant.js')).status);
+    await autre.close();
+    const rapport = await page.evaluate(async () => {
+      await new Promise((ok) => setTimeout(ok, 300));
+      const noms = await caches.keys();
+      const entrees: { cache: string; chemin: string; type: string }[] = [];
+      for (const n of noms) {
+        const c = await caches.open(n);
+        for (const r of await c.keys()) entrees.push({ cache: n, chemin: new URL(r.url).pathname, type: (await c.match(r))?.headers.get('content-type') ?? '' });
+      }
+      return { noms, entrees };
+    });
+    expect(statutAbsent).toBe(404);
+    expect(rapport.noms).toHaveLength(1);
+    expect(rapport.noms[0]).toMatch(/^cockpit-local-[0-9a-f]{12}$/);
+    expect(rapport.entrees.filter((e) => e.chemin.startsWith('/api/') || e.chemin.startsWith('/partage/'))).toEqual([]);
+    expect(rapport.entrees.find((e) => e.chemin === '/assets/ancien-inexistant.js')).toBeUndefined();
+    expect(rapport.entrees.filter((e) => e.chemin !== '/' && e.type.includes('text/html'))).toEqual([]);
+  });
+
+  test('une adresse /api/ ouverte sans le service worker reçoit une page 404, jamais l’application', async ({ request }) => {
+    const r = await request.get('/api/sauvegarde');
+    expect(r.status()).toBe(404);
+    expect(await r.text()).not.toContain('id="racine"');
+  });
+});
+
+test.describe('Bouton Retour d’Android', () => {
+  test('ferme la feuille, puis le menu, sans changer la page ; une fermeture par × ne laisse pas d’entrée fantôme', async ({ page }) => {
+    await entrerDemo(page);
+    await page.goto('/#/garage');
+    await page.goto('/#/cockpit');
+    await expect(page).toHaveURL(/#\/cockpit$/);
+    const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
+
+    await barre.getByRole('button', { name: 'Ajouter' }).click();
+    const feuille = page.getByRole('dialog', { name: 'Ajouter' });
+    await expect(feuille).toBeVisible();
+    await page.goBack();
+    await expect(feuille).toHaveCount(0);
+    expect(page.url()).toMatch(/#\/cockpit$/);
+
+    await barre.getByRole('button', { name: /^Menu/ }).click();
+    const menu = page.getByRole('navigation', { name: 'Navigation principale' });
+    await expect(menu).toHaveClass(/ouverte/);
+    await page.goBack();
+    await expect(page.locator('#navigation-principale')).not.toHaveClass(/ouverte/);
+    expect(page.url()).toMatch(/#\/cockpit$/);
+
+    // Fermée par le bouton ×, la feuille retire son entrée : Retour revient alors à la page d'avant.
+    await barre.getByRole('button', { name: 'Ajouter' }).click();
+    await expect(feuille).toBeVisible();
+    await feuille.getByRole('button', { name: 'Fermer' }).click();
+    await expect(feuille).toHaveCount(0);
+    await page.waitForTimeout(200);
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/garage$/);
+  });
+
+  test('une page choisie dans le menu remplace l’entrée du menu : Retour ramène à la page d’avant', async ({ page }) => {
+    await entrerDemo(page);
+    await page.goto('/#/cockpit');
+    await allerPage(page, 'Agenda');
+    await expect(page).toHaveURL(/#\/agenda$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/cockpit$/);
+    await expect(page.locator('#navigation-principale')).not.toHaveClass(/ouverte/);
+  });
+});
+
+test.describe('Deux fenêtres ouvertes', () => {
+  test('une seule écrit, l’autre l’explique ; « Utiliser ici » passe la main sans perdre d’écriture', async ({ page, context }) => {
+    await entrerDemo(page);
+    const b = await context.newPage();
+    await b.goto('/#/cockpit');
+    await expect(b.getByRole('heading', { name: 'Déjà ouverte ailleurs' })).toBeVisible({ timeout: 30_000 });
+    const avant = (await contenuBase(page)).journal.length;
+
+    await b.getByRole('button', { name: 'Utiliser ici' }).click();
+    await expect(b.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Déjà ouverte ailleurs' })).toBeVisible();
+
+    // B écrit : l'écriture est confirmée et réellement enregistrée.
+    await b.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await b.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein/ }).click();
+    const noter = b.getByRole('dialog', { name: 'Noter' });
+    await noter.getByRole('textbox').fill('91 300 km');
+    await noter.getByRole('button', { name: 'Noter' }).click();
+    await expect(b.locator('.toast').first()).toContainText(/Ajouté|En attente/);
+    await expect(b.locator('.toast.danger')).toHaveCount(0);
+
+    // B se ferme : A reprend la main d'elle-même et relit la base, écriture de B comprise.
+    await b.close();
+    await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
+    const { journal } = await contenuBase(page);
+    expect(journal.length).toBeGreaterThan(avant);
+    expect(journal.map((e) => e.seq)).toEqual(journal.map((_, i) => i + 1)); // numérotation continue, sans doublon
+  });
+});
+
+test.describe('Fichiers venus du téléphone', () => {
+  test('un fichier sans extension est lu d’après son type ; une photo HEIC n’est jamais « ignorée » sans explication', async ({ page }) => {
+    await ouvrir(page);
+    await deposer(page, [{ nom: 'IMG_0042.HEIC', type: 'image/heic', contenu: Buffer.from('ftypheic-pas-une-vraie-image') }]);
+    const suivi = page.getByRole('dialog');
+    await expect(suivi).toContainText('IMG_0042.HEIC');
+    await expect(suivi).toContainText(/HEIC/, { timeout: 30_000 });
+    await expect(suivi.getByText('Ignoré', { exact: true })).toHaveCount(0);
+    await expect(suivi.getByText('Non importé', { exact: true })).toBeVisible();
+    await suivi.getByRole('button', { name: 'Terminé' }).click();
+
+    // Nom sans extension (Drive, WhatsApp, galerie Android) : lu comme du texte d'après son type.
+    await deposer(page, [{ nom: 'document:1000012345', type: 'text/plain', contenu: readFileSync(texte('carte-grise.txt')) }]);
+    await expect(page.getByRole('dialog').getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+    const { originaux } = await contenuBase(page);
+    expect(originaux.some((n) => n.endsWith('.txt'))).toBe(true);
+  });
+});
+
+test.describe('Clavier virtuel et partage', () => {
+  test('la feuille « Noter » reste au-dessus du clavier (visualViewport réduit)', async ({ page }) => {
+    await entrerDemo(page);
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein/ }).click();
+    const feuille = page.locator('.feuille');
+    await expect(feuille).toBeVisible();
+    const hauteurVisible = await page.evaluate(() => {
+      const vv = window.visualViewport!;
+      const h = Math.round(window.innerHeight - 320);
+      Object.defineProperty(vv, 'height', { configurable: true, get: () => h });
+      Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 0 });
+      vv.dispatchEvent(new Event('resize'));
+      return h;
+    });
+    await expect.poll(async () => (await feuille.boundingBox())!.y + (await feuille.boundingBox())!.height).toBeLessThanOrEqual(hauteurVisible + 1);
+    await expect(page.locator('html')).toHaveClass(/clavier-ouvert/);
+    await expect(page.getByRole('navigation', { name: 'Navigation rapide' })).toBeHidden();
+  });
+
+  test('sauvegarde : téléchargée sur Android, date notée seulement une fois le fichier produit', async ({ page }) => {
+    await entrerDemo(page);
+    await page.goto('/#/journal');
+    await expect(page.getByText(/Aucune sauvegarde faite/)).toBeVisible();
+    const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Enregistrer une sauvegarde/ }).click()]);
+    expect(fichier.suggestedFilename()).toMatch(/^cockpit-sauvegarde-\d{4}-\d{2}-\d{2}\.zip$/);
+    await expect(page.getByText(/Dernière sauvegarde aujourd’hui/)).toBeVisible();
+    // Protection des données : l'état réel du navigateur est affiché.
+    await expect(page.locator('.protection-donnees')).toBeVisible();
+  });
+
+  test('sauvegarde sur iPhone : proposée par la feuille de partage du système', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1' });
+      const nav = navigator as Navigator & { canShare: (d: ShareData) => boolean };
+      nav.canShare = (d) => !!d?.files?.length;
+      nav.share = async (d?: ShareData) => { (window as unknown as { partage: unknown }).partage = (d?.files ?? []).map((f) => ({ nom: f.name, taille: f.size, type: f.type })); };
+    });
+    await entrerDemo(page);
+    await page.goto('/#/journal');
+    await page.getByRole('link', { name: /Enregistrer une sauvegarde/ }).click();
+    const partage = await page.waitForFunction(() => (window as unknown as { partage?: unknown }).partage).then((h) => h.jsonValue()) as { nom: string; taille: number; type: string }[];
+    expect(partage).toHaveLength(1);
+    expect(partage[0]!.nom).toMatch(/^cockpit-sauvegarde-.*\.zip$/);
+    expect(partage[0]!.taille).toBeGreaterThan(1000);
+    expect(partage[0]!.type).toBe('application/zip');
+    // Hors écran d'accueil sur iPhone : la règle des 7 jours de Safari est dite.
+    await expect(page.locator('.protection-donnees')).toContainText(/7 jours/);
+  });
+});

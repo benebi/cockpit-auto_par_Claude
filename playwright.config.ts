@@ -4,7 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
  * Tests de bout en bout de la version téléphone, dans de vrais moteurs de navigateur :
  * - « android » : Chromium avec le profil Pixel 7 (écran, tactile, user agent Chrome Android) ;
  * - « iphone »  : WebKit (le moteur de Safari) avec le profil iPhone 14.
- * L'application construite (npm run build:telephone) est servie par vite preview, comme en production.
+ * L'application construite (npm run build:telephone) est servie comme par l'hébergeur (Cloudflare Pages) :
+ * en-têtes de _headers (dont la CSP) et page 404 (e2e/serveur.mjs). vite preview ne fait ni l'un ni l'autre.
  * PROJETS=android limite aux projets disponibles (par exemple sans WebKit installé).
  * PORT_E2E change le port du serveur (4173 par défaut), quand un autre build occupe déjà celui-ci.
  */
@@ -36,7 +37,7 @@ export default defineConfig({
   },
   projects: voulus ? tous.filter((p) => voulus.includes(p.name)) : tous,
   webServer: {
-    command: `npx vite preview --config web/vite.config.ts --mode telephone --port ${PORT} --strictPort`,
+    command: `node e2e/serveur.mjs ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,

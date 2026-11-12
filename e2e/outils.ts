@@ -87,7 +87,8 @@ export async function allerPage(page: Page, libelle: string | RegExp) {
   await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Menu/ }).click();
   const menu = page.getByRole('navigation', { name: 'Navigation principale' });
   await menu.getByRole('button', { name: libelle }).click();
-  await expect(menu).not.toHaveClass(/ouverte/);
+  // Menu refermé : il sort de l'arbre d'accessibilité, on le retrouve par son identifiant.
+  await expect(page.locator('#navigation-principale')).not.toHaveClass(/ouverte/);
 }
 
 /** Pages du menu (libellé du menu → titre affiché). */
