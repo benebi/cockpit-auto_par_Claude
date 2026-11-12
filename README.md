@@ -11,9 +11,14 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Documents reconnus** : carte grise française, facture d'atelier, devis, procès-verbal de contrôle technique et de contre-visite, ticket de carburant ou de recharge, relevé CSV de pleins. PDF texte, PDF scanné, photo (JPEG, PNG, WebP) ou `.txt`.
 - **Lecture optique locale** (Tesseract, français) : chaque information lue sur une photo est encadrée sur l'image d'origine, et sa confiance est réduite selon la qualité de lecture.
 - **Saisie en langage naturel**, au clavier ou en dictée du navigateur : « plein 42 L 76,50 € à 88 500 km », « péage 23,40 € », « 91 200 km », « bruit à l'avant en tournant » (gardé comme observation, jamais diagnostiqué).
-- **Cinq espaces** : Cockpit (action prioritaire expliquée, échéances, kilométrage, KPI), Historique (frise filtrable, chaque fait ouvre sa preuve surlignée), Coûts (par catégorie et par année, paiements confirmés distincts des « acquittée »), Énergie (consommation plein-à-plein, prix), Dossier (export ZIP complet ou vendeur).
+- **Espaces principaux** : Cockpit (action prioritaire expliquée, échéances, kilométrage, KPI), Historique (frise filtrable, chaque fait ouvre sa preuve surlignée), Coûts (par catégorie et par année, paiements confirmés distincts des « acquittée »), Énergie (consommation plein-à-plein, prix), Dossier (export ZIP complet ou vendeur).
+- **Entretien** : chaque organe (freins, pneus, vidange, distribution…) daté par sa dernière facture ; recommandations d'atelier closes par une facture postérieure ; repères généraux larges, le carnet du constructeur faisant foi.
+- **Contrôle du dossier** : identité, contradictions, kilométrage, périodes sans document, régularité des contrôles techniques. Il porte sur les documents, jamais sur l'état du véhicule.
+- **Démarches guidées** : vente, achat d'occasion, changement d'adresse. Une étape n'est « prouvée » qu'avec un document ; l'application n'effectue aucune démarche.
+- **Agenda** : les échéances s'exportent en fichier `.ics`, avec un rappel 14 jours avant.
+- **Thème** clair, sombre ou celui du système.
 - **Validation** : file des documents et informations en attente, rattachement à un véhicule, annulation d'un document en un clic.
-- **Pas encore** : pays autres que la France, rappels par notification, dossier d'achat d'occasion, démarches administratives.
+- **Pas encore** : pays autres que la France, notifications, caviardage des originaux pour le dossier vendeur.
 
 ## Démarrer
 

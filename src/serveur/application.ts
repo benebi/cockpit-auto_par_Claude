@@ -9,6 +9,7 @@ import type { Assertion, Valeur } from '../core/types.js';
 import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
 import { controlerDossier } from '../core/coherence.js';
 import { vueEntretien } from '../core/composants.js';
+import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
@@ -24,6 +25,7 @@ export class Application {
   readonly coffre: string;
   readonly cacheOcr: string;
   private pack = chargerPack();
+  private definitionsDemarches = chargerDemarches();
 
   constructor(readonly racine: string, horloge: () => Date = () => new Date()) {
     mkdirSync(racine, { recursive: true });
@@ -86,7 +88,7 @@ export class Application {
 
   tableauDeBord(vehiculeId: string) {
     const etat = this.cockpit.etat();
-    const vue = calculerCockpit(etat, vehiculeId, this.cockpit.aujourdhui(), this.pack);
+    const vue = calculerCockpit(etat, vehiculeId, this.cockpit.aujourdhui(), this.pack, vueDemarches(etat, vehiculeId, this.cockpit.aujourdhui(), this.definitionsDemarches));
     const dep = vueDepenses(etat, vehiculeId);
     const ener = vueEnergie(etat, vehiculeId);
     const ct = vueDernierCt(etat, vehiculeId);
@@ -151,6 +153,45 @@ export class Application {
     return controlerDossier(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.dossier?.trouMaxMois);
   }
 
+  demarches(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    return vueDemarches(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), this.definitionsDemarches);
+  }
+
+  /** Ouvre une démarche, ou déclare / prouve une de ses étapes. Chaque appel forme un lot annulable. */
+  agirDemarche(vehiculeId: string, demarcheId: string, action: 'ouvrir' | 'declarer' | 'prouver', etapeId?: string, documentId?: string) {
+    this.verifierVehicule(vehiculeId);
+    const d = this.definitionsDemarches.find((x) => x.id === demarcheId);
+    if (!d) throw new ErreurUtilisateur('Démarche inconnue.');
+    if (action === 'ouvrir') return this.cockpit.declarerDemarche(vehiculeId, 'demarche.ouverte', d.id, `Démarche commencée : ${d.titre}.`);
+    const e = d.etapes.find((x) => x.id === etapeId);
+    if (!e) throw new ErreurUtilisateur('Étape inconnue.');
+    if (action === 'declarer') return this.cockpit.declarerDemarche(vehiculeId, 'demarche.etape_declaree', `${d.id}:${e.id}`, `Étape déclarée faite, sans document : ${e.titre}.`);
+    const etat = this.cockpit.etat();
+    const lot = [...etat.lots.values()].find((l) => l.documentId === documentId && l.etat !== 'annule');
+    if (!documentId || !etat.documents.has(documentId) || (lot && lot.vehiculeId && lot.vehiculeId !== vehiculeId)) throw new ErreurUtilisateur('Document de preuve introuvable pour ce véhicule.');
+    return this.cockpit.declarerDemarche(vehiculeId, 'demarche.etape_prouvee', `${d.id}:${e.id}`, `Étape prouvée par un document : ${e.titre}.`, documentId);
+  }
+
+  /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. */
+  agenda(vehiculeId: string): string {
+    const vue = this.tableauDeBord(vehiculeId);
+    const nom = vue.resume;
+    const echapper = (t: string) => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+    const compact = (iso: string) => iso.replaceAll('-', '');
+    const horodatage = `${compact(this.cockpit.aujourdhui())}T000000Z`;
+    const evts = vue.echeances.map((e) => {
+      const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+      const uid = createHash('sha256').update(`${vehiculeId}|${e.libelle}|${e.date}`).digest('hex').slice(0, 24);
+      return [
+        'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
+        `SUMMARY:${echapper(`${e.libelle} · ${nom}`)}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-P14D', `DESCRIPTION:${echapper(e.libelle)}`, 'END:VALARM', 'END:VEVENT',
+      ].join('\r\n');
+    });
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, 'END:VCALENDAR', ''].join('\r\n');
+  }
+
   private verifierVehicule(vehiculeId: string) {
     if (!this.cockpit.etat().vehicules.has(vehiculeId)) throw new ErreurUtilisateur('Véhicule inconnu.');
   }
@@ -172,7 +213,7 @@ export class Application {
     const docs = new Map<string, { lotId: string; etat: string }>();
     for (const l of lots) docs.set(l.documentId, { lotId: l.id, etat: l.etat });
     return [...etat.documents.values()]
-      .filter((d) => docs.has(d.id) && !(d.type === 'texte_libre' && d.nomOriginal === 'saisie'))
+      .filter((d) => docs.has(d.id) && !(d.type === 'texte_libre' && (d.nomOriginal === 'saisie' || d.nomOriginal === 'démarche')))
       .map((d) => ({
         id: d.id, nom: d.nomOriginal, type: d.type, recuLe: d.recuLe, typeMime: d.typeMime, ocr: d.confianceOcr ?? null,
         nbPages: d.pages.length, lotId: docs.get(d.id)!.lotId, etat: docs.get(d.id)!.etat,

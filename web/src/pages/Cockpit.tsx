@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
 import { api, dateFr, euros, kmFr, type Action, type TableauDeBord } from '../api';
 import { useApp } from '../contexte';
 import { Courbe } from '../composants/graphiques';
@@ -111,7 +111,7 @@ export function PageCockpit({ vehiculeId, aller }: { vehiculeId: string; aller: 
           {k.incoherences.length > 0 && <div className="petit" style={{ color: 'var(--danger)' }}>Incohérence : {k.incoherences.join(' ; ')}</div>}
         </div>
         <div className="carte">
-          <div className="carte-titre"><h2><CalendarClock size={16} /> Échéances</h2></div>
+          <div className="carte-titre"><h2><CalendarClock size={16} /> Échéances</h2>{d.echeances.length > 0 && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} title="Fichier .ics à ouvrir avec votre agenda"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
           <ul className="liste">
             {d.echeances.map((e) => (
               <li key={e.libelle} className="echeance">

@@ -325,6 +325,43 @@ export class Cockpit {
     return id;
   }
 
+  /**
+   * Déclaration explicite de l'utilisateur sur une démarche. Une preuve, quand elle est fournie,
+   * pointe vers un document déjà présent dans le coffre. Chaque déclaration forme un lot annulable.
+   */
+  declarerDemarche(
+    vehiculeId: string,
+    predicat: 'demarche.ouverte' | 'demarche.etape_declaree' | 'demarche.etape_prouvee',
+    cle: string,
+    explication: string,
+    documentPreuve?: string,
+  ): string {
+    const etat = this.etat();
+    if (!etat.vehicules.has(vehiculeId)) throw new Error('Véhicule inconnu.');
+    const docPreuve = documentPreuve ? etat.documents.get(documentPreuve) : undefined;
+    if (documentPreuve && !docPreuve) throw new Error('Document de preuve inconnu.');
+    const maintenant = this.horloge().toISOString();
+    const note: DocumentRecu = {
+      id: nouvelId('note'), empreinte: createHash('sha256').update(`${predicat}|${cle}|${maintenant}`).digest('hex'),
+      nomOriginal: 'démarche', typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [explication], recuLe: maintenant,
+    };
+    this.journal.ajouter({ type: 'document', document: note });
+    const lotId = nouvelId('lot');
+    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: note.id, vehiculeId, etat: 'applique', explication, contradictions: [] } });
+    const id = nouvelId('as');
+    const extrait = docPreuve ? docPreuve.nomOriginal : explication;
+    this.journal.ajouter({
+      type: 'assertion',
+      assertion: {
+        id, lotId, vehiculeId, predicat, valeur: { type: 'texte', texte: cle }, dateEffet: maintenant.slice(0, 10),
+        nature: 'declaration_utilisateur', methode: 'humain', confiance: 1, statut: 'confirmee', sensibilite: 'administratif',
+        preuve: { documentId: docPreuve ? docPreuve.id : note.id, page: 1, extrait, debut: 0, fin: docPreuve ? 0 : explication.length },
+        enregistreeLe: maintenant,
+      },
+    });
+    return lotId;
+  }
+
   /** Lots et informations en attente d'une décision humaine. */
   enAttente(): { lots: { id: string; explication: string; vehiculeId: string | null }[]; assertions: { id: string; libelle: string; valeur: string; vehiculeId: string | null }[] } {
     const etat = this.etat();

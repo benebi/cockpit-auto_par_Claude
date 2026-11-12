@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, ClipboardCheck, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
+import { BookOpenText, Car, ClipboardCheck, Monitor, Moon, Stamp, Sun, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useApp } from './contexte';
 import { importerFichiers, libelleType, type SuiviImport } from './importation';
@@ -10,6 +10,7 @@ import { PageCouts } from './pages/Couts';
 import { PageEntretien } from './pages/Entretien';
 import { PageEnergie } from './pages/Energie';
 import { PageDossier } from './pages/Dossier';
+import { PageDemarches } from './pages/Demarches';
 import { PageValidation } from './pages/Validation';
 import { PageJournal } from './pages/Journal';
 
@@ -19,10 +20,11 @@ const PAGES = [
   { cle: 'entretien', libelle: 'Entretien', icone: ClipboardCheck },
   { cle: 'couts', libelle: 'Coûts', icone: Wallet },
   { cle: 'energie', libelle: 'Énergie', icone: Fuel },
+  { cle: 'demarches', libelle: 'Démarches', icone: Stamp },
   { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
 ] as const;
 
-const TITRES: Record<string, string> = { cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
+const TITRES: Record<string, string> = { cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -99,6 +101,39 @@ function SuiviImports({ suivis, fermer }: { suivis: SuiviImport[]; fermer: () =>
           ))}
         </ul>
       </div>
+    </div>
+  );
+}
+
+type Theme = 'auto' | 'light' | 'dark';
+const lireTheme = (): Theme => {
+  try {
+    const t = localStorage.getItem('cockpit-theme');
+    return t === 'light' || t === 'dark' ? t : 'auto';
+  } catch {
+    return 'auto';
+  }
+};
+const appliquerTheme = (t: Theme) => {
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+};
+appliquerTheme(lireTheme());
+
+/** Choix du thème, mémorisé dans ce navigateur seulement. */
+function BasculeTheme() {
+  const [theme, setTheme] = useState<Theme>(lireTheme);
+  const choisir = (t: Theme) => {
+    setTheme(t);
+    appliquerTheme(t);
+    try { localStorage.setItem('cockpit-theme', t); } catch { /* stockage indisponible : le choix vaut pour la session */ }
+  };
+  const options: [Theme, typeof Sun, string][] = [['light', Sun, 'Clair'], ['auto', Monitor, 'Comme le système'], ['dark', Moon, 'Sombre']];
+  return (
+    <div className="bascule-theme" role="radiogroup" aria-label="Thème">
+      {options.map(([t, Icone, libelle]) => (
+        <button key={t} role="radio" aria-checked={theme === t} title={libelle} className={theme === t ? 'actif' : ''} onClick={() => choisir(t)}><Icone size={14} /></button>
+      ))}
     </div>
   );
 }
@@ -194,6 +229,7 @@ export function App() {
       case 'entretien': return <PageEntretien vehiculeId={vehiculeId} />;
       case 'couts': return <PageCouts vehiculeId={vehiculeId} />;
       case 'energie': return <PageEnergie vehiculeId={vehiculeId} />;
+      case 'demarches': return <PageDemarches vehiculeId={vehiculeId} />;
       case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} />;
       default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} />;
     }
@@ -218,6 +254,7 @@ export function App() {
             <button className={`nav-lien ${page === 'validation' ? 'actif' : ''}`} onClick={() => aller('validation')}><Inbox size={17} /> À valider {attente > 0 && <span className="pastille">{attente}</span>}</button>
             <button className={`nav-lien ${page === 'journal' ? 'actif' : ''}`} onClick={() => aller('journal')}><BookOpenText size={17} /> Journal</button>
             <div style={{ flex: 1 }} />
+            <BasculeTheme />
             <div className="muet petit" style={{ padding: '8px 10px' }}>Prototype local · données sur cet ordinateur</div>
           </nav>
           <main className="principal">

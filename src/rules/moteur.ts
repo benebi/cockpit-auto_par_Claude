@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { assertionsDe, identite, texteValeur, type Etat } from '../core/etat.js';
 import { composantsDe, vueEntretien, type RepereEntretien } from '../core/composants.js';
+import type { DemarcheVue } from '../core/demarches.js';
 import { chronologie, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
 
 /** Nature de l'information présentée : l'application l'affiche toujours. */
@@ -80,7 +81,7 @@ export interface VueCockpit {
   alertes: string[];
 }
 
-export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: string, pack: Pack = chargerPack()): VueCockpit {
+export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: string, pack: Pack = chargerPack(), demarches: DemarcheVue[] = []): VueCockpit {
   const v = etat.vehicules.get(vehiculeId);
   if (!v) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
   const id = identite(etat, vehiculeId, !v.confirme);
@@ -227,6 +228,20 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       id: 'confirmer-paiements', titre: 'Confirmer le règlement des factures',
       pourquoi: `${couts.mentionsAcquittees} facture${couts.mentionsAcquittees > 1 ? 's portent' : ' porte'} la mention « acquittée » : c'est une déclaration du garage, le paiement reste inconnu sans preuve.`,
       fermeture: 'Un relevé ou une confirmation explicite de votre part.', gravite: 'donnees', nature: 'donnees', effort: 1,
+    });
+  }
+
+  // Démarches en cours : l'application rappelle les étapes, elle ne les effectue jamais.
+  for (const d of demarches.filter((x) => x.ouverte && !x.close)) {
+    const restantes = d.etapes.filter((e) => e.statut !== 'prouvee' && e.statut !== 'verifiee');
+    const datees = restantes.filter((e) => e.echeance).sort((a, b) => a.echeance!.localeCompare(b.echeance!));
+    for (const e of datees) echeances.push({ libelle: `${d.titre} : ${e.titre.toLowerCase()}`, date: e.echeance!, joursRestants: e.joursRestants! });
+    const proche = datees[0];
+    actions.push({
+      id: `demarche-${d.id}`, titre: `${d.titre} : ${restantes.length} étape${restantes.length > 1 ? 's' : ''} à prouver`,
+      pourquoi: `${restantes.map((e) => `${e.titre}${e.statut === 'declaree' ? ' (déclarée, sans preuve)' : ''}`).join(' ; ')}.`,
+      fermeture: 'Un document pour chaque étape.', gravite: proche ? 'legal' : 'donnees', nature: 'regle_officielle', source: d.source,
+      ...(proche ? { echeance: proche.echeance!, joursRestants: proche.joursRestants! } : {}), effort: 2,
     });
   }
 

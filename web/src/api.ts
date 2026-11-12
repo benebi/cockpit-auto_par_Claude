@@ -208,6 +208,32 @@ export interface ControleDossier {
   avertissement: string;
 }
 
+export interface EtapeDemarche {
+  id: string;
+  titre: string;
+  detail: string;
+  preuve: string;
+  delaiJours?: number;
+  statut: 'a_faire' | 'declaree' | 'prouvee' | 'verifiee';
+  explication: string;
+  preuveDocument: { id: string; nom: string } | null;
+  lots: string[];
+  echeance: string | null;
+  joursRestants: number | null;
+}
+
+export interface Demarche {
+  id: string;
+  titre: string;
+  resume: string;
+  source: string;
+  lien: string;
+  ouverte: { date: string; lotId: string } | null;
+  etapes: EtapeDemarche[];
+  close: boolean;
+  avancement: { prouvees: number; declarees: number; total: number };
+}
+
 export class ErreurApi extends Error {
   constructor(message: string, readonly code?: string) {
     super(message);
@@ -233,6 +259,9 @@ export const api = {
   depenses: (id: string) => requete<Depenses>(`/vehicules/${id}/depenses`),
   entretien: (id: string) => requete<Entretien>(`/vehicules/${id}/entretien`),
   controle: (id: string) => requete<ControleDossier>(`/vehicules/${id}/controle`),
+  demarches: (id: string) => requete<Demarche[]>(`/vehicules/${id}/demarches`),
+  agirDemarche: (id: string, demarche: string, action: 'ouvrir' | 'declarer' | 'prouver', etape?: string, documentId?: string) =>
+    post<{ lotId: string }>(`/vehicules/${id}/demarches/${demarche}`, { action, etape, documentId }),
   dossier: (id: string) => requete<DocumentResume[]>(`/vehicules/${id}/dossier`),
   attente: () => requete<Attente>('/attente'),
   journal: () => requete<{ seq: number; le: string; type: string; resume: string }[]>('/journal'),

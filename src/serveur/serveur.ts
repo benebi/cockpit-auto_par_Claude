@@ -103,6 +103,12 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         case 'kilometrage': return json(res, 200, app.kilometrage(id));
         case 'entretien': return json(res, 200, app.entretien(id));
         case 'controle': return json(res, 200, app.controle(id));
+        case 'demarches': return json(res, 200, app.demarches(id));
+        case 'agenda.ics': {
+          res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances.ics"`, 'Cache-Control': 'no-store' });
+          res.end(app.agenda(id));
+          return;
+        }
         case 'dossier': return json(res, 200, app.dossier(id));
         case 'attente': return json(res, 200, app.attente(id));
         case 'export': {
@@ -149,6 +155,13 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
       const texte = String(corps.texte ?? '').trim();
       if (!texte) throw new ErreurUtilisateur('Texte vide.');
       return json(res, 200, c.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'demarches' && p[3]) {
+      const corps = await corpsJson();
+      const action = String(corps.action);
+      if (action !== 'ouvrir' && action !== 'declarer' && action !== 'prouver') throw new ErreurUtilisateur('Action inconnue.');
+      const lotId = app.agirDemarche(p[1], p[3], action, typeof corps.etape === 'string' ? corps.etape : undefined, typeof corps.documentId === 'string' ? corps.documentId : undefined);
+      return json(res, 200, { lotId });
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'confirmer') return json(res, 200, { appliques: c.confirmerVehicule(p[1]) });
     if (p[0] === 'lots' && p[1] && p[2] === 'annuler') {

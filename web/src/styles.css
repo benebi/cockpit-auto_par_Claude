@@ -268,3 +268,46 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .annees { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .annee { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: var(--ok-doux); color: var(--ok); font-variant-numeric: tabular-nums; }
 .annee.manquante { background: var(--neutre-doux); color: var(--texte-3); }
+
+:root[data-theme='dark'] {
+    --fond: #0e131c;
+    --surface: #161d29;
+    --surface-2: #1b2331;
+    --bord: #273142;
+    --bord-fort: #33405a;
+    --texte: #e8ecf4;
+    --texte-2: #b3bccb;
+    --texte-3: #8590a3;
+    --accent: #6f95ff;
+    --accent-doux: #1d2a4d;
+    --accent-texte: #9db6ff;
+    --ok: #3ccf8e;
+    --ok-doux: #12301f;
+    --attention: #f2b24c;
+    --attention-doux: #33260f;
+    --danger: #ff6b66;
+    --danger-doux: #3a1716;
+    --neutre-doux: #222b3a;
+    --ombre: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --ombre-haute: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --serie-1: #6f95ff;
+    --serie-2: #3ccf8e;
+    --serie-3: #f2b24c;
+    --serie-4: #a78bfa;
+    --serie-5: #ff6b66;
+    --serie-6: #38c6d9;
+    --serie-7: #8590a3;
+    color-scheme: dark;
+}
+
+/* Démarches */
+.etapes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.etape { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--bord); position: relative; }
+.etape:last-child { border-bottom: 0; }
+.etape-pastille { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 650; background: var(--neutre-doux); color: var(--texte-2); }
+.etape.prouvee .etape-pastille, .etape.verifiee .etape-pastille { background: var(--ok-doux); color: var(--ok); }
+.etape.declaree .etape-pastille { background: var(--attention-doux); color: var(--attention); }
+.choix-document { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 8px; padding: 8px; border: 1px solid var(--bord); border-radius: 8px; background: var(--surface-2); max-height: 220px; overflow: auto; }
+.bascule-theme { display: flex; gap: 2px; padding: 3px; margin: 0 6px 6px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--bord); }
+.bascule-theme button { flex: 1; border: 0; background: none; color: var(--texte-3); padding: 5px; border-radius: 6px; cursor: pointer; display: grid; place-items: center; }
+.bascule-theme button.actif { background: var(--surface); color: var(--texte); box-shadow: var(--ombre); }

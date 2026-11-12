@@ -1,0 +1,134 @@
+{
+  "version": "2026.11.0",
+  "note": "Démarches guidées. Chaque étape ne passe à « prouvée » qu'avec un document. Les délais et références sont à relire contre service-public.fr avant diffusion (aVerifier).",
+  "demarches": [
+    {
+      "id": "vente",
+      "titre": "Vendre le véhicule",
+      "resume": "Préparer les documents pour l'acheteur, puis déclarer la cession.",
+      "source": "service-public.fr, fiche « Vente d'un véhicule d'occasion » (F1480)",
+      "lien": "https://www.service-public.fr/particuliers/vosdroits/F1480",
+      "aVerifier": true,
+      "etapes": [
+        {
+          "id": "ct",
+          "titre": "Contrôle technique de moins de 6 mois",
+          "detail": "Obligatoire pour un véhicule de plus de 4 ans. Une contre-visite doit dater de moins de 2 mois.",
+          "preuve": "Procès-verbal de contrôle technique",
+          "verification": "ct_moins_6_mois"
+        },
+        {
+          "id": "csa",
+          "titre": "Certificat de situation administrative",
+          "detail": "Atteste l'absence de gage et d'opposition. Il doit dater de moins de 15 jours à la remise.",
+          "preuve": "Certificat de situation administrative (PDF)"
+        },
+        {
+          "id": "cession",
+          "titre": "Certificat de cession signé",
+          "detail": "Cerfa n° 15776, rempli et signé par le vendeur et l'acheteur.",
+          "preuve": "Certificat de cession signé"
+        },
+        {
+          "id": "carte_grise",
+          "titre": "Carte grise barrée et signée",
+          "detail": "Mention « vendu le … à … », date, heure et signature.",
+          "preuve": "Photo de la carte grise barrée"
+        },
+        {
+          "id": "declaration",
+          "titre": "Déclaration de cession en ligne",
+          "detail": "Dans les 15 jours suivant la vente. Le code de cession est remis à l'acheteur.",
+          "preuve": "Accusé d'enregistrement de la déclaration de cession",
+          "delaiJours": 15,
+          "depuisEtape": "cession"
+        },
+        {
+          "id": "assurance",
+          "titre": "Résiliation de l'assurance",
+          "detail": "Le contrat est résilié à la date de la vente.",
+          "preuve": "Confirmation de résiliation de l'assureur"
+        }
+      ]
+    },
+    {
+      "id": "achat",
+      "titre": "Acheter un véhicule d'occasion",
+      "resume": "Vérifier les documents du vendeur, assurer le véhicule, puis l'immatriculer à votre nom.",
+      "source": "service-public.fr, fiche « Achat d'un véhicule d'occasion » (F1745)",
+      "lien": "https://www.service-public.fr/particuliers/vosdroits/F1745",
+      "aVerifier": true,
+      "etapes": [
+        {
+          "id": "controle_dossier",
+          "titre": "Contrôler le dossier du vendeur",
+          "detail": "Importez ses documents : le contrôle du dossier signale contradictions, trous et kilométrage incohérent.",
+          "preuve": "Factures et procès-verbaux du vendeur",
+          "verification": "dossier_sans_attention"
+        },
+        {
+          "id": "ct",
+          "titre": "Contrôle technique de moins de 6 mois",
+          "detail": "Remis par le vendeur pour un véhicule de plus de 4 ans.",
+          "preuve": "Procès-verbal de contrôle technique",
+          "verification": "ct_moins_6_mois"
+        },
+        {
+          "id": "csa",
+          "titre": "Certificat de situation administrative",
+          "detail": "Daté de moins de 15 jours : absence de gage et d'opposition.",
+          "preuve": "Certificat de situation administrative (PDF)"
+        },
+        {
+          "id": "cession",
+          "titre": "Certificat de cession et code de cession",
+          "detail": "Signés par les deux parties ; le code permet l'immatriculation en ligne.",
+          "preuve": "Certificat de cession signé"
+        },
+        {
+          "id": "assurance",
+          "titre": "Assurer le véhicule",
+          "detail": "Avant de circuler.",
+          "preuve": "Attestation d'assurance"
+        },
+        {
+          "id": "immatriculation",
+          "titre": "Immatriculer le véhicule à votre nom",
+          "detail": "Dans le mois suivant l'achat.",
+          "preuve": "Certificat d'immatriculation provisoire ou nouvelle carte grise",
+          "delaiJours": 30,
+          "depuisEtape": "cession"
+        }
+      ]
+    },
+    {
+      "id": "adresse",
+      "titre": "Changer l'adresse de la carte grise",
+      "resume": "Déclarer la nouvelle adresse en ligne après un déménagement.",
+      "source": "service-public.fr, fiche « Changement d'adresse sur la carte grise » (F10638)",
+      "lien": "https://www.service-public.fr/particuliers/vosdroits/F10638",
+      "aVerifier": true,
+      "etapes": [
+        {
+          "id": "declaration",
+          "titre": "Déclarer la nouvelle adresse",
+          "detail": "Dans le mois suivant le déménagement.",
+          "preuve": "Accusé d'enregistrement de la demande",
+          "delaiJours": 30
+        },
+        {
+          "id": "document",
+          "titre": "Recevoir l'étiquette ou la nouvelle carte grise",
+          "detail": "Selon le cas, une étiquette à coller ou un nouveau certificat est envoyé.",
+          "preuve": "Photo de la carte grise mise à jour"
+        },
+        {
+          "id": "assurance",
+          "titre": "Prévenir l'assureur",
+          "detail": "Le lieu de stationnement habituel peut modifier le contrat.",
+          "preuve": "Avenant ou courrier de l'assureur"
+        }
+      ]
+    }
+  ]
+}
