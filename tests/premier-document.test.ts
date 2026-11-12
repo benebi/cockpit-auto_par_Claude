@@ -123,3 +123,16 @@ describe('« Annuler » un document qui avait fait créer le véhicule', () => {
     expect(app.vehicules()).toHaveLength(1);
   });
 });
+
+describe('« Retirer tout cet import », document par document', () => {
+  it('le dernier document retiré emporte le véhicule, quel que soit l’ordre', async () => {
+    const { app, importer } = application({ 'avis.jpg': contravention, 'avis2.jpg': contravention.replace('09/10/2026', '10/10/2026').replace('03/10/2026', '04/10/2026') });
+    const r1 = await importer('avis.jpg');
+    const r2 = await importer('avis2.jpg');
+    expect(app.vehicules()).toHaveLength(1);
+    app.abandonnerImport(r1.documentId);
+    expect(app.vehicules()).toHaveLength(1);
+    expect(app.abandonnerImport(r2.documentId).vehiculesRetires).toHaveLength(1);
+    expect(app.vehicules()).toHaveLength(0);
+  });
+});

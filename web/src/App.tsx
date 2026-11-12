@@ -156,11 +156,14 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
 
   // « Retirer » : le document est abandonné pour de bon (lecture ratée, mauvais fichier), sans rien laisser derrière lui.
   const [retires, setRetires] = useState<Set<string>>(new Set());
+  // Double toucher : le second appui ne relance pas un retrait déjà en cours (sinon « Retrait impossible »).
+  const enRetrait = useRef(new Set<string>());
   const retirer = async (documentIds: string[]) => {
     const faits: string[] = [];
     try {
       for (const id of documentIds) {
-        if (retires.has(id)) continue;
+        if (retires.has(id) || enRetrait.current.has(id)) continue;
+        enRetrait.current.add(id);
         await api.abandonnerImport(id);
         faits.push(id);
       }
@@ -175,6 +178,20 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
     if (documentsImportes.every((id) => tous.has(id))) fermer();
   };
   const documentsImportes = res.filter((r) => !r.doublon).map((r) => r.documentId);
+  // Un document de cet import annulé ailleurs (panneau « Voir ce qui a été lu », cockpit) : la fenêtre le compte comme retiré.
+  useEffect(() => {
+    const surAnnule = (e: Event) => {
+      const doc = res.find((r) => r.lotId === (e as CustomEvent<string>).detail)?.documentId;
+      if (!doc) return;
+      setRetires((avant) => {
+        const tous = new Set(avant).add(doc);
+        if (documentsImportes.every((id) => tous.has(id))) setTimeout(fermer, 0);
+        return tous;
+      });
+    };
+    window.addEventListener('cockpit:lot-annule', surAnnule);
+    return () => window.removeEventListener('cockpit:lot-annule', surAnnule);
+  });
   const annule = documentsImportes.length > 0 && documentsImportes.every((id) => retires.has(id));
   const toutAnnuler = () => retirer(documentsImportes);
 

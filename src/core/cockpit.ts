@@ -411,8 +411,11 @@ export class Cockpit {
   abandonnerDocument(documentId: string): ReturnType<Cockpit['effacerDocuments']> & { vehiculesRetires: string[] } {
     const etat = this.etat();
     const lots = new Set([...etat.lots.values()].filter((l) => l.documentId === documentId).map((l) => l.id));
-    const crees = this.journal.toutes().flatMap((e) => (e.type === 'vehicule_cree' && lots.has(e.lotId) ? [e.vehiculeId] : []));
-    const vehiculesRetires = crees.filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && !lots.has(l.id) && l.etat !== 'annule'));
+    // Tous les véhicules que ce document touchait, pas seulement celui qu'il a fait créer : quand on retire
+    // un import entier document par document (carte grise d'abord), le dernier retiré doit emporter le véhicule.
+    const touches = new Set([...etat.lots.values()].filter((l) => lots.has(l.id) && l.vehiculeId).map((l) => l.vehiculeId!));
+    for (const e of this.journal.toutes()) if (e.type === 'vehicule_cree' && lots.has(e.lotId)) touches.add(e.vehiculeId);
+    const vehiculesRetires = [...touches].filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && !lots.has(l.id) && l.etat !== 'annule'));
     const r = this.effacerDocuments([documentId], "Import abandonné par l'utilisateur.");
     for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
     return { ...r, vehiculesRetires };

@@ -543,7 +543,12 @@ export const api = {
   noter: (texte: string, vehiculeId?: string) => post<ResultatImport>('/noter', { texte, vehiculeId }),
   identifierVehicule: (id: string, plaque: string, usage?: 'etude') => post<{ appliques: string[]; vehicule: ResumeVehicule | null }>(`/vehicules/${id}/identifier`, { plaque, usage }),
   confirmerVehicule: (id: string) => post<{ appliques: string[] }>(`/vehicules/${id}/confirmer`),
-  annulerLot: (id: string) => post(`/lots/${id}/annuler`),
+  /** Annule un lot, puis le signale aux fenêtres ouvertes (fenêtre d'import) pour qu'elles ne montrent plus un état périmé. */
+  annulerLot: async (id: string) => {
+    const r = await post<{ ok: true; vehiculesRetires?: string[] }>(`/lots/${id}/annuler`);
+    window.dispatchEvent(new CustomEvent('cockpit:lot-annule', { detail: id }));
+    return r;
+  },
   rattacherLot: (id: string, vehiculeId: string) => post(`/lots/${id}/rattacher`, { vehiculeId }),
   confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
   ignorer: (id: string) => post(`/assertions/${id}/ignorer`),
