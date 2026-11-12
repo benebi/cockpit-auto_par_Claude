@@ -3,6 +3,7 @@ import { Check, NotebookPen, Plus, Undo2 } from 'lucide-react';
 import { api, dateFr, type PenseBete } from '../api';
 import { dateLongue } from './dates';
 import { useApp } from '../contexte';
+import { useModules } from '../modules';
 
 const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
 
@@ -22,8 +23,9 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   const [kmCible, setKmCible] = useState('');
   const [faits, setFaits] = useState(false);
   const [saisie, setSaisie] = useState(false);
+  const { actif } = useModules();
   useEffect(() => { api.penseBetes(vehiculeId).then(setListe).catch(() => setListe([])); }, [vehiculeId, version]);
-  if (!liste) return null;
+  if (!liste || !actif('pensebetes')) return null;
 
   const ajouter = async (e: FormEvent) => {
     e.preventDefault();

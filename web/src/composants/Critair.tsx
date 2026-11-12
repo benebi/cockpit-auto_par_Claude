@@ -1,3 +1,4 @@
+import { useModules } from '../modules';
 import { Leaf } from 'lucide-react';
 import type { Critair } from '../api';
 
@@ -16,6 +17,8 @@ export function PastilleCritair({ classe, nonClasse, taille = 28 }: { classe: nu
 }
 
 export function BlocCritair({ c }: { c: Critair }) {
+  const { actif } = useModules();
+  if (!actif('critair')) return null;
   return (
     <div className="bloc-critair">
       {c.classe !== null || c.nonClasse ? <PastilleCritair classe={c.classe} nonClasse={c.nonClasse} taille={40} /> : <span className="pastille-critair" style={{ width: 40, height: 40, background: 'var(--neutre-doux)', color: 'var(--texte-3)', fontSize: 18 }}>?</span>}

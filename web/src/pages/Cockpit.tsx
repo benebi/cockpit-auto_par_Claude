@@ -4,6 +4,7 @@ import { api, APPAREIL, dateFr, euros, kmFr, type Action, type TableauDeBord, ty
 import { BlocCritair } from '../composants/Critair';
 import { BlocAssurance } from '../composants/BlocAssurance';
 import { useApp } from '../contexte';
+import { useModules } from '../modules';
 import { Courbe } from '../composants/graphiques';
 import { Delai } from '../composants/communs';
 import { CarteAction } from '../composants/CarteAction';
@@ -12,6 +13,7 @@ import { CarteContraventions } from '../composants/CarteContraventions';
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
+  const { actif } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
   useEffect(() => {
     api.cockpit(vehiculeId).then(setD).catch(() => setD(null));
@@ -169,14 +171,13 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           </ul>
         </div>
         <div className="carte">
-          <div className="carte-titre"><h2><ListChecks size={16} /> À compléter ou vérifier</h2>{d.enAttente > 0 && <button className="bouton petit" onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} en attente</button>}</div>
+          <div className="carte-titre"><h2><ListChecks size={16} /> À compléter ou vérifier</h2>{d.enAttente > 0 && actif('validation') && <button className="bouton discret petit" onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} à valider, quand vous voulez</button>}</div>
           <ul className="liste">
             {d.manques.map((m) => <li key={m}><span className="badge">Manquant</span> {m}</li>)}
             {d.ct?.defauts.filter((x) => !x.clos && x.gravite !== 'mineure').map((x) => (
               <li key={x.code}><span className="badge attention">CT</span> {x.libelle} <span className="muet">({x.gravite})</span></li>
             ))}
-            {d.enAttente > 0 && <li><span className="badge attention">À vérifier</span> {d.enAttente} élément{d.enAttente > 1 ? 's' : ''} attend{d.enAttente > 1 ? 'ent' : ''} votre décision</li>}
-            {!d.manques.length && !d.enAttente && <li className="muet">Rien à compléter pour l'instant.</li>}
+            {!d.manques.length && <li className="muet">Rien à compléter pour l'instant.</li>}
           </ul>
           <div className="muet petit ligne" style={{ marginTop: 12 }}><Lock size={12} /> Tout reste sur {APPAREIL}. L'application ne pose jamais de diagnostic.</div>
         </div>

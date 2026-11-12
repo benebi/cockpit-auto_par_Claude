@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, enDemo, LOCAL, type Vehicule } from './api';
 import { useDialogue } from './composants/communs';
 import { useApp } from './contexte';
@@ -23,6 +23,8 @@ import { PageDecouvrir } from './pages/Decouvrir';
 import { PageComparer } from './pages/Comparer';
 import { PageAteliers } from './pages/Ateliers';
 import { PageAgenda } from './pages/Agenda';
+import { PagePersonnaliser } from './pages/Personnaliser';
+import { useModules } from './modules';
 import { surveillerEcheances, verifierEcheances } from './notifications';
 import { Feuille, FeuilleAjout, FeuilleQuitterDemo } from './composants/Feuilles';
 
@@ -47,15 +49,16 @@ const ENTREES_MENU: Record<string, { libelle: string; icone: typeof Gauge }> = {
   ateliers: { libelle: 'Ateliers', icone: Wrench },
   agenda: { libelle: 'Agenda', icone: CalendarDays },
   decouvrir: { libelle: 'Découvrir', icone: Sparkles },
+  personnaliser: { libelle: 'Personnaliser', icone: SlidersHorizontal },
 };
 const GROUPES_MENU = [
   { titre: '', cles: ['garage', 'cockpit', 'agenda'] },
   { titre: 'Ma voiture', cles: ['historique', 'entretien', 'couts', 'energie', 'dossier'] },
   { titre: 'Démarches', cles: ['demarches', 'achat', 'comparer', 'ateliers'] },
-  { titre: 'Données', cles: ['validation', 'journal', 'decouvrir'] },
+  { titre: 'Données', cles: ['validation', 'journal', 'personnaliser', 'decouvrir'] },
 ];
 
-const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Sauvegarde', comparer: 'Comparer des véhicules', ateliers: 'Mes ateliers', agenda: 'Agenda du garage', decouvrir: 'Découvrir l’application' };
+const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Sauvegarde', comparer: 'Comparer des véhicules', ateliers: 'Mes ateliers', agenda: 'Agenda du garage', decouvrir: 'Découvrir l’application', personnaliser: 'Personnaliser' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -342,6 +345,7 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
 
 export function App() {
   const { version, rafraichir } = useApp();
+  const { actif } = useModules();
   const [vehicules, setVehicules] = useState<Vehicule[] | null>(null);
   const [vehiculeId, setVehiculeId] = useState<string | undefined>(() => {
     try { return localStorage.getItem('vehicule') ?? undefined; } catch { return undefined; }
@@ -434,6 +438,7 @@ export function App() {
   const contenu = () => {
     if (page === 'validation') return <PageValidation vehicules={vehicules ?? []} />;
     if (page === 'journal') return <PageJournal />;
+    if (page === 'personnaliser') return <PagePersonnaliser />;
     if (page === 'decouvrir') return <PageDecouvrir aller={aller} importer={choisirFichiers} rechercher={() => setRecherche(true)} />;
     if (page === 'comparer') return <PageComparer vehicules={vehicules ?? []} choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} />;
     if (page === 'agenda') return <PageAgenda vehicules={vehicules ?? []} choisir={(id, p) => { setVehiculeId(id); aller(p); }} />;
@@ -469,14 +474,14 @@ export function App() {
           <nav ref={navigation} className={`barre-laterale ${menuOuvert ? 'ouverte' : ''}`} aria-label="Navigation principale" id="navigation-principale">
             <button className="bouton discret petit fermer-menu" onClick={() => setMenuOuvert(false)} aria-label="Fermer le menu"><X size={18} /></button>
             <div className="marque"><img src="/icone.svg" alt="" /> Cockpit automobile</div>
-            {GROUPES_MENU.map((g) => (
+            {GROUPES_MENU.map((g) => ({ ...g, cles: g.cles.filter(actif) })).filter((g) => g.cles.length).map((g) => (
               <div key={g.titre} className="nav-groupe" role="group" aria-label={g.titre}>
                 {g.titre && <div className="nav-titre">{g.titre}</div>}
                 {g.cles.map((cle) => {
                   const e = ENTREES_MENU[cle]!;
                   return (
                     <button key={cle} className={`nav-lien ${page === cle ? 'actif' : ''}`} aria-current={page === cle ? 'page' : undefined} onClick={() => aller(cle)}>
-                      <e.icone size={17} /> {e.libelle} {cle === 'validation' && attente > 0 && <span className="pastille">{attente}</span>}
+                      <e.icone size={17} /> {e.libelle} {cle === 'validation' && attente > 0 && actif('compteur-validation') && <span className="pastille">{attente}</span>}
                     </button>
                   );
                 })}
@@ -504,7 +509,7 @@ export function App() {
               <div className={`ligne-espacee titre-page ${page === 'cockpit' ? 'cache-barre' : ''}`} style={{ marginBottom: 18 }}>
                 <div>
                   <h1>{TITRES[page] ?? 'Cockpit'}</h1>
-                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && page !== 'ateliers' && page !== 'agenda' && (
+                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'personnaliser' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && page !== 'ateliers' && page !== 'agenda' && (
                     <div className="muet cache-barre">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · VIN ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
                   {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
@@ -526,7 +531,7 @@ export function App() {
             ))}
             <button className="ajouter" onClick={() => setFeuilleAjout(true)}><span className="rond"><Plus size={26} /></span><span>Ajouter</span></button>
             <button className={page === 'agenda' ? 'actif' : ''} aria-current={page === 'agenda' ? 'page' : undefined} onClick={() => aller('agenda')}><CalendarDays size={20} /><span>Agenda</span></button>
-            <button onClick={() => setMenuOuvert(true)} aria-expanded={menuOuvert} aria-controls="navigation-principale"><Menu size={20} /><span>Menu{attente > 0 ? ` (${attente})` : ''}</span></button>
+            <button onClick={() => setMenuOuvert(true)} aria-expanded={menuOuvert} aria-controls="navigation-principale"><Menu size={20} /><span>Menu{attente > 0 && actif('compteur-validation') && actif('validation') ? ` (${attente})` : ''}</span></button>
           </nav>
         </div>
       )}
@@ -547,7 +552,7 @@ export function App() {
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} />}
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
-          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'journal', libelle: 'Sauvegarde et journal' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}
+          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'personnaliser', libelle: 'Personnaliser l’affichage' }, { cle: 'journal', libelle: 'Sauvegarde et journal' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}
           fermer={() => setRecherche(false)} allerPage={aller} choisirVehicule={setVehiculeId} />
       )}
       <PanneauDocument />
