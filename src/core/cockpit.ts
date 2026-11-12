@@ -352,6 +352,21 @@ export class Cockpit {
     this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'confirmee', motif: "Confirmé par l'utilisateur." });
   }
 
+  /** « Ignorer » : une information proposée est mise de côté, sans effet ; annulable par remettreAValider. */
+  ignorerAssertion(assertionId: string): void {
+    const a = this.etat().assertions.get(assertionId);
+    if (!a) throw new Error(`Information inconnue : ${assertionId}`);
+    if (a.statut !== 'proposee') throw new Error('Seule une information en attente peut être ignorée.');
+    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'retiree', motif: "Ignoré par l'utilisateur." });
+  }
+
+  /** Annule un « Ignorer » : l'information revient parmi celles à valider. */
+  remettreAValider(assertionId: string): void {
+    const a = this.etat().assertions.get(assertionId);
+    if (!a) throw new Error(`Information inconnue : ${assertionId}`);
+    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'proposee', motif: "Remis à valider par l'utilisateur." });
+  }
+
   /** Correction humaine : une nouvelle assertion remplace l'ancienne, qui reste dans l'historique. */
   corriger(assertionId: string, valeur: Valeur): string {
     const a = this.etat().assertions.get(assertionId);

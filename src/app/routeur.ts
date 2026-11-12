@@ -243,6 +243,14 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       c.rattacherLot(p[1], String(corps.vehiculeId));
       return json(200, { ok: true });
     }
+    if (p[0] === 'assertions' && p[1] && p[2] === 'ignorer') {
+      c.ignorerAssertion(p[1]);
+      return json(200, { ok: true });
+    }
+    if (p[0] === 'assertions' && p[1] && p[2] === 'remettre') {
+      c.remettreAValider(p[1]);
+      return json(200, { ok: true });
+    }
     if (p[0] === 'assertions' && p[1] && p[2] === 'confirmer') {
       c.confirmerAssertion(p[1]);
       return json(200, { ok: true });

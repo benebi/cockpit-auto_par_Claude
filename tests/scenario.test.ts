@@ -87,6 +87,18 @@ describe('documents suivants', () => {
     expect(vueDernierCt(c.etat(), vehiculeId)!.defauts.find((d) => d.code === '1.2.1.b.2')?.clos).toBe(true);
   });
 
+  it('une information à valider peut être ignorée sans effet, puis remise à valider', () => {
+    const { c, vehiculeId } = vehiculeConfirme();
+    importer(c, 'pv-ct-2025.txt');
+    importer(c, 'facture-freins.txt');
+    const proposition = c.enAttente().assertions.find((a) => a.libelle === 'Défaillance réparée')!;
+    c.ignorerAssertion(proposition.id);
+    expect(c.enAttente().assertions.some((a) => a.id === proposition.id)).toBe(false);
+    expect(vueDernierCt(c.etat(), vehiculeId)!.defauts.find((d) => d.code === '1.2.1.b.2')?.clos).toBe(false);
+    c.remettreAValider(proposition.id);
+    expect(c.enAttente().assertions.some((a) => a.id === proposition.id)).toBe(true);
+  });
+
   it('« acquittée » ne devient jamais un paiement confirmé', () => {
     const { c, vehiculeId } = vehiculeConfirme();
     importer(c, 'facture-freins.txt');

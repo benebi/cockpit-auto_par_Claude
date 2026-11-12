@@ -533,6 +533,8 @@ export const api = {
   annulerLot: (id: string) => post(`/lots/${id}/annuler`),
   rattacherLot: (id: string, vehiculeId: string) => post(`/lots/${id}/rattacher`, { vehiculeId }),
   confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
+  ignorer: (id: string) => post(`/assertions/${id}/ignorer`),
+  remettreAValider: (id: string) => post(`/assertions/${id}/remettre`),
   corriger: (id: string, valeur: string) => post(`/assertions/${id}/corriger`, { valeur }),
   paiement: (vehiculeId: string, montant: string, date: string, justificatif: string) => post('/paiements', { vehiculeId, montant, date, justificatif }),
   demo: async () => { const r = await post('/demo'); marquerDemo(true); return r; },

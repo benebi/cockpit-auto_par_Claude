@@ -42,7 +42,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
               </div>
               {v.usage === 'etude' && <span className="badge accent">À l'étude</span>}
               {!v.confirme && <span className="badge attention">À confirmer</span>}
-              {v.enAttente > 0 && v.confirme && <span className="badge attention"><Inbox size={12} /> {v.enAttente}</span>}
+              {v.enAttente > 0 && v.confirme && <span className="badge" title="À valider, quand vous voulez"><Inbox size={12} /> {v.enAttente}</span>}
             </div>
             {v.prioritaire ? (
               <div className="prioritaire-garage">
