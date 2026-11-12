@@ -320,7 +320,13 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
   const [demo, setDemo] = useState(false);
   const essayer = async () => {
     setDemo(true);
-    try { await api.demo(); notifier({ type: 'ok', titre: 'Bienvenue dans la démo', texte: 'Trois voitures fictives pour tout essayer. Rien n’est envoyé.' }); rafraichir(); } finally { setDemo(false); }
+    try {
+      await api.demo();
+      notifier({ type: 'ok', titre: 'Bienvenue dans la démo', texte: 'Trois voitures fictives pour tout essayer. Rien n’est envoyé.' });
+      rafraichir();
+    } catch (e) {
+      notifier({ type: 'danger', titre: 'Démo non chargée', texte: (e as Error).message });
+    } finally { setDemo(false); }
   };
   return (
     <main className="accueil">

@@ -63,4 +63,15 @@ describe('routes sans serveur (version téléphone)', () => {
     expect(lire(await traiterApi(app, requete('GET', '/api/vehicules'))).vehicules.length).toBe(3);
     expect((await traiterApi(app, requete('POST', '/api/demo'))).statut).toBe(400);
   });
+
+  it('la démo se charge encore après un document retiré ou un véhicule supprimé (retour à l’accueil vide)', async () => {
+    const app = appMemoire();
+    const imp = lire(await traiterApi(app, requete('POST', '/api/import', new TextEncoder().encode(CG), { 'x-cockpit': '1', 'x-nom-fichier': 'cg.txt' })));
+    expect(app.vehicules().length).toBe(1);
+    app.supprimerVehicule(app.vehicules()[0]!.id);
+    expect(app.estVide()).toBe(false);
+    expect((await traiterApi(app, requete('POST', '/api/demo'))).statut).toBe(200);
+    expect(app.vehicules().length).toBe(3);
+    expect(imp).toBeTruthy();
+  });
 });
