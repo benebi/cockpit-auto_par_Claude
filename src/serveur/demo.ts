@@ -180,4 +180,51 @@ Total TTC : 129,00 €`);
   }
   importer('recharges-zoe.csv', recharges.join('\n'), v2);
   app.cockpit.noter(`recharge 18 kWh 8,82 € borne rapide à ${kmZ + 40} km`, v2);
+
+  // --- Véhicule 3 : Citroën C3 à l'étude avant achat ------------------------------------
+  const cg3 = importer('carte-grise-c3-vendeur.txt', `RÉPUBLIQUE FRANÇAISE (document fictif de démonstration)
+CERTIFICAT D'IMMATRICULATION
+A. EX-904-TB
+B. ${fr('2018-05-22')}
+C.1 VENDEUR EXEMPLE
+D.1 CITROEN
+D.3 C3
+E. VF7SXHMZ6JT123456
+P.3 ES`);
+  const v3 = cg3.vehiculeId!;
+  app.cockpit.confirmerVehicule(v3);
+  app.definirUsage(v3, 'etude');
+  importer('facture-c3-2021.txt', `Garage Exemple Centre
+FACTURE n° 21-1188 du ${fr('2021-06-14')}
+Immatriculation : EX-904-TB
+Kilométrage : 48 200 km
+Vidange huile moteur et filtre à huile             98,00 €
+Total TTC : 98,00 €`);
+  importer('pv-ct-c3-2022.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
+Centre : Contrôle Auto Exemple
+Date du contrôle : ${fr('2022-05-10')}
+Immatriculation : EX-904-TB
+Kilométrage relevé : 55 100 km
+Résultat : Favorable`);
+  importer('pv-ct-c3-2024.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
+Centre : Contrôle Auto Exemple
+Date du contrôle : ${fr('2024-05-06')}
+Immatriculation : EX-904-TB
+Kilométrage relevé : 81 900 km
+Résultat : Favorable
+Défaillances mineures
+5.3.1.a.1 Amortisseur avant gauche, fuite légère`);
+  importer('facture-c3-2024.txt', `Garage Exemple Centre
+FACTURE n° 24-2210 du ${fr('2024-09-18')}
+Immatriculation : EX-904-TB
+Kilométrage : 88 400 km
+Remplacement plaquettes avant                      126,00 €
+Recommandation : remplacer les amortisseurs avant
+Total TTC : 126,00 €`);
+  importer('devis-c3-amortisseurs.txt', `Garage Exemple Centre
+DEVIS n° D-24-077 du ${fr('2024-09-18')}
+Immatriculation : EX-904-TB
+Remplacement amortisseurs avant                    420,00 €
+Total TTC : 420,00 €`);
+  app.annonce(v3, '9800', '84500', 'annonce en ligne (exemple)');
 }

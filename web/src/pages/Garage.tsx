@@ -15,13 +15,13 @@ export function PageGarage({ choisir, importer }: { choisir: (id: string) => voi
 
   const ordre = { securite: 0, legal: 1, financier: 2, donnees: 3, confort: 4 } as const;
   const tries = [...liste].sort((a, b) => (a.prioritaire ? ordre[a.prioritaire.gravite] : 9) - (b.prioritaire ? ordre[b.prioritaire.gravite] : 9));
-  const total = liste.reduce((s, v) => s + v.depenses12Mois, 0);
+  const total = liste.filter((v) => v.usage !== 'etude').reduce((s, v) => s + v.depenses12Mois, 0);
 
   return (
     <div className="pile">
       <div className="grille g3">
         <div className="carte kpi"><div className="etiquette"><Car size={14} /> Véhicules</div><div className="valeur">{liste.length}</div><div className="sous">{liste.filter((v) => !v.confirme).length ? `${liste.filter((v) => !v.confirme).length} à confirmer` : 'tous confirmés'}</div></div>
-        <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">factures, énergie et dépenses notées</div></div>
+        <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l'étude</div></div>
         <div className="carte kpi"><div className="etiquette"><AlertTriangle size={14} /> Actions ouvertes</div><div className="valeur">{liste.reduce((s, v) => s + v.nbActions, 0)}</div><div className="sous">{liste.reduce((s, v) => s + v.alertes, 0) ? `${liste.reduce((s, v) => s + v.alertes, 0)} alerte(s)` : 'aucune alerte'}</div></div>
       </div>
       <div className="grille-garage">
@@ -35,6 +35,7 @@ export function PageGarage({ choisir, importer }: { choisir: (id: string) => voi
                   <div className="plaque">{v.plaque ?? 'plaque inconnue'}</div>
                 </div>
               </div>
+              {v.usage === 'etude' && <span className="badge accent">À l'étude</span>}
               {!v.confirme && <span className="badge attention">À confirmer</span>}
               {v.enAttente > 0 && v.confirme && <span className="badge attention"><Inbox size={12} /> {v.enAttente}</span>}
             </div>

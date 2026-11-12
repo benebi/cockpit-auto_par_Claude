@@ -58,9 +58,10 @@ describe('API locale avec la démonstration', () => {
     rmSync(dossier, { recursive: true, force: true });
   });
 
-  it('expose deux véhicules confirmés et un cockpit cohérent', async () => {
+  it('expose trois véhicules confirmés, dont un à l’étude, et un cockpit cohérent', async () => {
     const { vehicules } = await (await fetch(`${base}/api/vehicules`)).json();
-    expect(vehicules).toHaveLength(2);
+    expect(vehicules).toHaveLength(3);
+    expect(vehicules.filter((v: { usage: string }) => v.usage === 'etude')).toHaveLength(1);
     const peugeot = vehicules.find((v: { plaque: string }) => v.plaque === 'FN-318-QR');
     expect(peugeot.vin).not.toContain('VF3LBYHZ8KS512345');
     const d = await (await fetch(`${base}/api/vehicules/${peugeot.id}/cockpit`)).json();

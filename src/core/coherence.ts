@@ -21,6 +21,7 @@ export interface ControleDossier {
   avertissement: string;
 }
 
+const INTERNES = /^(demarche\.|annonce\.|vehicule\.usage$)/;
 const dateFr = (iso: string) => iso.split('-').reverse().join('/');
 const mois = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / (30.44 * 86_400_000);
 
@@ -38,7 +39,9 @@ export function controlerDossier(etat: Etat, vehiculeId: string, aujourdhui: str
   );
 
   // 2. Contradictions détectées entre documents.
-  const lots = etat.ordreLots.map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId && l.etat !== 'annule');
+  // Les déclarations internes (démarches, statut, annonce) ne sont pas des documents du véhicule.
+  const lotsInternes = new Set([...etat.assertions.values()].filter((a) => INTERNES.test(a.predicat)).map((a) => a.lotId));
+  const lots = etat.ordreLots.map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId && l.etat !== 'annule' && !lotsInternes.has(l.id));
   const contradictions = lots.flatMap((l) => l.contradictions);
   points.push(
     contradictions.length
@@ -61,7 +64,7 @@ export function controlerDossier(etat: Etat, vehiculeId: string, aujourdhui: str
   // 4. Périodes sans aucun document.
   const datesDocs = [...new Set(
     [...etat.assertions.values()]
-      .filter((a) => a.vehiculeId === vehiculeId && a.dateEffet && etat.lots.get(a.lotId)?.etat !== 'annule' && a.statut !== 'retiree' && a.statut !== 'corrigee')
+      .filter((a) => a.vehiculeId === vehiculeId && a.dateEffet && !INTERNES.test(a.predicat) && etat.lots.get(a.lotId)?.etat !== 'annule' && a.statut !== 'retiree' && a.statut !== 'corrigee')
       .map((a) => a.dateEffet!.slice(0, 10)),
   )].sort();
   const trous: string[] = [];

@@ -9,6 +9,7 @@ export interface Vehicule {
   vin: string | null;
   energie: string | null;
   premiereImmatriculation: string | null;
+  usage: 'possede' | 'etude';
 }
 
 export interface Action {
@@ -260,6 +261,28 @@ export interface VehiculeGarage extends Vehicule {
   alertes: number;
 }
 
+export interface Achat {
+  usage: 'possede' | 'etude';
+  annonce: { centimes: number | null; km: number | null; date: string | null } | null;
+  alertes: string[];
+  points: { id: string; niveau: 'ok' | 'attention' | 'info'; titre: string; detail: string }[];
+  questions: { theme: string; question: string; raison: string }[];
+  travaux: { libelle: string; centimes: number; date: string | null }[];
+  coutTotal: number | null;
+  avertissement: string;
+}
+
+export interface Candidat extends Vehicule {
+  annonce: Achat['annonce'];
+  alertes: number;
+  questions: number;
+  pointsAttention: number;
+  travauxCentimes: number;
+  coutTotal: number | null;
+  kmDocumente: number | null;
+  couverture: { annees: number; couvertes: number } | null;
+}
+
 export class ErreurApi extends Error {
   constructor(message: string, readonly code?: string) {
     super(message);
@@ -291,6 +314,10 @@ export const api = {
   agirDemarche: (id: string, demarche: string, action: 'ouvrir' | 'declarer' | 'prouver', etape?: string, documentId?: string) =>
     post<{ lotId: string }>(`/vehicules/${id}/demarches/${demarche}`, { action, etape, documentId }),
   dossier: (id: string) => requete<DocumentResume[]>(`/vehicules/${id}/dossier`),
+  achat: (id: string) => requete<Achat>(`/vehicules/${id}/achat`),
+  achats: () => requete<Candidat[]>('/achats'),
+  definirUsage: (id: string, usage: 'possede' | 'etude') => post(`/vehicules/${id}/usage`, { usage }),
+  annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   attente: () => requete<Attente>('/attente'),
   journal: () => requete<{ seq: number; le: string; type: string; resume: string }[]>('/journal'),

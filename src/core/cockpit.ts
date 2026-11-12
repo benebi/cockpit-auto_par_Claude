@@ -331,7 +331,7 @@ export class Cockpit {
    */
   declarerDemarche(
     vehiculeId: string,
-    predicat: 'demarche.ouverte' | 'demarche.etape_declaree' | 'demarche.etape_prouvee',
+    predicat: 'demarche.ouverte' | 'demarche.etape_declaree' | 'demarche.etape_prouvee' | 'vehicule.usage',
     cle: string,
     explication: string,
     documentPreuve?: string,
@@ -359,6 +359,34 @@ export class Cockpit {
         enregistreeLe: maintenant,
       },
     });
+    return lotId;
+  }
+
+  /**
+   * Annonce d'un véhicule envisagé à l'achat : prix demandé et kilométrage annoncé sont des déclarations
+   * du vendeur. Le kilométrage annoncé n'est jamais enregistré comme relevé.
+   */
+  declarerAnnonce(vehiculeId: string, centimes: number | null, km: number | null, source: string): string {
+    if (!this.etat().vehicules.has(vehiculeId)) throw new Error('Véhicule inconnu.');
+    const maintenant = this.horloge().toISOString();
+    const texte = `Annonce : ${[centimes !== null ? `${(centimes / 100).toLocaleString('fr-FR')} €` : '', km !== null ? `${km.toLocaleString('fr-FR')} km` : ''].filter(Boolean).join(', ')}${source ? ` (${source})` : ''}`;
+    const note: DocumentRecu = {
+      id: nouvelId('note'), empreinte: createHash('sha256').update(`annonce|${texte}|${maintenant}`).digest('hex'),
+      nomOriginal: 'annonce', typeMime: 'text/plain', type: 'texte_libre', confianceType: 1, pages: [texte], recuLe: maintenant,
+    };
+    this.journal.ajouter({ type: 'document', document: note });
+    const lotId = nouvelId('lot');
+    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: note.id, vehiculeId, etat: 'applique', explication: "Informations de l'annonce, déclarées par le vendeur.", contradictions: [] } });
+    const ajouter = (predicat: string, valeur: Valeur, sensibilite: 'financier' | 'technique') =>
+      this.journal.ajouter({
+        type: 'assertion',
+        assertion: {
+          id: nouvelId('as'), lotId, vehiculeId, predicat, valeur, dateEffet: maintenant.slice(0, 10), nature: 'declaration_tiers', methode: 'humain',
+          confiance: 1, statut: 'confirmee', sensibilite, preuve: { documentId: note.id, page: 1, extrait: texte, debut: 0, fin: texte.length }, enregistreeLe: maintenant,
+        },
+      });
+    if (centimes !== null) ajouter('annonce.prix', { type: 'montant', centimes, devise: 'EUR', categorie: 'achat' }, 'financier');
+    if (km !== null) ajouter('annonce.kilometrage', { type: 'nombre', nombre: km, unite: 'km' }, 'technique');
     return lotId;
   }
 

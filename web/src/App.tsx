@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpenText, Car, ClipboardCheck, Warehouse, Monitor, Moon, Stamp, Sun, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
+import { BookOpenText, Car, ClipboardCheck, HandCoins, Warehouse, Monitor, Moon, Stamp, Sun, FileStack, Fuel, Gauge, History, Inbox, Loader2, Mic, Plus, Send, Upload, Wallet } from 'lucide-react';
 import { api, type Vehicule } from './api';
 import { useApp } from './contexte';
 import { importerFichiers, libelleType, type SuiviImport } from './importation';
@@ -12,6 +12,7 @@ import { PageEnergie } from './pages/Energie';
 import { PageDossier } from './pages/Dossier';
 import { PageDemarches } from './pages/Demarches';
 import { PageGarage } from './pages/Garage';
+import { PageAchat } from './pages/Achat';
 import { PageValidation } from './pages/Validation';
 import { PageJournal } from './pages/Journal';
 
@@ -23,10 +24,11 @@ const PAGES = [
   { cle: 'couts', libelle: 'Coûts', icone: Wallet },
   { cle: 'energie', libelle: 'Énergie', icone: Fuel },
   { cle: 'demarches', libelle: 'Démarches', icone: Stamp },
+  { cle: 'achat', libelle: "Achat d'occasion", icone: HandCoins },
   { cle: 'dossier', libelle: 'Dossier', icone: FileStack },
 ] as const;
 
-const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
+const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d'occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Journal' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -234,6 +236,7 @@ export function App() {
       case 'entretien': return <PageEntretien vehiculeId={vehiculeId} />;
       case 'couts': return <PageCouts vehiculeId={vehiculeId} />;
       case 'energie': return <PageEnergie vehiculeId={vehiculeId} />;
+      case 'achat': return <PageAchat vehiculeId={vehiculeId} choisir={setVehiculeId} importer={choisirFichiers} />;
       case 'demarches': return <PageDemarches vehiculeId={vehiculeId} />;
       case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} />;
       default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} />;
@@ -267,7 +270,7 @@ export function App() {
               <div className="ligne" style={{ minWidth: 0 }}>
                 <Car size={18} />
                 <select className="champ" value={vehiculeId} onChange={(e) => setVehiculeId(e.target.value)} aria-label="Véhicule" style={{ fontWeight: 600, maxWidth: 260 }}>
-                  {vehicules.map((v) => <option key={v.id} value={v.id}>{nomVehicule(v)}{v.plaque ? ` · ${v.plaque}` : ''}{v.confirme ? '' : ' (à confirmer)'}</option>)}
+                  {vehicules.map((v) => <option key={v.id} value={v.id}>{nomVehicule(v)}{v.plaque ? ` · ${v.plaque}` : ''}{v.confirme ? '' : ' (à confirmer)'}{v.usage === 'etude' ? ' · à l’étude' : ''}</option>)}
                 </select>
               </div>
               <SaisieRapide vehiculeId={vehiculeId} />

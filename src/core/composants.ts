@@ -64,6 +64,12 @@ export interface VueEntretien {
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 const libelleOp = (a: Assertion) => (a.valeur.type === 'operation' ? a.valeur.libelle : texteValeur(a));
 
+/** « Recommandation : remplacer … » → « Remplacer … ». */
+const nettoyer = (t: string) => {
+  const x = t.replace(/^\s*(recommandation|conseil|[àa] pr[ée]voir)\s*:\s*/i, '');
+  return x.charAt(0).toUpperCase() + x.slice(1);
+};
+
 export function composantsDe(libelle: string): DefinitionComposant[] {
   return COMPOSANTS.filter((c) => c.motifs.test(libelle));
 }
@@ -108,7 +114,7 @@ export function vueEntretien(
     const ouvertes = recos
       .filter((r) => def.motifs.test(libelleOp(r)))
       .filter((r) => !ops.some((o) => (o.dateEffet ?? '') > (r.dateEffet ?? '')))
-      .map((r) => ({ libelle: libelleOp(r), date: r.dateEffet, assertionId: r.id }));
+      .map((r) => ({ libelle: nettoyer(libelleOp(r)), date: r.dateEffet, assertionId: r.id }));
     const defauts = ct
       .filter((a) => a.valeur.type === 'defaut_ct' && def.motifs.test(a.valeur.libelle) && !clos.has(`${a.lotId}:${a.valeur.code}`))
       .filter((a) => !ops.some((o) => (o.dateEffet ?? '') >= (a.dateEffet ?? '')))

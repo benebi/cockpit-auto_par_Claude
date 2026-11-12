@@ -106,6 +106,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
         case 'demarches': return json(res, 200, app.demarches(id));
         case 'pneus': return json(res, 200, app.pneus(id));
         case 'freins': return json(res, 200, app.freins(id));
+        case 'achat': return json(res, 200, app.achat(id));
         case 'agenda.ics': {
           res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances.ics"`, 'Cache-Control': 'no-store' });
           res.end(app.agenda(id));
@@ -123,6 +124,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
       }
     }
     if (p[0] === 'garage') return json(res, 200, app.garage());
+    if (p[0] === 'achats') return json(res, 200, app.achats());
     if (p[0] === 'attente') return json(res, 200, app.attente());
     if (p[0] === 'journal') return json(res, 200, app.journalVue());
     if (p[0] === 'documents' && p[1] && p[2] === 'caviarde') {
@@ -162,6 +164,15 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
       const texte = String(corps.texte ?? '').trim();
       if (!texte) throw new ErreurUtilisateur('Texte vide.');
       return json(res, 200, c.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'usage') {
+      const corps = await corpsJson();
+      if (corps.usage !== 'etude' && corps.usage !== 'possede') throw new ErreurUtilisateur('Statut inconnu.');
+      return json(res, 200, { lotId: app.definirUsage(p[1], corps.usage) });
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'annonce') {
+      const corps = await corpsJson();
+      return json(res, 200, { lotId: app.annonce(p[1], String(corps.prix ?? ''), String(corps.km ?? ''), String(corps.source ?? '')) });
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'demarches' && p[3]) {
       const corps = await corpsJson();

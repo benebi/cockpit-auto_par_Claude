@@ -9,6 +9,7 @@ import type { Assertion, Valeur } from '../core/types.js';
 import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
 import { caviarderDocument } from '../caviardage.js';
 import { controlerDossier } from '../core/coherence.js';
+import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
@@ -85,6 +86,7 @@ export class Application {
         vin: vin ? masquerVin(vin) : null,
         energie: id['vehicule.energie']?.valeur ?? null,
         premiereImmatriculation: id['vehicule.date_premiere_immatriculation']?.valeur ?? null,
+        usage: usageDe(etat, v.id),
       };
     });
   }
@@ -154,6 +156,40 @@ export class Application {
   controle(vehiculeId: string) {
     this.verifierVehicule(vehiculeId);
     return controlerDossier(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui(), this.pack.regles.dossier?.trouMaxMois);
+  }
+
+  achat(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    return vueAchat(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui());
+  }
+
+  /** Comparaison des véhicules à l'étude. */
+  achats() {
+    return this.vehicules().filter((v) => v.usage === 'etude').map((v) => {
+      const a = this.achat(v.id);
+      const km = this.tableauDeBord(v.id).kilometrage.dernier;
+      return {
+        ...v, annonce: a.annonce, alertes: a.alertes.length, questions: a.questions.length,
+        pointsAttention: a.points.filter((p) => p.niveau === 'attention').length,
+        travauxCentimes: a.travaux.reduce((s, t) => s + t.centimes, 0), coutTotal: a.coutTotal, kmDocumente: km?.km ?? null,
+        couverture: this.controle(v.id).couverture,
+      };
+    });
+  }
+
+  definirUsage(vehiculeId: string, usage: Usage) {
+    this.verifierVehicule(vehiculeId);
+    return this.cockpit.declarerDemarche(vehiculeId, 'vehicule.usage', usage, usage === 'etude' ? "Véhicule mis à l'étude avant achat." : 'Véhicule acheté : il rejoint votre garage.');
+  }
+
+  annonce(vehiculeId: string, prix: string, km: string, source: string) {
+    this.verifierVehicule(vehiculeId);
+    const centimes = prix.trim() ? Math.round(Number(prix.replace(/\s/g, '').replace(',', '.')) * 100) : null;
+    const kilometres = km.trim() ? Number(km.replace(/\D/g, '')) : null;
+    if ((centimes !== null && !(centimes > 0)) || (kilometres !== null && !(kilometres >= 0 && kilometres < 2_000_000)) || (centimes === null && kilometres === null)) {
+      throw new ErreurUtilisateur('Indiquez un prix et/ou un kilométrage valides.');
+    }
+    return this.cockpit.declarerAnnonce(vehiculeId, centimes, kilometres, source.slice(0, 200));
   }
 
   /** Vue d'ensemble de tous les véhicules : de quoi choisir où agir en premier. */

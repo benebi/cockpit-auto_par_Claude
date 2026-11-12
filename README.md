@@ -17,6 +17,7 @@ Tout tourne sur l'ordinateur, sans compte et sans API payante. Le serveur n'éco
 - **Pneus** : profondeur et pression saisies en langage naturel (« profondeur pneus AVG 3 mm », « pression avant 2,4 bar »), vue de dessus du véhicule, minimum légal appliqué à vos mesures, saison montée et période de la loi Montagne.
 - **Freins** : épaisseur des plaquettes et des disques (avec le minimum gravé), teneur en eau du liquide, saisies en langage naturel et comparées à des repères sourcés.
 - **Mon garage** : tous les véhicules d'un coup d'œil, le plus urgent en premier.
+- **Achat d'occasion** : un véhicule « à l'étude » à partir des documents du vendeur, avec le kilométrage annoncé confronté aux relevés, les questions à poser, les travaux déjà chiffrés, le coût total et la comparaison des annonces ; « Je l'ai acheté » ouvre la démarche d'achat.
 - **Démarches guidées** : vente, achat d'occasion, changement d'adresse. Une étape n'est « prouvée » qu'avec un document ; l'application n'effectue aucune démarche.
 - **Agenda** : les échéances s'exportent en fichier `.ics`, avec un rappel 14 jours avant.
 - **Thème** clair, sombre ou celui du système.
@@ -33,7 +34,7 @@ npm install
 npm run app
 ```
 
-Ouvrez ensuite http://localhost:4317. Sur l'écran d'accueil, « Essayer avec des données de démonstration » charge deux véhicules fictifs (une Peugeot 308 diesel et une Renault Zoé électrique). Vous pouvez aussi glisser vos propres documents n'importe où dans la fenêtre.
+Ouvrez ensuite http://localhost:4317. Sur l'écran d'accueil, « Essayer avec des données de démonstration » charge trois véhicules fictifs (une Peugeot 308 diesel, une Renault Zoé électrique et une Citroën C3 à l’étude avant achat). Vous pouvez aussi glisser vos propres documents n'importe où dans la fenêtre.
 
 Les données sont écrites dans `./.cockpit-data` (option `--donnees <dossier>` ou variable `COCKPIT_DONNEES`) : `journal.db` (SQLite) et `coffre/` (originaux nommés par leur empreinte SHA-256). Pour repartir de zéro, supprimez ce dossier.
 

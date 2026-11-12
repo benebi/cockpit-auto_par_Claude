@@ -350,3 +350,9 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .faits-garage { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; color: var(--texte-2); }
 .faits-garage span { display: flex; align-items: center; gap: 6px; min-width: 0; }
 @media (max-width: 720px) { .grille-garage { grid-template-columns: 1fr; } .faits-garage { grid-template-columns: 1fr; } }
+
+/* Achat d'occasion */
+.tableau-defilant { overflow-x: auto; }
+.ligne-active td { background: var(--accent-doux); }
+.questions { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.badge-etude { background: var(--accent-doux); color: var(--accent-texte); }

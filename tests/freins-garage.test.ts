@@ -70,7 +70,7 @@ describe('mon garage', () => {
 
   it('résume chaque véhicule sans exposer le VIN complet', () => {
     const g = app.garage();
-    expect(g).toHaveLength(2);
+    expect(g).toHaveLength(3);
     expect(JSON.stringify(g)).not.toContain('VF3LBYHZ8KS512345');
     const p = g.find((v) => v.plaque === 'FN-318-QR')!;
     expect(p.kilometrage?.km).toBeGreaterThan(90000);
