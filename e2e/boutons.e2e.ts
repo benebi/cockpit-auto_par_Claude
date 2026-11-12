@@ -41,7 +41,7 @@ async function toucher(page: Page, b: Locator, nom: string) {
   let defaut: string | null = null;
   await b.scrollIntoViewIfNeeded().catch(() => undefined);
   await b.click({ timeout: 5_000 }).catch((e) => { defaut = `« ${nom} » : impossible à toucher (${(e as Error).message.split('\n')[0]})`; });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(250);
   page.off('filechooser', marquer); page.off('download', marquer); page.off('popup', marquer);
   if (!defaut && !evenement && !SANS_EFFET_NORMAL(etat) && (await empreinte(page)) === avant) defaut = `« ${nom} » : aucun effet visible`;
   const ouvreFenetre = (await page.getByRole('dialog').count()) > dialoguesAvant;
