@@ -75,8 +75,17 @@ async function relayer(e) {
   cible.postMessage({ type: 'cockpit-api', url: e.request.url }, [canal.port2]);
   const r = await Promise.race([reponse, new Promise((ok) => setTimeout(() => ok(null), 60000))]);
   if (!r) return new Response('Délai dépassé.', { status: 504 });
-  return new Response(r.corps, { status: r.statut, headers: { ...r.entetes, 'Cache-Control': 'no-store' } });
+  // La CSP du site (_headers) ne s'applique pas à une réponse fabriquée ici : rien de ce que le moteur renvoie
+  // (originaux, exports, pages imprimables) ne doit pouvoir s'exécuter sur l'origine de l'application.
+  const h = new Headers(r.entetes);
+  h.set('Cache-Control', 'no-store');
+  h.set('X-Content-Type-Options', 'nosniff');
+  if (!h.has('Content-Security-Policy')) h.set('Content-Security-Policy', CSP_RELAIS);
+  return new Response(r.corps, { status: r.statut, headers: h });
 }
+
+/** CSP par défaut des réponses relayées ; le moteur en fixe une sans `sandbox` pour les seuls PDF (lecteur du navigateur). */
+const CSP_RELAIS = "sandbox; default-src 'none'; img-src 'self' blob: data:; style-src 'unsafe-inline'";
 
 // Clic sur une notification d'échéance : on revient sur l'agenda, dans une fenêtre déjà ouverte si possible.
 self.addEventListener('notificationclick', (e) => {

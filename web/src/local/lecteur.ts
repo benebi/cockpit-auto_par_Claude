@@ -50,7 +50,7 @@ export const lecteurNavigateur: Lecteur = {
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
     return textePdf(pdfjs.getDocument as unknown as ChargeurPdf, octets);
   },
-  async ocr(image) {
+  async ocr(image, options) {
     const w = await ocrPret();
     const photo = await imageDepuisOctets(image);
     const reconnaitre = async (g: Gris) => (await w.recognize(canvasDepuisGris(g), {}, { text: true, blocks: true })).data as unknown as ResultatTesseract;
@@ -59,6 +59,6 @@ export const lecteurNavigateur: Lecteur = {
       const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });
       return pageDepuisResultat(r.data as unknown as ResultatTesseract);
     }
-    return lirePhoto(photo, reconnaitre);
+    return lirePhoto(photo, reconnaitre, options?.redressee ? { redressee: true } : {});
   },
 };

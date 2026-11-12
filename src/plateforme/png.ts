@@ -104,7 +104,7 @@ export function lirePng(o: Uint8Array): ImageRgba | null {
   return { largeur, hauteur, pixels };
 }
 
-export function ecrirePng({ largeur, hauteur, pixels }: ImageRgba): Uint8Array {
+export function ecrirePng({ largeur, hauteur, pixels }: ImageRgba, niveau: 1 | 6 = 6): Uint8Array {
   const ligne = largeur * 4;
   const brut = new Uint8Array(hauteur * (ligne + 1));
   for (let y = 0; y < hauteur; y++) brut.set(pixels.subarray(y * ligne, (y + 1) * ligne), y * (ligne + 1) + 1);
@@ -112,7 +112,7 @@ export function ecrirePng({ largeur, hauteur, pixels }: ImageRgba): Uint8Array {
   const vh = new DataView(ihdr.buffer);
   vh.setUint32(0, largeur); vh.setUint32(4, hauteur);
   ihdr[8] = 8; ihdr[9] = 6;
-  const blocs: [string, Uint8Array][] = [['IHDR', ihdr], ['IDAT', zlibSync(brut, { level: 6 })], ['IEND', new Uint8Array()]];
+  const blocs: [string, Uint8Array][] = [['IHDR', ihdr], ['IDAT', zlibSync(brut, { level: niveau })], ['IEND', new Uint8Array()]];
   const sortie = new Uint8Array(8 + blocs.reduce((s, [, d]) => s + 12 + d.length, 0));
   sortie.set(SIGNATURE);
   const v = new DataView(sortie.buffer);
