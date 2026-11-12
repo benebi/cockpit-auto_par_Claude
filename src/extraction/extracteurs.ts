@@ -295,26 +295,31 @@ function extraireAvisContravention(pages: string[]): FaitExtrait[] {
 }
 
 /**
- * Avis de paiement d'un forfait post-stationnement (FPS) : rangé avec les contraventions, mais ce n'est pas une amende.
- * Ses délais dépendent de la commune : aucune échéance n'est calculée (pas de date d'envoi), seulement les montants lus.
+ * Avis de paiement d'un forfait post-stationnement (FPS) : une redevance de la commune, pas une amende.
+ * Ses délais courent depuis la réception de l'avis : la date limite imprimée sur l'avis est lue quand elle y figure.
  */
 function extraireAvisFps(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const DATE = '(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})';
-  const constat = chercher(pages, new RegExp(`(?:date (?:et heure )?(?:du constat|de l.avis|du stationnement)|constat[ée] le|stationnement (?:constat[ée] )?le)[^\\n\\d]{0,20}?${DATE}`, 'i'));
-  const dateConstat = lireDate(constat?.groupes[0]);
-  const dateDoc = dateConstat ?? toutesDates(pages)[0]?.date ?? null;
-  if (constat && dateConstat) faits.push(fait('contravention.date_infraction', { type: 'date', date: dateConstat }, constat, 0.88, dateConstat));
-  const titre = chercher(pages, /forfaits? (?:de )?post[- ]?stationnement|\bFPS\b/i);
-  if (titre) faits.push(fait('contravention.infraction', { type: 'texte', texte: 'Forfait post-stationnement (stationnement payant)' }, titre, 0.9, dateDoc));
+  const lire = (motif: RegExp) => { const t = chercher(pages, motif); const d = lireDate(t?.groupes[0]); return t && d ? { t, d } : null; };
+  const constat = lire(new RegExp(`(?:date (?:et heure )?(?:du constat|du stationnement)|constat[ée] le|stationnement (?:constat[ée] )?le)[^\\n\\d]{0,20}?${DATE}`, 'i'));
+  const avis = lire(new RegExp(`(?:date (?:de l.avis|d.[ée]mission|d.envoi)(?: de paiement)?|avis (?:[ée]mis|envoy[ée]) le|[ée]mis le)[^\\n\\d]{0,20}?${DATE}`, 'i'));
+  const limite = lire(new RegExp(`(?:date limite(?: de paiement)?|[àa] payer avant le|avant le|au plus tard le)[^\\n\\d]{0,20}?${DATE}`, 'i'));
+  const dateDoc = constat?.d ?? avis?.d ?? toutesDates(pages)[0]?.date ?? null;
+  if (constat) faits.push(fait('stationnement.date_constat', { type: 'date', date: constat.d }, constat.t, 0.88, constat.d));
+  // Un avis daté d'avant le stationnement, ou une limite d'avant l'avis, est une lecture fausse : on s'abstient.
+  if (avis && (!constat || avis.d >= constat.d)) faits.push(fait('stationnement.date_avis', { type: 'date', date: avis.d }, avis.t, 0.88, dateDoc));
+  if (limite && (!avis || limite.d > avis.d) && (!constat || limite.d > constat.d)) faits.push(fait('stationnement.date_limite', { type: 'date', date: limite.d }, limite.t, 0.85, dateDoc));
+  const lieu = chercher(pages, /(?:lieu|adresse)(?: du (?:constat|stationnement))?\s*:\s*([^\n]{4,80})/i);
+  if (lieu?.groupes[0]) faits.push(fait('stationnement.lieu', { type: 'texte', texte: lieu.groupes[0].trim() }, lieu, 0.8, dateDoc));
   const numero = chercher(pages, /(?:n°|num[ée]ro|no)\s*(?:de\s+l.)?(?:avis|fps)\s*[:.]?\s*(\d(?:[\d ]{8,24})\d)/i);
-  if (numero?.groupes[0]) faits.push(fait('contravention.numero', { type: 'texte', texte: numero.groupes[0].replace(/\s+/g, '') }, numero, 0.85, dateDoc));
+  if (numero?.groupes[0]) faits.push(fait('stationnement.numero', { type: 'texte', texte: numero.groupes[0].replace(/\s+/g, '') }, numero, 0.85, dateDoc));
   const MONTANT = '(\\d{1,4}(?:[.,]\\d{2})?)\\s*(?:€|eur(?:os)?)';
-  const lire = (motif: RegExp) => { const t = chercher(pages, motif); const c = lireMontant(t?.groupes[0]); return t && c !== null && c > 0 ? { t, c } : null; };
-  const minore = lire(new RegExp(`(?:montant|forfait)?[^\\n\\d]{0,30}minor[ée][^\\n]{0,50}?${MONTANT}`, 'i'));
-  const fps = lire(new RegExp(`(?:montant (?:du |de l.)?|forfait )(?:forfait )?(?:de )?(?:post[- ]?stationnement|fps|à payer|dû)(?!\\s*minor)[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
-  if (fps) faits.push(fait('contravention.montant_forfaitaire', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, 0.85, dateDoc, 'declaration_tiers'));
-  if (minore && (!fps || minore.c < fps.c)) faits.push(fait('contravention.montant_minore', { type: 'montant', centimes: minore.c, devise: 'EUR' }, minore.t, 0.85, dateDoc, 'declaration_tiers'));
+  const somme = (motif: RegExp) => { const t = chercher(pages, motif); const c = lireMontant(t?.groupes[0]); return t && c !== null && c > 0 ? { t, c } : null; };
+  const minore = somme(new RegExp(`(?:montant|forfait|tarif)?[^\\n\\d]{0,30}minor[ée][^\\n]{0,50}?${MONTANT}`, 'i'));
+  const fps = somme(new RegExp(`(?:montant (?:du |de l.)?|forfait )(?:forfait )?(?:de )?(?:post[- ]?stationnement|fps|à payer|dû)(?!\\s*minor)[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  if (fps) faits.push(fait('stationnement.montant', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, 0.88, dateDoc, 'declaration_tiers'));
+  if (minore && (!fps || minore.c < fps.c)) faits.push(fait('stationnement.montant_minore', { type: 'montant', centimes: minore.c, devise: 'EUR' }, minore.t, 0.88, dateDoc, 'declaration_tiers'));
   faits.push(...identifiants(pages, dateDoc));
   return faits;
 }
