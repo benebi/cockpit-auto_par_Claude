@@ -113,3 +113,25 @@ a.lien-carte > svg { flex: none; color: var(--texte-3); }
 .actions-validation .bouton { flex: 1 1 auto; justify-content: center; min-height: 44px; }
 label.ligne-liste.ligne-interrupteur { display: flex; flex-direction: row; align-items: center; justify-content: space-between; text-align: left; gap: 14px; }
 label.ligne-interrupteur .ligne-liste-corps { flex: 1; min-width: 0; }
+
+/* Garage : la suppression reste accessible mais discrète (icône), la carte entière ouvre la voiture. */
+.vehicule-garage > .carte-vehicule { padding-bottom: 18px; }
+.bouton.supprimer-vehicule { right: 8px; bottom: 8px; width: 44px; min-height: 44px; padding: 0; justify-content: center; color: var(--texte-3); }
+.bouton.supprimer-vehicule:hover { color: var(--danger); }
+.faits-garage { padding-right: 40px; }
+
+/* Carte d'action : la raison tient en trois lignes, le reste au toucher. */
+.raison-courte { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lien-suite { background: none; border: 0; padding: 0; margin-top: 2px; min-height: 36px; font: inherit; font-size: 14px; font-weight: 550; color: var(--accent-texte); cursor: pointer; }
+
+/* Contravention : le montant du moment en grand, le reste replié. */
+.montant-actuel { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 8px 0; font-size: 14px; }
+.montant-actuel strong { font-size: 22px; font-weight: 700; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.details-avis > summary { min-height: 40px; font-weight: 500; color: var(--accent-texte); justify-content: flex-start; gap: 4px; }
+a.lien-ligne { text-decoration: none; color: inherit; }
+a.lien-ligne > svg { flex: none; color: var(--texte-3); }
+@media (max-width: 820px) {
+  .carte-vehicule.ajout { min-height: 0; flex-direction: row; justify-content: flex-start; text-align: left; gap: 14px; padding: 16px; }
+  .carte-vehicule.ajout .ajout-rond { flex: none; width: 44px; height: 44px; }
+  .carte-vehicule.ajout > .petit { display: none; }
+}

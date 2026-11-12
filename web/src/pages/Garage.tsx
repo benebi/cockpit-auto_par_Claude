@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BatteryCharging, CalendarClock, CalendarRange, Camera, Car, Fuel, Gauge, Inbox, Plus, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, BatteryCharging, ChevronDown, CalendarClock, CalendarRange, Camera, Car, Fuel, Gauge, Inbox, Plus, Trash2, Wallet } from 'lucide-react';
 import { api, dateFr, enDemo, euros, kmFr, type VehiculeGarage } from '../api';
 import { FeuilleAjout, FeuilleSuppression } from '../composants/Feuilles';
 import { useApp } from '../contexte';
@@ -51,13 +51,13 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
               </div>
             ) : <div className="prioritaire-garage muet">Rien à faire d'après les documents connus.</div>}
             <div className="faits-garage petit">
-              <span><Gauge size={13} /> {v.kilometrage ? kmFr(v.kilometrage.km) : '—'}</span>
-              <span><CalendarClock size={13} /> {v.prochaine ? <>{v.prochaine.libelle} · {dateFr(v.prochaine.date)}</> : 'aucune échéance'}</span>
-              <span><Wallet size={13} /> {euros(v.depenses12Mois, 0)} sur 12 mois</span>
-              <span><Fuel size={13} /> {v.consommation ? `${v.consommation.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${v.consommation.unite}/100 km` : 'consommation inconnue'}</span>
+              {v.kilometrage && <span><Gauge size={13} /> {kmFr(v.kilometrage.km)}</span>}
+              {v.prochaine && <span><CalendarClock size={13} /> {v.prochaine.libelle} · {dateFr(v.prochaine.date)}</span>}
+              {v.depenses12Mois > 0 && <span><Wallet size={13} /> {euros(v.depenses12Mois, 0)} sur 12 mois</span>}
+              {v.consommation && <span><Fuel size={13} /> {v.consommation.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} {v.consommation.unite}/100 km</span>}
             </div>
           </button>
-          <button className="bouton supprimer-vehicule" onClick={() => setASupprimer({ id: v.id, nom: nom(v) })} aria-label={`Supprimer ${nom(v)}`}><Trash2 size={15} /> Supprimer</button>
+          <button className="bouton discret supprimer-vehicule" onClick={() => setASupprimer({ id: v.id, nom: nom(v) })} aria-label={`Supprimer ${nom(v)}`} title="Supprimer ce véhicule"><Trash2 size={17} /></button>
           </div>
         ))}
         <button className="carte carte-vehicule ajout" onClick={() => setAjout(true)}>
@@ -66,13 +66,18 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
           <span className="petit muet"><Camera size={13} style={{ verticalAlign: '-2px' }} /> Scannez sa carte grise : la voiture est créée toute seule.</span>
         </button>
       </div>
-      <div className="grille g4">
-        <div className="carte kpi"><div className="etiquette"><Car size={14} /> Véhicules</div><div className="valeur">{liste.length}</div><div className="sous">{liste.filter((v) => !v.confirme).length ? `${liste.filter((v) => !v.confirme).length} à confirmer` : 'tous confirmés'}</div></div>
-        <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l'étude</div></div>
-        <div className="carte kpi"><div className="etiquette"><CalendarRange size={14} /> Budget des 12 prochains mois</div><div className="valeur">{euros(liste.reduce((s, v) => s + (v.budget12Mois ?? 0), 0), 0)}</div><div className="sous">postes chiffrés par vos documents, détail dans Coûts</div></div>
-        <div className="carte kpi"><div className="etiquette"><AlertTriangle size={14} /> Actions ouvertes</div><div className="valeur">{liste.reduce((s, v) => s + v.nbActions, 0)}</div><div className="sous">{liste.reduce((s, v) => s + v.alertes, 0) ? `${liste.reduce((s, v) => s + v.alertes, 0)} alerte(s)` : 'aucune alerte de sécurité'}</div></div>
-      </div>
       <CarteRappels choisir={choisir} />
+      {liste.length > 1 && (
+        <details className="repli">
+          <summary><span>Chiffres du garage</span><ChevronDown size={18} aria-hidden="true" /></summary>
+        <div className="grille g4" style={{ marginTop: 4 }}>
+          <div className="carte kpi"><div className="etiquette"><Car size={14} /> Véhicules</div><div className="valeur">{liste.length}</div><div className="sous">{liste.filter((v) => !v.confirme).length ? `${liste.filter((v) => !v.confirme).length} à confirmer` : 'tous confirmés'}</div></div>
+          <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l'étude</div></div>
+          <div className="carte kpi"><div className="etiquette"><CalendarRange size={14} /> Budget des 12 prochains mois</div><div className="valeur">{euros(liste.reduce((s, v) => s + (v.budget12Mois ?? 0), 0), 0)}</div><div className="sous">postes chiffrés par vos documents, détail dans Coûts</div></div>
+          <div className="carte kpi"><div className="etiquette"><AlertTriangle size={14} /> Actions ouvertes</div><div className="valeur">{liste.reduce((s, v) => s + v.nbActions, 0)}</div><div className="sous">{liste.reduce((s, v) => s + v.alertes, 0) ? `${liste.reduce((s, v) => s + v.alertes, 0)} alerte(s)` : 'aucune alerte de sécurité'}</div></div>
+        </div>
+        </details>
+      )}
       {ajout && <FeuilleAjout titre="Ajouter un véhicule" aide="Scannez sa carte grise (ou une facture) : la voiture est proposée automatiquement, vous la confirmez ensuite." photographier={photographier} choisir={importer} fermer={() => setAjout(false)} />}
       {aSupprimer && <FeuilleSuppression vehicule={{ ...aSupprimer, demo: enDemo() }} fermer={() => setASupprimer(null)} />}
     </div>
