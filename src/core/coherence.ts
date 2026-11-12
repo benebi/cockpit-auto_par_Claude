@@ -1,6 +1,7 @@
 import { vueEntretien } from './composants.js';
 import { assertionsDe, identite, type Etat } from './etat.js';
 import { vueCouts, vueDernierCt, vueKilometrage } from './vues.js';
+import { premierCt, profilCt, regimeCt, reglesCtParDefaut } from './reglesCt.js';
 
 /**
  * Contrôle de cohérence du dossier, utile à l'achat comme à la vente.
@@ -81,16 +82,22 @@ export function controlerDossier(etat: Etat, vehiculeId: string, aujourdhui: str
   // 5. Historique des contrôles techniques.
   const ctDates = assertionsDe(etat, vehiculeId, 'ct.date').map((a) => a.dateEffet ?? '').filter(Boolean).sort();
   const ctPeriodiques = ctDates.filter((d, i) => i === 0 || mois(ctDates[i - 1]!, d) > 3);
-  if (premiere && mois(premiere, aujourdhui) > 48) {
+  // Rythme propre au véhicule : 2 ans (voiture, utilitaire), 3 ans (deux-roues), 5 ans (collection), dispense (collection d'avant 1960).
+  const reglesCt = reglesCtParDefaut();
+  const profil = profilCt(id);
+  const regime = regimeCt(profil, reglesCt);
+  const echeancePremier = premierCt(profil, reglesCt)?.date;
+  const ans = regime.periodiciteMois / 12;
+  if (premiere && !regime.dispense && echeancePremier && echeancePremier < aujourdhui) {
     const ecarts: string[] = [];
     for (let i = 1; i < ctPeriodiques.length; i++) {
-      if (mois(ctPeriodiques[i - 1]!, ctPeriodiques[i]!) > 26) ecarts.push(`${dateFr(ctPeriodiques[i - 1]!)} → ${dateFr(ctPeriodiques[i]!)}`);
+      if (mois(ctPeriodiques[i - 1]!, ctPeriodiques[i]!) > regime.periodiciteMois + 2) ecarts.push(`${dateFr(ctPeriodiques[i - 1]!)} → ${dateFr(ctPeriodiques[i]!)}`);
     }
     const dernier = ctPeriodiques.at(-1);
     if (!dernier) {
-      points.push({ id: 'ct', niveau: 'attention', titre: 'Aucun contrôle technique dans le dossier', detail: 'Le véhicule a plus de 4 ans : au moins un procès-verbal est attendu.' });
-    } else if (ecarts.length || mois(dernier, aujourdhui) > 24) {
-      points.push({ id: 'ct', niveau: 'attention', titre: 'Contrôles techniques espacés de plus de 2 ans', detail: [ecarts.length ? `Écart${ecarts.length > 1 ? 's' : ''} : ${ecarts.join(' ; ')}` : '', mois(dernier, aujourdhui) > 24 ? `Dernier contrôle le ${dateFr(dernier)}` : ''].filter(Boolean).join('. ') + '. Un procès-verbal intermédiaire manque peut-être au dossier.' });
+      points.push({ id: 'ct', niveau: 'attention', titre: 'Aucun contrôle technique dans le dossier', detail: `Le 1er contrôle était dû au plus tard le ${dateFr(echeancePremier)} : au moins un procès-verbal est attendu.` });
+    } else if (ecarts.length || mois(dernier, aujourdhui) > regime.periodiciteMois) {
+      points.push({ id: 'ct', niveau: 'attention', titre: `Contrôles techniques espacés de plus de ${ans} ans`, detail: [ecarts.length ? `Écart${ecarts.length > 1 ? 's' : ''} : ${ecarts.join(' ; ')}` : '', mois(dernier, aujourdhui) > regime.periodiciteMois ? `Dernier contrôle le ${dateFr(dernier)}` : ''].filter(Boolean).join('. ') + '. Un procès-verbal intermédiaire manque peut-être au dossier.' });
     } else {
       points.push({ id: 'ct', niveau: 'ok', titre: 'Contrôles techniques réguliers', detail: `${ctPeriodiques.length} contrôle${ctPeriodiques.length > 1 ? 's' : ''} périodique${ctPeriodiques.length > 1 ? 's' : ''} présent${ctPeriodiques.length > 1 ? 's' : ''}, le dernier le ${dateFr(dernier)}.` });
     }

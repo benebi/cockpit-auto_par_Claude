@@ -91,7 +91,8 @@ export function vueEntretien(
 ): VueEntretien {
   const id = identite(etat, vehiculeId);
   const energie = String(id['vehicule.energie']?.valeur ?? '').toUpperCase();
-  const electrique = energie === 'EL';
+  // Électrique ou pile à combustible (H2) : pas d'organes thermiques (vidange, distribution…).
+  const electrique = energie === 'EL' || energie === 'H2';
   const km = vueKilometrage(etat, vehiculeId, aujourdhui);
   const kmActuel = km.dernier?.km ?? null;
 

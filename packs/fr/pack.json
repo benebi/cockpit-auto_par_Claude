@@ -11,22 +11,69 @@
       "periodiciteAns": 2,
       "rappelJoursAvant": 90,
       "nature": "regle_officielle",
-      "source": "service-public.gouv.fr, fiche « Contrôle technique d'une voiture (catégorie M1) » (F2878) : 1er contrôle dans les 6 mois avant le 4e anniversaire de la 1re mise en circulation, résultat favorable valable 2 ans ; Code de la route, art. R323-22",
+      "source": "service-public.gouv.fr, fiche « Contrôle technique d'une voiture (catégorie M1) » (F2878) : 1er contrôle dans les 6 mois avant le 4e anniversaire de la 1re mise en circulation (au plus tard la veille), résultat favorable valable 2 ans (jusqu'à la veille de la date anniversaire) ; Code de la route, art. R323-22. Utilitaire léger (N1) : même rythme (F33353).",
       "aVerifier": false,
       "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2878",
-      "verifieLe": "2026-11-12"
+      "verifieLe": "2026-11-12",
+      "sanction": "Circuler sans contrôle technique valide expose à une amende forfaitaire de 135 € et à l'immobilisation du véhicule (F2878).",
+      "deux_roues": {
+        "premierCtAns": 5,
+        "periodiciteAns": 3,
+        "source": "service-public.gouv.fr, fiche « Contrôle technique d'un deux-roues, tricycle ou quadricycle à moteur (catégorie L) » (F37538) : 1er contrôle dans les 6 mois avant le 5e anniversaire, puis tous les 3 ans ; calendrier transitoire pour les véhicules immatriculés avant 2022",
+        "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F37538",
+        "transitoire": [
+          {
+            "immatriculeAvant": "2017-01-01",
+            "annee": 2024
+          },
+          {
+            "immatriculeAvant": "2020-01-01",
+            "annee": 2025
+          },
+          {
+            "immatriculeAvant": "2022-01-01",
+            "annee": 2026
+          }
+        ],
+        "transitoireMoisApresAnniversaire": 4,
+        "noteVerification": "Calendrier transitoire : véhicules immatriculés avant 2017 contrôlés en 2024, de 2017 à 2019 en 2025, en 2020 et 2021 en 2026, au plus tard 4 mois après la date anniversaire et au plus tard le 31 décembre. Le même délai de 4 mois est appliqué, par prudence, aux trois groupes.",
+        "verifieLe": "2026-11-12"
+      },
+      "collection": {
+        "periodiciteAns": 5,
+        "dispenseAvant": "1960-01-01",
+        "source": "service-public.gouv.fr, fiche « Véhicule de collection » (F328) : contrôle technique tous les 5 ans ; dispense pour un véhicule de collection mis en circulation avant le 1er janvier 1960",
+        "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F328",
+        "verifieLe": "2026-11-12"
+      },
+      "pollution_utilitaire": {
+        "delaiMois": 12,
+        "fenetreMois": 2,
+        "source": "service-public.gouv.fr, fiche « Contrôle technique d'un véhicule utilitaire léger (catégorie N1) » (F33353) : contrôle antipollution complémentaire dans les 2 mois qui précèdent la fin d'un délai d'un an après chaque contrôle technique",
+        "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F33353",
+        "energiesExemptees": [
+          "EL",
+          "H2",
+          "GN",
+          "GP"
+        ],
+        "essenceAvant": "1972-10-01",
+        "dieselAvant": "1980-01-01",
+        "noteVerification": "Exemptés : électrique, hydrogène, gaz, collection, essence d'avant le 01/10/1972, diesel d'avant le 01/01/1980. Les bicarburations essence-gaz (EG, EN) restent soumises, par prudence.",
+        "verifieLe": "2026-11-12"
+      }
     },
     "contre_visite": {
       "delaiMois": 2,
       "nature": "regle_officielle",
-      "source": "service-public.gouv.fr, fiche F2878 : contre-visite dans les 2 mois après le contrôle périodique",
+      "source": "service-public.gouv.fr, fiches F2878 et F33353 : contre-visite dans les 2 mois suivant le contrôle périodique (un contrôle du 14 mai l'est jusqu'au 14 juillet ; un quantième absent du mois d'arrivée donne le dernier jour du mois) ; au-delà, un contrôle complet est à refaire",
       "aVerifier": false,
       "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2878",
       "verifieLe": "2026-11-12"
     },
     "defaillance_critique": {
       "nature": "regle_officielle",
-      "explication": "Avec une défaillance critique, la validité du contrôle est limitée au jour du contrôle : le véhicule ne peut plus circuler dès le lendemain, tant qu'il n'est pas réparé.",
+      "explication": "Avec une défaillance critique, la validité du contrôle est limitée au jour du contrôle : dès le lendemain, le véhicule ne peut plus circuler (sauf pour aller chez le réparateur ou au centre de contrôle), jusqu'à la réparation et une contre-visite favorable.",
       "source": "service-public.gouv.fr, fiche F2878 (défaillance critique : validité limitée au jour du contrôle)",
       "aVerifier": false,
       "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2878",
@@ -56,18 +103,20 @@
     },
     "pneus": {
       "minimumLegalMm": 1.6,
-      "sourceMinimum": "Code de la route, art. R314-1 (sculptures apparentes) et arrêté ministériel d'application : profondeur d'au moins 1,6 mm",
+      "sourceMinimum": "Arrêté du 24 octobre 1994 relatif aux pneumatiques, art. 5 : profondeur des rainures d'au moins 1,6 mm pour les catégories M1, N1, O1 et O2 ; Code de la route, art. R314-1",
       "conseilMm": 3,
       "sourceConseil": "Conseil préventif courant : l'adhérence sur sol mouillé baisse nettement sous 3 mm.",
       "loiMontagne": {
         "debut": "11-01",
         "fin": "03-31",
         "source": "Code de la route, art. D314-8 (période hivernale du 1er novembre au 31 mars, dans les massifs désignés par le préfet)",
-        "lien": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000042436965"
+        "lien": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000042436965",
+        "equipement": "Pneus hiver portant le symbole alpin (3PMSF) sur au moins 2 roues de chaque essieu, le marquage M+S seul ne suffit plus depuis le 1er novembre 2024 ; sinon chaînes ou chaussettes sur au moins 2 roues motrices. Un pneu « toutes saisons » n'est conforme que s'il porte le symbole alpin. Concerne les voitures et les utilitaires légers (M1, N1)."
       },
       "nature": "regle_officielle",
       "aVerifier": true,
-      "noteVerification": "Période hivernale relue le 2026-11-12 (art. D314-8). Le seuil de 1,6 mm figure dans un arrêté d'application, pas dans R314-1 : à relire."
+      "noteVerification": "Période hivernale relue le 2026-11-12 (art. D314-8). Le seuil de 1,6 mm vient de l'arrêté du 24/10/1994 (art. 5) et ne vise pas les deux-roues : pour eux, seul le témoin d'usure sert de repère.",
+      "deuxRoues": "Aucune profondeur minimale n'est chiffrée par l'arrêté du 24/10/1994 pour un deux-roues : fiez-vous au témoin d'usure du pneu."
     },
     "freins": {
       "plaquettesConseilMm": 3,
@@ -80,7 +129,7 @@
       "nature": "regle_officielle",
       "source": "service-public.gouv.fr, fiche « Vignette ou pastille Crit'Air (certificat qualité de l'air) » (F33371), qui reprend l'arrêté du 21 juin 2016 établissant la nomenclature des véhicules",
       "aVerifier": false,
-      "portee": "Voitures particulières uniquement. La vignette officielle se commande sur certificat-air.gouv.fr et seule elle fait foi.",
+      "portee": "Voitures particulières, utilitaires légers et deux-roues, selon la catégorie lue sur la carte grise (J ou J.1). La vignette officielle se commande sur certificat-air.gouv.fr et seule elle fait foi.",
       "energies": {
         "zero": [
           "EL",
@@ -144,11 +193,94 @@
             "depuis": "1997-01-01",
             "classe": 5
           }
+        ],
+        "utilitaire_essence": [
+          {
+            "euroMin": 5,
+            "depuis": "2012-01-01",
+            "classe": 1
+          },
+          {
+            "euroMin": 4,
+            "depuis": "2007-01-01",
+            "classe": 2
+          },
+          {
+            "euroMin": 2,
+            "depuis": "1997-10-01",
+            "classe": 3
+          }
+        ],
+        "utilitaire_diesel": [
+          {
+            "euroMin": 5,
+            "depuis": "2012-01-01",
+            "classe": 2
+          },
+          {
+            "euroMin": 4,
+            "depuis": "2007-01-01",
+            "classe": 3
+          },
+          {
+            "euroMin": 3,
+            "depuis": "2002-01-01",
+            "classe": 4
+          },
+          {
+            "euroMin": 2,
+            "depuis": "1997-10-01",
+            "classe": 5
+          }
+        ],
+        "deux_roues": [
+          {
+            "euroMin": 4,
+            "depuis": "2017-01-01",
+            "classe": 1
+          },
+          {
+            "euroMin": 3,
+            "depuis": "2007-01-01",
+            "classe": 2
+          },
+          {
+            "euroMin": 2,
+            "depuis": "2004-07-01",
+            "classe": 3
+          },
+          {
+            "euroMin": 1,
+            "depuis": "2000-06-01",
+            "classe": 4
+          }
+        ],
+        "cyclomoteur": [
+          {
+            "euroMin": 4,
+            "depuis": "2018-01-01",
+            "classe": 1
+          },
+          {
+            "euroMin": 3,
+            "depuis": "2007-01-01",
+            "classe": 2
+          },
+          {
+            "euroMin": 2,
+            "depuis": "2004-07-01",
+            "classe": 3
+          },
+          {
+            "euroMin": 1,
+            "depuis": "2000-06-01",
+            "classe": 4
+          }
         ]
       },
       "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F33371",
       "verifieLe": "2026-11-12",
-      "noteVerification": "Classes relues le 2026-11-12 sur F33371 : électrique et hydrogène en vignette verte ; gaz et hybrides rechargeables en classe 1 quelle que soit la date ; essence 1/2/3 et diesel 2/3/4/5 selon la norme Euro ou la date de 1re immatriculation ; avant 1997, non classés. Aucun diesel en classe 1. L'annexe de l'arrêté n'a pas pu être lue directement. Le superéthanol (FE) n'apparaît pas dans le tableau : l'application s'abstient pour ce code plutôt que de le classer."
+      "noteVerification": "Classes relues le 2026-11-12 sur F33371 : électrique et hydrogène en vignette verte ; gaz et hybrides rechargeables en classe 1 quelle que soit la date ; essence 1/2/3 et diesel 2/3/4/5 selon la norme Euro ou la date de 1re immatriculation ; avant 1997, non classés. Aucun diesel en classe 1. L'annexe de l'arrêté n'a pas pu être lue directement. Le superéthanol (FE) n'apparaît pas dans le tableau : l'application s'abstient pour ce code plutôt que de le classer. Utilitaires légers : essence classe 3 seulement à partir du 01/10/1997 (non classés avant) ; les autres paliers des utilitaires (2002, 2007, 2012) suivent les dates des normes Euro de la catégorie N1, plus tardives que pour les voitures : en cas de doute, la classe la moins favorable est retenue. Deux-roues : 1 dès 2017 (2018 pour un cyclomoteur), 2 de 2007 à 2016, 3 de juillet 2004 à 2006, 4 de juin 2000 à juin 2004, non classé avant."
     },
     "contravention": {
       "minoreeJours": 15,
@@ -160,17 +292,20 @@
       "source": "Service-public.gouv.fr, fiche F18509 « Amende forfaitaire en cas de contravention au code de la route » (vérifiée le 11/01/2025) : délais comptés à partir de l'envoi de l'avis.",
       "lienSource": "https://www.service-public.gouv.fr/particuliers/vosdroits/F18509",
       "paiement": "amendes.gouv.fr",
-      "contestation": "usagers.antai.gouv.fr",
-      "aVerifier": false
+      "contestation": "antai.gouv.fr",
+      "aVerifier": false,
+      "lienContestation": "https://www.antai.gouv.fr",
+      "avertissementPaiement": "Payer l'amende vaut reconnaissance de l'infraction et empêche ensuite de la contester."
     },
     "assurance": {
       "rappelJoursAvant": 30,
       "nature": "regle_officielle",
-      "source": "Code des assurances, art. L211-1 (assurance de responsabilité civile obligatoire pour circuler)",
+      "source": "Code des assurances, art. L211-1 (assurance de responsabilité civile obligatoire, même pour un véhicule qui ne circule pas)",
       "resiliation": "Après un an à compter de la première souscription, un contrat reconduit tacitement peut être résilié sans frais ni pénalités ; la résiliation prend effet un mois après réception par l'assureur (Code des assurances, art. L113-15-2).",
       "aVerifier": false,
       "lienResiliation": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000038775140",
-      "verifieLe": "2026-11-12"
+      "verifieLe": "2026-11-12",
+      "obligation": "Un véhicule doit être assuré même à l'arrêt, sauf s'il est retiré de la circulation."
     },
     "energie": {
       "seuilSurconsommation": 0.2,

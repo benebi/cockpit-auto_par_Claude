@@ -13,7 +13,7 @@
         {
           "id": "ct",
           "titre": "Contrôle technique de moins de 6 mois",
-          "detail": "Obligatoire pour un véhicule de plus de 4 ans : il doit dater de moins de 6 mois. Si une contre-visite est prescrite, elle doit être faite dans les 2 mois.",
+          "detail": "Obligatoire pour une voiture de plus de 4 ans (deux-roues : plus de 5 ans), sauf vente à un professionnel. Il doit dater de moins de 6 mois à la date de la demande de carte grise de l'acheteur. Défaillance majeure : la vente reste possible dans les 2 mois, la contre-visite peut être faite par l'acheteur. Défaillance critique : réparer avant de vendre à un particulier.",
           "preuve": "Procès-verbal de contrôle technique",
           "verification": "ct_moins_6_mois"
         },
@@ -32,7 +32,7 @@
         {
           "id": "carte_grise",
           "titre": "Carte grise barrée et signée",
-          "detail": "Mention « vendu le … à … », date, heure et signature.",
+          "detail": "Barrez la carte grise et écrivez « vendu le » suivi de la date et de l'heure, puis signez. Remplissez le coupon détachable (nom de l'acheteur, date et heure) sans le découper : il permet à l'acheteur de circuler pendant 1 mois en France.",
           "preuve": "Photo de la carte grise barrée"
         },
         {
@@ -45,9 +45,9 @@
         },
         {
           "id": "assurance",
-          "titre": "Résiliation de l'assurance",
-          "detail": "Le contrat est résilié à la date de la vente.",
-          "preuve": "Confirmation de résiliation de l'assureur"
+          "titre": "Prévenir l'assureur",
+          "detail": "Prévenez l'assureur de la vente : la garantie est suspendue le lendemain de la cession à 0 h, puis le contrat est résilié à votre demande (préavis de 10 jours) ; sans résiliation, il prend fin de plein droit après 6 mois de suspension (Code des assurances, art. L121-11).",
+          "preuve": "Confirmation de l'assureur (suspension ou résiliation)"
         }
       ],
       "verifieLe": "2026-11-12"
@@ -70,7 +70,7 @@
         {
           "id": "ct",
           "titre": "Contrôle technique de moins de 6 mois",
-          "detail": "Remis par le vendeur pour un véhicule de plus de 4 ans.",
+          "detail": "Remis par le vendeur pour une voiture de plus de 4 ans (deux-roues : plus de 5 ans). Il doit dater de moins de 6 mois à la date de votre demande de carte grise. Défaillance majeure : la contre-visite peut être à votre charge, dans les 2 mois suivant le contrôle.",
           "preuve": "Procès-verbal de contrôle technique",
           "verification": "ct_moins_6_mois"
         },
@@ -89,7 +89,7 @@
         {
           "id": "assurance",
           "titre": "Assurer le véhicule",
-          "detail": "Avant de circuler.",
+          "detail": "Dès l'achat, avant de circuler : un véhicule doit être assuré même à l'arrêt.",
           "preuve": "Attestation d'assurance"
         },
         {
@@ -121,7 +121,8 @@
         {
           "id": "document",
           "titre": "Recevoir l'étiquette ou la nouvelle carte grise",
-          "detail": "Selon le cas, une étiquette à coller ou un nouveau certificat est envoyé.",
+          "detail": "Plaque au format AA-123-AA : une étiquette à coller est envoyée pour les 3 premiers changements, un nouveau certificat au 4e (2,76 €). Ancienne plaque au format 123 AB 01 : un nouveau certificat est envoyé avec un nouveau numéro, donc de nouvelles plaques à poser (2,76 €).",
+          "siPlaqueFni": "Votre plaque est à l'ancien format (FNI) : le nouveau certificat portera un nouveau numéro, de nouvelles plaques seront à poser.",
           "preuve": "Photo de la carte grise mise à jour"
         },
         {
@@ -150,7 +151,7 @@
         {
           "id": "declaration",
           "titre": "Déclarer le sinistre à l'assureur",
-          "detail": "Dans le délai prévu par votre contrat, qui ne peut être inférieur à 5 jours ouvrés (2 jours ouvrés pour un vol). L'échéance affichée compte les jours ouvrés depuis l'ouverture de la démarche, sans déduire les jours fériés.",
+          "detail": "Dans le délai prévu par votre contrat, qui ne peut être inférieur à 5 jours ouvrés (2 jours ouvrés pour un vol), compté à partir du moment où vous avez connaissance du sinistre. Catastrophe naturelle : 30 jours après la publication de l'arrêté (art. L125-2). L'échéance affichée compte les jours ouvrés depuis l'ouverture de la démarche, sans déduire les jours fériés : si le sinistre est plus ancien, le délai a commencé plus tôt.",
           "preuve": "Accusé de réception ou numéro de dossier de l'assureur",
           "delaiJours": 5,
           "joursOuvres": true

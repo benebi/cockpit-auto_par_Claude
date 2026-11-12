@@ -70,7 +70,10 @@ export interface VueCt {
   date: string;
   resultat: string | null;
   defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertion: Assertion }[];
+  /** Date limite de contre-visite lue sur le procès-verbal du contrôle périodique (jamais celle d'une contre-visite). */
   dateLimiteContreVisite: string | null;
+  /** « Prochain contrôle avant le … » lu sur le procès-verbal : il fait foi devant le calcul. */
+  dateValidite: string | null;
   /** La dernière visite est une contre-visite. */
   estContreVisite: boolean;
   /** Date du dernier contrôle périodique (hors contre-visite), base de la prochaine échéance. */
@@ -89,7 +92,10 @@ export function vueDernierCt(etat: Etat, vehiculeId: string): VueCt | null {
   const lotsCv = new Set(assertionsDe(etat, vehiculeId, 'ct.nature').filter((a) => a.valeur.type === 'texte' && a.valeur.texte === 'contre_visite').map((a) => a.lotId));
   const periodique = dates.find((a) => !lotsCv.has(a.lotId)) ?? dernier;
   const res = memeLot('ct.resultat')[0];
-  const lim = memeLot('ct.date_limite_contre_visite')[0];
+  // Le délai de contre-visite court depuis le contrôle périodique : une contre-visite défavorable ne le prolonge pas.
+  const duLot = (p: string, lot: string) => assertionsDe(etat, vehiculeId, p).find((a) => a.lotId === lot);
+  const lim = duLot('ct.date_limite_contre_visite', periodique.lotId);
+  const validite = memeLot('ct.date_validite')[0] ?? duLot('ct.date_validite', periodique.lotId);
   return {
     date: dernier.valeur.date,
     resultat: res?.valeur.type === 'texte' ? res.valeur.texte : null,
@@ -99,6 +105,7 @@ export function vueDernierCt(etat: Etat, vehiculeId: string): VueCt | null {
         : [],
     ),
     dateLimiteContreVisite: lim?.valeur.type === 'date' ? lim.valeur.date : null,
+    dateValidite: validite?.valeur.type === 'date' ? validite.valeur.date : null,
     estContreVisite: lotsCv.has(dernier.lotId),
     dateControlePeriodique: periodique.valeur.type === 'date' ? periodique.valeur.date : dernier.valeur.date,
   };

@@ -2,6 +2,7 @@ import { controlerDossier, type PointControle } from './coherence.js';
 import { composantsDe, vueEntretien } from './composants.js';
 import { assertionsDe, identite, texteValeur, type Etat } from './etat.js';
 import { vueDernierCt, vueKilometrage } from './vues.js';
+import { ctExigeALaVente, profilCt, reglesCtParDefaut } from './reglesCt.js';
 
 /**
  * Achat d'occasion : ce que les documents du vendeur disent, ce qu'ils ne disent pas,
@@ -71,14 +72,19 @@ export function vueAchat(etat: Etat, vehiculeId: string, aujourdhui: string): Vu
   for (const p of controle.points.filter((x) => x.niveau !== 'ok')) {
     if (p.id === 'identite') q('documents', 'Pouvez-vous montrer le certificat d’immatriculation (carte grise) ?', p.detail);
     if (p.id === 'contradictions') q('documents', 'Pouvez-vous expliquer les écarts entre ces documents ?', p.detail);
-    if (p.id === 'kilometrage') q('kilometrage', 'Comment expliquez-vous la baisse du kilométrage entre deux documents ?', p.detail);
+    // La baisse n'est évoquée que si elle est constatée ; un historique trop court appelle seulement d'autres documents.
+    if (p.id === 'kilometrage' && p.niveau === 'attention') q('kilometrage', 'Comment expliquez-vous la baisse du kilométrage entre deux documents ?', p.detail);
+    if (p.id === 'kilometrage' && p.niveau === 'info') q('kilometrage', 'Avez-vous des documents mentionnant le kilométrage (factures, procès-verbaux de contrôle technique) ?', p.detail);
     if (p.id === 'trous') q('entretien', 'Avez-vous des factures d’entretien pour les périodes sans document ?', p.detail);
     if (p.id === 'ct' || p.id === 'ct-defauts') q('controle_technique', 'Pouvez-vous fournir les procès-verbaux de contrôle technique manquants ?', p.detail);
     if (p.id === 'factures' && p.niveau === 'attention') q('entretien', 'Avez-vous le carnet ou les factures d’entretien ?', p.detail);
     if (p.id === 'repetitions') q('entretien', 'Pourquoi ces interventions ont-elles été répétées ?', p.detail);
   }
-  if (!ct || Date.parse(aujourdhui) - Date.parse(ct.date) > 183 * 86_400_000) {
-    q('controle_technique', 'Pouvez-vous fournir un contrôle technique de moins de 6 mois ?', ct ? `Dernier contrôle connu le ${dateFr(ct.date)}.` : 'Aucun procès-verbal dans le dossier.');
+  // CT de moins de 6 mois exigé seulement pour une voiture de plus de 4 ans (deux-roues : 5 ans) ;
+  // les 6 mois s'apprécient à la date de votre demande de carte grise.
+  const ctExige = ctExigeALaVente(profilCt(id), reglesCtParDefaut(), aujourdhui);
+  if (ctExige && (!ct || Date.parse(aujourdhui) - Date.parse(ct.date) > 183 * 86_400_000)) {
+    q('controle_technique', 'Pouvez-vous fournir un contrôle technique de moins de 6 mois ?', `${ct ? `Dernier contrôle connu le ${dateFr(ct.date)}.` : 'Aucun procès-verbal dans le dossier.'} Il doit dater de moins de 6 mois à la date de votre demande de carte grise.`);
   }
   for (const d of ct?.defauts.filter((x) => !x.clos) ?? []) {
     q('controle_technique', `La défaillance « ${d.libelle} » (${d.gravite}) a-t-elle été réparée ? Avez-vous la facture ?`, `Relevée au contrôle du ${dateFr(ct!.date)}.`);

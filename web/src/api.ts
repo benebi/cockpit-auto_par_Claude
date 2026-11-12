@@ -100,7 +100,7 @@ export interface Contravention {
   minoreeCentimes: number | null; forfaitaireCentimes: number | null; majoreeCentimes: number | null; points: number | null;
   limites: { minoree: string | null; minoreeTelepaiement: string | null; forfaitaire: string; forfaitaireTelepaiement: string; contestation: string } | null;
   suite: { type: 'payee' | 'contestee' | 'conducteur_designe'; le: string | null; lotId: string; centimesPayes: number | null } | null;
-  etape: 'minoree' | 'forfaitaire' | 'majoree_possible' | 'inconnue' | 'traitee';
+  etape: 'minoree' | 'minoree_en_ligne' | 'forfaitaire' | 'forfaitaire_en_ligne' | 'majoree_possible' | 'inconnue' | 'traitee';
   prochaineLimite: { date: string; libelle: string; joursRestants: number } | null;
 }
 

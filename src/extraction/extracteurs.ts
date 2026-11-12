@@ -45,6 +45,35 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
   return [fait('odometre.releve', { type: 'nombre', nombre: km, unite: 'km' }, t, 0.92, dateDoc)];
 }
 
+/** Ancienne plaque FNI du champ A : « 3456 RS 29 », « 123 ABC 75 », « 45 AB 2A ». */
+function plaqueFni(brut: string): string | null {
+  const m = brut.toUpperCase().trim().match(/^(\d{1,4})[ -]?([A-Z]{1,3})[ -]?(\d{2}|2A|2B|97[1-6])\b/);
+  if (!m || m[1]!.length + m[2]!.length < 3) return null;
+  const dep = Number(m[3]);
+  if (!Number.isNaN(dep) && (dep < 1 || dep > 95 || dep === 20)) return null;
+  return `${m[1]} ${m[2]} ${m[3]}`;
+}
+
+/** Règlements modificatifs du règlement 715/2007 propres à la norme Euro 6 ; les autres (692/2008, 566/2011…) valent Euro 5, par prudence. */
+const EURO6_715 = /(?:459\/2012|630\/2012|136\/2014|2015\/45|2016\/427|2016\/646|2017\/1151|2017\/1221|2017\/1347|2018\/1832|2020\/49)/;
+
+/**
+ * Norme Euro du champ V.9 : écrite en clair (« EURO 5 »), ou déduite de la directive citée.
+ * 98/69 et ses modifications (1999/102, 2001/1, 2001/100, 2002/80, 2003/76, 2006/96) : lettre A = Euro 3, B = Euro 4.
+ * 715/2007 : Euro 5, ou Euro 6 selon le règlement modificatif. Pour un deux-roues, seul 168/2013 (Euro 4 au moins) est reconnu.
+ * Toute autre mention : on s'abstient.
+ */
+export function normeEuroV9(brut: string, deuxRoues = false): { norme: number; confiance: number } | null {
+  const t = brut.toUpperCase().replace(/\s+/g, '');
+  const clair = t.match(/EURO([1-6])/);
+  if (clair) return { norme: Number(clair[1]), confiance: 0.9 };
+  if (deuxRoues) return /168\/2013/.test(t) ? { norme: 4, confiance: 0.86 } : null;
+  if (/715\/2007/.test(t)) return { norme: EURO6_715.test(t) ? 6 : 5, confiance: 0.86 };
+  const directive = t.match(/(?:98\/69|1999\/102|2001\/0?1|2001\/100|2002\/80|2003\/76|2006\/96)(?:\/CE)?(?:\*?[A-Z]*?)?([AB])(?![A-Z0-9])/);
+  if (directive) return { norme: directive[1] === 'B' ? 4 : 3, confiance: 0.86 };
+  return null;
+}
+
 function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const b = chercher(pages, champ('B'));
@@ -52,7 +81,8 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   const i = chercher(pages, champ('I'));
   const dateDoc = lireDate(i?.groupes[0]) ?? dateB;
   const a = chercher(pages, champ('A'));
-  const plaque = a?.groupes[0] ? normaliserPlaque(a.groupes[0]) : null;
+  // Plaque SIV (AB-123-CD) ou ancienne plaque FNI (3456 RS 29), toujours dans le champ A.
+  const plaque = a?.groupes[0] ? normaliserPlaque(a.groupes[0]) ?? plaqueFni(a.groupes[0]) : null;
   if (a && plaque) faits.push(fait('vehicule.plaque', { type: 'texte', texte: plaque }, a, 0.98, dateDoc));
   const e = chercher(pages, champ('E'));
   const vin = e?.groupes[0]?.trim().toUpperCase();
@@ -66,9 +96,19 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   if (d3?.groupes[0]) faits.push(fait('vehicule.modele', { type: 'texte', texte: d3.groupes[0].trim() }, d3, 0.9, dateDoc));
   const p3 = chercher(pages, champ('P.3'));
   if (p3?.groupes[0]) faits.push(fait('vehicule.energie', { type: 'texte', texte: p3.groupes[0].trim() }, p3, 0.9, dateDoc));
+  // Catégorie européenne (J) et genre national (J.1) : un deux-roues ou un utilitaire n'a pas les règles d'une voiture.
+  const j = chercher(pages, champ('J'));
+  const categorie = j?.groupes[0]?.trim().split(/\s+/)[0]?.toUpperCase();
+  if (j && categorie && /^[MNLOT]\d[A-Z]?(?:-[A-Z0-9]+)?$/.test(categorie)) faits.push(fait('vehicule.categorie', { type: 'texte', texte: categorie }, j, 0.9, dateDoc));
+  const j1 = chercher(pages, champ('J.1'));
+  const genre = j1?.groupes[0]?.trim().split(/\s+/)[0]?.toUpperCase();
+  if (j1 && genre && /^[A-Z][A-Z0-9.-]{1,9}$/.test(genre)) faits.push(fait('vehicule.genre', { type: 'texte', texte: genre }, j1, 0.9, dateDoc));
+  // Mention « véhicule de collection » (champ Z ou texte libre) : contrôle tous les 5 ans, ou dispense avant 1960.
+  const coll = chercher(pages, /(?:^|\n)[^\n]*\bv[ée]hicule\s+de\s+collection\b[^\n]*/i);
+  if (coll) faits.push(fait('vehicule.collection', { type: 'texte', texte: 'oui' }, coll, 0.88, dateDoc));
   const v9 = chercher(pages, champ('V.9'));
-  const euro = v9?.groupes[0]?.match(/EURO\s*([1-6])/i);
-  if (v9 && euro) faits.push(fait('vehicule.norme_euro', { type: 'nombre', nombre: Number(euro[1]), unite: 'euro' }, v9, 0.9, dateDoc));
+  const euro = v9?.groupes[0] ? normeEuroV9(v9.groupes[0], /^L/.test(categorie ?? '')) : null;
+  if (v9 && euro) faits.push(fait('vehicule.norme_euro', { type: 'nombre', nombre: euro.norme, unite: 'euro' }, v9, euro.confiance, dateDoc));
   const c1 = chercher(pages, champ('C.1'));
   if (c1?.groupes[0]) faits.push(fait('titulaire.nom', { type: 'texte', texte: c1.groupes[0].trim() }, c1, 0.9, dateDoc));
   return faits;
@@ -133,13 +173,14 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (centre?.groupes[0]) faits.push(fait('ct.centre', { type: 'texte', texte: centre.groupes[0].trim() }, centre, 0.8, dateCt));
 
   const res = chercher(pages, /r[ée]sultat\s*[:.]?\s*([^\n]+)/i);
+  let resultatLu: string | null = null;
   if (res?.groupes[0]) {
     const brut = res.groupes[0].toLowerCase();
-    let resultat: string | null = null;
-    if (/d[ée]favorable.*critique/.test(brut)) resultat = 'defavorable_critique';
-    else if (/d[ée]favorable|contre[- ]visite/.test(brut)) resultat = 'defavorable_majeure';
-    else if (/favorable/.test(brut)) resultat = 'favorable';
-    if (resultat) faits.push(fait('ct.resultat', { type: 'texte', texte: resultat }, res, 0.95, dateCt));
+    // Code du procès-verbal : A = favorable, S = défavorable (défaillance majeure, contre-visite), R = défavorable (défaillance critique).
+    const code = res.groupes[0].match(/^\s*\(?([ASR])\)?(?=\s*$|\s*[-–—:(])/)?.[1];
+    if (/d[ée]favorable.*critique/.test(brut) || code === 'R') resultatLu = 'defavorable_critique';
+    else if (/d[ée]favorable|contre[- ]visite/.test(brut) || code === 'S') resultatLu = 'defavorable_majeure';
+    else if (/favorable/.test(brut) || code === 'A') resultatLu = 'favorable';
   }
 
   // Défaillances : lignes « 1.2.3.a.1 Libellé » rangées sous un intertitre de gravité,
@@ -170,9 +211,29 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     }
   });
 
-  const limite = chercher(pages, /(?:date\s+limite|avant\s+le)[^\n\d]*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  // Résultat : celui du procès-verbal ; s'il manque, une défaillance majeure ou critique le rend défavorable,
+  // mais seulement proposé (confiance sous le seuil) : l'utilisateur le confirme.
+  const defauts = faits.filter((f) => f.valeur.type === 'defaut_ct');
+  const graves = defauts.filter((f) => f.valeur.type === 'defaut_ct' && f.valeur.gravite !== 'mineure');
+  const critique = defauts.some((f) => f.valeur.type === 'defaut_ct' && f.valeur.gravite === 'critique');
+  // Un « défavorable » sans précision, avec une défaillance critique listée, est traité comme critique : c'est le plus prudent.
+  if (resultatLu === 'defavorable_majeure' && critique) resultatLu = 'defavorable_critique';
+  if (res && resultatLu) faits.push(fait('ct.resultat', { type: 'texte', texte: resultatLu }, res, 0.95, dateCt));
+  else if (graves[0]?.preuve) {
+    faits.push({
+      predicat: 'ct.resultat', valeur: { type: 'texte', texte: critique ? 'defavorable_critique' : 'defavorable_majeure' },
+      dateEffet: dateCt, nature: 'releve', confiance: 0.6, preuve: graves[0].preuve,
+    });
+  }
+
+  // La date limite de contre-visite n'est lue que sur une ligne qui parle de contre-visite :
+  // le « prochain contrôle avant le … » d'un procès-verbal favorable est une date de validité, pas une contre-visite.
+  const limite = chercher(pages, /(?<![^\n])(?=[^\n]*contre[- ]visite)(?=[^\n]*(?:limite|avant|plus\s+tard|jusqu))[^\n]*?(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
   const dateLimite = lireDate(limite?.groupes[0]);
   if (limite && dateLimite) faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, 0.9, dateCt));
+  const validite = chercher(pages, /(?<![^\n])(?![^\n]*contre[- ]visite)[^\n]*?(?:prochain\s+contr[ôo]le|date\s+limite\s+de\s+validit[ée]|valable\s+jusqu.au|validit[ée]\s+jusqu.au)[^\n\d]*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  const dateValidite = lireDate(validite?.groupes[0]);
+  if (validite && dateValidite) faits.push(fait('ct.date_validite', { type: 'date', date: dateValidite }, validite, 0.9, dateCt));
   return faits;
 }
 

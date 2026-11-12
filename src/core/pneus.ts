@@ -11,8 +11,17 @@ export interface ReglesPneus {
   sourceMinimum: string;
   conseilMm: number;
   sourceConseil: string;
-  loiMontagne: { debut: string; fin: string; source: string };
+  loiMontagne: { debut: string; fin: string; source: string; equipement?: string };
+  /** Deux-roues : aucun minimum chiffré, seul le témoin d'usure sert de repère. */
+  deuxRoues?: string;
 }
+
+/**
+ * Une ligne de facture ne vaut remplacement de pneus que si elle le dit (remplacement, pneus neufs, montage, pose, fourniture).
+ * Un contrôle, une vérification de pression, une permutation ou une réparation de crevaison ne changent pas la profondeur mesurée.
+ */
+export const estRemplacementPneus = (libelle: string) =>
+  /pneu/i.test(libelle) && /remplac|neuf|montage|mont[ée]s?\b|pose|fourniture|changement/i.test(libelle) && !/contr[ôo]le|v[ée]rif|pression|permutation|r[ée]paration|crevaison|gonflage/i.test(libelle);
 
 export type Roue = 'avant_gauche' | 'avant_droit' | 'arriere_gauche' | 'arriere_droit';
 export const ROUES: Roue[] = ['avant_gauche', 'avant_droit', 'arriere_gauche', 'arriere_droit'];
@@ -47,7 +56,7 @@ export function vuePneus(etat: Etat, vehiculeId: string, aujourdhui: string, reg
   const mesures = assertionsDe(etat, vehiculeId, 'pneu.mesure');
   const profondeurs = mesures.filter((a) => a.valeur.type === 'pneu' && a.valeur.mesure === 'profondeur');
   const pressions = mesures.filter((a) => a.valeur.type === 'pneu' && a.valeur.mesure === 'pression');
-  const operations = assertionsDe(etat, vehiculeId, 'operation.realisee').filter((a) => /pneu/i.test(texteValeur(a)));
+  const operations = assertionsDe(etat, vehiculeId, 'operation.realisee').filter((a) => estRemplacementPneus(texteValeur(a)));
 
   const roues: EtatRoue[] = ROUES.map((roue) => {
     const p = derniere(profondeurs, roue);
@@ -83,7 +92,7 @@ export function vuePneus(etat: Etat, vehiculeId: string, aujourdhui: string, reg
     loiMontagne: {
       periode,
       texte: periode
-        ? `Du ${debut.split('-').reverse().join('/')} au ${fin.split('-').reverse().join('/')}, pneus hiver ou chaînes sont obligatoires dans les communes de montagne désignées par arrêté préfectoral.${saison?.saison === 'ete' ? ' Vos derniers pneus montés connus sont des pneus été.' : ''}`
+        ? `Du ${debut.split('-').reverse().join('/')} au ${fin.split('-').reverse().join('/')}, dans les communes de montagne désignées par arrêté préfectoral, un équipement hiver est obligatoire. ${regles.loiMontagne.equipement ?? 'Pneus hiver portant le symbole alpin (3PMSF), ou chaînes ou chaussettes sur au moins 2 roues motrices.'}${saison?.saison === 'ete' ? ' Vos derniers pneus montés connus sont des pneus été.' : saison?.saison === 'toutes_saisons' ? ' Vos pneus « toutes saisons » ne conviennent que s’ils portent le symbole alpin.' : ''}`
         : 'Hors période hivernale.',
       source,
     },
