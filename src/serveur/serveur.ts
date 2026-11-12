@@ -163,6 +163,7 @@ async function routeApi(app: Application, req: IncomingMessage, res: ServerRespo
       return;
     }
     if (p[0] === 'achats') return json(res, 200, app.achats());
+    if (p[0] === 'ateliers') return json(res, 200, app.ateliers());
     if (p[0] === 'attente') return json(res, 200, app.attente());
     if (p[0] === 'journal') return json(res, 200, app.journalVue());
     if (p[0] === 'documents' && p[1] && p[2] === 'caviarde') {

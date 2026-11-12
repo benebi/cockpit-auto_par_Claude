@@ -334,6 +334,20 @@ export interface LigneComparaison {
   nbActions: number;
 }
 
+export interface Atelier {
+  cle: string;
+  nom: string;
+  variantes: string[];
+  genre: 'atelier' | 'controle';
+  vehicules: { id: string; titre: string; plaque: string | null; etude: boolean }[];
+  nbVisites: number;
+  nbDevis: number;
+  premiere: string | null;
+  derniere: string | null;
+  totalCentimes: number;
+  visites: { lotId: string; documentId: string; vehiculeId: string; date: string | null; km: number | null; nature: 'intervention' | 'devis' | 'controle'; resume: string[]; montantCentimes: number | null }[];
+}
+
 export interface Partage {
   id: string;
   lien: string;
@@ -440,6 +454,7 @@ export const api = {
   budget: (id: string) => requete<Budget>(`/vehicules/${id}/budget`),
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),
+  ateliers: () => requete<Atelier[]>('/ateliers'),
   partages: (id: string) => requete<{ partages: Partage[]; sections: Record<string, string>; durees: number[] }>(`/vehicules/${id}/partages`),
   creerPartage: (id: string, sections: string[], jours: number, libelle: string) => post<Partage>(`/vehicules/${id}/partages`, { sections, jours, libelle }),
   revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),

@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpenText, CalendarClock, ClipboardCheck, Columns3, Disc3, FileSearch, FileStack, Fuel, HandCoins, Keyboard, Leaf, MessageSquareText, Scale, Search, ShieldCheck, Stamp, Trash2, Upload, Wallet, Warehouse } from 'lucide-react';
+import { ArrowRight, BookOpenText, CalendarClock, ClipboardCheck, Columns3, Disc3, FileSearch, FileStack, Fuel, HandCoins, Keyboard, Leaf, MessageSquareText, Scale, Search, ShieldCheck, Stamp, Trash2, Upload, Wallet, Warehouse, Wrench, Share2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /** Pré-remplit la saisie rapide de l'en-tête, sans rien enregistrer : l'utilisateur valide lui-même. */
@@ -25,7 +25,8 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
         { icone: <Columns3 size={18} />, titre: 'Comparer des véhicules', texte: 'Deux à quatre véhicules côte à côte : coûts, consommation, budget, entretien, contrôle technique. La valeur la plus basse est signalée.', page: 'comparer' },
         { icone: <ClipboardCheck size={18} />, titre: 'Entretien', texte: "Chaque organe daté par sa dernière facture, les recommandations d'atelier sans suite, des rappels que vous réglez vous-même (mois ou km), et un carnet d'entretien imprimable.", page: 'entretien' },
         { icone: <Disc3 size={18} />, titre: 'Pneus et freins', texte: 'Vos mesures comparées au minimum légal et aux repères, sur une vue de dessus du véhicule.', page: 'entretien' },
-        { icone: <Fuel size={18} />, titre: 'Énergie', texte: 'Consommation plein-à-plein, prix payés, recharges électriques.', page: 'energie' },
+        { icone: <Fuel size={18} />, titre: 'Énergie', texte: 'Consommation plein-à-plein et habituelle, pleins inhabituels signalés sans diagnostic, prix payés, dépenses sur 12 mois.', page: 'energie' },
+        { icone: <Wrench size={18} />, titre: 'Mes ateliers', texte: 'Les garages et centres de contrôle cités par vos documents : visites, dernière visite, travaux et montants facturés. Sans avis ni classement.', page: 'ateliers' },
       ],
     },
     {
@@ -41,6 +42,7 @@ export function PageDecouvrir({ aller, importer, rechercher }: { aller: (page: s
         { icone: <HandCoins size={18} />, titre: "Achat d'occasion", texte: 'Les documents du vendeur passés au crible : kilométrage annoncé contre relevés, questions à poser, travaux déjà chiffrés, comparaison des annonces.', page: 'achat' },
         { icone: <Stamp size={18} />, titre: 'Démarches guidées', texte: "Vente, achat, changement d'adresse : chaque étape n'est prouvée qu'avec un document. L'application n'effectue aucune démarche à votre place.", page: 'demarches' },
         { icone: <FileStack size={18} />, titre: 'Dossier et dossier vendeur', texte: "Export complet, ou dossier pour un acheteur avec originaux caviardés (nom, adresse, VIN masqués), contrôle de cohérence du dossier.", page: 'dossier' },
+        { icone: <Share2 size={18} />, titre: 'Partager une consultation', texte: "Depuis la page Dossier : un lien en lecture seule avec les seules sections choisies, qui expire de lui-même et se coupe d'un clic. Jamais de VIN ni d'original.", page: 'dossier' },
       ],
     },
     {

@@ -1,6 +1,7 @@
 import { analyserEnergie } from '../core/energie.js';
 import { COMPOSANTS } from '../core/composants.js';
 import { vueBilan } from '../core/bilan.js';
+import { vueAteliers } from '../core/ateliers.js';
 import { vueCarnet } from '../core/carnet.js';
 import { carnetHtml } from '../carnet.js';
 import { DUREES_PARTAGE, Partages, partageHtml, partageIndisponibleHtml, SECTIONS_PARTAGE, type SectionPartage } from '../partage.js';
@@ -294,6 +295,13 @@ export class Application {
   achat(vehiculeId: string) {
     this.verifierVehicule(vehiculeId);
     return vueAchat(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui());
+  }
+
+  /** Ateliers et centres de contrôle cités par les documents de tous les véhicules confirmés. */
+  ateliers() {
+    const vehicules = this.vehicules().filter((v) => v.confirme)
+      .map((v) => ({ id: v.id, titre: [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule', plaque: v.plaque, etude: v.usage === 'etude' }));
+    return vueAteliers(this.cockpit.etat(), vehicules, this.cockpit.aujourdhui());
   }
 
   /** Comparaison des véhicules à l'étude. */
