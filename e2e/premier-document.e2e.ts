@@ -79,8 +79,9 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await page.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
     // Libellé explicite depuis la revue accessibilité : « Retirer ce que ce document a ajouté », confirmé en deux temps.
     await page.getByRole('button', { name: /Annuler ce document|Retirer ce que ce document a ajouté/ }).click();
-    // Une éventuelle confirmation (« Annuler ce document ? ») est acceptée.
-    await page.getByRole('button', { name: /^(Oui|Confirmer|Annuler le document)/ }).click({ timeout: 1_500 }).catch(() => undefined);
+    // Le retrait se confirme en deux temps. On attend le bouton de confirmation au lieu de tenter un clic bref :
+    // sur un moteur lent (WebKit en CI), le clic abandonné laissait la fenêtre « C’est prêt » ouverte.
+    await page.getByRole('button', { name: /^Oui, retirer ces informations/ }).click();
     await expect(page.getByRole('heading', { name: 'C’est prêt !' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toHaveCount(0);
