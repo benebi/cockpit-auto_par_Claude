@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import type { Page } from '@playwright/test';
@@ -8,7 +9,8 @@ import { test, expect, ouvrir, choisirFichier, entrerDemo, texte } from './outil
  * Revue sécurité : sauvegardes piégées (XSS, journal, zip bomb), en-têtes des réponses relayées par le service worker,
  * mode secours d'une base illisible, et « Quitter la démo » qui ne touche jamais aux vraies données.
  */
-const REVUE = '/home/user/revues/secu/tmp';
+// Archives piégées de la revue sécurité, versionnées pour que ces tests tournent aussi en CI.
+const REVUE = path.resolve(import.meta.dirname, '../tests/fixtures/securite');
 const sha = (o: Uint8Array) => createHash('sha256').update(o).digest('hex');
 
 /** Sauvegarde valide fabriquée ici : un document texte, son original, un manifest juste. */
