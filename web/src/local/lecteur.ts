@@ -1,6 +1,6 @@
 import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { lirePhoto } from '../../../src/extraction/lectureOptique.js';
-import { PSM, type ModeLecture, type ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
+import { reglagesLecture, type ModeLecture, type ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
 import type { Gris } from '../../../src/extraction/pretraitement.js';
 import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js';
 import { imageDepuisOctets } from '../photo';
@@ -82,7 +82,7 @@ export const lecteurNavigateur: Lecteur = {
       const w = await ocrPret();
       const photo = await imageDepuisOctets(image);
       const reconnaitre = async (g: Gris, mode: ModeLecture) => {
-        if (modeActuel !== mode) { await w.setParameters({ tessedit_pageseg_mode: PSM[mode] } as never); modeActuel = mode; }
+        if (modeActuel !== mode) { await w.setParameters(reglagesLecture(mode) as never); modeActuel = mode; }
         const c = canvasDepuisGris(g);
         try { return (await w.recognize(c, {}, { text: true, blocks: true })).data as unknown as ResultatTesseract; } finally { liberer(c); }
       };

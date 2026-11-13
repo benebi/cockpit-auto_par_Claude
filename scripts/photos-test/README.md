@@ -25,3 +25,8 @@ npx tsx scripts/photos-test/banc.ts /tmp/cph /tmp/cp/verite.json 4              
 
 Sur 144 photos (36 documents) : 60,6 % des champs justes au départ, 78,4 % aujourd'hui, et 87,8 % hors photos très floues
 (type 91 %, plaque 73 %, VIN 64 %, date 78 %, montant 75 %, km 79 %). Les photos très floues restent hors de portée de tesseract.
+
+Le corpus compte aussi des avis de paiement de stationnement (FPS) et des documents « étrangers » (courrier de banque
+qui cite le certificat d'immatriculation, ticket de péage, déclaration de cession, prospectus) qui doivent rester
+« non reconnus ». Le banc compte à part les **faux types** (type affirmé mais faux), le pire défaut : sur 192 photos,
+31 faux types avant le classement prudent (dont tous les FPS pris pour des cartes grises), 0 après.

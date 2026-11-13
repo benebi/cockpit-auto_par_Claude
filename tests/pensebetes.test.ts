@@ -23,10 +23,10 @@ describe('pense-bêtes', () => {
     c.noterPenseBete(v, 'Penser au double de clé', null, null);
     expect(vue().map((p) => p.etat)).toEqual(['du', 'a_venir', 'sans_echeance']);
     const d = cockpit();
-    expect(d.echeances.map((e) => e.libelle)).toEqual(expect.arrayContaining(['Pense-bête : Racheter du lave-glace', 'Pense-bête : Regonfler les pneus']));
+    expect(d.echeances.map((e) => e.libelle)).toEqual(expect.arrayContaining(['Note : Racheter du lave-glace', 'Note : Regonfler les pneus']));
     const toutes = [d.prioritaire, ...d.suivantes, ...d.autres].filter(Boolean).map((a) => a!.titre);
-    expect(toutes).toContain('Pense-bête : Regonfler les pneus');
-    expect(toutes).not.toContain('Pense-bête : Racheter du lave-glace');
+    expect(toutes).toContain('Note : Regonfler les pneus');
+    expect(toutes).not.toContain('Note : Racheter du lave-glace');
   });
 
   it("est dû quand le dernier kilométrage connu atteint celui prévu", () => {
@@ -44,8 +44,8 @@ describe('pense-bêtes', () => {
     const id = vue()[0]!.id;
     const lot = c.marquerPenseBeteFait(v, id);
     expect(vue()[0]!.etat).toBe('fait');
-    expect(cockpit().echeances.some((e) => e.libelle.startsWith('Pense-bête'))).toBe(false);
-    expect(chronologie(c.etat(), v).some((e) => e.titre === 'Pense-bête fait' && e.details.some((x) => x === 'Fait : Regonfler les pneus'))).toBe(true);
+    expect(cockpit().echeances.some((e) => e.libelle.startsWith('Note : '))).toBe(false);
+    expect(chronologie(c.etat(), v).some((e) => e.titre === 'Note faite' && e.details.some((x) => x === 'Fait : Regonfler les pneus'))).toBe(true);
     c.annulerLot(lot);
     expect(vue()[0]!.etat).toBe('du');
     expect(() => c.marquerPenseBeteFait(v, 'inconnu')).toThrow(/inconnu/);
@@ -61,5 +61,42 @@ describe('pense-bêtes et priorités', () => {
     const ordre = [d.prioritaire, ...d.suivantes, ...d.autres].filter(Boolean).map((a) => a!.id);
     expect(ordre.length).toBeGreaterThan(1);
     expect(ordre.at(-1)).toMatch(/^pense-bete-/);
+  });
+});
+
+describe('remarques saisies dans « Noter »', () => {
+  it('rejoignent les notes du cockpit, et la marquer faite retire le rappel au garage', () => {
+    const { c, v, vue, cockpit } = vehicule();
+    const r = c.noter('bruit à l’avant en freinant', v);
+    expect(r.explication).toMatch(/vos notes, sur le cockpit/);
+    const [note] = vue();
+    expect(note).toMatchObject({ origine: 'remarque', texte: 'bruit à l’avant en freinant', etat: 'sans_echeance' });
+    const ids = () => [cockpit().prioritaire, ...cockpit().suivantes, ...cockpit().autres].filter(Boolean).map((a) => a!.id);
+    expect(ids()).toContain('symptomes');
+    const lot = c.marquerPenseBeteFait(v, note!.id);
+    expect(vue()[0]!.etat).toBe('fait');
+    expect(ids()).not.toContain('symptomes');
+    c.annulerLot(lot);
+    expect(ids()).toContain('symptomes');
+  });
+
+  it('un plein ou un kilométrage ne devient pas une note', () => {
+    const { c, v, vue } = vehicule();
+    c.noter('91 200 km', v);
+    expect(vue()).toEqual([]);
+  });
+});
+
+describe('retirer puis rétablir un ajout', () => {
+  it('rend au lot son état d’avant, sans rien perdre', () => {
+    const { c, v, vue } = vehicule();
+    const lot = c.noterPenseBete(v, 'Penser au double de clé', null, null);
+    c.annulerLot(lot);
+    expect(vue()).toEqual([]);
+    c.retablirLot(lot);
+    expect(vue().map((p) => p.texte)).toEqual(['Penser au double de clé']);
+    expect(c.etat().lots.get(lot)!.etat).toBe('applique');
+    c.retablirLot(lot); // sans effet sur un lot déjà actif
+    expect(c.etat().lots.get(lot)!.etat).toBe('applique');
   });
 });

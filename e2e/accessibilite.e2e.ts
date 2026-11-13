@@ -44,7 +44,7 @@ const barre = (page: Page) => page.getByRole('navigation', { name: 'Navigation r
 /** Feuilles et dialogues : comment les ouvrir depuis la démo. */
 const DIALOGUES: [string, (p: Page) => Promise<void>][] = [
   ['Ajouter', async (p) => { await barre(p).getByRole('button', { name: 'Ajouter' }).click(); }],
-  ['Noter', async (p) => { await barre(p).getByRole('button', { name: 'Ajouter' }).click(); await p.getByRole('button', { name: /Noter un plein/ }).click(); }],
+  ['Noter', async (p) => { await barre(p).getByRole('button', { name: 'Ajouter' }).click(); await p.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
   ['Rechercher', async (p) => { await p.getByRole('button', { name: /^Rechercher/ }).click(); }],
   ['Quitter la démo ?', async (p) => { await p.getByRole('button', { name: 'Quitter la démo' }).click(); }],
   ['Supprimer', async (p) => { await allerA(p, 'garage'); await p.getByRole('button', { name: /^Supprimer/ }).first().click(); }],
@@ -116,8 +116,8 @@ test('recherche : bouton Fermer visible au doigt, et Échap ferme même focus su
 test('feuille « Noter » : le focus va sur le champ, et un toast ne recouvre ni le champ ni le bouton', async ({ page }) => {
   await entrerDemo(page);
   await barre(page).getByRole('button', { name: 'Ajouter' }).click();
-  await page.getByRole('button', { name: /Noter un plein/ }).click();
-  const dlg = page.getByRole('dialog', { name: 'Noter' });
+  await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+  const dlg = page.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
   const champ = dlg.getByRole('textbox');
   await expect(champ).toBeFocused();
   await dlg.getByRole('button', { name: 'Noter', exact: true }).click();

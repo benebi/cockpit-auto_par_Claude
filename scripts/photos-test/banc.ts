@@ -30,8 +30,8 @@ async function lire(fichier: string) {
     type,
     plaque: texte('vehicule.plaque'),
     vin: texte('vehicule.vin'),
-    date: texte('document.date') ?? texte('ct.date') ?? texte('contravention.date_infraction') ?? texte('assurance.debut') ?? texte('vehicule.date_premiere_immatriculation') ?? plein?.dateEffet ?? null,
-    montant: (() => { for (const p of ['cout.facture', 'contravention.montant_forfaitaire']) { const x = v(p)?.valeur; if (x?.type === 'montant') return x.centimes; } return plein?.valeur.type === 'plein' ? plein.valeur.centimes : null; })(),
+    date: texte('document.date') ?? texte('ct.date') ?? texte('contravention.date_infraction') ?? texte('stationnement.date_constat') ?? texte('assurance.debut') ?? texte('vehicule.date_premiere_immatriculation') ?? plein?.dateEffet ?? null,
+    montant: (() => { for (const p of ['cout.facture', 'contravention.montant_forfaitaire', 'stationnement.montant']) { const x = v(p)?.valeur; if (x?.type === 'montant') return x.centimes; } return plein?.valeur.type === 'plein' ? plein.valeur.centimes : null; })(),
     km: (() => { const x = v('odometre.releve')?.valeur; return x?.type === 'nombre' ? x.nombre : null; })(),
   };
   return { fichier: path.basename(fichier), ms, confiance: page.confiance, lu, texte: page.texte };
@@ -73,11 +73,16 @@ if (process.argv[2] === '--travailleur') {
       if (lu === a) { s.ok++; sc.ok++; } else erreurs.push(`${r.fichier.padEnd(36)} ${c.padEnd(8)} attendu ${String(a).padEnd(20)} lu ${String(lu)}`);
     }
   }
+  // Le pire défaut : affirmer un type faux. « Non reconnu » est un moindre mal, compté à part.
+  const fauxType = resultats.filter((r) => { const a = verite[r.fichier.split('--')[0]!]!.type; return r.lu.type !== a && r.lu.type !== 'inconnu'; });
+  const nonReconnus = resultats.filter((r) => r.lu.type === 'inconnu' && verite[r.fichier.split('--')[0]!]!.type !== 'inconnu').length;
+  for (const r of fauxType) erreurs.unshift(`${r.fichier.padEnd(36)} FAUX TYPE attendu ${String(verite[r.fichier.split('--')[0]!]!.type).padEnd(20)} lu ${r.lu.type}`);
   const pct = (s: { ok: number; total: number }) => `${s.ok}/${s.total} (${((100 * s.ok) / s.total).toFixed(1)} %)`;
   const lignes = [
     `${resultats.length} photos en ${((Date.now() - t0) / 1000).toFixed(0)} s, ${(resultats.reduce((s, r) => s + r.ms, 0) / resultats.length / 1000).toFixed(1)} s par photo`,
     ...CHAMPS.filter((c) => stats[c]).map((c) => `${c.padEnd(8)} ${pct(stats[c]!)}`),
     `TOTAL    ${pct(Object.values(stats).reduce((a, b) => ({ ok: a.ok + b.ok, total: a.total + b.total }), { ok: 0, total: 0 }))}`,
+    `faux type ${fauxType.length}/${resultats.length} · non reconnus ${nonReconnus}`,
     '', ...Object.entries(parScenario).map(([s, v]) => `${s.padEnd(12)} ${pct(v)}`),
   ];
   console.log(lignes.join('\n'));

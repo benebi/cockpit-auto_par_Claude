@@ -9,6 +9,9 @@ import { extraire, extraireTexteLibre } from '../extraction/extracteurs.js';
 import { detecterVehicule } from '../extraction/reperage.js';
 import { masquerVin, type FaitExtrait } from '../extraction/outils.js';
 
+/** Date lisible dans les messages : « 12 nov. 2026 ». */
+const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 export interface EntreeDocument {
   nom: string;
   typeMime: string;
@@ -107,6 +110,32 @@ export class Cockpit {
     return this.appliquer(document, faits, entree.methode, entree.vehiculeId, entree.vehiculeSuggere);
   }
 
+  /**
+   * L'utilisateur dit ce qu'est un document (non reconnu, ou mal classé) : ce que l'ancienne lecture avait apporté
+   * est annulé, puis le document est relu comme le type choisi, sur le même véhicule.
+   */
+  reclasserDocument(documentId: string, type: TypeDocument): ResultatImport {
+    const etat = this.etat();
+    const doc = etat.documents.get(documentId);
+    if (!doc || doc.efface) throw new Error(`Document inconnu : ${documentId}`);
+    if (type === 'texte_libre' || type === 'releve_csv') throw new Error(`Type non proposé : ${type}`);
+    const lots = [...etat.lots.values()].filter((l) => l.documentId === documentId && l.etat !== 'annule');
+    const vehiculeId = lots.map((l) => l.vehiculeId).find((v): v is string => !!v && etat.vehicules.has(v));
+    const nouveauVehicule = !!vehiculeId && !etat.vehicules.get(vehiculeId)!.confirme;
+    for (const l of lots) this.journal.ajouter({ type: 'lot_etat', lotId: l.id, etat: 'annule', motif: `Document reclassé : ${type}.` });
+    const document: DocumentRecu = { ...doc, type, confianceType: 1 };
+    this.journal.ajouter({ type: 'document', document });
+    let faits = extraire(type, doc.pages);
+    if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule(doc.pages)];
+    const ocr = doc.confianceOcr !== undefined;
+    if (ocr) {
+      const facteur = Math.min(1, doc.confianceOcr! / 0.95) * 0.97;
+      faits = faits.map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
+    }
+    const r = this.appliquer(document, faits, ocr ? 'ocr' : 'texte_pdf', vehiculeId);
+    return nouveauVehicule && r.vehiculeId ? { ...r, vehicule: this.resumeVehicule(r.vehiculeId, true) } : r;
+  }
+
   /** Saisie en langage naturel (« 87 452 km », « vibration au freinage »). */
   noter(texte: string, vehiculeId?: string): ResultatImport {
     const etat = this.etat();
@@ -119,7 +148,12 @@ export class Cockpit {
     };
     this.journal.ajouter({ type: 'document', document });
     const faits = extraireTexteLibre(texte, this.aujourdhui());
-    return this.appliquer(document, faits, 'texte_libre', cible);
+    const r = this.appliquer(document, faits, 'texte_libre', cible);
+    // Une simple remarque rejoint les notes du cockpit : on le dit, plutôt que de la laisser perdue dans l'historique.
+    if (r.etat === 'applique' && faits.every((f) => f.predicat === 'observation.symptome')) {
+      return { ...r, explication: 'Ajouté à vos notes, sur le cockpit. Elle vous sera rappelée pour le prochain passage au garage.' };
+    }
+    return r;
   }
 
   private appliquer(document: DocumentRecu, faits: FaitExtrait[], methode: Methode, vehiculeImpose?: string, vehiculeSuggere?: string): ResultatImport {
@@ -171,7 +205,7 @@ export class Cockpit {
       const id = identite(etat, vehiculeId, true);
       const vinConnu = id['vehicule.vin']?.valeur;
       if (vinConnu && vins.length && !vins.includes(vinConnu)) {
-        contradictions.push(`Le VIN du document diffère de celui du véhicule (même plaque).`);
+        contradictions.push(`Le numéro de série du document (case E de la carte grise) ne correspond pas à celui de votre voiture, pour la même plaque.`);
       }
       const plaqueConnue = id['vehicule.plaque']?.valeur;
       if (plaqueConnue && plaques.length && !plaques.includes(plaqueConnue) && vinConnu && vins.includes(vinConnu)) {
@@ -183,7 +217,7 @@ export class Cockpit {
         const nouveau = f.valeur.nombre;
         for (const r of km.releves) {
           if ((r.date < f.dateEffet && r.km > nouveau) || (r.date > f.dateEffet && r.km < nouveau)) {
-            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${f.dateEffet}, mais ${r.km.toLocaleString('fr-FR')} km le ${r.date}.`);
+            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, mais ${r.km.toLocaleString('fr-FR')} km le ${jourFr(r.date)}. Vérifiez le chiffre.`);
             break;
           }
         }
@@ -202,6 +236,11 @@ export class Cockpit {
       }
     }
 
+    if (document.type === 'inconnu') {
+      // On dit ce qu'on a lu, sans inventer ce qu'est le document : l'utilisateur choisit son type d'un geste.
+      const lu = plaques[0] ? `la plaque ${plaques[0]}` : vins.length ? 'le numéro de série (VIN)' : 'quelques informations';
+      explication = `J'ai lu ${lu}, mais je ne reconnais pas ce document : dites-moi ce que c'est. ${explication}`.trim();
+    }
     this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: etatLot, explication, contradictions } });
 
     // 2. Écriture des assertions. Le statut dépend de la règle propre à chaque prédicat.
@@ -440,6 +479,22 @@ export class Cockpit {
     return { vehiculesRetires };
   }
 
+  /** Rétablit un lot annulé par erreur : il reprend l'état et l'explication qu'il avait juste avant l'annulation. */
+  retablirLot(lotId: string): void {
+    const lot = this.etat().lots.get(lotId);
+    if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
+    if (lot.etat !== 'annule') return;
+    const entrees = this.journal.toutes();
+    const derniere = entrees.findLastIndex((e) => e.type === 'lot_etat' && e.lotId === lotId && e.etat === 'annule');
+    let avant: { etat: EtatLot; explication: string } | null = null;
+    for (const e of entrees.slice(0, derniere)) {
+      if (e.type === 'lot' && e.lot.id === lotId) avant = { etat: e.lot.etat, explication: e.lot.explication };
+      if (e.type === 'lot_etat' && e.lotId === lotId) avant = { etat: e.etat, explication: e.motif };
+    }
+    if (!avant || avant.etat === 'annule') return;
+    this.journal.ajouter({ type: 'lot_etat', lotId, etat: avant.etat, motif: avant.explication });
+  }
+
   confirmerAssertion(assertionId: string): void {
     const a = this.etat().assertions.get(assertionId);
     if (!a) throw new Error(`Information inconnue : ${assertionId}`);
@@ -599,8 +654,8 @@ export class Cockpit {
   /** Pense-bête libre, avec une date et/ou un kilométrage d'échéance, ou sans échéance. */
   noterPenseBete(vehiculeId: string, texte: string, date: string | null, km: number | null): string {
     const valeur = { type: 'pense_bete' as const, texte, date, km };
-    const resume = `Pense-bête : ${texte}`;
-    return this.declarer(vehiculeId, 'pense-bête', resume, `Pense-bête noté par vous : ${texte}.`, [
+    const resume = `Note : ${texte}`;
+    return this.declarer(vehiculeId, 'pense-bête', resume, `Note écrite par vous : ${texte}.`, [
       { predicat: 'pense_bete.note', valeur, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
     ]);
   }
@@ -608,9 +663,10 @@ export class Cockpit {
   /** Marque un pense-bête comme fait : un lot séparé, donc annulable sans perdre le pense-bête. */
   marquerPenseBeteFait(vehiculeId: string, noteId: string): string {
     const note = this.etat().assertions.get(noteId);
-    if (!note || note.vehiculeId !== vehiculeId || note.predicat !== 'pense_bete.note' || note.valeur.type !== 'pense_bete') throw new Error('Pense-bête inconnu.');
-    return this.declarer(vehiculeId, 'pense-bête', `Fait : ${note.valeur.texte}`, `Pense-bête « ${note.valeur.texte} » marqué fait par vous.`, [
-      { predicat: 'pense_bete.fait', valeur: { type: 'pense_bete', texte: note.valeur.texte, date: null, km: null, ref: noteId }, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
+    const texte = note && note.vehiculeId === vehiculeId && ((note.predicat === 'pense_bete.note' && note.valeur.type === 'pense_bete') || (note.predicat === 'observation.symptome' && note.valeur.type === 'texte')) ? note.valeur.texte : null;
+    if (texte === null) throw new Error('Note inconnue.');
+    return this.declarer(vehiculeId, 'pense-bête', `Fait : ${texte}`, `Note « ${texte} » marquée faite par vous.`, [
+      { predicat: 'pense_bete.fait', valeur: { type: 'pense_bete', texte, date: null, km: null, ref: noteId }, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
     ]);
   }
 
@@ -629,6 +685,20 @@ export class Cockpit {
     return this.declarer(vehiculeId, 'contravention', `${libelle}${montant} (déclaré)`, `${libelle}${montant} : indiqué par vous.`, [
       { predicat: 'contravention.suite', valeur: { type: 'texte', texte: `${type}:${avisId}` }, nature: 'declaration_utilisateur', dateEffet: jour },
       ...(centimesPayes !== null ? [{ predicat: 'cout.depense', valeur: { type: 'montant' as const, centimes: centimesPayes, devise: 'EUR', categorie: 'amende' as const }, nature: 'declaration_utilisateur' as const, dateEffet: jour }] : []),
+    ]);
+  }
+
+  /** Suite donnée à un avis de paiement de stationnement (FPS) : payé (montant choisi par l'utilisateur) ou recours envoyé. */
+  declarerSuiteStationnement(vehiculeId: string, avisId: string, type: 'paye' | 'rapo', centimesPayes: number | null = null): string {
+    const avis = [...this.etat().assertions.values()].find((a) => a.lotId === avisId && a.vehiculeId === vehiculeId && a.predicat.startsWith('stationnement.'));
+    if (!avis) throw new Error('Avis de stationnement inconnu.');
+    if (centimesPayes !== null && (type !== 'paye' || !Number.isInteger(centimesPayes) || centimesPayes <= 0)) throw new Error('Montant payé invalide.');
+    const libelle = { paye: 'Forfait de stationnement payé', rapo: 'Recours (RAPO) envoyé' }[type];
+    const montant = centimesPayes !== null ? ` : ${(centimesPayes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimesPayes % 100 ? 2 : 0 })} €` : '';
+    const jour = this.aujourdhui();
+    return this.declarer(vehiculeId, 'stationnement', `${libelle}${montant} (déclaré)`, `${libelle}${montant} : indiqué par vous.`, [
+      { predicat: 'stationnement.suite', valeur: { type: 'texte', texte: `${type}:${avisId}` }, nature: 'declaration_utilisateur', dateEffet: jour },
+      ...(centimesPayes !== null ? [{ predicat: 'cout.depense', valeur: { type: 'montant' as const, centimes: centimesPayes, devise: 'EUR', categorie: 'peage_stationnement' as const }, nature: 'declaration_utilisateur' as const, dateEffet: jour }] : []),
     ]);
   }
 

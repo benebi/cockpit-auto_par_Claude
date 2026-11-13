@@ -186,6 +186,71 @@ const TYPES = {
       </div>`;
     return { type: 'attestation_assurance', corps, attendu: { plaque: v.plaque, date: debut } };
   },
+  fps(g) {
+    const v = vehicule(g);
+    const d = g.date(2024, 2026);
+    const [fo, mi] = g.choix([[3500, 2500], [6000, 4500], [2500, null], [4000, 3000]]);
+    const ville = g.choix(VILLES);
+    const corps = `
+      <div class="bandeau">RÉPUBLIQUE FRANÇAISE · Ville de ${ville} (document fictif)</div>
+      <h1>${g.choix(['AVIS DE PAIEMENT DU FORFAIT DE POST-STATIONNEMENT', 'FORFAIT POST-STATIONNEMENT (FPS)', 'AVIS DE PAIEMENT – FPS'])}</h1>
+      <div class="cadre">
+        <div class="ligne"><span>N° de l’avis : ${g.entre(1000, 9999)} ${g.entre(1000, 9999)} ${g.entre(1000, 9999)} ${g.entre(1000, 9999)}</span><span>Zone ${g.choix(['rouge', 'verte', 'orange'])}</span></div>
+        <div>Date et heure du constat : ${fr(d)} à ${g.entre(8, 19)}h${pad(g.entre(0, 59))}</div>
+        <div>Lieu : ${g.entre(1, 80)} ${g.choix(['rue de la Monnaie', 'place du Marché', 'boulevard Jean Jaurès'])}</div>
+      </div>
+      <div>${libPlaque(g)} : ${v.plaque} &nbsp; Marque : ${v.marque}</div>
+      <h2>Montant à régler</h2>
+      <div>Montant du forfait de post-stationnement : ${euros(fo)} €</div>
+      ${mi ? `<div>Montant minoré si paiement sous 72 h : ${euros(mi)} €</div>` : ''}
+      <div class="petit" style="margin-top:24px">Vous êtes le titulaire du certificat d’immatriculation du véhicule : vous devez régler ce forfait,
+      ou former un recours administratif préalable obligatoire dans un délai d’un mois.</div>`;
+    return { type: 'avis_fps', corps, attendu: { plaque: v.plaque, date: d, montant: fo } };
+  },
+  /** Documents que l'application ne sait pas classer : ils doivent rester « non reconnus », jamais pris pour autre chose. */
+  etranger(g) {
+    const v = vehicule(g);
+    const d = g.date(2023, 2026);
+    const variante = g.choix(['banque', 'peage', 'cession', 'prospectus']);
+    const corps = {
+      banque: `
+        <h1>${g.choix(['Banque du Littoral', 'Crédit de l’Ouest'])} (fictive)</h1>
+        <div>Le ${fr(d)}</div>
+        <div style="margin-top:20px">Objet : votre crédit automobile n° ${g.entre(100000, 999999)}</div>
+        <div style="margin-top:20px">Madame, Monsieur,</div>
+        <div>Afin de finaliser votre dossier, merci de nous transmettre une copie du certificat d’immatriculation
+        de votre véhicule ${v.marque} immatriculé ${v.plaque}, ainsi qu’une attestation d’assurance en cours de validité.</div>
+        <div style="margin-top:20px">Nous vous prions d’agréer nos salutations distinguées.</div>`,
+      peage: `
+        <div style="width:560px; margin:0 auto; text-align:center" class="mono">
+          <h1>AUTOROUTE A${g.entre(10, 89)}</h1>
+          <div>Gare de ${g.choix(VILLES)}</div>
+          <div style="margin-top:20px">${fr(d)} ${g.entre(6, 22)}:${pad(g.entre(0, 59))}</div>
+          <div>Classe 1</div>
+          <div style="margin-top:14px; font-weight:bold">${euros(g.entre(180, 2400))} EUR</div>
+          <div style="margin-top:20px">BONNE ROUTE</div>
+        </div>`,
+      cession: `
+        <h1>DÉCLARATION DE CESSION D’UN VÉHICULE</h1>
+        <div class="petit">Cerfa n° 15776 (reproduction fictive)</div>
+        <div class="cadre">
+          <div>Numéro d’immatriculation : ${v.plaque}</div>
+          <div>Date de première immatriculation : ${fr(g.date(2008, 2020))}</div>
+          <div>Marque : ${v.marque}</div>
+          <div>Je soussigné(e) ${g.choix(NOMS)} déclare céder le véhicule ci-dessus le ${fr(d)}.</div>
+        </div>
+        <div>Le certificat d’immatriculation barré est remis à l’acquéreur.</div>`,
+      prospectus: `
+        <h1>${g.choix(['GARAGE DU PORT', 'AUTO SERVICES 29'])}</h1>
+        <h2>Offre d’automne</h2>
+        <div>Vidange + filtre à huile : ${euros(g.entre(5900, 12900))} €</div>
+        <div>Contrôle technique : nous préparons votre véhicule !</div>
+        <div>Pneus, freins, climatisation : devis gratuit sur rendez-vous.</div>
+        <div style="margin-top:20px">Offre valable jusqu’au ${fr(d)}.</div>`,
+    }[variante];
+    const plaque = variante === 'banque' || variante === 'cession' ? v.plaque : null;
+    return { type: 'inconnu', corps, attendu: { plaque } };
+  },
   ticket(g) {
     const d = g.date(2023, 2026);
     const litres = g.entre(1500, 6000) / 100;

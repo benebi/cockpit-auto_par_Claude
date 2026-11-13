@@ -3,6 +3,7 @@ import { Check, EyeOff, FileText, Pencil, Trash2, Undo2, X } from 'lucide-react'
 import { api, APPAREIL, texteRapport, dateFr, type AssertionVue, type DocumentDetail } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
+import { ChoixTypeDocument } from './ChoixTypeDocument';
 import { BadgeStatut, LIBELLES_METHODE, LIBELLES_NATURE, useDialogue } from './communs';
 import { datesEnClair } from '../contexte';
 
@@ -126,6 +127,12 @@ export function PanneauDocument() {
             <button className="bouton discret" onClick={fermerDocument} aria-label="Fermer"><X size={18} aria-hidden="true" /></button>
           </div>
         </div>
+        {doc?.type === 'inconnu' && (
+          <div className="reclasser-document">
+            <div className="petit second">L’appli n’a pas reconnu ce document. Qu’est-ce que c’est ? Il sera relu comme tel.</div>
+            <ChoixTypeDocument documentId={doc.id} choisi={(r) => { if (r) notifier({ type: r.etat === 'applique' ? 'ok' : 'info', titre: `Relu comme ${libelleType(r.type).toLowerCase()}`, texte: r.explication }); }} />
+          </div>
+        )}
         {!doc ? <div className="vide">Chargement…</div> : (
           <div className="panneau-corps">
             <div>

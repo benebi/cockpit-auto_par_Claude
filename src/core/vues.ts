@@ -126,6 +126,7 @@ export const TITRES: Record<string, string> = {
   pv_ct: 'Contrôle technique',
   attestation_assurance: "Attestation d'assurance",
   avis_contravention: 'Avis de contravention',
+  avis_fps: 'Avis de paiement de stationnement',
   texte_libre: 'Note',
   ticket_energie: 'Ticket carburant ou recharge',
   releve_csv: 'Relevé de pleins',
@@ -158,8 +159,8 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat.startsWith('demarche.'))) titre = 'Démarche';
     else if (as.some((a) => a.predicat === 'vehicule.usage')) titre = 'Statut du véhicule';
     else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d'entretien";
-    else if (as.some((a) => a.predicat === 'pense_bete.note')) titre = 'Pense-bête';
-    else if (as.some((a) => a.predicat === 'pense_bete.fait')) titre = 'Pense-bête fait';
+    else if (as.some((a) => a.predicat === 'pense_bete.note')) titre = 'Note';
+    else if (as.some((a) => a.predicat === 'pense_bete.fait')) titre = 'Note faite';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Observation';
     else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = 'Kilométrage';
     evts.push({ lotId, date, titre, details, etat: lot.etat });

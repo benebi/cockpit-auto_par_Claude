@@ -29,6 +29,7 @@ export interface Action {
 import type { ReglesCritair } from '../core/critair.js';
 import { vueAssurance, type ReglesAssurance } from '../core/assurance.js';
 import { vueContraventions, type ReglesContravention } from '../core/contraventions.js';
+import { vueStationnement, type ReglesStationnement } from '../core/stationnement.js';
 import { usageDe } from '../core/achat.js';
 import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
 import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
@@ -51,6 +52,7 @@ export interface Pack {
     critair?: ReglesCritair;
     assurance?: ReglesAssurance;
     contravention?: ReglesContravention;
+    stationnement?: ReglesStationnement;
     energie?: ReglesEnergie;
   };
 }
@@ -298,6 +300,31 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     }
   }
 
+  // Avis de paiement d'un forfait post-stationnement : une redevance de la commune, avec ses délais à elle.
+  if (R.stationnement) {
+    const RS = R.stationnement;
+    const eur = (c: number | null) => (c === null ? null : `${(c / 100).toLocaleString('fr-FR', { minimumFractionDigits: c % 100 ? 2 : 0 })} €`);
+    for (const s of vueStationnement(etat, vehiculeId, aujourdhui, RS)) {
+      if (s.suite) continue;
+      const quand = s.dateConstat ? ` du ${dateFr(s.dateConstat)}` : '';
+      const montant = eur(s.montantCentimes);
+      const minore = s.minoreCentimes !== null ? ` Un tarif minoré (${eur(s.minoreCentimes)}) est indiqué sur l'avis pour un paiement rapide : son délai y figure aussi.` : '';
+      const delais = s.dateLimiteAvis
+        ? `L'avis indique une date limite de paiement : le ${dateFr(s.dateLimiteAvis)}.`
+        : `Le paiement est dû sous ${RS.paiementMois} mois après réception de l'avis${s.reperes ? ` (au plus tôt vers le ${dateFr(s.reperes.paiement)})` : ''} ; la date limite exacte est imprimée sur l'avis.`;
+      const majoration = `Sans paiement dans ce délai, le forfait est majoré de ${RS.majorationPourcent} % (au moins ${eur(RS.majorationMinCentimes)}).`;
+      const recours = `Pour le contester : recours administratif préalable (RAPO) auprès de la commune ou de l'organisme indiqué sur l'avis, sous ${RS.rapoMois} mois après réception ; il ne suspend pas le délai de paiement.`;
+      if (s.prochaineLimite) echeances.push({ libelle: `Stationnement${montant ? ` (${montant})` : ''}`, date: s.prochaineLimite.date, joursRestants: s.prochaineLimite.joursRestants });
+      actions.push({
+        id: `stationnement-${s.id}`,
+        titre: `Payer ou contester le forfait de stationnement${quand}${montant ? ` (${montant})` : ''}`,
+        pourquoi: `Avis de paiement d'un forfait post-stationnement : ce n'est pas une amende, mais la redevance due à la commune pour un stationnement payant non réglé. ${delais}${minore} ${majoration} ${recours} L'application ne paie rien et n'envoie rien.`,
+        fermeture: 'Votre indication : payé, ou recours envoyé.', gravite: 'financier', nature: 'regle_officielle', source: RS.source,
+        ...(s.prochaineLimite ? { echeance: s.prochaineLimite.date, joursRestants: s.prochaineLimite.joursRestants } : {}), effort: 1,
+      });
+    }
+  }
+
   if (!datePremiere) {
     manques.push('Carte grise (date de 1re immatriculation)');
     actions.push({
@@ -343,13 +370,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   }
   // Pense-bêtes : notes de l'utilisateur, rappelées à leur échéance ; seul l'utilisateur les marque faits.
   for (const p of vuePenseBetes(etat, vehiculeId, aujourdhui).filter((x) => x.etat !== 'fait')) {
-    if (p.date) echeances.push({ libelle: `Pense-bête : ${p.texte}`, date: p.date, joursRestants: p.joursRestants! });
+    if (p.date) echeances.push({ libelle: `Note : ${p.texte}`, date: p.date, joursRestants: p.joursRestants! });
     if (p.etat === 'du') {
       const kmAtteint = p.kmRestants !== null && p.kmRestants <= 0;
       actions.push({
-        id: `pense-bete-${p.id}`, titre: `Pense-bête : ${p.texte}`,
+        id: `pense-bete-${p.id}`, titre: `Note : ${p.texte}`,
         pourquoi: kmAtteint ? `Vous l'aviez prévu à ${p.km!.toLocaleString('fr-FR')} km ; le dernier kilométrage connu l'atteint.` : `Vous l'aviez prévu pour le ${dateFr(p.date!)}.`,
-        fermeture: 'Marquez-le fait sur la carte Pense-bêtes (annulable).',
+        fermeture: 'Marquez-la faite dans vos notes, sur le cockpit (annulable).',
         // Sans urgence calculée : un pense-bête personnel ne passe jamais devant un constat du véhicule.
         gravite: 'confort', nature: 'observation_utilisateur', effort: 3,
       });
@@ -379,12 +406,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
 
   // Symptômes déclarés : rappelés tels quels pour le prochain passage chez un professionnel, sans interprétation.
   const derniereFacture = assertionsDe(etat, vehiculeId, 'cout.facture').map((a) => a.dateEffet ?? '').sort().at(-1) ?? '';
-  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture);
+  const reglees = new Set(vuePenseBetes(etat, vehiculeId, aujourdhui).filter((p) => p.origine === 'remarque' && p.fait).map((p) => p.id));
+  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id));
   if (symptomes.length) {
     actions.push({
       id: 'symptomes', titre: `Signaler ${symptomes.length > 1 ? `${symptomes.length} observations` : 'votre observation'} à un professionnel`,
       pourquoi: `${symptomes.map((s) => { const t = texteValeur(s); const d = dateFr(s.dateEffet ?? ''); return t.includes(d) ? `« ${t} »` : `« ${t} » (${d})`; }).join(' ; ')}. L'application ne pose aucun diagnostic, seul un professionnel peut établir une cause.`,
-      fermeture: 'Une facture ou un compte rendu postérieur à l’observation.', gravite: 'confort', nature: 'observation_utilisateur', effort: 2,
+      fermeture: 'Une facture ou un compte rendu postérieur à l’observation, ou la remarque marquée faite dans vos notes.', gravite: 'confort', nature: 'observation_utilisateur', effort: 2,
     });
   }
 

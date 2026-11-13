@@ -136,8 +136,8 @@ test.describe('Deux fenêtres ouvertes', () => {
 
     // B écrit : l'écriture est confirmée et réellement enregistrée.
     await b.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await b.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein/ }).click();
-    const noter = b.getByRole('dialog', { name: 'Noter' });
+    await b.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    const noter = b.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
     await noter.getByRole('textbox').fill('91 300 km');
     await noter.getByRole('button', { name: 'Noter' }).click();
     await expect(b.locator('.toast').first()).toContainText(/Ajouté|En attente/);
@@ -175,7 +175,7 @@ test.describe('Clavier virtuel et partage', () => {
   test('la feuille « Noter » reste au-dessus du clavier (visualViewport réduit)', async ({ page }) => {
     await entrerDemo(page);
     await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein/ }).click();
+    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
     const feuille = page.locator('.feuille');
     await expect(feuille).toBeVisible();
     const hauteurVisible = await page.evaluate(() => {

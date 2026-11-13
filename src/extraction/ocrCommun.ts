@@ -42,8 +42,19 @@ export function pageDepuisResultat(data: ResultatTesseract): PageOcr {
  * « bloc » (une seule colonne de texte) lit mieux une photo floue, où le découpage automatique perd des paragraphes.
  * Les deux lectures sont faites et fusionnées.
  */
-export type ModeLecture = 'auto' | 'bloc';
-export const PSM: Record<ModeLecture, string> = { auto: '3', bloc: '6' };
+export type ModeLecture = 'auto' | 'bloc' | 'plaque' | 'vin';
+export const PSM: Record<ModeLecture, string> = { auto: '3', bloc: '6', plaque: '7', vin: '7' };
+/**
+ * Relecture d'une seule ligne (plaque, VIN) avec l'alphabet qu'elle peut contenir : plus de « 1 » pour un « J »,
+ * ni de « S » pour un « 5 » dans un VIN, que la lecture d'une page entière confond.
+ */
+export const ALPHABET: Record<ModeLecture, string> = {
+  auto: '', bloc: '',
+  plaque: 'ABCDEFGHJKLMNPQRSTVWXYZ0123456789- ',
+  vin: 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789 ',
+};
+/** Réglages tesseract d'un mode de lecture. */
+export const reglagesLecture = (mode: ModeLecture) => ({ tessedit_pageseg_mode: PSM[mode], tessedit_char_whitelist: ALPHABET[mode] });
 
 const jetons = (t: string) => (normaliserLigne(t).match(/[\p{L}\p{N}]{2,}/gu) ?? []);
 const normaliserLigne = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

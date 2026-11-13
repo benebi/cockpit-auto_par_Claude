@@ -4,10 +4,13 @@ import { api, type Attente, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
+import { ChoixTypeDocument } from '../composants/ChoixTypeDocument';
 
 /** Texte du moteur rendu plus lisible : sans préfixe technique, dates ISO en français. */
 const lisible = (t: string) => t
   .replace(/^Mis en attente\s*:\s*/u, '')
+  .replace(/\s*\(confiance [\d.,]+\)/g, '')
+  .replace(/\bni VIN\b/g, 'ni numéro de série')
   .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, a: string, m: string, j: string) => new Date(`${a}-${m}-${j}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }));
 
 export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
@@ -59,6 +62,12 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
             </div>
             <button className="bouton discret petit" onClick={() => ouvrirDocument(l.documentId)}><FileText size={14} /> Voir</button>
           </div>
+          {l.type === 'inconnu' && (
+            <div style={{ marginTop: 12 }}>
+              <div className="petit second" style={{ marginBottom: 6 }}>Qu’est-ce que c’est ? Un geste suffit, il sera relu comme tel.</div>
+              <ChoixTypeDocument documentId={l.documentId} choisi={(r) => { if (r) notifier({ type: r.etat === 'applique' ? 'ok' : 'info', titre: `Relu comme ${libelleType(r.type).toLowerCase()}`, texte: lisible(r.explication) }); }} />
+            </div>
+          )}
           {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.some((v) => v.confirme) && <div className="petit second" style={{ marginTop: 12 }}>C’est pour quel véhicule ?</div>}
           <div className="actions-validation">
             {l.vehiculeAConfirmer && l.vehiculeId && <button className="bouton primaire" onClick={() => faire(() => api.confirmerVehicule(l.vehiculeId!), 'Véhicule confirmé')}><CheckCheck size={15} /> C'est bien mon véhicule</button>}

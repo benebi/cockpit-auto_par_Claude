@@ -136,3 +136,25 @@ describe('« Retirer tout cet import », document par document', () => {
     expect(app.vehicules()).toHaveLength(0);
   });
 });
+
+describe('document non reconnu : on dit ce qu’on a lu, l’utilisateur choisit le type', () => {
+  const avis = `Ville de Rennes
+Madame, Monsieur, vous trouverez ci-dessous le détail.
+Date et heure du constat : 14/10/2026 à 15h42
+Immatriculation : GH-482-KT
+Montant du forfait de post-stationnement : 35,00 €`;
+
+  it('annonce la plaque lue sans inventer le type, puis relit le document comme le type choisi', async () => {
+    const { app, importer } = application({ 'fps.jpg': avis.replace('forfait de post-stationnement', 'montant dû') });
+    const r = await importer('fps.jpg');
+    expect(r.type).toBe('inconnu');
+    expect(r.explication).toMatch(/^J'ai lu la plaque GH-482-KT, mais je ne reconnais pas ce document/);
+    expect(r.vehicule).toMatchObject({ nouveau: true, plaque: 'GH-482-KT' });
+    const r2 = app.reclasserDocument(r.documentId, 'avis_fps');
+    expect(r2.type).toBe('avis_fps');
+    expect(r2.vehiculeId).toBe(r.vehiculeId);
+    expect(r2.vehicule).toMatchObject({ nouveau: true, plaque: 'GH-482-KT' });
+    expect(app.vehicules()).toHaveLength(1);
+    expect(() => app.reclasserDocument(r.documentId, 'n_importe_quoi')).toThrow();
+  });
+});

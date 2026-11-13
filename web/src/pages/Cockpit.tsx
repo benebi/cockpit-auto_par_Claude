@@ -10,6 +10,7 @@ import { Delai } from '../composants/communs';
 import { CarteAction } from '../composants/CarteAction';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
+import { CarteStationnement } from '../composants/CarteStationnement';
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
@@ -26,7 +27,11 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const conso = d.energie.consommation[0];
 
   const nom = vehicule ? [vehicule.marque, vehicule.modele].filter(Boolean).join(' ') || 'Véhicule' : null;
-  const aVoir = [...d.suivantes, ...d.autres];
+  // La confirmation du véhicule a sa propre carte (avec le bouton) : pas de seconde carte qui dit la même chose.
+  const utile = (a: Action) => a.id !== 'confirmer-vehicule';
+  const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a));
+  const autres = d.autres.filter(utile);
+  const aVoir = [...suivantes, ...autres];
   return (
     <div className="pile">
       {nom && (
@@ -41,7 +46,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           <div className="carte-voiture-chiffres">
             <div><span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong>{k.dernier && <span className="petit">km</span>}</div>
             <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle}</span>}</div>
-            <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">certaines</span></div>
+            <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>
           </div>
         </div>
       )}
@@ -49,8 +54,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         <div className="carte" style={{ borderColor: 'var(--attention)', background: 'var(--attention-doux)' }}>
           <div className="ligne-espacee">
             <div>
-              <h2>Ce véhicule est-il bien le vôtre ?</h2>
-              <div className="second">{d.resume}. Une seule confirmation suffit : les documents suivants seront rattachés automatiquement.</div>
+              <h2>C’est bien votre voiture ?</h2>
+              <div className="second">{d.resume}. Confirmez une seule fois : les documents suivants seront rangés avec elle tout seuls.</div>
             </div>
             <button className="bouton primaire" onClick={async () => { await api.confirmerVehicule(vehiculeId); notifier({ type: 'ok', titre: 'Véhicule confirmé' }); rafraichir(); }}>
               Confirmer l'identité
@@ -65,31 +70,32 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </div>
       ))}
 
-      {d.prioritaire ? (
+      {prioritaire ? (
         <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', alignItems: 'start' }}>
-          <CarteAction action={d.prioritaire} principale />
+          <CarteAction action={prioritaire} principale />
           <div className="grille cache-barre" style={{ gap: 12 }}>
-            {d.suivantes.map((a) => <CarteAction key={a.id} action={a} />)}
-            {d.suivantes.length === 0 && <div className="carte vide">Aucune autre action.</div>}
+            {suivantes.map((a) => <CarteAction key={a.id} action={a} />)}
+            {suivantes.length === 0 && <div className="carte vide">Aucune autre action.</div>}
           </div>
         </div>
-      ) : (
+      ) : d.confirme ? (
         <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l'instant d'après les documents connus.</h2></div></div>
-      )}
+      ) : null}
       {aVoir.length > 0 && (
         <details className="carte repli montre-barre">
           <summary><span>{aVoir.length} autre{aVoir.length > 1 ? 's' : ''} chose{aVoir.length > 1 ? 's' : ''} à voir<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{aVoir.slice(0, 2).map((a) => a.titre).join(' · ')}{aVoir.length > 2 ? '…' : ''}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           <div className="grille" style={{ marginTop: 12, gap: 12 }}>{aVoir.map((a) => <CarteAction key={a.id} action={a} />)}</div>
         </details>
       )}
-      {d.autres.length > 0 && (
+      {autres.length > 0 && (
         <details className="carte cache-barre">
-          <summary style={{ cursor: 'pointer' }}><strong>{d.autres.length} autre{d.autres.length > 1 ? 's' : ''} action{d.autres.length > 1 ? 's' : ''}</strong> <span className="muet">moins urgentes</span></summary>
-          <div className="grille g2" style={{ marginTop: 12 }}>{d.autres.map((a) => <CarteAction key={a.id} action={a} />)}</div>
+          <summary style={{ cursor: 'pointer' }}><strong>{autres.length} autre{autres.length > 1 ? 's' : ''} action{autres.length > 1 ? 's' : ''}</strong> <span className="muet">moins urgentes</span></summary>
+          <div className="grille g2" style={{ marginTop: 12 }}>{autres.map((a) => <CarteAction key={a.id} action={a} />)}</div>
         </details>
       )}
 
       {actif('contraventions') && <CarteContraventions vehiculeId={vehiculeId} />}
+      <CarteStationnement vehiculeId={vehiculeId} />
 
       <div className="grille g4 cache-barre">
         <div className="carte kpi">
@@ -125,7 +131,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           {k.incoherences.length > 0 && <div className="petit" style={{ color: 'var(--danger)' }}>Incohérence : {k.incoherences.join(' ; ')}</div>}
         </div>
         <div className="carte">
-          <div className="carte-titre"><h2><CalendarClock size={16} /> Échéances</h2>{d.echeances.length > 0 && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} title="Fichier .ics à ouvrir avec votre agenda"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
+          <div className="carte-titre"><h2><CalendarClock size={16} /> Échéances</h2>{d.echeances.length > 0 && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter les échéances à l’agenda du téléphone"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
           <ul className="liste">
             {d.echeances.slice(0, 4).map((e) => (
               <li key={e.libelle} className="echeance">
@@ -141,10 +147,10 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               </li>
             )}
             {d.echeances.length > 4 && <li><button className="bouton discret petit" onClick={() => aller('agenda')}>Voir les {d.echeances.length} échéances dans l’agenda</button></li>}
-            {!d.echeances.length && !d.ct && <li className="muet">Ajoutez la carte grise et le dernier contrôle technique pour calculer les échéances.</li>}
+            {!d.echeances.length && !d.ct && <li className="muet">Aucune date à surveiller pour l’instant. Ajoutez le dernier contrôle technique ou l’attestation d’assurance : leurs échéances s’afficheront ici.</li>}
           </ul>
-          {d.usage !== 'etude' && <BlocAssurance a={d.assurance} />}
-          {d.critair && <BlocCritair c={d.critair} />}
+          {d.usage !== 'etude' && (d.assurance || actif('entretien')) && <BlocAssurance a={d.assurance} />}
+          {d.critair && actif('critair') && <BlocCritair c={d.critair} />}
         </div>
       </div>
 
@@ -152,18 +158,21 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
 
       <div className="grille g2">
         <div className="carte">
-          <div className="carte-titre"><h2><Clock size={16} /> Dernières informations ajoutées</h2><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
+          {d.enAttente > 0 && actif('validation') && <button className="lien petit montre-barre" style={{ marginBottom: 10, textAlign: 'left' }} onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} lecture{d.enAttente > 1 ? 's' : ''} à vérifier, quand vous voulez</button>}
+          <div className="carte-titre"><h2><Clock size={16} /> Derniers ajouts</h2><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
           <ul className="liste">
             {d.dernieres.slice(0, 3).map((x) => (
               <li key={x.lotId}>
                 <div className="ligne-espacee">
                   <strong>{x.titre} · {dateFr(x.date)}</strong>
                   {x.etat !== 'annule' && (
-                    <button className="bouton discret petit" title="Annuler ce document" onClick={async () => {
-                      await api.annulerLot(x.lotId);
-                      notifier({ type: 'ok', titre: 'Annulé', texte: "Tout ce que ce document avait apporté est retiré." });
+                    <button className="bouton discret petit" aria-label={`Retirer ce qu’a apporté : ${x.titre} du ${dateFr(x.date)}`} onClick={async () => {
+                      const r = (await api.annulerLot(x.lotId)) as { vehiculesRetires?: string[] } | undefined;
+                      // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
+                      const retablissable = !r?.vehiculesRetires?.length;
+                      notifier({ type: 'ok', titre: 'Retiré', texte: 'Ce que cet ajout avait apporté n’est plus pris en compte. Le document reste gardé.', ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
                       rafraichir();
-                    }}><Undo2 size={13} /> Annuler</button>
+                    }}><Undo2 size={13} /> Retirer</button>
                   )}
                 </div>
                 <div className="muet petit">{x.explication}</div>
@@ -171,7 +180,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             ))}
           </ul>
         </div>
-        {(d.manques.length > 0 || d.enAttente > 0 || d.ct?.defauts.some((x) => !x.clos && x.gravite !== 'mineure')) && <div className="carte">
+        {(d.manques.length > 0 || d.enAttente > 0 || d.ct?.defauts.some((x) => !x.clos && x.gravite !== 'mineure')) && <div className="carte cache-barre">
           <div className="carte-titre"><h2><ListChecks size={16} /> À compléter</h2>{d.enAttente > 0 && actif('validation') && <button className="bouton discret petit" onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} à valider, quand vous voulez</button>}</div>
           <ul className="liste">
             {d.manques.map((m) => <li key={m}><span className="badge">Manquant</span> {m}</li>)}

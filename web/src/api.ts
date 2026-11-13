@@ -249,6 +249,22 @@ export interface DocumentDetail {
   assertions: AssertionVue[];
 }
 
+/** Avis de paiement d'un forfait post-stationnement (FPS) : redevance de la commune, pas une amende. */
+export interface AvisStationnement {
+  id: string;
+  documentId: string | null;
+  dateConstat: string | null;
+  dateAvis: string | null;
+  lieu: string | null;
+  numero: string | null;
+  montantCentimes: number | null;
+  minoreCentimes: number | null;
+  dateLimiteAvis: string | null;
+  reperes: { paiement: string; rapo: string } | null;
+  suite: { type: 'paye' | 'rapo'; le: string | null; lotId: string; centimesPayes: number | null } | null;
+  prochaineLimite: { date: string; libelle: string; joursRestants: number } | null;
+}
+
 export interface ResultatImport {
   documentId: string;
   lotId: string | null;
@@ -386,6 +402,7 @@ export interface Rapprochement {
 
 export interface PenseBete {
   id: string;
+  origine: 'note' | 'remarque';
   lotId: string;
   texte: string;
   date: string | null;
@@ -548,6 +565,8 @@ export const api = {
   possession: (id: string) => requete<Possession>(`/vehicules/${id}/possession`),
   declarerAchat: (id: string, prix: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/achat`, { prix, date, km }),
   rapprochement: (csv: string) => requete<Rapprochement>('/rapprochement', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: csv }),
+  stationnement: (id: string) => requete<AvisStationnement[]>(`/vehicules/${id}/stationnement`),
+  suiteStationnement: (id: string, avisId: string, type: 'paye' | 'rapo', centimes: number | null = null) => post<{ lotId: string }>(`/vehicules/${id}/stationnement/${encodeURIComponent(avisId)}/suite`, { type, centimes }),
   contraventions: (id: string) => requete<Contravention[]>(`/vehicules/${id}/contraventions`),
   suiteContravention: (id: string, avisId: string, type: 'payee' | 'contestee' | 'conducteur_designe', centimes: number | null = null) => post<{ lotId: string }>(`/vehicules/${id}/contraventions/${encodeURIComponent(avisId)}/suite`, { type, centimes }),
   penseBetes: (id: string) => requete<PenseBete[]>(`/vehicules/${id}/pense-betes`),
@@ -567,6 +586,7 @@ export const api = {
     return { zip: new Uint8Array(await r.arrayBuffer()), aujourdhui: nom };
   },
   restaurer: (fichier: Blob) => requete<{ nbEntrees: number; nbFichiers: number; creeLe: string }>('/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
+  reclasserDocument: (id: string, type: string) => post<ResultatImport>(`/documents/${id}/type`, { type }),
   abandonnerImport: (id: string) => post<RapportEffacement & { vehiculesRetires: string[] }>(`/documents/${id}/abandonner`),
   effacerDocument: (id: string) => post<RapportEffacement>(`/documents/${id}/effacer`, { confirmation: true }),
   supprimerVehicule: (id: string) => post<RapportEffacement>(`/vehicules/${id}/supprimer`, { confirmation: 'SUPPRIMER' }),
@@ -591,6 +611,7 @@ export const api = {
     window.dispatchEvent(new CustomEvent('cockpit:lot-annule', { detail: id }));
     return r;
   },
+  retablirLot: (id: string) => post(`/lots/${id}/retablir`),
   rattacherLot: (id: string, vehiculeId: string) => post(`/lots/${id}/rattacher`, { vehiculeId }),
   confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
   ignorer: (id: string) => post(`/assertions/${id}/ignorer`),

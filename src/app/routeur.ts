@@ -138,6 +138,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
         case 'partages': return json(200, app.listePartages(id));
         case 'pense-betes': return json(200, app.penseBetes(id));
         case 'contraventions': return json(200, app.contraventions(id));
+        case 'stationnement': return json(200, app.stationnement(id));
         case 'attente': return json(200, app.attente(id));
         case 'export': {
           const mode = url.searchParams.get('mode') === 'vendeur' ? 'vendeur' : 'complet';
@@ -232,6 +233,10 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const corps = await corpsJson();
       return json(200, { lotId: app.definirIntervalle(p[1], String(corps.composant ?? ''), String(corps.mois ?? ''), String(corps.km ?? '')) });
     }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'stationnement' && p[3] && p[4] === 'suite') {
+      const corps = await corpsJson();
+      return json(200, { lotId: app.suiteStationnement(p[1], p[3], String(corps.type ?? ''), corps.centimes ?? null) });
+    }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'contraventions' && p[3] && p[4] === 'suite') {
       const corps = await corpsJson();
       return json(200, { lotId: app.suiteContravention(p[1], p[3], String(corps.type ?? ''), corps.centimes ?? null) });
@@ -261,6 +266,10 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       return json(200, app.supprimerVehicule(p[1]));
     }
     if (p[0] === 'documents' && p[1] && p[2] === 'abandonner') return json(200, app.abandonnerImport(p[1]));
+    if (p[0] === 'documents' && p[1] && p[2] === 'type') {
+      const corps = await corpsJson();
+      return json(200, app.reclasserDocument(p[1], String(corps.type ?? '')));
+    }
     if (p[0] === 'documents' && p[1] && p[2] === 'effacer') {
       const corps = await corpsJson();
       if (corps.confirmation !== true) throw new ErreurUtilisateur('Confirmation manquante.');
@@ -269,6 +278,10 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     if (p[0] === 'vehicules' && p[1] && p[2] === 'confirmer') return json(200, { appliques: c.confirmerVehicule(p[1]) });
     if (p[0] === 'lots' && p[1] && p[2] === 'annuler') {
       return json(200, { ok: true, ...c.annulerLot(p[1]) });
+    }
+    if (p[0] === 'lots' && p[1] && p[2] === 'retablir') {
+      c.retablirLot(p[1]);
+      return json(200, { ok: true });
     }
     if (p[0] === 'lots' && p[1] && p[2] === 'rattacher') {
       const corps = await corpsJson();
