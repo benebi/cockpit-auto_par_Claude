@@ -19,6 +19,8 @@ const voulus = process.env.PROJETS?.split(',');
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
+  // Diagnostics ponctuels (CI) : seulement quand on les demande.
+  testIgnore: process.env.DIAGNOSTIC ? [] : ['**/diagnostic/**'],
   outputDir: 'e2e/resultats',
   timeout: 90_000,
   expect: { timeout: 10_000 },

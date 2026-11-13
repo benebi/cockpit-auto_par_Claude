@@ -41,6 +41,9 @@ jobs:
       - name: Navigateur ${{ matrix.navigateur }}
         run: npx playwright install --with-deps ${{ matrix.navigateur }}
       - run: npm run build:telephone
+      - name: Diagnostic du rechargement (${{ matrix.projet }}, n'échoue jamais)
+        continue-on-error: true
+        run: DIAGNOSTIC=1 npx playwright test e2e/diagnostic --project=${{ matrix.projet }} --retries=0 --reporter=list
       - name: Parcours, boutons et mise en page (${{ matrix.projet }})
         run: npx playwright test --project=${{ matrix.projet }}
       - name: Rapport des tests

@@ -18,7 +18,8 @@ export const test = base.extend<{ erreurs: string[] }>({
       const t = m.text();
       // Bruit connu et sans effet : favicon absent en preview, téléchargement annulé.
       // Tesseract écrit ses messages d'information sur la sortie d'erreur (Safari les rapporte en « error »).
-      if (/favicon|net::ERR_ABORTED|Estimating resolution|Detected \d+ diacritics|Warning: Invalid resolution/.test(t)) return;
+      // Safari ignore la clé de viewport « interactive-widget » (propre à Chrome Android) et le signale : sans effet.
+      if (/favicon|net::ERR_ABORTED|interactive-widget|Estimating resolution|Detected \d+ diacritics|Warning: Invalid resolution/.test(t)) return;
       erreurs.push(`console : ${t}`);
     });
     await utiliser(erreurs);
