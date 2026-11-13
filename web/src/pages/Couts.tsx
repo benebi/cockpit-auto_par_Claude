@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, CircleHelp, Droplets, Fuel, Landmark, Package, ParkingMeter, Plus, Receipt, ShieldCheck, Wallet, Wrench, Stamp } from 'lucide-react';
 import { api, euros, type Depenses } from '../api';
 import { useApp } from '../contexte';
@@ -6,7 +6,7 @@ import { BarresEmpilees, couleurCategorie, ORDRE_CATEGORIES, Repartition } from 
 import { CarteBudget } from '../composants/CarteBudget';
 import { CartePossession } from '../composants/CartePossession';
 import { CarteBilan } from '../composants/CarteBilan';
-import { Vide } from '../composants/communs';
+import { useDialogue, Vide } from '../composants/communs';
 import { BoutonRapprochement } from '../composants/Rapprochement';
 import { dateLongue } from '../composants/dates';
 
@@ -25,10 +25,16 @@ function FormulairePaiement({ vehiculeId, montantInitial, fermer }: { vehiculeId
   const [montant, setMontant] = useState(montantInitial);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [justificatif, setJustificatif] = useState('');
+  // Vraie fenêtre : Échap la ferme, le focus y reste, les lecteurs d'écran l'annoncent.
+  // Fonction stable : le dialogue ne se réinstalle pas (et ne déplace pas le focus) à chaque rendu de la page.
+  const boite = useRef<HTMLDivElement>(null);
+  const fermerRef = useRef(fermer);
+  fermerRef.current = fermer;
+  useDialogue(boite, true, useCallback(() => fermerRef.current(), []));
   return (
     <div className="voile modale-centre" onClick={fermer}>
-      <div className="modale" onClick={(e) => e.stopPropagation()}>
-        <h2>Confirmer un paiement</h2>
+      <div ref={boite} className="modale" role="dialog" aria-modal="true" aria-labelledby="titre-paiement" onClick={(e) => e.stopPropagation()}>
+        <h2 id="titre-paiement">Confirmer un paiement</h2>
         <p className="second">Un paiement devient une « dépense certaine » seulement avec un justificatif : relevé bancaire, reçu de carte, virement.</p>
         <div className="colonne">
           <label>Montant (€)<input className="champ" style={{ width: '100%' }} value={montant} onChange={(e) => setMontant(e.target.value)} /></label>
@@ -98,7 +104,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
     <div className="pile">
       <div className="segments" role="tablist" aria-label="Vues des coûts">
         {ONGLETS.map((o) => (
-          <button key={o.cle} role="tab" id={`onglet-${o.cle}`} aria-selected={onglet === o.cle} aria-controls="panneau-couts" onClick={() => setOnglet(o.cle)}>{o.libelle}</button>
+          <button key={o.cle} role="tab" id={`onglet-${o.cle}`} aria-selected={onglet === o.cle} tabIndex={onglet === o.cle ? 0 : -1} aria-controls="panneau-couts" onClick={() => setOnglet(o.cle)}>{o.libelle}</button>
         ))}
       </div>
 
@@ -144,7 +150,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
                       return (
                         <li key={l.assertionId}>
                           {doc
-                            ? <button className="ligne-liste" onClick={() => ouvrirDocument(doc, l.assertionId)} aria-label={`${l.libelle}, ${euros(l.centimes)} : voir le document`}>{corps}</button>
+                            ? <button className="ligne-liste" onClick={() => ouvrirDocument(doc, l.assertionId)} >{corps}<span className="visuellement-cache"> : voir le document</span></button>
                             : <div className="ligne-liste">{corps}</div>}
                           {l.paiement !== 'sans_objet' && (
                             <div className="ligne" style={{ gap: 8, flexWrap: 'wrap', margin: '-4px 0 10px 48px' }}>

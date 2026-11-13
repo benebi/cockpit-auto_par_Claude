@@ -1,0 +1,154 @@
+import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte, selecteurOuChoix } from './outils.js';
+import type { Page } from '@playwright/test';
+
+/** Donne un fichier à la tuile « Charger un document », qu'elle ouvre le sélecteur directement ou via un choix. */
+async function chargerDepuisAccueil(page: Page, fichier: string | string[]) {
+  const tuile = page.getByRole('button', { name: /Charger un document/ });
+  const selecteur = await selecteurOuChoix(page, tuile);
+  if (selecteur) return selecteur.setFiles(fichier);
+  const choix = page.getByRole('dialog');
+  const bouton = /\.(jpe?g|png|webp)$/i.test(String(fichier)) ? choix.getByRole('button', { name: /galerie|photo/i }) : choix.getByRole('button', { name: /PDF|fichier/i });
+  await choisirFichier(page, bouton.first(), fichier);
+}
+
+const dialogue = (page: Page) => page.getByRole('dialog');
+
+test.describe('Premier document, de l’accueil au cockpit', () => {
+  test('carte grise → véhicule proposé → créé → autre document → accueil', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await expect(dialogue(page).getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+    await expect(dialogue(page).getByLabel('Plaque d’immatriculation')).toHaveValue('GH-482-KT');
+    await expect(dialogue(page)).toContainText('RENAULT');
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click();
+    await expect(dialogue(page).getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+
+    // « Ajouter un autre document » doit proposer de nouveau la prise de photo ou le choix d'un fichier.
+    await dialogue(page).getByRole('button', { name: /Ajouter un autre document/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Ajouter' });
+    await expect(feuille).toBeVisible();
+    await choisirFichier(page, feuille.getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+    await expect(dialogue(page)).toContainText(/Facture/, { timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: 'Terminé' }).click();
+    await expect(dialogue(page)).toHaveCount(0);
+
+    // Accueil du véhicule : le véhicule créé est choisi et l'appli ne revient pas à l'écran vide.
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+  });
+
+  test('« Aller à l’accueil » après la création mène au cockpit du véhicule', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
+    await expect(dialogue(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/cockpit/);
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+  });
+
+  test('lecture ratée : « Retirer ce document » ne laisse rien derrière lui', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: /Retirer ce document/ }).click({ timeout: 60_000 });
+    await expect(dialogue(page)).toHaveCount(0);
+    // Retour à l'accueil vide, sans véhicule fantôme ni document en attente.
+    await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
+    await expect(page.getByText(/en attente/)).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
+    const base = await contenuBase(page);
+    expect(base.originaux, 'aucun original gardé').toEqual([]);
+  });
+
+  test('« Garder le document sans véhicule » ferme la fenêtre sans laisser de véhicule vide', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: /Garder le document sans véhicule/ }).click({ timeout: 60_000 });
+    await expect(dialogue(page)).toHaveCount(0);
+    await expect(page.getByText(/Aucun véhicule créé/)).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toHaveCount(0);
+  });
+
+  // Bug signalé par Ben : « Annuler » après un document mal lu semblait ne rien faire.
+  test('« Annuler ce document » depuis « Voir ce qui a été lu » referme la fenêtre « C’est prêt » et retire le véhicule', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await page.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
+    // Libellé explicite depuis la revue accessibilité : « Retirer ce que ce document a ajouté », confirmé en deux temps.
+    await page.getByRole('button', { name: /Annuler ce document|Retirer ce que ce document a ajouté/ }).click();
+    // Une éventuelle confirmation (« Annuler ce document ? ») est acceptée.
+    await page.getByRole('button', { name: /^(Oui|Confirmer|Annuler le document)/ }).click({ timeout: 1_500 }).catch(() => undefined);
+    await expect(page.getByRole('heading', { name: 'C’est prêt !' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toHaveCount(0);
+  });
+
+  test('« Annuler » ou « Retirer » dans les derniers ajouts, sur le seul document ne laisse pas de véhicule vide', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
+    // « Dernières informations ajoutées » / « Annuler » sont devenus « Derniers ajouts » / « Retirer ce qu'a apporté… ».
+    const carte = page.locator('.carte', { hasText: /Dernières informations ajoutées|Derniers ajouts/ });
+    await carte.getByRole('button', { name: /^Annuler|^Retirer/ }).first().click();
+    await page.getByRole('button', { name: /^(Oui|Confirmer|Annuler le document)/ }).click({ timeout: 1_500 }).catch(() => undefined);
+    await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
+  });
+
+  test('« Retirer tout cet import » sur plusieurs documents ramène à l’accueil vide', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, [texte('carte-grise.txt'), texte('facture-vidange.txt'), texte('pv-ct-2025.txt')]);
+    const d = dialogue(page);
+    await d.getByRole('button', { name: /Détail des 3 documents/ }).click({ timeout: 60_000 });
+    await d.getByRole('button', { name: 'Retirer tout cet import' }).click();
+    await expect(dialogue(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
+    expect((await contenuBase(page)).originaux).toEqual([]);
+  });
+
+  test('double toucher sur « Retirer » : pas de message d’erreur', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    const b = dialogue(page).getByRole('button', { name: /Retirer ce document/ });
+    await b.waitFor({ timeout: 60_000 });
+    await b.evaluate((e: HTMLElement) => { e.click(); e.click(); });
+    await expect(page.getByText('Retrait impossible')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
+  });
+
+  test('document illisible : l’utilisateur peut toujours annuler ou retirer', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('autre-document.txt'));
+    const d = dialogue(page);
+    await expect(d).toBeVisible();
+    // Quelle que soit la suite proposée, il existe une sortie qui ne garde rien.
+    const sortie = d.getByRole('button', { name: /Retirer|Annuler/ }).first();
+    await expect(sortie).toBeVisible({ timeout: 60_000 });
+    await sortie.click();
+    await page.getByRole('button', { name: /Terminé/ }).click({ timeout: 2_000 }).catch(() => undefined);
+    await expect(dialogue(page)).toHaveCount(0);
+    await page.reload();
+    const base = await contenuBase(page);
+    expect(base.originaux, 'aucun original gardé').toEqual([]);
+  });
+});
+
+test.describe('Photos réelles de documents (lecture optique dans le navigateur)', () => {
+  test.slow();
+  test('photo floue de carte grise : la plaque est proposée et corrigeable', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, photo('carte-grise--flou.jpg'));
+    const d = dialogue(page);
+    await expect(d.getByRole('heading', { name: /Votre véhicule est trouvé|Ajoutons votre véhicule/ })).toBeVisible({ timeout: 120_000 });
+    const plaque = d.getByLabel('Plaque d’immatriculation');
+    await plaque.fill('AB-123-CD');
+    await d.getByRole('button', { name: 'Créer mon véhicule' }).click();
+    await expect(d.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+    await expect(d).toContainText('AB-123-CD');
+  });
+});

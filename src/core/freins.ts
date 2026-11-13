@@ -39,7 +39,11 @@ export function vueFreins(etat: Etat, vehiculeId: string, regles: ReglesFreins):
   const remplacee = (m: Assertion, element: ElementFrein, essieu: string) =>
     operations.some((o) => {
       const t = texteValeur(o).toLowerCase();
-      const concerne = element === 'liquide' ? /liquide de frein|purge/.test(t) : t.includes(element.slice(0, -1)) && (essieu === 'tous' || t.includes(essieu === 'arriere' ? 'arri' : 'avant'));
+      // Seul un remplacement rend la mesure caduque : « contrôle plaquettes » ou « vérification du liquide » ne changent rien.
+      if (/contr[ôo]le|v[ée]rif|mesure|niveau/.test(t) && !/remplac|purge|vidange/.test(t)) return false;
+      const concerne = element === 'liquide'
+        ? /liquide de frein|purge/.test(t) && /remplac|purge|vidange|changement/.test(t)
+        : t.includes(element.slice(0, -1)) && /remplac|neu[fv]|montage|pose|fourniture|changement/.test(t) && (essieu === 'tous' || t.includes(essieu === 'arriere' ? 'arri' : 'avant'));
       return concerne && (o.dateEffet ?? '') > (m.dateEffet ?? '');
     });
 

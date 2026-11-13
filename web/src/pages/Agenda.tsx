@@ -63,9 +63,9 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
         <div className="carte-titre">
           <h2 style={{ textTransform: 'capitalize' }} aria-live="polite">{nomMois(courant)}</h2>
           <div className="ligne" style={{ gap: 4 }}>
-            <button className="bouton discret petit" onClick={() => deplacer(-1)} aria-label="Mois précédent"><ChevronLeft size={16} /></button>
+            <button className="bouton discret petit fleche-mois" onClick={() => deplacer(-1)} aria-label="Mois précédent"><ChevronLeft size={16} /></button>
             <button className="bouton petit" onClick={() => setMois(null)} disabled={courant === aujourdhui.slice(0, 7)}>Aujourd'hui</button>
-            <button className="bouton discret petit" onClick={() => deplacer(1)} aria-label="Mois suivant"><ChevronRight size={16} /></button>
+            <button className="bouton discret petit fleche-mois" onClick={() => deplacer(1)} aria-label="Mois suivant"><ChevronRight size={16} /></button>
           </div>
         </div>
         <div className="calendrier" aria-hidden="true">

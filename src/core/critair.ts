@@ -1,4 +1,5 @@
 import { identite, type Etat } from './etat.js';
+import { profilCt } from './reglesCt.js';
 
 /**
  * Classe Crit'Air probable, déduite de la carte grise (énergie P.3, norme Euro V.9, date B).
@@ -10,7 +11,16 @@ export interface ReglesCritair {
   source: string;
   portee: string;
   energies: { zero: string[]; un: string[]; essence: string[]; diesel: string[] };
-  paliers: { essence: PalierCritair[]; diesel: PalierCritair[] };
+  paliers: {
+    essence: PalierCritair[];
+    diesel: PalierCritair[];
+    /** Utilitaires légers (N1) : dates plus tardives ; essence non classée avant le 01/10/1997. */
+    utilitaire_essence?: PalierCritair[];
+    utilitaire_diesel?: PalierCritair[];
+    /** Deux-roues, tricycles et quadricycles (catégorie L), quelle que soit l'énergie thermique. */
+    deux_roues?: PalierCritair[];
+    cyclomoteur?: PalierCritair[];
+  };
 }
 
 export interface VueCritair {
@@ -44,8 +54,16 @@ export function vueCritair(etat: Etat, vehiculeId: string, regles: ReglesCritair
   const famille = E.essence.includes(code) ? 'essence' : E.diesel.includes(code) ? 'diesel' : null;
   if (!famille) return abstention(`Code d'énergie « ${code} » non reconnu : vérifiez la carte grise.`, preuves);
 
-  const paliers = regles.paliers[famille];
-  const libelleFamille = famille === 'essence' ? 'essence' : 'diesel';
+  // Table selon la catégorie lue (J ou J.1) : voiture particulière par défaut, et on le dit.
+  const profil = profilCt(id);
+  const P = regles.paliers;
+  const table = profil.famille === 'deux_roues' && P.deux_roues
+    ? { paliers: (profil.cyclomoteur ? P.cyclomoteur : undefined) ?? P.deux_roues, nom: profil.cyclomoteur ? 'cyclomoteur' : 'deux-roues ou tricycle à moteur' }
+    : profil.famille === 'utilitaire' && P.utilitaire_essence && P.utilitaire_diesel
+      ? { paliers: famille === 'essence' ? P.utilitaire_essence : P.utilitaire_diesel, nom: 'utilitaire léger' }
+      : { paliers: P[famille], nom: profil.categorieInconnue ? 'table des voitures particulières appliquée, la catégorie (J, J.1) n’étant pas lue' : 'voiture particulière' };
+  const paliers = table.paliers;
+  const libelleFamille = `${famille === 'essence' ? 'essence' : 'diesel'} (${table.nom})`;
   const euro = norme?.assertion.valeur.type === 'nombre' ? norme.assertion.valeur.nombre : null;
   if (norme && euro !== null) {
     const p = paliers.find((x) => euro >= x.euroMin);

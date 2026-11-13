@@ -164,12 +164,15 @@ describe('cockpit', () => {
     importer(c, 'facture-freins.txt');
     importer(c, 'facture-vidange.txt');
     const vue = calculerCockpit(c.etat(), r.vehiculeId!, '2026-04-01');
-    // Contre-visite dépassée : c'est la priorité, avec sa source et ce qui la fermera.
-    expect(vue.prioritaire?.id).toBe('contre-visite');
+    // Contre-visite non faite dans les 2 mois : un contrôle complet est à refaire, c'est la priorité, avec sa source et ce qui la fermera.
+    expect(vue.prioritaire?.id).toBe('ct-complet');
+    expect(vue.prioritaire?.titre).toContain('nouveau contrôle technique complet');
     expect(vue.prioritaire?.source).toContain('F2878');
     expect(vue.prioritaire?.fermeture).toContain('contre-visite favorable');
     expect(vue.suivantes).toHaveLength(2);
-    expect(vue.echeances.find((e) => e.libelle === 'Prochain contrôle technique')?.date).toBe('2027-01-14');
+    // Un contrôle défavorable ne donne jamais 2 ans de validité.
+    expect(vue.echeances.find((e) => e.libelle === 'Prochain contrôle technique')).toBeUndefined();
+    expect(vue.echeances.find((e) => e.libelle === 'Validité du contrôle technique')?.date).toBe('2025-03-14');
     expect(vue.kilometrage.dernier?.km).toBe(88120);
     expect(vue.resume).toBe('RENAULT CLIO GH-482-KT');
   });

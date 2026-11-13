@@ -254,4 +254,6 @@ Immatriculation : EX-904-TB
 Remplacement amortisseurs avant                    420,00 €
 Total TTC : 420,00 €`);
   app.annonce(v3, '9800', '84500', 'annonce en ligne (exemple)');
+  // Ce qui précède vient de la démo ; tout ce qui sera ajouté ensuite est à l'utilisateur et ne sera jamais effacé en « quittant la démo ».
+  app.marquerDemo();
 }

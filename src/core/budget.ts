@@ -1,7 +1,8 @@
 import { travauxNonRealises } from './achat.js';
 import { vueAssurance, type ReglesAssurance } from './assurance.js';
 import { vueEntretien } from './composants.js';
-import { assertionsDe, type Etat } from './etat.js';
+import { assertionsDe, identite, type Etat } from './etat.js';
+import { ajouterMois, echeanceAnniversaire, premierCt, profilCt, regimeCt, reglesCtParDefaut, type ReglesCtPeriodique } from './reglesCt.js';
 import { vueDernierCt } from './vues.js';
 
 /**
@@ -37,7 +38,7 @@ const dateFr = (iso: string) => iso.split('-').reverse().join('/');
 const decaler = (iso: string, jours: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + jours * JOUR).toISOString().slice(0, 10);
 const euros = (c: number) => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 
-export function vueBudget(etat: Etat, vehiculeId: string, aujourdhui: string, regles: { assurance?: ReglesAssurance; ct: { periodiciteAns: number } }): VueBudget {
+export function vueBudget(etat: Etat, vehiculeId: string, aujourdhui: string, regles: { assurance?: ReglesAssurance; ct: Partial<ReglesCtPeriodique> & { periodiciteAns: number } }): VueBudget {
   const fin = decaler(aujourdhui, 365);
   const lignes: LigneBudget[] = [];
   const ilYAUnAn = decaler(aujourdhui, -365);
@@ -62,19 +63,29 @@ export function vueBudget(etat: Etat, vehiculeId: string, aujourdhui: string, re
   }
 
   // Contrôle technique : seulement si l'échéance tombe dans les 12 mois. Prix connu seulement s'il figure sur un procès-verbal.
+  // Même calcul que le cockpit : rythme selon le véhicule, veille de l'anniversaire, 1er contrôle compris.
+  const reglesCt = { ...reglesCtParDefaut(), ...regles.ct };
+  const profil = profilCt(identite(etat, vehiculeId));
+  const regime = regimeCt(profil, reglesCt);
   const ct = vueDernierCt(etat, vehiculeId);
-  if (ct) {
-    const prochain = new Date(Date.parse(`${ct.dateControlePeriodique}T00:00:00Z`));
-    prochain.setUTCFullYear(prochain.getUTCFullYear() + regles.ct.periodiciteAns);
-    const date = prochain.toISOString().slice(0, 10);
-    if (date <= fin) {
-      const prix = assertionsDe(etat, vehiculeId, 'cout.facture').find((c) => assertionsDe(etat, vehiculeId, 'ct.date').some((d) => d.lotId === c.lotId));
-      lignes.push({
-        id: 'ct', categorie: 'entretien', libelle: 'Contrôle technique', centimes: prix?.valeur.type === 'montant' ? prix.valeur.centimes : null,
-        mois: (date < aujourdhui ? aujourdhui : date).slice(0, 7), base: prix ? 'historique' : 'non_chiffre', documentId: prix?.preuve?.documentId ?? null,
-        explication: prix ? `Prix de votre dernier contrôle, échéance le ${dateFr(date)}.` : `Échéance le ${dateFr(date)}. Aucun prix de contrôle dans vos documents.`,
-      });
-    }
+  let echeanceCt: { date: string; libelle: string } | null = null;
+  if (regime.dispense) echeanceCt = null;
+  else if (ct && (ct.resultat === 'defavorable_majeure' || ct.resultat === 'defavorable_critique')) {
+    echeanceCt = { date: ct.dateLimiteContreVisite ?? ajouterMois(ct.dateControlePeriodique, 2), libelle: 'Contre-visite' };
+  } else if (ct) {
+    echeanceCt = { date: ct.dateValidite ?? echeanceAnniversaire(ct.dateControlePeriodique, regime.periodiciteMois), libelle: 'Contrôle technique' };
+  } else {
+    const premier = premierCt(profil, reglesCt);
+    if (premier) echeanceCt = { date: premier.date, libelle: 'Premier contrôle technique' };
+  }
+  if (echeanceCt && echeanceCt.date <= fin) {
+    const date = echeanceCt.date;
+    const prix = assertionsDe(etat, vehiculeId, 'cout.facture').find((c) => assertionsDe(etat, vehiculeId, 'ct.date').some((d) => d.lotId === c.lotId));
+    lignes.push({
+      id: 'ct', categorie: 'entretien', libelle: echeanceCt.libelle, centimes: prix?.valeur.type === 'montant' ? prix.valeur.centimes : null,
+      mois: (date < aujourdhui ? aujourdhui : date).slice(0, 7), base: prix ? 'historique' : 'non_chiffre', documentId: prix?.preuve?.documentId ?? null,
+      explication: prix ? `Prix de votre dernier contrôle, échéance le ${dateFr(date)}.` : `Échéance le ${dateFr(date)}. Aucun prix de contrôle dans vos documents.`,
+    });
   }
 
   // Travaux chiffrés par devis et non réalisés.

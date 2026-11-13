@@ -1,10 +1,14 @@
 name: Vérifications
 on:
   push:
-    branches: [main]
+    branches: [main, telephone]
   pull_request:
+concurrency:
+  group: verifications-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verifier:
+    name: Types, tests unitaires et builds
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,3 +18,69 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+
+  telephones:
+    name: Téléphone ${{ matrix.projet }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - projet: android
+            navigateur: chromium
+          - projet: iphone
+            navigateur: webkit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Navigateur ${{ matrix.navigateur }}
+        run: npx playwright install --with-deps ${{ matrix.navigateur }}
+      - run: npm run build:telephone
+      - name: Diagnostic du rechargement (${{ matrix.projet }}, n'échoue jamais)
+        continue-on-error: true
+        run: DIAGNOSTIC=1 npx playwright test e2e/diagnostic --project=${{ matrix.projet }} --retries=0 --reporter=list
+      - name: Parcours, boutons et mise en page (${{ matrix.projet }})
+        run: npx playwright test --project=${{ matrix.projet }}
+      - name: Rapport des tests
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-${{ matrix.projet }}
+          path: |
+            e2e/rapport/
+            e2e/resultats/
+          retention-days: 14
+
+  # La version publiée (Cloudflare Pages, branche « publication ») n'avance que si tout est vert sur « telephone ».
+  publier:
+    name: Publier la version téléphone
+    needs: [verifier, telephones]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/telephone'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publication
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Avancer la branche publication jusqu'au commit vérifié
+        run: |
+          set -e
+          if git ls-remote --exit-code --heads origin publication >/dev/null; then
+            git fetch origin publication
+            # Une vérification plus ancienne qui finit après une plus récente ne doit jamais faire reculer la publication.
+            if ! git merge-base --is-ancestor origin/publication "$GITHUB_SHA"; then
+              echo "publication contient déjà un commit plus récent ou divergent : rien à faire."
+              exit 0
+            fi
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/publication"
+          echo "Publié : $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

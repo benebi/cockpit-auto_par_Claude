@@ -30,7 +30,7 @@ describe('application installable', () => {
     expect(relais).toBeLessThan(sw.indexOf('caches.open(CACHE).then((c) => c.put'));
     const fonction = sw.slice(sw.indexOf('async function relayer'), sw.indexOf('// Clic sur une notification'));
     expect(fonction).not.toMatch(/caches/);
-    expect(fonction).toContain("'Cache-Control': 'no-store'");
+    expect(fonction).toContain("h.set('Cache-Control', 'no-store')");
   });
 
   it('version téléphone : le moteur OCR et le modèle sont servis avec l’application, sans CDN', () => {

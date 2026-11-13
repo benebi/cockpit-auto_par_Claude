@@ -16,6 +16,9 @@ export interface ReglesContravention {
   lienSource?: string;
   paiement: string;
   contestation: string;
+  lienContestation?: string;
+  /** Payer vaut reconnaissance de l'infraction. */
+  avertissementPaiement?: string;
 }
 
 export type SuiteContravention = 'payee' | 'contestee' | 'conducteur_designe';
@@ -38,8 +41,11 @@ export interface VueContravention {
   limites: { minoree: string | null; minoreeTelepaiement: string | null; forfaitaire: string; forfaitaireTelepaiement: string; contestation: string } | null;
   /** Suite indiquée ; centimesPayes = montant déclaré par l'utilisateur (jamais déduit de l'avis). */
   suite: { type: SuiteContravention; le: string | null; lotId: string; centimesPayes: number | null } | null;
-  /** Montant applicable aujourd'hui selon les délais, sans tenir compte d'un paiement en ligne. */
-  etape: 'minoree' | 'forfaitaire' | 'majoree_possible' | 'inconnue' | 'traitee';
+  /**
+   * Montant applicable aujourd'hui selon les délais. « …_en_ligne » : le délai du paiement par courrier ou au guichet est passé,
+   * mais le même montant reste payable en ligne (télépaiement) jusqu'à la date prolongée.
+   */
+  etape: 'minoree' | 'minoree_en_ligne' | 'forfaitaire' | 'forfaitaire_en_ligne' | 'majoree_possible' | 'inconnue' | 'traitee';
   prochaineLimite: { date: string; libelle: string; joursRestants: number } | null;
 }
 
@@ -84,15 +90,22 @@ export function vueContraventions(etat: Etat, vehiculeId: string, aujourdhui: st
       let prochaineLimite: VueContravention['prochaineLimite'] = null;
       if (suite) etape = 'traitee';
       else if (limites) {
+        // La majoration ne s'applique qu'au-delà du délai du paiement en ligne (30 jours pour la minorée, 60 pour la forfaitaire).
         if (limites.minoree && aujourdhui <= limites.minoree) {
           etape = 'minoree';
           prochaineLimite = { date: limites.minoree, libelle: 'Fin du tarif minoré', joursRestants: jours(aujourdhui, limites.minoree) };
+        } else if (limites.minoreeTelepaiement && aujourdhui <= limites.minoreeTelepaiement) {
+          etape = 'minoree_en_ligne';
+          prochaineLimite = { date: limites.minoreeTelepaiement, libelle: 'Fin du tarif minoré en paiement en ligne', joursRestants: jours(aujourdhui, limites.minoreeTelepaiement) };
         } else if (aujourdhui <= limites.forfaitaire) {
           etape = 'forfaitaire';
           prochaineLimite = { date: limites.forfaitaire, libelle: "Fin du délai de paiement de l'amende forfaitaire", joursRestants: jours(aujourdhui, limites.forfaitaire) };
+        } else if (aujourdhui <= limites.forfaitaireTelepaiement) {
+          etape = 'forfaitaire_en_ligne';
+          prochaineLimite = { date: limites.forfaitaireTelepaiement, libelle: "Fin du délai de paiement en ligne de l'amende forfaitaire", joursRestants: jours(aujourdhui, limites.forfaitaireTelepaiement) };
         } else {
           etape = 'majoree_possible';
-          prochaineLimite = { date: limites.forfaitaire, libelle: "Délai de paiement de l'amende forfaitaire dépassé", joursRestants: jours(aujourdhui, limites.forfaitaire) };
+          prochaineLimite = { date: limites.forfaitaireTelepaiement, libelle: "Délai de paiement de l'amende forfaitaire dépassé", joursRestants: jours(aujourdhui, limites.forfaitaireTelepaiement) };
         }
       }
       const numero = de('contravention.numero');

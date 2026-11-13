@@ -8,18 +8,20 @@ import { vueCarnet } from '../core/carnet.js';
 import { carnetHtml } from '../carnet.js';
 import { bilanHtml } from '../bilanHtml.js';
 import { DUREES_PARTAGE, Partages, partageHtml, partageIndisponibleHtml, SECTIONS_PARTAGE, type SectionPartage } from '../partage.js';
-import { base64, sha256Hex } from '../plateforme/empreinte.js';
-import { extension, type Depot } from '../plateforme/depot.js';
+import { base64, sha256Hex, sha256HexAsync } from '../plateforme/empreinte.js';
+import { DepotMemoire, ecrireJson, extension, lireJson, type Depot } from '../plateforme/depot.js';
+import { entreeValide, JournalMemoire } from '../core/journal.js';
 import type { Journal } from '../core/journal.js';
 import { CATALOGUE, definition } from '../core/catalogue.js';
 import { Cockpit, type ResultatImport } from '../core/cockpit.js';
 import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } from '../core/etat.js';
-import type { Assertion, TypeDocument, Valeur } from '../core/types.js';
+import type { Assertion, DocumentRecu, TypeDocument, Valeur } from '../core/types.js';
 
 /** Types qu'on peut choisir pour un document non reconnu. */
 export const TYPES_RECLASSABLES = ['carte_grise', 'facture', 'devis', 'pv_ct', 'attestation_assurance', 'avis_contravention', 'avis_fps', 'ticket_energie', 'inconnu'] as const;
 import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
-import { caviarderDocument } from '../caviardage.js';
+import { caviarderDocument, imageCaviardee, imagesDuDocument, masquer, plagesSensibles, texteCaviarde, valeursIdentite } from '../caviardage.js';
+import { ecrirePng, type ImageRgba } from '../plateforme/png.js';
 import { controlerDossier } from '../core/coherence.js';
 import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
@@ -35,7 +37,7 @@ import { vuePossession } from '../core/possession.js';
 import { rechercher } from '../core/recherche.js';
 import { exporterZip, type ModeExport } from '../export.js';
 import { Instantanes } from '../instantanes.js';
-import { creerSauvegarde, restaurerSauvegarde, SauvegardeInvalide } from '../sauvegarde.js';
+import { creerSauvegarde, ecrireSauvegarde, EXT_COFFRE, lireSauvegardeAsync, NOM_COFFRE, SauvegardeInvalide, type SauvegardeLue } from '../sauvegarde.js';
 import { FormatNonPrisEnCharge, lireOctets, lirePagesImages, type Lecteur } from '../extraction/lecture.js';
 import { masquerVin } from '../extraction/outils.js';
 import { normaliserSaisiePlaque } from '../extraction/reperage.js';
@@ -53,7 +55,21 @@ export interface Ports {
   horloge?: () => Date;
   /** Octets bruts du stockage du journal, pour vérifier qu'un texte effacé n'y subsiste pas. */
   octetsStockage?: () => Uint8Array[];
+  /**
+   * Exécute un travail après la réponse (instantané automatique). Par défaut, une tâche différée :
+   * la réponse d'une écriture n'attend jamais la copie complète de l'espace.
+   */
+  differer?: (travail: () => void) => void;
+  /**
+   * Décodage d'image natif de la plateforme (navigateur : createImageBitmap), réduit à `coteMax` :
+   * l'aperçu caviardé ne décode plus le JPEG en JS. `echelle` = taille obtenue / taille d'origine.
+   */
+  decoderImage?: (octets: Uint8Array, coteMax: number) => Promise<{ image: ImageRgba; echelle: number } | null>;
 }
+
+/** Fichier (dans `donnees`) qui dit quelles entrées du journal viennent de la démonstration. */
+const FICHIER_DEMO = 'demo.json';
+const differerParDefaut = (travail: () => void) => { setTimeout(travail, 0); };
 
 /**
  * Façade applicative, identique sur l'ordinateur et sur le téléphone : elle relie le noyau, le coffre
@@ -70,12 +86,19 @@ export class ApplicationCommune {
   /** « fichier » : les octets bruts de la base sont fouillés ; « enregistrements » : seulement ce que l'application relit (navigateur). */
   readonly porteeVerification: 'fichier' | 'enregistrements';
   private pack = chargerPack();
+  readonly differer: (travail: () => void) => void;
+  private readonly decoderImage: Ports['decoderImage'];
+  private readonly donnees: Depot;
+  private readonly cacheCaviarde = new Map<string, ApercuCaviarde>();
   private definitionsDemarches = chargerDemarches();
 
   constructor(ports: Ports) {
     const horloge = ports.horloge ?? (() => new Date());
     this.journal = ports.journal;
     this.coffre = ports.coffre;
+    this.donnees = ports.donnees;
+    this.differer = ports.differer ?? differerParDefaut;
+    this.decoderImage = ports.decoderImage;
     this.lecteur = ports.lecteur;
     this.octetsStockage = ports.octetsStockage ?? (() => [new TextEncoder().encode(JSON.stringify(this.journal.toutes()))]);
     this.porteeVerification = ports.octetsStockage ? 'fichier' : 'enregistrements';
@@ -88,16 +111,18 @@ export class ApplicationCommune {
     this.journal.fermer?.();
   }
 
-  private ranger(octets: Uint8Array, nom: string) {
-    const dest = `${sha256Hex(octets)}${extension(nom)}`;
+  /** Range un original dans le coffre, nommé par son empreinte et une extension admise (jamais exécutable). */
+  private ranger(octets: Uint8Array, nom: string, empreinte = sha256Hex(octets)) {
+    const ext = extension(nom);
+    const dest = `${empreinte}${(EXT_COFFRE as readonly string[]).includes(ext) ? ext : ''}`;
     if (!this.coffre.lire(dest)) this.coffre.ecrire(dest, octets);
   }
 
-  /** Import d'un fichier depuis l'interface (PDF texte, photo, TXT, CSV). */
-  async importer(nom: string, octets: Uint8Array, vehiculeSuggere?: string): Promise<ResultatImport> {
-    const lu = await lireOctets(nom, octets, this.lecteur);
-    const r = this.cockpit.importerDocument({ nom, typeMime: lu.typeMime, octets, pages: lu.pages, methode: lu.methode, ...(vehiculeSuggere ? { vehiculeSuggere } : {}), ...(lu.mots ? { mots: lu.mots } : {}), ...(lu.confianceOcr !== undefined ? { confianceOcr: lu.confianceOcr } : {}) });
-    if (!r.doublon) this.ranger(octets, nom);
+  /** Import d'un fichier depuis l'interface (PDF texte, photo, TXT, CSV). `redressee` : photo déjà recadrée par l'interface. */
+  async importer(nom: string, octets: Uint8Array, vehiculeSuggere?: string, options: { redressee?: boolean } = {}): Promise<ResultatImport> {
+    const [lu, empreinte] = await Promise.all([lireOctets(nom, octets, this.lecteur, options), sha256HexAsync(octets)]);
+    const r = this.cockpit.importerDocument({ nom, typeMime: lu.typeMime, octets, empreinte, pages: lu.pages, methode: lu.methode, ...(vehiculeSuggere ? { vehiculeSuggere } : {}), ...(lu.mots ? { mots: lu.mots } : {}), ...(lu.confianceOcr !== undefined ? { confianceOcr: lu.confianceOcr } : {}) });
+    if (!r.doublon) this.ranger(octets, nom, empreinte);
     return r;
   }
 
@@ -105,9 +130,10 @@ export class ApplicationCommune {
   async importerPages(nom: string, original: Uint8Array | null, images: Uint8Array[]): Promise<ResultatImport> {
     const lu = await lirePagesImages(images, this.lecteur);
     const octets = original ?? concatener(images);
-    const r = this.cockpit.importerDocument({ nom, typeMime: original ? 'application/pdf' : 'image/*', octets, pages: lu.pages, methode: 'ocr', mots: lu.mots, confianceOcr: lu.confianceOcr });
+    const empreinte = await sha256HexAsync(octets);
+    const r = this.cockpit.importerDocument({ nom, typeMime: original ? 'application/pdf' : 'image/*', octets, empreinte, pages: lu.pages, methode: 'ocr', mots: lu.mots, confianceOcr: lu.confianceOcr });
     if (!r.doublon) {
-      if (original) this.ranger(original, nom);
+      if (original) this.ranger(original, nom.toLowerCase().endsWith('.pdf') ? nom : `${nom}.pdf`, empreinte);
       // Les pages rendues sont gardées pour afficher les preuves surlignées.
       const doc = this.cockpit.etat().documents.get(r.documentId);
       images.forEach((img, i) => doc && this.coffre.ecrire(`${doc.empreinte}.page${i + 1}.png`, img));
@@ -117,6 +143,7 @@ export class ApplicationCommune {
 
   vehicules() {
     const etat = this.cockpit.etat();
+    const demo = this.vehiculesDemo();
     return [...etat.vehicules.values()].map((v) => {
       const id = identite(etat, v.id, true);
       const vin = id['vehicule.vin']?.valeur;
@@ -130,8 +157,52 @@ export class ApplicationCommune {
         energie: id['vehicule.energie']?.valeur ?? null,
         premiereImmatriculation: id['vehicule.date_premiere_immatriculation']?.valeur ?? null,
         usage: usageDe(etat, v.id),
+        demo: demo.has(v.id),
       };
     });
+  }
+
+  /** Note que tout le journal actuel vient de la démonstration (appelé juste après son chargement). */
+  marquerDemo() {
+    ecrireJson(this.donnees, FICHIER_DEMO, { jusquA: this.journal.toutes().length });
+  }
+
+  /**
+   * Dernière entrée du journal chargée par la démonstration, ou 0. Déduit des données, jamais d'un drapeau à part :
+   * une démo chargée avant ce marquage est reconnue à ses documents fictifs, écrits d'un seul coup au début du journal.
+   */
+  private finDemo(): number {
+    const marque = lireJson<{ jusquA?: unknown }>(this.donnees, FICHIER_DEMO);
+    const entrees = this.journal.toutes();
+    if (marque && typeof marque.jusquA === 'number') return Math.min(marque.jusquA, entrees.length);
+    const premiere = entrees[0];
+    if (premiere?.type !== 'document' || premiere.document.nomOriginal !== 'carte-grise-308.txt' || !premiere.document.pages.join('').includes('document fictif de démonstration')) return 0;
+    const t0 = Date.parse(premiere.le);
+    let n = 0;
+    while (n < entrees.length && Math.abs(Date.parse(entrees[n]!.le) - t0) < 10_000) n++;
+    return n;
+  }
+
+  /** Véhicules créés par la démonstration et toujours présents. */
+  private vehiculesDemo(): Set<string> {
+    const fin = this.finDemo();
+    if (!fin) return new Set();
+    return new Set(this.journal.toutes().slice(0, fin).flatMap((e) => (e.type === 'vehicule_cree' ? [e.vehiculeId] : [])));
+  }
+
+  /**
+   * Ce que contient l'espace côté démonstration : `presente` (des voitures de démo existent encore) et `seule`
+   * (rien d'autre : aucun véhicule ni document ajouté depuis). « Quitter la démo » ne vide l'espace que si `seule`.
+   */
+  etatDemo(): { presente: boolean; seule: boolean; vehicules: string[]; vehiculesPerso: number; documentsPerso: number } {
+    const fin = this.finDemo();
+    const etat = this.cockpit.etat();
+    const demo = this.vehiculesDemo();
+    const vivants = [...etat.vehicules.keys()];
+    const vehicules = vivants.filter((v) => demo.has(v));
+    const vehiculesPerso = vivants.length - vehicules.length;
+    const documentsPerso = this.journal.toutes().slice(fin).filter((e) => e.type === 'document' && !etat.documents.get(e.document.id)?.efface).length;
+    return { presente: vehicules.length > 0, seule: vehicules.length > 0 && vehiculesPerso === 0 && documentsPerso === 0, vehicules, vehiculesPerso, documentsPerso };
   }
 
   tableauDeBord(vehiculeId: string) {
@@ -628,18 +699,57 @@ export class ApplicationCommune {
   }
 
   /** Aperçu de ce qu'un acheteur recevrait dans le dossier vendeur. */
-  documentCaviarde(documentId: string) {
+  async documentCaviarde(documentId: string): Promise<ApercuCaviarde | null> {
     const etat = this.cockpit.etat();
     const d = etat.documents.get(documentId);
     if (!d) return null;
+    // Même document, même journal : même aperçu (l'image est coûteuse à produire).
+    const cle = `${documentId}|${this.journal.toutes().length}`;
+    const connu = this.cacheCaviarde.get(cle);
+    if (connu) return connu;
+    const r = await this.calculerCaviarde(etat, d);
+    this.cacheCaviarde.clear();
+    this.cacheCaviarde.set(cle, r);
+    return r;
+  }
+
+  private async calculerCaviarde(etat: ReturnType<Cockpit['etat']>, d: DocumentRecu): Promise<ApercuCaviarde> {
     if (d.type === 'carte_grise' || d.type === 'attestation_assurance' || d.type === 'avis_contravention' || d.type === 'texte_libre') {
       const raison = d.type === 'carte_grise' ? "La carte grise n'est jamais incluse dans le dossier vendeur." : d.type === 'attestation_assurance' ? "L'attestation d'assurance est personnelle : elle n'est pas incluse dans le dossier vendeur." : d.type === 'avis_contravention' ? "Un avis de contravention est personnel : il n'est pas inclus dans le dossier vendeur." : 'Vos notes personnelles ne sont pas incluses dans le dossier vendeur.';
       return { exclu: true, raison, pages: [] };
     }
     return {
       exclu: false, raison: null,
-      pages: caviarderDocument(etat, this.coffre, d).map((p) => ({ page: p.page, texte: p.texte, nbMasques: p.nbMasques, image: p.image ? `data:image/png;base64,${base64(p.image)}` : null })),
+      pages: (await this.pagesApercu(etat, d)).map((p) => ({ page: p.page, texte: p.texte, nbMasques: p.nbMasques, image: p.image ? `data:image/png;base64,${base64(p.image)}` : null })),
     };
+  }
+
+  /**
+   * Pages de l'aperçu caviardé : image réduite (1 400 px au plus), décodée par la plateforme quand elle le peut,
+   * bien plus rapide à produire qu'en pleine résolution. L'export du dossier vendeur garde la pleine résolution.
+   */
+  private async pagesApercu(etat: ReturnType<Cockpit['etat']>, d: DocumentRecu) {
+    const COTE = 1400;
+    if (!this.decoderImage) return caviarderDocument(etat, this.coffre, d, { coteMax: COTE });
+    const connues = valeursIdentite(etat, d.id);
+    const images = imagesDuDocument(this.coffre, d);
+    const pages = [];
+    for (const [i, texte] of d.pages.entries()) {
+      const plages = plagesSensibles(texte, connues);
+      const fichier = images[i];
+      const mots = d.mots?.[i];
+      const octets = fichier && mots ? this.coffre.lire(fichier) : null;
+      let image: Uint8Array | null = null;
+      if (octets && mots) {
+        const decode = await this.decoderImage(octets, COTE).catch(() => null);
+        if (decode) {
+          masquer(decode.image, mots, plages, decode.echelle);
+          image = ecrirePng(decode.image, 1);
+        } else image = imageCaviardee(octets, mots, plages, { coteMax: COTE });
+      }
+      pages.push({ page: i + 1, image, texte: texteCaviarde(texte, plages), nbMasques: plages.length });
+    }
+    return pages;
   }
 
   document(documentId: string) {
@@ -722,9 +832,9 @@ export class ApplicationCommune {
     };
   }
 
+  /** Original ou page rendue, seulement sous un nom admis (empreinte et extension non exécutable). */
   fichierCoffre(nom: string): Uint8Array | null {
-    if (!/^[a-f0-9]{64}(\.page\d+\.png|\.[a-z0-9]{1,5})?$/.test(nom)) return null;
-    return this.coffre.lire(nom);
+    return NOM_COFFRE.test(nom) ? this.coffre.lire(nom) : null;
   }
 
   attente(vehiculeId?: string) {
@@ -802,14 +912,48 @@ export class ApplicationCommune {
     return creerSauvegarde(this.journal, this.coffre, this.cockpit.aujourdhui());
   }
 
-  /** Restaure une sauvegarde complète, seulement dans un espace vide. */
-  restaurer(zip: Uint8Array) {
+  /**
+   * Restaure une sauvegarde complète, seulement dans un espace vide. Rien n'est écrit tant que la sauvegarde
+   * n'est pas vérifiée (empreintes, noms, forme du journal) et qu'elle ne s'affiche pas sans erreur dans un espace d'essai.
+   */
+  async restaurer(zip: Uint8Array) {
     try {
-      return restaurerSauvegarde(this.journal, this.coffre, zip);
+      if (!this.estVide()) throw new SauvegardeInvalide("La restauration ne se fait que dans un espace vide, pour ne rien écraser.");
+      const lue = await lireSauvegardeAsync(zip);
+      this.essayer(lue);
+      if (!this.estVide()) throw new SauvegardeInvalide("La restauration ne se fait que dans un espace vide, pour ne rien écraser.");
+      return ecrireSauvegarde(this.journal, this.coffre, lue);
     } catch (e) {
       if (e instanceof SauvegardeInvalide) throw new ErreurUtilisateur(e.message);
       throw e;
     }
+  }
+
+  /** Rejoue une sauvegarde lue dans un espace en mémoire et calcule les écrans principaux : une erreur la fait refuser. */
+  private essayer(lue: SauvegardeLue) {
+    const essai = new ApplicationCommune({
+      journal: new JournalMemoire(), coffre: new DepotMemoire(), donnees: new DepotMemoire(), instantanes: new DepotMemoire(),
+      lecteur: this.lecteur, horloge: () => new Date(`${this.cockpit.aujourdhui()}T12:00:00Z`), differer: () => {},
+    });
+    try {
+      essai.journal.restaurer(lue.entrees);
+      essai.controlerLisible();
+    } catch (e) {
+      throw new SauvegardeInvalide(`Journal incohérent : la sauvegarde est refusée (${(e as Error).message.slice(0, 200)}).`);
+    }
+  }
+
+  /**
+   * Vérifie que l'espace se relit : forme du journal, projection, et les écrans que l'on ouvre en premier.
+   * Lève une erreur sinon (mode secours du téléphone, essai avant une restauration).
+   */
+  controlerLisible() {
+    this.journal.toutes().forEach((e, i) => { if (e.seq !== i + 1 || !entreeValide(e)) throw new Error(`Entrée ${i + 1} malformée.`); });
+    this.cockpit.etat();
+    this.vehicules();
+    this.garage();
+    this.attente();
+    this.journalVue();
   }
 
   estVide() {
@@ -826,6 +970,9 @@ export class ApplicationCommune {
 }
 
 export class ErreurUtilisateur extends Error {}
+
+/** Aperçu de ce qu'un acheteur recevrait : document exclu, ou pages caviardées (texte et image PNG en data: URL). */
+export interface ApercuCaviarde { exclu: boolean; raison: string | null; pages: { page: number; texte: string; nbMasques: number; image: string | null }[] }
 
 function concatener(parts: Uint8Array[]): Uint8Array {
   const r = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));

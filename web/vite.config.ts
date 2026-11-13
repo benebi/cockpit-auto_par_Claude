@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -34,11 +35,39 @@ function fichiersOcr(): Plugin {
   };
 }
 
+/**
+ * Version téléphone : le service worker reçoit la liste exacte des fichiers de l'interface (précache, pour
+ * fonctionner hors ligne dès la première visite) et un numéro de version. Son contenu change donc à chaque
+ * construction : le navigateur installe la nouvelle version et purge l'ancien cache, sans jamais servir
+ * un mélange de deux versions.
+ */
+function precache(): Plugin {
+  let fichiers: string[] = [];
+  let sortie = '';
+  return {
+    name: 'cockpit-precache',
+    apply: 'build',
+    configResolved(c) { sortie = path.resolve(c.root, c.build.outDir); },
+    generateBundle(_, bundle) {
+      fichiers = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.endsWith('.html') && (f.startsWith('assets/') || f.startsWith('ocr/'))).map((f) => `/${f}`);
+    },
+    closeBundle() {
+      const sw = path.join(sortie, 'sw.js');
+      const liste = ['/', '/manifest.webmanifest', '/icone.svg', '/icone-192.png', '/apple-touch-icon.png', ...fichiers.sort()];
+      const version = createHash('sha256').update(liste.join('\n')).digest('hex').slice(0, 12);
+      const source = readFileSync(sw, 'utf8');
+      const remplace = source.replace("const VERSION = 'dev';", `const VERSION = '${version}';`).replace('const PRECACHE_LOCAL = [];', `const PRECACHE_LOCAL = ${JSON.stringify(liste)};`);
+      if (remplace === source) throw new Error('sw.js : marqueurs VERSION et PRECACHE_LOCAL introuvables');
+      writeFileSync(sw, remplace);
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const telephone = mode === 'telephone';
   return {
     root: __dirname,
-    plugins: [react(), ...(telephone ? [fichiersOcr()] : [])],
+    plugins: [react(), ...(telephone ? [fichiersOcr(), precache()] : [])],
     define: { 'import.meta.env.VITE_LOCAL': JSON.stringify(telephone ? '1' : '') },
     build: { outDir: telephone ? 'dist-telephone' : 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
     server: telephone ? { port: 5174 } : { port: 5173, proxy: { '/api': 'http://localhost:4317' } },

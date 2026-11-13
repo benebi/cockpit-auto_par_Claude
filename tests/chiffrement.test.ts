@@ -41,7 +41,7 @@ describe('sauvegarde protégée par mot de passe', () => {
     const clair = await dechiffrerSauvegarde(chiffre, 'Clé-du-garage 2026');
     expect(Buffer.from(clair).equals(Buffer.from(zip))).toBe(true);
     const cible = nouveau();
-    cible.restaurer(clair);
+    await cible.restaurer(clair);
     expect(cible.garage()).toEqual(source.garage());
   });
 
@@ -76,8 +76,8 @@ describe('sauvegarde protégée par mot de passe', () => {
     await expect(chiffrerSauvegarde(zip, '1234567')).rejects.toBeInstanceOf(ChiffrementInvalide);
   });
 
-  it('une sauvegarde protégée envoyée telle quelle à la restauration donne un message clair', () => {
-    expect(() => nouveau().restaurer(chiffre)).toThrow(/protégée par un mot de passe/);
+  it('une sauvegarde protégée envoyée telle quelle à la restauration donne un message clair', async () => {
+    await expect(nouveau().restaurer(chiffre)).rejects.toThrow(/protégée par un mot de passe/);
   });
 
   it('utilise 600 000 itérations par défaut', async () => {

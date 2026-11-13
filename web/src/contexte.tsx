@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 
 export type TypeToast = 'info' | 'ok' | 'attention' | 'danger';
 interface Toast {
@@ -21,29 +22,65 @@ interface Contexte {
 
 const Ctx = createContext<Contexte | null>(null);
 
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+/** Les dates ISO (2026-11-12) écrites par le moteur deviennent « 12 nov. 2026 » dans ce qui est affiché. */
+export const datesEnClair = (t: string) =>
+  t.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (x, a: string, m: string, j: string) => (MOIS[Number(m) - 1] ? `${Number(j)} ${MOIS[Number(m) - 1]} ${a}` : x));
+
+/**
+ * Durée d'affichage : un toast avec action (« Annuler », « Rétablir ») laisse le temps d'agir, une erreur reste un peu
+ * plus longtemps qu'une information. Tous se ferment au doigt ; survol ou focus mettent le compte à rebours en pause
+ * (WCAG 2.2.1). Une erreur n'est pas permanente : posée en bas de l'écran, elle cacherait le contenu jusqu'à ce qu'on la ferme.
+ */
+const duree = (t: Toast) => (t.action ? 15000 : t.type === 'danger' ? 8000 : 6000);
+
+function ToastVue({ t, retirer }: { t: Toast; retirer: (id: number) => void }) {
+  const minuteur = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lancer = useCallback(() => {
+    clearTimeout(minuteur.current);
+    minuteur.current = setTimeout(() => retirer(t.id), duree(t));
+  }, [t, retirer]);
+  const pause = () => clearTimeout(minuteur.current);
+  useEffect(() => { lancer(); return () => clearTimeout(minuteur.current); }, [lancer]);
+  return (
+    <div className={`toast ${t.type}`} onPointerEnter={pause} onPointerLeave={lancer} onFocus={pause} onBlur={lancer}>
+      <div className="toast-ligne">
+        <strong className="toast-titre">{datesEnClair(t.titre)}</strong>
+        {t.action && <button className="bouton petit" onClick={() => { t.action!.faire(); retirer(t.id); }}>{t.action.libelle}</button>}
+        <button className="bouton discret fermer-toast" onClick={() => retirer(t.id)} aria-label="Fermer la notification"><X size={16} aria-hidden="true" /></button>
+      </div>
+      {t.texte && <div className="second petit" style={{ marginTop: 4 }}>{datesEnClair(t.texte)}</div>}
+    </div>
+  );
+}
+
 export function FournisseurApp({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [document, setDocument] = useState<{ id: string; assertionId?: string } | null>(null);
   const rafraichir = useCallback(() => setVersion((v) => v + 1), []);
+  const retirer = useCallback((id: number) => setToasts((l) => l.filter((x) => x.id !== id)), []);
   const notifier = useCallback((t: Omit<Toast, 'id'>) => {
     const id = Date.now() + Math.random();
     setToasts((l) => [...l.slice(-3), { ...t, id }]);
-    setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), t.action ? 9000 : 5000);
   }, []);
+  // Messages venus hors de React (téléchargements préparés dans la page, voir telechargement.ts).
+  useEffect(() => {
+    const surMessage = (e: Event) => notifier((e as CustomEvent<Omit<Toast, 'id'>>).detail);
+    window.addEventListener('cockpit:notifier', surMessage);
+    return () => window.removeEventListener('cockpit:notifier', surMessage);
+  }, [notifier]);
   return (
     <Ctx.Provider value={{ version, rafraichir, notifier, document, ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }), fermerDocument: () => setDocument(null) }}>
       {children}
-      <div className="toasts" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.type}`}>
-            <div className="ligne-espacee">
-              <strong>{t.titre}</strong>
-              {t.action && <button className="bouton petit" onClick={() => { t.action!.faire(); setToasts((l) => l.filter((x) => x.id !== t.id)); }}>{t.action.libelle}</button>}
-            </div>
-            {t.texte && <div className="second petit" style={{ marginTop: 4 }}>{t.texte}</div>}
-          </div>
-        ))}
+      {/* Deux zones toujours présentes : les erreurs sont annoncées tout de suite (role=alert), le reste poliment. */}
+      <div className="toasts">
+        <div className="toasts-zone" aria-live="polite">
+          {toasts.filter((t) => t.type !== 'danger').map((t) => <ToastVue key={t.id} t={t} retirer={retirer} />)}
+        </div>
+        <div className="toasts-zone" role="alert">
+          {toasts.filter((t) => t.type === 'danger').map((t) => <ToastVue key={t.id} t={t} retirer={retirer} />)}
+        </div>
       </div>
     </Ctx.Provider>
   );

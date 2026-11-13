@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Camera, Download, FileUp, Loader2, LogOut, PenLine, Trash2, X, Images } from 'lucide-react';
-import { api, APPAREIL, texteRapportCourt } from '../api';
+import { api, APPAREIL, texteRapportCourt, type EtatDemo } from '../api';
 import { useApp } from '../contexte';
 import { useDialogue } from './communs';
 
@@ -103,28 +103,64 @@ export function FeuilleSuppression({ vehicule, fermer, apres }: { vehicule: { id
   );
 }
 
-/** Quitter la démonstration : efface tout et revient à l'accueil pour commencer avec sa propre voiture. */
-export function FeuilleQuitterDemo({ fermer }: { fermer: () => void }) {
-  const { notifier } = useApp();
+/**
+ * Quitter la démonstration. Si l'espace ne contient que la démo, tout est effacé et l'on revient à l'accueil.
+ * S'il contient aussi des données à vous, rien de vous n'est effacé : seules les voitures de démo sont retirées,
+ * après une sauvegarde proposée et une confirmation explicite.
+ */
+export function FeuilleQuitterDemo({ fermer, demo }: { fermer: () => void; demo: EtatDemo | null }) {
+  const { notifier, rafraichir } = useApp();
   const [enCours, setEnCours] = useState(false);
+  const [compris, setCompris] = useState(false);
+  const seule = demo?.seule === true;
   const quitter = async () => {
     setEnCours(true);
     try {
-      await api.toutEffacer();
-      window.location.hash = '';
-      window.location.reload();
+      const fait = await api.quitterDemo();
+      if (fait === 'tout') {
+        window.location.hash = '';
+        window.location.reload();
+        return;
+      }
+      notifier({ type: 'ok', titre: 'Voitures de démo retirées', texte: 'Vos propres véhicules et documents sont gardés.' });
+      fermer();
+      window.location.hash = '/garage';
+      rafraichir();
     } catch (err) {
       notifier({ type: 'danger', titre: 'Effacement impossible', texte: (err as Error).message });
       setEnCours(false);
     }
   };
+  if (seule) {
+    return (
+      <Feuille titre="Quitter la démo ?" fermer={fermer}>
+        <p className="second feuille-aide">Les voitures fictives et leurs documents sont effacés. Vous revenez à l’accueil pour ajouter votre propre voiture.</p>
+        <button className="bouton primaire feuille-bouton" onClick={() => void quitter()} disabled={enCours}>
+          {enCours ? <Loader2 size={16} className="tourne" /> : <LogOut size={16} />} Quitter la démo et commencer
+        </button>
+        <button className="bouton feuille-bouton" onClick={fermer}>Rester dans la démo</button>
+      </Feuille>
+    );
+  }
+  const perso = [
+    demo?.vehiculesPerso ? `${demo.vehiculesPerso} véhicule${demo.vehiculesPerso > 1 ? 's' : ''}` : '',
+    demo?.documentsPerso ? `${demo.documentsPerso} document${demo.documentsPerso > 1 ? 's' : ''} ou note${demo.documentsPerso > 1 ? 's' : ''}` : '',
+  ].filter(Boolean).join(' et ');
   return (
-    <Feuille titre="Quitter la démo ?" fermer={fermer}>
-      <p className="second feuille-aide">Tout est effacé : les voitures fictives et ce que vous avez ajouté pendant la démo. Vous revenez à l’accueil pour ajouter votre propre voiture.</p>
-      <button className="bouton primaire feuille-bouton" onClick={() => void quitter()} disabled={enCours}>
-        {enCours ? <Loader2 size={16} className="tourne" /> : <LogOut size={16} />} Quitter la démo et commencer
+    <Feuille titre="Retirer les voitures de démo ?" fermer={fermer}>
+      <p className="second feuille-aide">
+        Vous avez aussi ajouté des données à vous{perso ? ` (${perso})` : ''} : elles ne sont pas effacées. Seules les {demo?.vehicules.length ?? 0} voitures de démo
+        sont supprimées, avec ce qui leur est rattaché (y compris ce que vous y avez noté).
+      </p>
+      <a className="bouton feuille-bouton" href="/api/sauvegarde" download><Download size={16} /> Enregistrer d’abord une sauvegarde complète</a>
+      <label className="suite-doc-option petit" style={{ margin: '4px 0 8px' }}>
+        <input type="checkbox" checked={compris} onChange={(e) => setCompris(e.target.checked)} />
+        J’ai compris : les voitures de démo sont supprimées, mes autres véhicules et documents sont gardés.
+      </label>
+      <button className="bouton danger-plein feuille-bouton" onClick={() => void quitter()} disabled={enCours || !compris || !demo?.vehicules.length}>
+        {enCours ? <Loader2 size={16} className="tourne" /> : <Trash2 size={16} />} Retirer les voitures de démo
       </button>
-      <button className="bouton feuille-bouton" onClick={fermer}>Rester dans la démo</button>
+      <button className="bouton feuille-bouton" onClick={fermer}>Annuler</button>
     </Feuille>
   );
 }

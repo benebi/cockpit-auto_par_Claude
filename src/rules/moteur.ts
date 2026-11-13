@@ -4,7 +4,7 @@ import { composantsDe, vueEntretien, type RepereEntretien } from '../core/compos
 import type { DemarcheVue } from '../core/demarches.js';
 import { vuePneus, type ReglesPneus } from '../core/pneus.js';
 import { libelleMesureFrein, vueFreins, type ReglesFreins } from '../core/freins.js';
-import { chronologie, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
+import { chronologie, TITRES, vueCouts, vueDernierCt, vueKilometrage, type VueCouts, type VueKilometrage } from '../core/vues.js';
 
 /** Nature de l'information présentée : l'application l'affiche toujours. */
 export type NatureConseil = 'regle_officielle' | 'recommandation_constructeur' | 'conseil_preventif' | 'observation_utilisateur' | 'donnees';
@@ -33,6 +33,7 @@ import { vueStationnement, type ReglesStationnement } from '../core/stationnemen
 import { usageDe } from '../core/achat.js';
 import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
 import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
+import { ajouterMois, echeanceAnniversaire, pollutionUtilitaire, premierCt, profilCt, regimeCt, type ReglesCtPeriodique } from '../core/reglesCt.js';
 
 
 export interface Pack {
@@ -40,7 +41,7 @@ export interface Pack {
   version: string;
   pays: string;
   regles: {
-    ct_periodique: { premierCtAns: number; periodiciteAns: number; rappelJoursAvant: number; source: string };
+    ct_periodique: ReglesCtPeriodique & { sanction?: string };
     contre_visite: { delaiMois: number; source: string };
     defaillance_critique: { explication: string; source: string };
     fraicheur_kilometrage: { joursMax: number };
@@ -61,11 +62,6 @@ export function chargerPack(_id = 'fr'): Pack {
   return structuredClone(PACK_FR) as unknown as Pack;
 }
 
-const ajouterMois = (date: string, mois: number) => {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() + mois);
-  return d.toISOString().slice(0, 10);
-};
 const jours = (de: string, a: string) => Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
 const dateFr = (iso: string) => iso.split('-').reverse().join('/');
 
@@ -128,54 +124,98 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     });
   }
 
-  // Contrôle technique.
+  // Contrôle technique : règles selon le véhicule (voiture, utilitaire, deux-roues, collection), voir reglesCt.ts.
   const premiereImmat = id['vehicule.date_premiere_immatriculation']?.assertion;
   const datePremiere = premiereImmat?.valeur.type === 'date' ? premiereImmat.valeur.date : null;
-  if (ct) {
+  const profil = profilCt(id);
+  const regime = regimeCt(profil, R.ct_periodique);
+  const sanction = R.ct_periodique.sanction ?? '';
+  if (regime.dispense) {
+    // Collection d'avant 1960 : dispensé, aucune échéance ni action de contrôle technique.
+  } else if (ct) {
     const ouverts = ct.defauts.filter((d) => !d.clos && d.gravite !== 'mineure');
-    if (ct.resultat === 'defavorable_critique') {
-      alertes.push(`Défaillance critique au contrôle du ${dateFr(ct.date)}. ${R.defaillance_critique.explication}`);
+    const critique = ct.resultat === 'defavorable_critique';
+    if (critique) {
+      alertes.push(`Défaillance critique au contrôle du ${dateFr(ct.date)} : validité du contrôle limitée au ${dateFr(ct.date)}. ${R.defaillance_critique.explication}`);
+      echeances.push({ libelle: 'Validité du contrôle technique (défaillance critique)', date: ct.date, joursRestants: jours(aujourdhui, ct.date) });
     }
-    if (ct.resultat === 'defavorable_critique' || ct.resultat === 'defavorable_majeure') {
-      const limite = ct.dateLimiteContreVisite ?? ajouterMois(ct.date, R.contre_visite.delaiMois);
+    if (critique || ct.resultat === 'defavorable_majeure') {
+      // Le délai court toujours depuis le contrôle périodique, même après une contre-visite défavorable.
+      const limite = ct.dateLimiteContreVisite ?? ajouterMois(ct.dateControlePeriodique, R.contre_visite.delaiMois);
       const restants = jours(aujourdhui, limite);
-      echeances.push({ libelle: 'Contre-visite', date: limite, joursRestants: restants });
-      actions.push({
-        id: 'contre-visite',
-        titre: restants < 0 ? `Contre-visite non prouvée : échéance du ${dateFr(limite)} dépassée` : `Passer la contre-visite avant le ${dateFr(limite)}`,
-        pourquoi: `Contrôle du ${dateFr(ct.date)} défavorable. Défaillances à faire réparer : ${ouverts.map((d) => `${d.libelle} (${d.gravite})`).join(' ; ') || 'voir le procès-verbal'}.${ct.dateLimiteContreVisite ? '' : ` Date calculée : contrôle + ${R.contre_visite.delaiMois} mois.`}`,
-        fermeture: 'Un procès-verbal de contre-visite favorable.', gravite: ct.resultat === 'defavorable_critique' ? 'securite' : 'legal',
-        nature: 'regle_officielle', source: R.contre_visite.source, echeance: limite, joursRestants: restants, effort: 3,
-      });
-    }
-    const prochain = ajouterMois(ct.dateControlePeriodique, 12 * R.ct_periodique.periodiciteAns);
-    const restants = jours(aujourdhui, prochain);
-    echeances.push({ libelle: 'Prochain contrôle technique', date: prochain, joursRestants: restants });
-    if (restants <= R.ct_periodique.rappelJoursAvant) {
-      actions.push({
-        id: 'ct-periodique', titre: `Faire le contrôle technique avant le ${dateFr(prochain)}`,
-        pourquoi: `Dernier contrôle périodique connu le ${dateFr(ct.dateControlePeriodique)} ; périodicité de ${R.ct_periodique.periodiciteAns} ans.`,
-        fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
-        source: R.ct_periodique.source, echeance: prochain, joursRestants: restants, effort: 3,
-      });
+      const defaillances = ouverts.map((d) => `${d.libelle} (${d.gravite})`).join(' ; ') || 'voir le procès-verbal';
+      const calcul = ct.dateLimiteContreVisite ? '' : ` Date calculée : contrôle du ${dateFr(ct.dateControlePeriodique)} + ${R.contre_visite.delaiMois} mois.`;
+      const cvDefavorable = ct.estContreVisite ? ` La contre-visite du ${dateFr(ct.date)} est elle aussi défavorable : le délai reste compté depuis le contrôle initial.` : '';
+      if (restants < 0) {
+        echeances.push({ libelle: 'Validité du contrôle technique', date: limite, joursRestants: restants });
+        actions.push({
+          id: 'ct-complet',
+          titre: 'Délai de contre-visite dépassé : un nouveau contrôle technique complet est nécessaire',
+          pourquoi: `Contrôle du ${dateFr(ct.dateControlePeriodique)} défavorable, sans contre-visite favorable connue avant le ${dateFr(limite)}.${cvDefavorable} Le véhicule n'a plus de contrôle valide. ${sanction} Si une contre-visite favorable a eu lieu dans le délai, ajoutez son procès-verbal. Défaillances relevées : ${defaillances}.${calcul}`,
+          fermeture: 'Un procès-verbal de contre-visite favorable passée dans le délai, ou d’un nouveau contrôle technique complet.',
+          gravite: critique ? 'securite' : 'legal', nature: 'regle_officielle', source: R.contre_visite.source, echeance: limite, joursRestants: restants, effort: 3,
+        });
+      } else {
+        echeances.push({ libelle: 'Contre-visite', date: limite, joursRestants: restants });
+        actions.push({
+          id: 'contre-visite',
+          titre: `Passer la contre-visite au plus tard le ${dateFr(limite)}`,
+          pourquoi: `Contrôle du ${dateFr(ct.dateControlePeriodique)} défavorable : il n'est valable que jusqu'au ${dateFr(critique ? ct.date : limite)}.${cvDefavorable} Défaillances à faire réparer : ${defaillances}.${calcul} Après le ${dateFr(limite)}, un contrôle complet est à refaire.`,
+          fermeture: 'Un procès-verbal de contre-visite favorable.', gravite: critique ? 'securite' : 'legal',
+          nature: 'regle_officielle', source: R.contre_visite.source, echeance: limite, joursRestants: restants, effort: 3,
+        });
+      }
+    } else {
+      // Résultat favorable (ou non lu) : la date du procès-verbal fait foi, le calcul sert de contrôle.
+      const calcule = echeanceAnniversaire(ct.dateControlePeriodique, regime.periodiciteMois);
+      const prochain = ct.dateValidite ?? calcule;
+      if (ct.dateValidite && ct.dateValidite !== calcule) {
+        alertes.push(`Le procès-verbal indique un prochain contrôle avant le ${dateFr(ct.dateValidite)}, le calcul donne le ${dateFr(calcule)} : la date du procès-verbal est retenue, vérifiez-la.`);
+      }
+      const restants = jours(aujourdhui, prochain);
+      echeances.push({ libelle: 'Prochain contrôle technique', date: prochain, joursRestants: restants });
+      if (restants <= R.ct_periodique.rappelJoursAvant) {
+        actions.push({
+          id: 'ct-periodique', titre: `Faire le contrôle technique au plus tard le ${dateFr(prochain)}`,
+          pourquoi: `Dernier contrôle périodique connu le ${dateFr(ct.dateControlePeriodique)}. ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
+          fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
+          source: regime.source, echeance: prochain, joursRestants: restants, effort: 3,
+        });
+      }
+      // Utilitaire léger : contrôle pollution complémentaire un an après chaque contrôle.
+      const pollution = pollutionUtilitaire(profil, R.ct_periodique, ct.dateControlePeriodique);
+      if (pollution && pollution.fin < prochain) {
+        const r = jours(aujourdhui, pollution.fin);
+        echeances.push({ libelle: `Contrôle pollution complémentaire (à partir du ${dateFr(pollution.debut)})`, date: pollution.fin, joursRestants: r });
+        if (r <= R.ct_periodique.rappelJoursAvant) {
+          actions.push({
+            id: 'ct-pollution', titre: `Faire le contrôle pollution complémentaire entre le ${dateFr(pollution.debut)} et le ${dateFr(pollution.fin)}`,
+            pourquoi: `Utilitaire léger : un contrôle antipollution complémentaire est dû dans les 2 mois qui précèdent la fin d'un délai d'un an après le contrôle du ${dateFr(ct.dateControlePeriodique)}.`,
+            fermeture: 'Un procès-verbal de contrôle complémentaire.', gravite: 'legal', nature: 'regle_officielle',
+            source: pollution.source, echeance: pollution.fin, joursRestants: r, effort: 3,
+          });
+        }
+      }
     }
   } else if (datePremiere) {
-    const premier = ajouterMois(datePremiere, 12 * R.ct_periodique.premierCtAns);
+    const p = premierCt(profil, R.ct_periodique)!;
+    const premier = p.date;
     const restants = jours(aujourdhui, premier);
+    const transitoire = p.transitoire ? ' Calendrier de mise en place du contrôle des deux-roues : au plus tard 4 mois après la date anniversaire, et au plus tard le 31 décembre.' : '';
     if (restants < 0) {
       manques.push('Dernier procès-verbal de contrôle technique');
       actions.push({
         id: 'ajouter-pv-ct', titre: 'Ajouter le dernier procès-verbal de contrôle technique',
-        pourquoi: `Le véhicule a plus de ${R.ct_periodique.premierCtAns} ans (1re immatriculation le ${dateFr(datePremiere)}) et aucun contrôle n'est connu : impossible de calculer l'échéance.`,
-        fermeture: 'Un procès-verbal de contrôle technique.', gravite: 'legal', nature: 'donnees', source: R.ct_periodique.source, effort: 1,
+        pourquoi: `Le 1er contrôle était dû au plus tard le ${dateFr(premier)} (1re immatriculation le ${dateFr(datePremiere)}) et aucun contrôle n'est connu : impossible de calculer l'échéance. ${regime.explication}${transitoire}${sanction ? ` ${sanction}` : ''}`,
+        fermeture: 'Un procès-verbal de contrôle technique.', gravite: 'legal', nature: 'donnees', source: regime.source, effort: 1,
       });
     } else {
       echeances.push({ libelle: 'Premier contrôle technique', date: premier, joursRestants: restants });
       if (restants <= R.ct_periodique.rappelJoursAvant) {
         actions.push({
-          id: 'ct-premier', titre: `Faire le premier contrôle technique avant le ${dateFr(premier)}`,
-          pourquoi: `1re immatriculation le ${dateFr(datePremiere)}.`, fermeture: 'Un procès-verbal de contrôle technique.',
-          gravite: 'legal', nature: 'regle_officielle', source: R.ct_periodique.source, echeance: premier, joursRestants: restants, effort: 3,
+          id: 'ct-premier', titre: `Faire le premier contrôle technique au plus tard le ${dateFr(premier)}`,
+          pourquoi: `1re immatriculation le ${dateFr(datePremiere)}. ${regime.explication}${transitoire}`, fermeture: 'Un procès-verbal de contrôle technique.',
+          gravite: 'legal', nature: 'regle_officielle', source: regime.source, echeance: premier, joursRestants: restants, effort: 3,
         });
       }
     }
@@ -197,7 +237,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       if (a.statut === 'expiree') {
         actions.push({
           id: 'assurance-expiree', titre: "Ajouter l'attestation d'assurance en cours",
-          pourquoi: `La dernière attestation connue${qui} n'est plus valable depuis le ${dateFr(a.fin)}. Si le contrat a été reconduit, ajoutez la nouvelle attestation. Un véhicule qui circule doit être assuré.`,
+          pourquoi: `La dernière attestation connue${qui} n'est plus valable depuis le ${dateFr(a.fin)}. Si le contrat a été reconduit, ajoutez la nouvelle attestation. ${R.assurance.obligation ?? "Un véhicule doit être assuré même à l'arrêt, sauf s'il est retiré de la circulation."}`,
           fermeture: "Une attestation dont la période couvre aujourd'hui.", gravite: 'legal', nature: 'regle_officielle', source: R.assurance.source,
           echeance: a.fin, joursRestants: a.joursRestants, effort: 1,
         });
@@ -232,16 +272,28 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const l = c.limites;
       if (l.minoree) echeances.push({ libelle: `Amende minorée${eur(c.minoreeCentimes) ? ` (${eur(c.minoreeCentimes)})` : ''}`, date: l.minoree, joursRestants: jours(aujourdhui, l.minoree) });
       echeances.push({ libelle: `Amende forfaitaire${eur(c.forfaitaireCentimes) ? ` (${eur(c.forfaitaireCentimes)})` : ''}`, date: l.forfaitaire, joursRestants: jours(aujourdhui, l.forfaitaire) });
-      const montantDu = c.etape === 'minoree' ? eur(c.minoreeCentimes) : c.etape === 'forfaitaire' ? eur(c.forfaitaireCentimes) : eur(c.majoreeCentimes);
+      if (c.etape === 'minoree_en_ligne') echeances.push({ libelle: `Amende minorée en paiement en ligne${eur(c.minoreeCentimes) ? ` (${eur(c.minoreeCentimes)})` : ''}`, date: l.minoreeTelepaiement!, joursRestants: jours(aujourdhui, l.minoreeTelepaiement!) });
+      if (c.etape === 'forfaitaire_en_ligne') echeances.push({ libelle: `Amende forfaitaire en paiement en ligne${eur(c.forfaitaireCentimes) ? ` (${eur(c.forfaitaireCentimes)})` : ''}`, date: l.forfaitaireTelepaiement, joursRestants: jours(aujourdhui, l.forfaitaireTelepaiement) });
+      // Le montant reste celui de l'étape tant que le délai du paiement en ligne n'est pas passé.
+      const enLigne = c.etape === 'minoree_en_ligne' || c.etape === 'forfaitaire_en_ligne';
+      const montantDu = c.etape === 'minoree' || c.etape === 'minoree_en_ligne' ? eur(c.minoreeCentimes)
+        : c.etape === 'forfaitaire' || c.etape === 'forfaitaire_en_ligne' ? eur(c.forfaitaireCentimes) : eur(c.majoreeCentimes);
       const details = [
         l.minoree && c.etape === 'minoree' ? `${eur(c.minoreeCentimes)} jusqu'au ${dateFr(l.minoree)} (${dateFr(l.minoreeTelepaiement!)} en paiement en ligne)` : null,
-        c.etape !== 'majoree_possible' ? `${eur(c.forfaitaireCentimes) ?? "l'amende forfaitaire"} jusqu'au ${dateFr(l.forfaitaire)} (${dateFr(l.forfaitaireTelepaiement)} en paiement en ligne)` : null,
+        l.minoreeTelepaiement && c.etape === 'minoree_en_ligne' ? `${eur(c.minoreeCentimes)} si vous payez en ligne avant le ${dateFr(l.minoreeTelepaiement)} inclus (le délai par courrier ou au guichet a pris fin le ${dateFr(l.minoree!)})` : null,
+        c.etape === 'minoree' || c.etape === 'minoree_en_ligne' || c.etape === 'forfaitaire' ? `${eur(c.forfaitaireCentimes) ?? "l'amende forfaitaire"} jusqu'au ${dateFr(l.forfaitaire)} (${dateFr(l.forfaitaireTelepaiement)} en paiement en ligne)` : null,
+        c.etape === 'forfaitaire_en_ligne' ? `${eur(c.forfaitaireCentimes) ?? "l'amende forfaitaire"} si vous payez en ligne avant le ${dateFr(l.forfaitaireTelepaiement)} inclus (le délai par courrier ou au guichet a pris fin le ${dateFr(l.forfaitaire)})` : null,
         c.majoreeCentimes ? `au-delà, ${eur(c.majoreeCentimes)} (amende majorée)` : "au-delà, l'amende peut être majorée",
       ].filter(Boolean).join(', puis ');
+      const contestation = aujourdhui <= l.contestation
+        ? `Contestation ou désignation du conducteur avant le ${dateFr(l.contestation)}.`
+        : `Le délai de contestation ou de désignation du conducteur a pris fin le ${dateFr(l.contestation)}.`;
       actions.push({
         id: `contravention-${c.id}`,
-        titre: c.etape === 'majoree_possible' ? `Avis de contravention${quand} : délai de paiement dépassé` : `Payer ou contester l'avis de contravention${montantDu ? ` (${montantDu})` : ''}`,
-        pourquoi: `Avis envoyé le ${dateFr(c.dateEnvoi!)}${quoi}${c.points ? `, ${c.points} point${c.points > 1 ? 's' : ''} en jeu` : ''}. D'après les délais officiels : ${details}. Contestation ou désignation du conducteur avant le ${dateFr(l.contestation)}. ${fin}`,
+        titre: c.etape === 'majoree_possible' ? `Avis de contravention${quand} : délai de paiement dépassé`
+          : enLigne ? `Payer en ligne l'avis de contravention${montantDu ? ` (${montantDu})` : ''} avant le ${dateFr(c.prochaineLimite!.date)}`
+          : `Payer ou contester l'avis de contravention${montantDu ? ` (${montantDu})` : ''}`,
+        pourquoi: `Avis envoyé le ${dateFr(c.dateEnvoi!)}${quoi}${c.points ? `, ${c.points} point${c.points > 1 ? 's' : ''} en jeu` : ''}. D'après les délais officiels : ${details}. ${contestation}${RC.avertissementPaiement ? ` ${RC.avertissementPaiement}` : ''} ${fin}`,
         fermeture: 'Votre indication : payée, contestée ou conducteur désigné.', gravite: 'legal', nature: 'regle_officielle', source: RC.source,
         echeance: c.prochaineLimite!.date, joursRestants: c.prochaineLimite!.joursRestants, effort: 1,
       });
@@ -376,9 +428,17 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   if (R.pneus) {
     const pn = vuePneus(etat, vehiculeId, aujourdhui, R.pneus);
     const nom = (r: string) => r.replace('_', ' ').replace('arriere', 'arrière');
-    const sous = pn.roues.filter((r) => r.statut === 'sous_minimum');
-    const proches = pn.roues.filter((r) => r.statut === 'a_surveiller');
-    if (sous.length) {
+    // Deux-roues : l'arrêté du 24/10/1994 ne fixe aucun minimum chiffré ; une mesure basse est un conseil, pas une infraction.
+    const deuxRoues = profil.famille === 'deux_roues';
+    const sous = deuxRoues ? [] : pn.roues.filter((r) => r.statut === 'sous_minimum');
+    const proches = pn.roues.filter((r) => r.statut === 'a_surveiller' || (deuxRoues && r.statut === 'sous_minimum'));
+    if (deuxRoues && proches.length) {
+      actions.push({
+        id: 'pneus-surveiller', titre: `Pneu${proches.length > 1 ? 's' : ''} à faire vérifier`,
+        pourquoi: `Votre mesure : ${proches.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm`).join(', ')}. ${R.pneus.deuxRoues ?? "Pour un deux-roues, fiez-vous au témoin d'usure du pneu."}`,
+        fermeture: 'Une facture de remplacement ou une nouvelle mesure.', gravite: 'confort', nature: 'conseil_preventif', source: R.pneus.sourceMinimum, effort: 2,
+      });
+    } else if (sous.length) {
       actions.push({
         id: 'pneus-minimum', titre: `Pneu${sous.length > 1 ? 's' : ''} ${sous.map((r) => nom(r.roue)).join(', ')} sous le minimum légal`,
         pourquoi: `Votre mesure : ${sous.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm (${nom(r.roue)}, ${dateFr(r.profondeur!.date ?? '')})`).join(' ; ')}. Le minimum est de ${R.pneus.minimumLegalMm.toLocaleString('fr-FR')} mm.`,
@@ -436,6 +496,11 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     couts,
     dernieres: recents.map((l) => {
       const e = evts.find((x) => x.lotId === l.id);
+      // Un document annulé garde son nom (« Carte grise annulée »), jamais un « Document · date inconnue » anonyme.
+      if (l.etat === 'annule') {
+        const type = etat.documents.get(l.documentId)?.type ?? 'inconnu';
+        return { titre: `${TITRES[type] ?? 'Document'} · annulé`, date: null, explication: 'Tout ce que ce document avait apporté est retiré.', lotId: l.id, etat: l.etat };
+      }
       return { titre: e?.titre ?? 'Document', date: e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat };
     }),
     manques,

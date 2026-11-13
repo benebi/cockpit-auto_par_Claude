@@ -15,3 +15,7 @@
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Aucune donnée n'est servie par l'hébergeur : une adresse /api/… ouverte hors de l'application reçoit 404.html.
+/api/*
+  Cache-Control: no-store

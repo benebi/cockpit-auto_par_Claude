@@ -1,6 +1,7 @@
 import { AlertTriangle, BadgeCheck, CircleDollarSign, Database, FileQuestion, Info, Scale, ShieldAlert, Sparkles } from 'lucide-react';
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { Action } from '../api';
+import { useRetourFerme } from '../calques';
 
 export const LIBELLES_NATURE: Record<string, string> = {
   releve: 'Relevé sur document',
@@ -72,12 +73,35 @@ const FOCALISABLES = 'a[href], button:not([disabled]), input:not([disabled]), se
 /**
  * Comportement de boîte de dialogue au clavier : focus placé dans la boîte à l'ouverture, Tab qui reste à l'intérieur,
  * Échap pour fermer (si `fermer` est fourni), et retour du focus à l'élément d'origine à la fermeture.
+ * Le bouton Retour du téléphone ferme aussi la boîte (si `fermer` est fourni) au lieu de changer de page.
+ * Boîtes empilées (« Voir les preuves » au-dessus du suivi d'import) : seule celle du dessus réagit au clavier.
  */
+/**
+ * Safari (iPhone et Mac) ne donne pas le focus à un bouton qu'on touche : à l'ouverture d'une fenêtre, le focus est
+ * sur <body> et il ne pourrait pas revenir au bouton d'origine. On retient donc le dernier élément touché.
+ */
+let dernierTouche: HTMLElement | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => {
+    dernierTouche = (e.target as Element | null)?.closest?.<HTMLElement>('button, a[href], [role="button"], [tabindex]:not([tabindex="-1"])') ?? null;
+  }, true);
+}
+const pileDialogues: object[] = [];
+
 export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, fermer?: () => void, focusInitial = true) {
+  useRetourFerme(actif, fermer);
+  // « fermer » est souvent une fonction recréée à chaque rendu : on la lit par une référence, pour que l'effet
+  // ne se relance qu'à l'ouverture. Sinon l'élément d'origine serait recapturé en cours de route (à l'intérieur de la fenêtre).
+  const rappel = useRef(fermer);
+  rappel.current = fermer;
   useEffect(() => {
     if (!actif) return;
-    const origine = document.activeElement as HTMLElement | null;
+    const jeton = {};
+    pileDialogues.push(jeton);
     const boite = ref.current;
+    const actuel = document.activeElement as HTMLElement | null;
+    const candidat = actuel && actuel !== document.body ? actuel : dernierTouche;
+    const origine = candidat && !boite?.contains(candidat) ? candidat : null;
     if (focusInitial && boite && !boite.contains(document.activeElement)) {
       // Jamais un champ de saisie d'office : sur téléphone, le clavier s'ouvrirait et cacherait le bouton principal.
       // Un champ qui doit être prêt à taper le demande lui-même (autoFocus) ; sinon, l'élément marqué data-focus-initial, ou le premier bouton.
@@ -86,7 +110,8 @@ export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, 
       (cible ?? boite).focus({ preventScroll: true });
     }
     const clavier = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && fermer) { e.preventDefault(); fermer(); return; }
+      if (pileDialogues[pileDialogues.length - 1] !== jeton) return;
+      if (e.key === 'Escape' && rappel.current) { e.preventDefault(); rappel.current(); return; }
       if (e.key !== 'Tab' || !ref.current) return;
       const elts = [...ref.current.querySelectorAll<HTMLElement>(FOCALISABLES)].filter((x) => x.offsetParent !== null);
       if (!elts.length) return;
@@ -98,7 +123,9 @@ export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, 
     document.addEventListener('keydown', clavier);
     return () => {
       document.removeEventListener('keydown', clavier);
+      const i = pileDialogues.indexOf(jeton);
+      if (i >= 0) pileDialogues.splice(i, 1);
       if (origine && document.contains(origine)) origine.focus();
     };
-  }, [actif, fermer, ref, focusInitial]);
+  }, [actif, ref, focusInitial]);
 }

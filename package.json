@@ -20,7 +20,10 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "check": "npm run typecheck && npm test && npm run build:web && npm run build:telephone",
     "build:telephone": "vite build --config web/vite.config.ts --mode telephone",
-    "dev:telephone": "vite --config web/vite.config.ts --mode telephone"
+    "dev:telephone": "vite --config web/vite.config.ts --mode telephone",
+    "e2e": "npm run build:telephone && playwright test",
+    "e2e:android": "npm run build:telephone && playwright test --project=android",
+    "e2e:iphone": "npm run build:telephone && playwright test --project=iphone"
   },
   "license": "UNLICENSED",
   "dependencies": {
@@ -32,11 +35,14 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^22.18.13",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "fake-indexeddb": "^6.2.8",
     "lucide-react": "^1.72.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

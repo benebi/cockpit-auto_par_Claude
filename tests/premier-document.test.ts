@@ -102,6 +102,41 @@ describe('retirer un document mal lu', () => {
   });
 });
 
+describe('« Annuler » un document qui avait fait créer le véhicule', () => {
+  it('retire aussi le véhicule vide, sinon le bouton semble ne rien faire', async () => {
+    const { app, importer } = application({ 'avis.jpg': contravention });
+    const r = await importer('avis.jpg');
+    app.identifierVehicule(r.vehiculeId!, 'FG-417-RM');
+    const lot = app.cockpit.etat().lots.get(r.lotId!)!;
+    expect(app.cockpit.annulerLot(lot.id).vehiculesRetires).toEqual([r.vehiculeId]);
+    expect(app.vehicules()).toHaveLength(0);
+    // Deuxième clic (double toucher) : sans effet ni erreur.
+    expect(app.cockpit.annulerLot(lot.id).vehiculesRetires).toEqual([]);
+  });
+
+  it("garde le véhicule quand d'autres documents le font vivre", async () => {
+    const { app, importer } = application({ 'avis.jpg': contravention, 'avis2.jpg': contravention.replace('09/10/2026', '10/10/2026').replace('03/10/2026', '04/10/2026') });
+    const r = await importer('avis.jpg');
+    app.identifierVehicule(r.vehiculeId!, 'FG-417-RM');
+    await importer('avis2.jpg');
+    expect(app.cockpit.annulerLot(r.lotId!).vehiculesRetires).toEqual([]);
+    expect(app.vehicules()).toHaveLength(1);
+  });
+});
+
+describe('« Retirer tout cet import », document par document', () => {
+  it('le dernier document retiré emporte le véhicule, quel que soit l’ordre', async () => {
+    const { app, importer } = application({ 'avis.jpg': contravention, 'avis2.jpg': contravention.replace('09/10/2026', '10/10/2026').replace('03/10/2026', '04/10/2026') });
+    const r1 = await importer('avis.jpg');
+    const r2 = await importer('avis2.jpg');
+    expect(app.vehicules()).toHaveLength(1);
+    app.abandonnerImport(r1.documentId);
+    expect(app.vehicules()).toHaveLength(1);
+    expect(app.abandonnerImport(r2.documentId).vehiculesRetires).toHaveLength(1);
+    expect(app.vehicules()).toHaveLength(0);
+  });
+});
+
 describe('document non reconnu : on dit ce qu’on a lu, l’utilisateur choisit le type', () => {
   const avis = `Ville de Rennes
 Madame, Monsieur, vous trouverez ci-dessous le détail.

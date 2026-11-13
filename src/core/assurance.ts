@@ -6,7 +6,7 @@ import { assertionsDe, texteValeur, type Etat } from './etat.js';
  * qu'aucun document plus récent n'a été ajouté.
  */
 
-export interface ReglesAssurance { rappelJoursAvant: number; source: string; resiliation: string }
+export interface ReglesAssurance { rappelJoursAvant: number; source: string; resiliation: string; obligation?: string }
 
 export interface VueAssurance {
   assureur: string | null;

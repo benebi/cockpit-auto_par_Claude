@@ -25,6 +25,8 @@ export interface EntreeDocument {
   vehiculeId?: string;
   /** Véhicule affiché au moment de l'import : utilisé seulement si le document ne porte ni plaque ni VIN. */
   vehiculeSuggere?: string;
+  /** Empreinte SHA-256 des octets, déjà calculée par l'appelant (SHA-256 natif, asynchrone). */
+  empreinte?: string;
 }
 
 const extensionDe = (nom: string) => (nom.includes('.') ? nom.slice(nom.lastIndexOf('.')).toLowerCase() : '');
@@ -75,7 +77,7 @@ export class Cockpit {
   }
 
   importerDocument(entree: EntreeDocument): ResultatImport {
-    const empreinte = sha256Hex(entree.octets ?? entree.pages.join('\f'));
+    const empreinte = entree.empreinte ?? sha256Hex(entree.octets ?? entree.pages.join('\f'));
     const etat = this.etat();
     const existant = [...etat.documents.values()].find((d) => d.empreinte === empreinte);
     if (existant) {
@@ -450,18 +452,31 @@ export class Cockpit {
   abandonnerDocument(documentId: string): ReturnType<Cockpit['effacerDocuments']> & { vehiculesRetires: string[] } {
     const etat = this.etat();
     const lots = new Set([...etat.lots.values()].filter((l) => l.documentId === documentId).map((l) => l.id));
-    const crees = this.journal.toutes().flatMap((e) => (e.type === 'vehicule_cree' && lots.has(e.lotId) ? [e.vehiculeId] : []));
-    const vehiculesRetires = crees.filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && !lots.has(l.id) && l.etat !== 'annule'));
+    // Tous les véhicules que ce document touchait, pas seulement celui qu'il a fait créer : quand on retire
+    // un import entier document par document (carte grise d'abord), le dernier retiré doit emporter le véhicule.
+    const touches = new Set([...etat.lots.values()].filter((l) => lots.has(l.id) && l.vehiculeId).map((l) => l.vehiculeId!));
+    for (const e of this.journal.toutes()) if (e.type === 'vehicule_cree' && lots.has(e.lotId)) touches.add(e.vehiculeId);
+    const vehiculesRetires = [...touches].filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && !lots.has(l.id) && l.etat !== 'annule'));
     const r = this.effacerDocuments([documentId], "Import abandonné par l'utilisateur.");
     for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
     return { ...r, vehiculesRetires };
   }
 
-  /** Undo : annule tout ce qu'un document a apporté. Rien n'est effacé du journal. */
-  annulerLot(lotId: string): void {
-    const lot = this.etat().lots.get(lotId);
+  /**
+   * Undo : annule tout ce qu'un document a apporté. Rien n'est effacé du journal.
+   * Si ce document avait fait créer un véhicule qui ne repose sur rien d'autre, le véhicule part avec lui :
+   * sinon il resterait un « Véhicule » vide, et le bouton Annuler semblerait ne rien faire.
+   */
+  annulerLot(lotId: string): { vehiculesRetires: string[] } {
+    const etat = this.etat();
+    const lot = etat.lots.get(lotId);
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
+    if (lot.etat === 'annule') return { vehiculesRetires: [] };
+    const crees = this.journal.toutes().flatMap((e) => (e.type === 'vehicule_cree' && e.lotId === lotId ? [e.vehiculeId] : []));
+    const vehiculesRetires = crees.filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && l.id !== lotId && l.etat !== 'annule'));
     this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'annule', motif: "Annulé par l'utilisateur." });
+    for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
+    return { vehiculesRetires };
   }
 
   /** Rétablit un lot annulé par erreur : il reprend l'état et l'explication qu'il avait juste avant l'annulation. */

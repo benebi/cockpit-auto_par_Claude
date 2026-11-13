@@ -1,5 +1,17 @@
 import { api, ErreurApi, type ResultatImport } from './api';
 import { preparerPhoto } from './photo';
+import { chargerPdfjs } from './pdf';
+import { avecExtension as renommer, echellePdf, formatDe } from './formats';
+
+export { echellePdf, formatDe, type Format } from './formats';
+
+/** Le même fichier avec une extension conforme à son format (chemin affiché conservé). */
+export function avecExtension(f: File): File {
+  const r = renommer(f);
+  const chemin = chemins.get(f);
+  if (r !== f && chemin) chemins.set(r, chemin);
+  return r;
+}
 
 const LIBELLES_TYPES: Record<string, string> = {
   carte_grise: 'Carte grise', facture: 'Facture', devis: 'Devis', pv_ct: 'Contrôle technique', attestation_assurance: "Attestation d'assurance", avis_contravention: 'Avis de contravention', avis_fps: 'Avis de paiement de stationnement', ticket_energie: 'Ticket carburant ou recharge',
@@ -9,22 +21,30 @@ export const libelleType = (t: string) => LIBELLES_TYPES[t] ?? t;
 
 /** Rend les pages d'un PDF scanné en images, dans le navigateur, pour l'OCR local. */
 async function rendrePdf(fichier: File): Promise<string[]> {
-  const pdfjs = await import('pdfjs-dist');
-  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await fichier.arrayBuffer()) }).promise;
+  const pdfjs = await chargerPdfjs();
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await fichier.arrayBuffer()), isEvalSupported: false }).promise;
   const pages: string[] = [];
-  for (let i = 1; i <= Math.min(pdf.numPages, 12); i++) {
-    const page = await pdf.getPage(i);
-    const vue = page.getViewport({ scale: 2 });
-    const canvas = document.createElement('canvas');
-    canvas.width = vue.width;
-    canvas.height = vue.height;
-    await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport: vue }).promise;
-    pages.push(canvas.toDataURL('image/png'));
+  const canvas = document.createElement('canvas');
+  try {
+    for (let i = 1; i <= Math.min(pdf.numPages, 12); i++) {
+      const page = await pdf.getPage(i);
+      const base = page.getViewport({ scale: 1 });
+      // Safari refuse les canvas de plus de 16,7 millions de pixels (page blanche, OCR vide) : l'échelle est bornée.
+      const vue = page.getViewport({ scale: echellePdf(base.width, base.height) });
+      canvas.width = Math.floor(vue.width);
+      canvas.height = Math.floor(vue.height);
+      await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport: vue }).promise;
+      pages.push(canvas.toDataURL('image/png'));
+      page.cleanup();
+    }
+  } finally {
+    // WebKit ne libère la mémoire d'un canvas qu'à sa réduction : sans cela, la limite totale est vite atteinte.
+    canvas.width = canvas.height = 0;
+    await pdf.destroy();
   }
   return pages;
 }
+
 
 const enBase64 = async (f: File) => {
   const octets = new Uint8Array(await f.arrayBuffer());
@@ -33,8 +53,9 @@ const enBase64 = async (f: File) => {
   return btoa(s);
 };
 
-/** Formats lus par l'application ; le reste d'un dossier déposé est ignoré et signalé. */
-export const FORMATS_ACCEPTES = /\.(pdf|jpe?g|png|webp|txt|csv)$/i;
+/** Extensions lues par l'application (photos HEIC comprises, converties avant la lecture). */
+export const FORMATS_ACCEPTES = /\.(pdf|jpe?g|png|webp|heic|heif|txt|csv)$/i;
+
 
 export interface SuiviImport {
   id: number;
@@ -83,10 +104,12 @@ export const nomFichier = (f: File) => chemins.get(f) || (f as File & { webkitRe
  */
 export async function importerFichiers(fichiers: File[], vehiculeId: string | undefined, suivi: (s: SuiviImport) => void, arreter: () => boolean = () => false): Promise<ResultatImport[]> {
   const resultats: ResultatImport[] = [];
-  for (const [id, f] of fichiers.entries()) {
-    const nom = nomFichier(f);
+  for (const [id, choisi] of fichiers.entries()) {
+    const nom = nomFichier(choisi);
     if (arreter()) break;
-    suivi({ id, nom, etape: /\.(jpe?g|png|webp)$/i.test(f.name) ? 'ocr' : 'envoi' });
+    const f = avecExtension(choisi);
+    const format = formatDe(f);
+    suivi({ id, nom, etape: format === 'image' || format === 'heic' ? 'ocr' : 'envoi' });
     try {
       let r: ResultatImport;
       try {

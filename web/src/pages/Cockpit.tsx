@@ -131,7 +131,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           {k.incoherences.length > 0 && <div className="petit" style={{ color: 'var(--danger)' }}>Incohérence : {k.incoherences.join(' ; ')}</div>}
         </div>
         <div className="carte">
-          <div className="carte-titre"><h2><CalendarClock size={16} /> Échéances</h2>{d.echeances.length > 0 && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter les échéances à l’agenda du téléphone"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
+          <div className="carte-titre"><h2><CalendarClock size={16} /> Échéances</h2>{d.echeances.length > 0 && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter à l'agenda du téléphone toutes les échéances"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
           <ul className="liste">
             {d.echeances.slice(0, 4).map((e) => (
               <li key={e.libelle} className="echeance">

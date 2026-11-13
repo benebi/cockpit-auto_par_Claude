@@ -26,6 +26,10 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'vehicule.date_premiere_immatriculation': { libelle: '1re immatriculation', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'unique' },
   'vehicule.energie': { libelle: 'Énergie', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'unique' },
   'vehicule.norme_euro': { libelle: 'Norme Euro', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'unique' },
+  // Catégorie européenne (champ J : M1, N1, L3e…) et genre national (J.1 : VP, CTTE, MTL…) : ils fixent les règles du contrôle technique et du Crit'Air.
+  'vehicule.categorie': { libelle: 'Catégorie du véhicule', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'unique' },
+  'vehicule.genre': { libelle: 'Genre national', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'unique' },
+  'vehicule.collection': { libelle: 'Véhicule de collection', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'unique' },
   'titulaire.nom': { libelle: 'Titulaire', sensibilite: 'identite', seuilAuto: 0.9, cardinalite: 'unique' },
   'odometre.releve': { libelle: 'Kilométrage', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
   'document.date': { libelle: 'Date du document', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
@@ -43,6 +47,8 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'ct.centre': { libelle: 'Centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
   'ct.defaut': { libelle: 'Défaillance constatée', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
   'ct.date_limite_contre_visite': { libelle: 'Date limite de contre-visite', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
+  // « Prochain contrôle avant le … » d'un procès-verbal favorable : la date du procès-verbal fait foi.
+  'ct.date_validite': { libelle: 'Prochain contrôle à faire avant le', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   // Une facture peut proposer la clôture d'un défaut, jamais la déclarer seule.
   'ct.defaut_clos': { libelle: 'Défaillance réparée', sensibilite: 'technique', seuilAuto: 1, jamaisAuto: true, cardinalite: 'multiple' },
   'energie.plein': { libelle: 'Plein ou recharge', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
