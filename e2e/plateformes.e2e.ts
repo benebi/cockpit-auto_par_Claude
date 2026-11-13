@@ -31,9 +31,10 @@ test.describe('Hors ligne et service worker', () => {
     if (browserName === 'webkit') {
       // Le WebKit de Playwright coupe aussi les réponses du service worker en mode hors ligne (« internal error ») :
       // on vérifie à la place que tout ce que la page a chargé (page, scripts, styles) est bien dans le cache du téléphone.
+      // Le script du service worker lui-même n'a pas à y être : le navigateur le garde à part.
       const manquants = await page.evaluate(async () => {
         const dans = async (u: string) => !!(await caches.match(u));
-        const besoins = ['/', ...performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && /\.(js|css)$/.test(u.pathname)).map((u) => u.pathname)];
+        const besoins = ['/', ...performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && /\.(js|css)$/.test(u.pathname) && u.pathname !== '/sw.js').map((u) => u.pathname)];
         const res: string[] = [];
         for (const b of new Set(besoins)) if (!(await dans(b))) res.push(b);
         return res;
