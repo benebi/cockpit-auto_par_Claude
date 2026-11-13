@@ -44,7 +44,7 @@ const barre = (page: Page) => page.getByRole('navigation', { name: 'Navigation r
 /** Feuilles et dialogues : comment les ouvrir depuis la démo. */
 const DIALOGUES: [string, (p: Page) => Promise<void>][] = [
   ['Ajouter', async (p) => { await barre(p).getByRole('button', { name: 'Ajouter' }).click(); }],
-  ['Noter', async (p) => { await barre(p).getByRole('button', { name: 'Ajouter' }).click(); await p.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
+  ['Écrire une note', async (p) => { await barre(p).getByRole('button', { name: 'Ajouter' }).click(); await p.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
   ['Rechercher', async (p) => { await p.getByRole('button', { name: /^Rechercher/ }).click(); }],
   ['Quitter la démo ?', async (p) => { await p.getByRole('button', { name: 'Quitter la démo' }).click(); }],
   ['Supprimer', async (p) => { await allerA(p, 'garage'); await p.getByRole('button', { name: /^Supprimer/ }).first().click(); }],
@@ -163,12 +163,12 @@ test('groupes d’onglets et de boutons radio : navigation aux flèches', async 
   await entrerDemo(page);
   await allerA(page, 'personnaliser');
   const groupe = page.getByRole('radiogroup', { name: 'Affichage' });
-  await groupe.getByRole('radio', { name: /Complet/ }).focus();
+  await groupe.getByRole('radio', { name: /Complet|Avancé/ }).focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(groupe.getByRole('radio', { name: /Simple/ })).toBeFocused();
-  await expect(groupe.getByRole('radio', { name: /Simple/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(groupe.getByRole('radio', { name: /Simple|Essentiel/ })).toBeFocused();
+  await expect(groupe.getByRole('radio', { name: /Simple|Essentiel/ })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowRight');
-  await expect(groupe.getByRole('radio', { name: /Complet/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(groupe.getByRole('radio', { name: /Complet|Avancé/ })).toHaveAttribute('aria-checked', 'true');
 
   await allerA(page, 'couts');
   const onglets = page.getByRole('tablist', { name: 'Vues des coûts' }).getByRole('tab');
