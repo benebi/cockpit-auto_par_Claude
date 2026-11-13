@@ -1,0 +1,206 @@
+import { test, expect, entrerDemo } from './outils.js';
+import type { Page } from '@playwright/test';
+import { CONNUS } from './tailles-connus.js';
+
+/**
+ * L'affichage sur plusieurs tailles de téléphone : petit Android, iPhone SE, grand écran, texte agrandi, paysage.
+ * Sur chaque page : rien ne dépasse, aucun texte n'est tronqué ni coupé, aucun bouton ou champ n'est masqué,
+ * et le champ en cours de saisie reste visible quand le clavier prend la moitié de l'écran.
+ *
+ * Les défauts déjà signalés au fil « interface » sont listés dans tailles-connus.ts : ils n'empêchent pas de publier,
+ * mais tout NOUVEAU défaut fait échouer le test. Un défaut corrigé est à retirer de la liste.
+ */
+const PAGES = ['garage', 'cockpit', 'agenda', 'historique', 'entretien', 'couts', 'energie', 'dossier', 'demarches', 'achat', 'comparer', 'ateliers', 'validation', 'journal', 'personnaliser', 'decouvrir'];
+
+const TAILLES: { nom: string; largeur: number; hauteur: number; texte?: number }[] = [
+  { nom: 'très petit (320×568)', largeur: 320, hauteur: 568 },
+  { nom: 'petit Android (360×640)', largeur: 360, hauteur: 640 },
+  { nom: 'iPhone SE (375×667)', largeur: 375, hauteur: 667 },
+  { nom: 'grand écran (430×932)', largeur: 430, hauteur: 932 },
+  { nom: 'texte agrandi 130 % (360×740)', largeur: 360, hauteur: 740, texte: 130 },
+  { nom: 'texte agrandi 150 % (412×915)', largeur: 412, hauteur: 915, texte: 150 },
+  { nom: 'paysage (667×375)', largeur: 667, hauteur: 375 },
+];
+
+/** Défauts d'affichage de ce qui est à l'écran (page entière, ou fenêtre ouverte si `racine` est donné). */
+async function defauts(page: Page, racine = 'body') {
+  return page.evaluate((selecteur) => {
+    const vw = window.innerWidth;
+    const base = document.querySelector(selecteur) ?? document.body;
+    const visible = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      const s = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'
+        && !e.closest('[aria-hidden="true"], .visuellement-cache, details:not([open]) > :not(summary), [inert]');
+    };
+    const nom = (e: Element) => {
+      const t = (e.getAttribute('aria-label') || (e as HTMLElement).innerText || (e as HTMLInputElement).placeholder || e.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+      // Les nombres et dates changent d'un jour à l'autre : on les neutralise pour reconnaître le même défaut.
+      return `${e.tagName.toLowerCase()}${e.classList[0] ? `.${e.classList[0]}` : ''} « ${t.replace(/\d+([.,/]\d+)*/g, '#').slice(0, 40)} »`;
+    };
+    const texteDirect = (e: Element) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim().length > 1);
+    const rogne = (e: Element, axe: 'overflowX' | 'overflowY') => /hidden|clip/.test(getComputedStyle(e)[axe]);
+    const defile = (e: Element) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (/auto|scroll/.test(getComputedStyle(a).overflowX)) return true; return false; };
+    const tous = [...base.querySelectorAll('*')].filter(visible);
+    const trouves: string[] = [];
+
+    // 1. La page défile de côté.
+    if (document.documentElement.scrollWidth - vw > 1) trouves.push(`page : défile de côté (${document.documentElement.scrollWidth - vw} px de trop)`);
+
+    for (const e of tous) {
+      const r = e.getBoundingClientRect();
+      const interactif = e.matches('button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="radio"]');
+      // 2. Coupé par le bord de l'écran (hors rubans qui défilent exprès).
+      if ((interactif || texteDirect(e)) && (r.right > vw + 1 || r.left < -1) && !defile(e)) {
+        let cache = false;
+        for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (rogne(a, 'overflowX')) { cache = true; break; }
+        trouves.push(`${cache ? 'rogné par son cadre' : 'dépasse de l’écran'} : ${nom(e)}`);
+        continue;
+      }
+      // 3. Texte tronqué (points de suspension ou coupé net) : l'utilisateur ne peut pas lire la suite.
+      if (texteDirect(e) || e.matches('button, a[href]')) {
+        if (e.scrollWidth - e.clientWidth > 1 && rogne(e, 'overflowX')) trouves.push(`texte tronqué : ${nom(e)}`);
+        else if (e.scrollHeight - e.clientHeight > 2 && rogne(e, 'overflowY') && e.clientHeight > 0) trouves.push(`texte coupé en hauteur : ${nom(e)}`);
+      }
+      // 4. Champ trop étroit pour ce qu'il contient ou annonce.
+      if (e instanceof HTMLInputElement && !/checkbox|radio|file|range|date|time|month|color/.test(e.type) && (e.value || e.placeholder) && e.scrollWidth - e.clientWidth > 1) {
+        trouves.push(`champ trop étroit pour ${e.value ? 'sa valeur' : 'son exemple'} : ${nom(e)}`);
+      }
+    }
+
+    // 5. Bouton ou champ masqué par autre chose, une fois amené au milieu de l'écran (comme le ferait le doigt).
+    const depart = [window.scrollX, window.scrollY];
+    for (const e of tous.filter((x) => x.matches('button, a[href], input:not([type="hidden"]), select, textarea'))) {
+      // Le lien d'évitement (« Aller au contenu ») n'apparaît qu'au clavier : il est hors écran exprès.
+      if (e.closest('.barre-mobile, .toasts, .lien-evitement')) continue;
+      e.scrollIntoView({ block: 'center', inline: 'nearest' });
+      const r = e.getBoundingClientRect();
+      const x = Math.min(vw - 1, Math.max(0, r.left + r.width / 2));
+      const y = r.top + r.height / 2;
+      if (y < 0 || y > window.innerHeight) { trouves.push(`inatteignable (hors de l’écran, impossible de faire défiler jusqu’à lui) : ${nom(e)}`); continue; }
+      const dessus = document.elementFromPoint(x, y);
+      if (dessus && dessus !== e && !e.contains(dessus) && !dessus.contains(e) && !(e.matches('input') && e.closest('label')?.contains(dessus))) {
+        trouves.push(`masqué par ${nom(dessus)} : ${nom(e)}`);
+      }
+    }
+    window.scrollTo(depart[0]!, depart[1]!);
+    return [...new Set(trouves)];
+  }, racine);
+}
+
+/** Ne garde que les défauts nouveaux (ceux de tailles-connus.ts sont déjà signalés). */
+function trier(trouves: string[], ou: string) {
+  const nouveaux: string[] = [];
+  for (const d of trouves) {
+    const cle = `${ou} : ${d}`;
+    if (!CONNUS.some((c) => cle.includes(c))) nouveaux.push(d);
+  }
+  return nouveaux;
+}
+
+for (const t of TAILLES) {
+  test.describe(`affichage : ${t.nom}`, () => {
+    test.use({ viewport: { width: t.largeur, height: t.hauteur } });
+    test.beforeEach(async ({ page }) => {
+      // Texte agrandi dans les réglages du téléphone : Chrome Android grossit tout le texte de la page.
+      if (t.texte) await page.addInitScript((pct) => { const s = document.createElement('style'); s.textContent = `html{-webkit-text-size-adjust:${pct}%;text-size-adjust:${pct}%}`; document.addEventListener('DOMContentLoaded', () => document.head.append(s)); }, t.texte);
+    });
+
+    test('toutes les pages : rien ne dépasse, rien n’est tronqué ni masqué', async ({ page }) => {
+      test.setTimeout(240_000);
+      await page.goto('/');
+      await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+      expect.soft(trier(await defauts(page), 'accueil'), `accueil (${t.nom})`).toEqual([]);
+      await entrerDemo(page);
+      for (const cle of PAGES) {
+        await page.goto(`/#/${cle}`);
+        await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+        await page.waitForTimeout(350);
+        expect.soft(trier(await defauts(page), cle), `page ${cle} (${t.nom})`).toEqual([]);
+      }
+    });
+
+    test('menu, feuilles et fenêtres : tout tient dans l’écran', async ({ page }) => {
+      test.setTimeout(180_000);
+      await entrerDemo(page);
+      const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
+      const fenetres: [string, () => Promise<void>][] = [
+        ['menu', async () => { await barre.getByRole('button', { name: /^Menu/ }).click(); }],
+        ['feuille Ajouter', async () => { await barre.getByRole('button', { name: 'Ajouter' }).click(); }],
+        ['feuille Écrire une note', async () => { await barre.getByRole('button', { name: 'Ajouter' }).click(); await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
+        ['recherche', async () => { await page.getByRole('button', { name: /^Rechercher/ }).first().click(); }],
+        ['suppression d’un véhicule', async () => { await page.goto('/#/garage'); await page.getByRole('button', { name: /^Supprimer/ }).first().click(); }],
+        ['panneau document', async () => { await page.goto('/#/ateliers'); await page.locator('.ligne-visite').first().click(); }],
+      ];
+      for (const [nom, ouvrir] of fenetres) {
+        await page.goto('/#/cockpit');
+        await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+        const ouvert = await ouvrir().then(() => true).catch(() => false);
+        expect.soft(ouvert, `${nom} (${t.nom}) : s’ouvre`).toBe(true);
+        if (!ouvert) continue;
+        await page.waitForTimeout(500);
+        const racine = nom === 'menu' ? '#navigation-principale' : '[role="dialog"]';
+        expect.soft(trier(await defauts(page, racine), nom), `${nom} (${t.nom})`).toEqual([]);
+        // Le bouton qui referme la fenêtre doit être à l'écran sans faire défiler.
+        if (nom !== 'menu') {
+          const fermer = page.getByRole('dialog').last().getByRole('button', { name: /^Fermer/ }).first();
+          if (await fermer.count()) {
+            const b = await fermer.boundingBox();
+            const visible = !!b && b.y >= 0 && b.y + b.height <= t.hauteur && b.x >= 0 && b.x + b.width <= t.largeur;
+            expect.soft(trier(visible ? [] : ['bouton Fermer hors de l’écran'], nom), `${nom} (${t.nom}) : bouton Fermer à l’écran`).toEqual([]);
+          }
+        }
+        await page.keyboard.press('Escape');
+      }
+    });
+
+    test('clavier ouvert : le champ en cours de saisie et son bouton restent visibles', async ({ page }) => {
+      test.setTimeout(180_000);
+      await entrerDemo(page);
+      // Le clavier d'un téléphone prend environ 45 % de la hauteur (bien plus en paysage) : Chrome Android réduit la page d'autant.
+      const reste = Math.round(t.hauteur * (t.largeur > t.hauteur ? 0.45 : 0.55));
+      const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
+
+      // Feuille « Écrire une note » : champ et bouton d'envoi visibles ensemble.
+      await barre.getByRole('button', { name: 'Ajouter' }).click();
+      await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+      const feuille = page.getByRole('dialog').last();
+      await feuille.getByRole('textbox').first().focus();
+      await page.setViewportSize({ width: t.largeur, height: reste });
+      await page.waitForTimeout(400);
+      for (const [nom, cible] of [['champ', feuille.getByRole('textbox').first()], ['bouton Noter', feuille.getByRole('button', { name: 'Noter', exact: true })]] as const) {
+        const b = await cible.boundingBox();
+        const dedans = !!b && b.y >= 0 && b.y + b.height <= reste + 1;
+        const defaut = dedans ? [] : [`note, clavier ouvert : ${nom} hors de l’écran`];
+        expect.soft(trier(defaut, 'clavier'), `feuille Écrire une note, clavier ouvert (${t.nom})`).toEqual([]);
+      }
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: t.largeur, height: t.hauteur });
+
+      // Sur chaque page : chaque champ de saisie, une fois touché, n'est pas caché par la barre du bas ni par un bandeau.
+      for (const cle of PAGES) {
+        await page.goto(`/#/${cle}`);
+        await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+        await page.setViewportSize({ width: t.largeur, height: reste });
+        await page.waitForTimeout(250);
+        const caches = await page.evaluate(() => {
+          const res: string[] = [];
+          for (const e of document.querySelectorAll<HTMLElement>('#contenu-principal input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]), #contenu-principal textarea, #contenu-principal select')) {
+            const s = getComputedStyle(e);
+            if (!e.offsetParent || s.visibility === 'hidden' || e.closest('details:not([open]) > :not(summary), [aria-hidden="true"]')) continue;
+            e.focus();
+            e.scrollIntoView({ block: 'center' });
+            const r = e.getBoundingClientRect();
+            const dessus = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            const nom = (e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.getAttribute('name') || e.tagName).replace(/\d+/g, '#').slice(0, 40);
+            if (r.top < 0 || r.bottom > window.innerHeight) res.push(`champ « ${nom} » hors de l’écran, clavier ouvert`);
+            else if (dessus && dessus !== e && !e.contains(dessus) && !dessus.contains(e)) res.push(`champ « ${nom} » caché, clavier ouvert, par ${dessus.tagName.toLowerCase()}.${dessus.classList[0] ?? ''}`);
+          }
+          return [...new Set(res)];
+        });
+        expect.soft(trier(caches, cle), `page ${cle}, clavier ouvert (${t.nom})`).toEqual([]);
+        await page.setViewportSize({ width: t.largeur, height: t.hauteur });
+      }
+    });
+  });
+}
