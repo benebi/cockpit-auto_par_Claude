@@ -167,3 +167,25 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 .voile.modale-centre > .modale { max-height: calc(var(--vv-hauteur, 100vh) - 24px); }
 /* « Créer mon véhicule » reste collé en bas de la fenêtre quand elle défile. */
 .suite-doc-actions { position: sticky; bottom: 0; z-index: 1; padding: 8px 0; background: var(--surface); box-shadow: 0 -10px 12px -8px var(--surface); }
+
+/* Fin d'import : l'essentiel lu, puis un seul bouton. */
+.bilan-import { align-items: stretch; }
+.bilan-import > .suite-doc-icone { align-self: center; }
+.bilan-import .suite-doc-actions { align-self: center; }
+.bilan-essentiel { margin: 0; display: grid; gap: 0; text-align: left; border: 1px solid var(--bord); border-radius: 12px; overflow: hidden; }
+.bilan-essentiel > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 12px; }
+.bilan-essentiel > div + div { border-top: 1px solid var(--bord); }
+.bilan-essentiel dt { color: var(--texte-2); font-size: 13px; flex: 0 1 auto; }
+.bilan-essentiel dd { margin: 0; font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.bilan-lignes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; text-align: left; max-height: 46vh; overflow: auto; }
+.bilan-ligne { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 10px; border: 1px solid var(--bord); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bilan-ligne:disabled { cursor: default; }
+.bilan-ligne-corps { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.bilan-ligne-corps > * { overflow-wrap: anywhere; }
+.bilan-ligne-corps .muet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bilan-puce { flex: none; display: grid; place-items: center; color: var(--texte-3); }
+.bilan-puce.range { color: var(--ok); }
+.bilan-puce.a_voir, .bilan-puce.inconnu { color: var(--attention); }
+.bilan-mot { flex: none; font-size: 13px; color: var(--texte-2); }
+.bilan-mot.range { color: var(--ok); font-weight: 600; }
+.bilan-lignes .choix-type { margin: 8px 0 4px; }

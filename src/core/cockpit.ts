@@ -9,6 +9,9 @@ import { extraire, extraireTexteLibre } from '../extraction/extracteurs.js';
 import { detecterVehicule } from '../extraction/reperage.js';
 import { masquerVin, type FaitExtrait } from '../extraction/outils.js';
 
+/** En dessous, une lecture est trop douteuse pour être acceptée sans que l'utilisateur la regarde. */
+export const SEUIL_LECTURE_ACCEPTEE = 0.6;
+
 /** Date lisible dans les messages : « 12 nov. 2026 ». */
 const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
@@ -244,12 +247,20 @@ export class Cockpit {
     this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: etatLot, explication, contradictions } });
 
     // 2. Écriture des assertions. Le statut dépend de la règle propre à chaque prédicat.
+    const connue = vehiculeId && etat.vehicules.get(vehiculeId)?.confirme ? identite(etat, vehiculeId, true) : null;
+    const identifiantsConnus = new Set([connue?.['vehicule.plaque']?.valeur, connue?.['vehicule.vin']?.valeur].filter((x): x is string => !!x));
     let nbAppliques = 0;
     let nbProposes = 0;
     const maintenant = this.horloge().toISOString();
     for (const f of faits) {
       const def = definition(f.predicat);
-      const auto = !def.jamaisAuto && f.confiance >= def.seuilAuto;
+      // Une valeur lue est acceptée par défaut : l'utilisateur corrige s'il le veut, il ne valide pas champ par champ.
+      // Restent proposées : ce qui n'est jamais automatique (paiement, défaut réparé), les identifiants du véhicule
+      // sous leur seuil (confirmés d'un geste à la création), et une lecture vraiment douteuse.
+      const seuil = def.sensibilite === 'identifiant_vehicule' ? def.seuilAuto : Math.min(def.seuilAuto, SEUIL_LECTURE_ACCEPTEE);
+      // Une plaque ou un numéro de série identique à celui du véhicule déjà confirmé ne demande rien de plus.
+      const dejaConnu = def.sensibilite === 'identifiant_vehicule' && f.valeur.type === 'texte' && identifiantsConnus.has(f.valeur.texte);
+      const auto = !def.jamaisAuto && (dejaConnu || f.confiance >= seuil);
       const assertion: Assertion = {
         id: nouvelId('as'), lotId, vehiculeId, predicat: f.predicat, valeur: f.valeur, dateEffet: f.dateEffet,
         nature: f.nature, methode, confiance: f.confiance, statut: auto ? 'auto_appliquee' : 'proposee',

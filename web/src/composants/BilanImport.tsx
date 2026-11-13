@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, ChevronRight, Copy, FileQuestion, XCircle } from 'lucide-react';
+import { api, type AssertionVue, type ResultatImport } from '../api';
+import { useApp } from '../contexte';
+import { libelleType, type SuiviImport } from '../importation';
+import { ChoixTypeDocument } from './ChoixTypeDocument';
+import { lisible } from './dates';
+
+/** Ce qu'on montre d'abord d'un document lu : l'essentiel, dans cet ordre, quatre lignes au plus. */
+const ESSENTIEL = [
+  'document.date', 'ct.date', 'ct.resultat', 'cout.facture', 'cout.devis', 'odometre.releve', 'energie.plein', 'atelier.nom',
+  'assurance.assureur', 'assurance.fin', 'contravention.infraction', 'contravention.date_infraction', 'contravention.montant_forfaitaire',
+  'stationnement.montant', 'stationnement.date_limite', 'vehicule.date_premiere_immatriculation', 'vehicule.energie', 'ct.date_limite_contre_visite',
+];
+
+function Essentiel({ documentId }: { documentId: string }) {
+  const { version } = useApp();
+  const [lus, setLus] = useState<AssertionVue[] | null>(null);
+  useEffect(() => { api.document(documentId).then((d) => setLus(d.assertions.filter((a) => a.active))).catch(() => setLus([])); }, [documentId, version]);
+  if (!lus?.length) return null;
+  const rang = (a: AssertionVue) => { const i = ESSENTIEL.indexOf(a.predicat); return i < 0 ? 99 : i; };
+  const vus = new Set<string>();
+  const lignes = [...lus].sort((a, b) => rang(a) - rang(b)).filter((a) => rang(a) < 99 && !vus.has(a.predicat) && vus.add(a.predicat)).slice(0, 4);
+  if (!lignes.length) return null;
+  return (
+    <dl className="bilan-essentiel">
+      {lignes.map((a) => <div key={a.id}><dt>{a.libelle}</dt><dd>{a.valeur}</dd></div>)}
+    </dl>
+  );
+}
+
+type Etat = 'range' | 'a_voir' | 'inconnu' | 'connu' | 'echec' | 'ignore' | 'retire';
+const MOTS: Record<Etat, string> = { range: 'Rangé', a_voir: 'À regarder', inconnu: 'À classer', connu: 'Déjà connu', echec: 'Non lu', ignore: 'Format non lu', retire: 'Retiré' };
+
+/**
+ * Fin d'un import : un seul écran, un seul geste (« Terminé »). Ce qui a été lu est accepté d'office ;
+ * corriger ou retirer reste possible mais n'est jamais demandé. Le détail technique est derrière chaque ligne.
+ */
+export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fermer, aller, nomVehicule }: {
+  suivis: SuiviImport[];
+  retires: Set<string>;
+  reclasses: Record<string, ResultatImport | 'laisse'>;
+  reclasser: (documentId: string, r: ResultatImport | null) => void;
+  retirer: (documentIds: string[]) => Promise<void>;
+  fermer: () => void;
+  aller: (page: string) => void;
+  nomVehicule: (id: string | null) => string | null;
+}) {
+  const { ouvrirDocument } = useApp();
+  const lignes = suivis.map((s) => {
+    const choix = s.resultat ? reclasses[s.resultat.documentId] : undefined;
+    const r = choix && choix !== 'laisse' ? choix : s.resultat;
+    const etat: Etat = s.etape === 'ignore' ? 'ignore' : !r ? 'echec' : retires.has(r.documentId) ? 'retire' : r.doublon ? 'connu'
+      : r.type === 'inconnu' && !choix ? 'inconnu' : r.etat === 'applique' ? 'range' : r.type === 'inconnu' ? 'range' : 'a_voir';
+    return { s, r, etat };
+  });
+  const nb = (e: Etat) => lignes.filter((l) => l.etat === e).length;
+  const ranges = nb('range');
+  const aVoir = nb('a_voir') + nb('inconnu');
+  const importes = lignes.filter((l) => l.r && !l.r.doublon && l.etat !== 'retire').map((l) => l.r!.documentId);
+  const seul = lignes.length === 1 ? lignes[0]! : null;
+  const vehicule = nomVehicule(lignes.find((l) => l.etat === 'range' && l.r?.vehiculeId)?.r?.vehiculeId ?? null);
+  const toutBon = aVoir === 0 && nb('echec') === 0 && ranges > 0;
+
+  const titre = seul
+    ? seul.etat === 'range' ? `${libelleType(seul.r!.type)} : c’est rangé` : seul.etat === 'connu' ? 'Ce document est déjà rangé' : seul.etat === 'inconnu' ? 'Qu’est-ce que c’est ?'
+      : seul.etat === 'a_voir' ? 'Un point à regarder' : seul.etat === 'retire' ? 'Document retiré' : 'Document non lu'
+    : toutBon ? `${ranges} documents rangés` : `${ranges} rangé${ranges > 1 ? 's' : ''}${aVoir ? `, ${aVoir} à regarder` : ''}${nb('echec') ? `, ${nb('echec')} non lu${nb('echec') > 1 ? 's' : ''}` : ''}`;
+  const Icone = toutBon || seul?.etat === 'connu' ? CheckCircle2 : seul?.etat === 'inconnu' ? FileQuestion : AlertCircle;
+
+  return (
+    <div className="suite-doc bilan-import">
+      <span className={`suite-doc-icone ${toutBon || seul?.etat === 'connu' ? 'ok' : ''}`}><Icone size={34} /></span>
+      <h2 id="titre-import">{titre}</h2>
+      {toutBon && <p className="petit second" style={{ margin: 0 }}>{vehicule ? `Avec ${vehicule}. ` : ''}Rien à valider : corrigez seulement si quelque chose vous semble faux.</p>}
+
+      {seul ? (
+        <>
+          {seul.etat === 'range' && <Essentiel documentId={seul.r!.documentId} />}
+          {seul.etat === 'a_voir' && <p className="suite-doc-texte" style={{ fontSize: 15 }}>{lisible(seul.r!.contradictions.join(' ') || seul.r!.explication)}</p>}
+          {seul.etat === 'a_voir' && <p className="petit second" style={{ margin: 0 }}>Le document est gardé. Rien n’est bloqué : vous pourrez y revenir dans « À valider ».</p>}
+          {seul.etat === 'echec' && <p className="suite-doc-texte" style={{ fontSize: 15 }}>{seul.s.erreur ?? 'La lecture n’a rien donné.'}</p>}
+          {seul.etat === 'inconnu' && (
+            <>
+              <p className="petit second" style={{ margin: 0 }}>Je n’ai pas reconnu ce document. Dites-le d’un geste, il sera relu comme tel.</p>
+              <ChoixTypeDocument documentId={seul.r!.documentId} choisi={(n) => reclasser(seul.r!.documentId, n)} />
+            </>
+          )}
+        </>
+      ) : (
+        <ul className="bilan-lignes">
+          {lignes.map(({ s, r, etat }) => (
+            <li key={s.id}>
+              <button type="button" className="bilan-ligne" disabled={!r} onClick={() => r && ouvrirDocument(r.documentId)} aria-label={`${r ? libelleType(r.type) : s.nom} : ${MOTS[etat]}${r ? '. Voir le document' : ''}`}>
+                <span className={`bilan-puce ${etat}`} aria-hidden="true">{etat === 'range' ? <CheckCircle2 size={18} /> : etat === 'connu' ? <Copy size={16} /> : etat === 'echec' || etat === 'ignore' || etat === 'retire' ? <XCircle size={18} /> : <AlertCircle size={18} />}</span>
+                <span className="bilan-ligne-corps">
+                  <strong>{r ? libelleType(r.type) : 'Fichier'}</strong>
+                  <span className="petit muet">{s.nom}</span>
+                  {etat === 'a_voir' && <span className="petit">{lisible(r!.contradictions.join(' ') || r!.explication)}</span>}
+                  {etat === 'echec' && s.erreur && <span className="petit">{s.erreur}</span>}
+                </span>
+                <span className={`bilan-mot ${etat}`}>{MOTS[etat]}</span>
+                {r && <ChevronRight size={16} aria-hidden="true" />}
+              </button>
+              {etat === 'inconnu' && <ChoixTypeDocument documentId={r!.documentId} choisi={(n) => reclasser(r!.documentId, n)} />}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="suite-doc-actions">
+        <button type="button" className="bouton primaire grand" onClick={fermer} data-focus-initial>Terminé</button>
+      </div>
+      <div className="suite-doc-liens">
+        {seul?.r && seul.etat === 'range' && <button type="button" className="lien petit second" onClick={() => ouvrirDocument(seul.r!.documentId)}>Voir ou corriger ce qui a été lu</button>}
+        {seul?.r && seul.etat === 'a_voir' && <button type="button" className="lien petit second" onClick={() => { fermer(); aller('validation'); }}>Regarder maintenant</button>}
+        {seul?.r && !seul.r.doublon && seul.etat !== 'retire' && <button type="button" className="lien petit second" onClick={() => void retirer([seul.r!.documentId])}>Mauvais document ? Retirer</button>}
+        {!seul && importes.length > 1 && <button type="button" className="lien petit second" onClick={() => void retirer(importes)}>Retirer tout cet import</button>}
+      </div>
+    </div>
+  );
+}

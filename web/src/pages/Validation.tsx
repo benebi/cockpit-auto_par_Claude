@@ -5,13 +5,7 @@ import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
 import { ChoixTypeDocument } from '../composants/ChoixTypeDocument';
-
-/** Texte du moteur rendu plus lisible : sans préfixe technique, dates ISO en français. */
-const lisible = (t: string) => t
-  .replace(/^Mis en attente\s*:\s*/u, '')
-  .replace(/\s*\(confiance [\d.,]+\)/g, '')
-  .replace(/\bni VIN\b/g, 'ni numéro de série')
-  .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, a: string, m: string, j: string) => new Date(`${a}-${m}-${j}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }));
+import { lisible } from '../composants/dates';
 
 export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
   const { version, rafraichir, notifier, ouvrirDocument } = useApp();
@@ -48,10 +42,28 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
     }
   };
 
+  // Un véhicule à confirmer = une seule carte et un seul geste, quel que soit le nombre de documents qui en parlent.
+  const parVehicule = new Map<string, Attente['lots']>();
+  for (const l of a.lots) if (l.vehiculeAConfirmer && l.vehiculeId) parVehicule.set(l.vehiculeId, [...(parVehicule.get(l.vehiculeId) ?? []), l]);
+  const aConfirmer = [...parVehicule.entries()];
+  const autresLots = a.lots.filter((l) => !(l.vehiculeAConfirmer && l.vehiculeId));
+
   return (
     <div className="pile">
-      <div className="bandeau-calme"><ShieldCheck size={18} aria-hidden="true" /><span>Rien n’est bloqué : l’appli marche sans que vous validiez. Ces lectures incertaines ne comptent pas tant que vous ne les confirmez pas. Confirmez, ignorez, ou laissez-les là.</span></div>
-      {a.lots.map((l) => (
+      <div className="bandeau-calme"><ShieldCheck size={18} aria-hidden="true" /><span>Rien n’est bloqué. Ce qui est lu est rangé d’office ; il ne reste ici que les rares cas où l’appli a un vrai doute.</span></div>
+      {aConfirmer.map(([vehiculeId, lots]) => (
+        <div key={vehiculeId} className="carte">
+          <strong>{nom(vehiculeId)}</strong>
+          <div className="second petit" style={{ marginTop: 4 }}>{lots.length > 1 ? `${lots.length} documents parlent de ce véhicule` : `Lu sur : ${libelleType(lots[0]!.type).toLowerCase()}`}. Est-ce le vôtre ?</div>
+          {lots.length > 1 && <div className="muet petit" style={{ marginTop: 4 }}>{lots.map((l) => libelleType(l.type)).join(' · ')}</div>}
+          <div className="actions-validation">
+            <button className="bouton primaire" onClick={() => faire(() => api.confirmerVehicule(vehiculeId), 'Véhicule ajouté, ses documents sont rangés')}><CheckCheck size={15} /> Oui, c’est le mien</button>
+            <button className="bouton discret" onClick={() => faire(async () => { for (const l of lots) await api.annulerLot(l.id); }, lots.length > 1 ? 'Documents mis de côté' : 'Document mis de côté')}><EyeOff size={15} /> Non, ignorer</button>
+            <button className="bouton discret" onClick={() => ouvrirDocument(lots[0]!.documentId)}><FileText size={15} /> Voir</button>
+          </div>
+        </div>
+      ))}
+      {autresLots.map((l) => (
         <div key={l.id} className="carte">
           <div className="ligne-espacee" style={{ alignItems: 'flex-start' }}>
             <div style={{ minWidth: 0 }}>
@@ -68,7 +80,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
               <ChoixTypeDocument documentId={l.documentId} choisi={(r) => { if (r) notifier({ type: r.etat === 'applique' ? 'ok' : 'info', titre: `Relu comme ${libelleType(r.type).toLowerCase()}`, texte: lisible(r.explication) }); }} />
             </div>
           )}
-          {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.some((v) => v.confirme) && <div className="petit second" style={{ marginTop: 12 }}>C’est pour quel véhicule ?</div>}
+          {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.some((v) => v.confirme) && <div className="petit second" style={{ marginTop: 12 }}>{l.contradictions.length ? 'Le ranger quand même avec :' : 'C’est pour quel véhicule ?'}</div>}
           <div className="actions-validation">
             {l.vehiculeAConfirmer && l.vehiculeId && <button className="bouton primaire" onClick={() => faire(() => api.confirmerVehicule(l.vehiculeId!), 'Véhicule confirmé')}><CheckCheck size={15} /> C'est bien mon véhicule</button>}
             {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.filter((v) => v.confirme).map((v) => (
