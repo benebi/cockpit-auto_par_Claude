@@ -25,13 +25,16 @@ export function enregistrerServiceWorker(url: string) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (rechargerAuChangement) location.reload(); });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(url).then((reg) => {
+      // Une « nouvelle version » suppose qu'une version tournait déjà quand celle-ci a commencé à s'installer.
+      // À la toute première installation (Safari surtout), la page est prise en charge pendant que le service worker
+      // passe par l'état « installé » : sans cette précaution, le bandeau s'affichait à tort dès la première visite.
       const suivre = (sw: ServiceWorker | null) => {
-        if (!sw) return;
+        if (!sw || !reg.active || reg.active === sw) return;
         const verifier = () => { if (sw.state === 'installed' && navigator.serviceWorker.controller) annoncer(sw); };
         sw.addEventListener('statechange', verifier);
         verifier();
       };
-      if (reg.waiting && navigator.serviceWorker.controller) annoncer(reg.waiting);
+      if (reg.waiting && reg.active && navigator.serviceWorker.controller) annoncer(reg.waiting);
       suivre(reg.installing);
       reg.addEventListener('updatefound', () => suivre(reg.installing));
     }).catch(() => undefined);

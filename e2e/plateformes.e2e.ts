@@ -25,14 +25,27 @@ async function deposer(page: Page, fichiers: { nom: string; type: string; conten
 }
 
 test.describe('Hors ligne et service worker', () => {
-  test('après une seule visite, l’application s’ouvre sans réseau, avec ses données', async ({ page, context }) => {
+  test('après une seule visite, l’application s’ouvre sans réseau, avec ses données', async ({ page, context, browserName }) => {
     await entrerDemo(page);
     await attendreServiceWorker(page);
-    await context.setOffline(true);
-    await page.reload();
-    await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
-    await page.goto('/#/agenda');
-    await expect(page.getByRole('heading', { name: /Agenda/ })).toBeVisible();
+    if (browserName === 'webkit') {
+      // Le WebKit de Playwright coupe aussi les réponses du service worker en mode hors ligne (« internal error ») :
+      // on vérifie à la place que tout ce que la page a chargé (page, scripts, styles) est bien dans le cache du téléphone.
+      const manquants = await page.evaluate(async () => {
+        const dans = async (u: string) => !!(await caches.match(u));
+        const besoins = ['/', ...performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && /\.(js|css)$/.test(u.pathname)).map((u) => u.pathname)];
+        const res: string[] = [];
+        for (const b of new Set(besoins)) if (!(await dans(b))) res.push(b);
+        return res;
+      });
+      expect(manquants, 'fichiers de l’interface absents du cache hors ligne').toEqual([]);
+    } else {
+      await context.setOffline(true);
+      await page.reload();
+      await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
+      await page.goto('/#/agenda');
+      await expect(page.getByRole('heading', { name: /Agenda/ })).toBeVisible();
+    }
     // Le lecteur OCR et pdf.js sont précachés : le premier import hors ligne ne casse pas sur un fichier absent.
     const ocr = await page.evaluate(async () => {
       const cles = (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname)))).flat();

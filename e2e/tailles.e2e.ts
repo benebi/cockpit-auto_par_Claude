@@ -24,7 +24,9 @@ const TAILLES: { nom: string; largeur: number; hauteur: number; texte?: number }
 
 /** Défauts d'affichage de ce qui est à l'écran (page entière, ou fenêtre ouverte si `racine` est donné). */
 async function defauts(page: Page, racine = 'body') {
-  return page.evaluate((selecteur) => {
+  return page.evaluate(async (selecteur) => {
+    // Laisse le navigateur reposer la page après un défilement (Safari replace les fenêtres fixes à l'image suivante).
+    const image = () => new Promise<void>((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok())));
     const vw = window.innerWidth;
     const base = document.querySelector(selecteur) ?? document.body;
     const visible = (e: Element) => {
@@ -74,12 +76,15 @@ async function defauts(page: Page, racine = 'body') {
       // Le lien d'évitement (« Aller au contenu ») n'apparaît qu'au clavier : il est hors écran exprès.
       if (e.closest('.barre-mobile, .toasts, .lien-evitement')) continue;
       e.scrollIntoView({ block: 'center', inline: 'nearest' });
-      const r = e.getBoundingClientRect();
+      let r = e.getBoundingClientRect();
+      if (r.top + r.height / 2 < 0 || r.top + r.height / 2 > window.innerHeight) { await image(); r = e.getBoundingClientRect(); }
       const x = Math.min(vw - 1, Math.max(0, r.left + r.width / 2));
       const y = r.top + r.height / 2;
-      if (y < 0 || y > window.innerHeight) { trouves.push(`inatteignable (hors de l’écran, impossible de faire défiler jusqu’à lui) : ${nom(e)}`); continue; }
+      if (y < 0 || y > window.innerHeight) { trouves.push(`inatteignable (hors de l’écran, impossible de faire défiler jusqu’à lui) : ${nom(e)} [milieu à ${Math.round(y)} px sur ${window.innerHeight}, zone visible ${Math.round(window.visualViewport?.height ?? -1)}]`); continue; }
       const dessus = document.elementFromPoint(x, y);
-      if (dessus && dessus !== e && !e.contains(dessus) && !dessus.contains(e) && !(e.matches('input') && e.closest('label')?.contains(dessus))) {
+      // Un habillage posé dans le même cadre que le champ (flèche d'une liste, libellé flottant) fait partie du champ.
+      const habillage = !!dessus && e.matches('input, select, textarea') && (e.closest('label')?.contains(dessus) || e.parentElement?.contains(dessus));
+      if (dessus && dessus !== e && !e.contains(dessus) && !dessus.contains(e) && !habillage) {
         trouves.push(`masqué par ${nom(dessus)} : ${nom(e)}`);
       }
     }
@@ -194,7 +199,7 @@ for (const t of TAILLES) {
             const dessus = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             const nom = (e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.getAttribute('name') || e.tagName).replace(/\d+/g, '#').slice(0, 40);
             if (r.top < 0 || r.bottom > window.innerHeight) res.push(`champ « ${nom} » hors de l’écran, clavier ouvert`);
-            else if (dessus && dessus !== e && !e.contains(dessus) && !dessus.contains(e)) res.push(`champ « ${nom} » caché, clavier ouvert, par ${dessus.tagName.toLowerCase()}.${dessus.classList[0] ?? ''}`);
+            else if (dessus && dessus !== e && !e.contains(dessus) && !dessus.contains(e) && !e.closest('label')?.contains(dessus) && !e.parentElement?.contains(dessus)) res.push(`champ « ${nom} » caché, clavier ouvert, par ${dessus.tagName.toLowerCase()}.${dessus.classList[0] ?? ''}`);
           }
           return [...new Set(res)];
         });
