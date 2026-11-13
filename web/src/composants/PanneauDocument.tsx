@@ -122,9 +122,9 @@ export function PanneauDocument() {
               {doc && <div className="muet petit">{doc.nom} · reçu le {dateFr(doc.recuLe)}{doc.confianceOcr !== null ? ` · lecture optique ${Math.round(doc.confianceOcr * 100)} %` : ''}</div>}
             </div>
           </div>
-          <div className="ligne">
+          <div className="ligne panneau-actions">
             {doc?.original && <a className="bouton petit" href={`/api/coffre/${doc.original}`} target="_blank" rel="noreferrer">Ouvrir l'original</a>}
-            <button className="bouton discret" onClick={fermerDocument} aria-label="Fermer"><X size={18} aria-hidden="true" /></button>
+            <button className="bouton discret panneau-fermer" onClick={fermerDocument} aria-label="Fermer"><X size={18} aria-hidden="true" /></button>
           </div>
         </div>
         {doc?.type === 'inconnu' && (
@@ -179,8 +179,9 @@ export function PanneauDocument() {
                       <span className="petit" style={{ flexBasis: '100%' }}>Les informations lues sur ce document seront retirées du suivi. Le document reste dans le coffre et le journal garde la trace.</span>
                       <button className="bouton petit danger" autoFocus onClick={async () => {
                         try {
-                          await api.annulerLot(doc.lot!.id);
-                          notifier({ type: 'ok', titre: 'Informations retirées', texte: "Tout ce que ce document avait apporté est retiré. Le journal garde la trace." });
+                          const lot = doc.lot!.id;
+                          await api.annulerLot(lot);
+                          notifier({ type: 'ok', titre: 'Informations retirées', texte: "Tout ce que ce document avait apporté est retiré.", action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(lot); rafraichir(); } } });
                           rafraichir();
                           fermerDocument();
                         } catch (e) {

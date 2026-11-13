@@ -9,6 +9,9 @@ const minuscule = (t: string) => (/^[A-ZÀ-Ý][a-zà-ÿ]/.test(t) ? t[0]!.toLowe
  * Une action à mener : ce qu'il faut faire et ce qui la règle, en clair.
  * La mécanique (nature de l'information, source) reste accessible derrière « Pourquoi ? ».
  */
+/** Début d'un texte long, coupé à la fin d'un mot : pas de ligne rognée, quelle que soit la taille du texte à l'écran. */
+const debut = (t: string, max = 150) => `${t.slice(0, t.lastIndexOf(' ', max)).replace(/[\s,;:(]+$/u, '')}…`;
+
 export function CarteAction({ action, principale }: { action: Action; principale?: boolean }) {
   const long = action.pourquoi.length > 170;
   const [deplie, setDeplie] = useState(false);
@@ -20,7 +23,7 @@ export function CarteAction({ action, principale }: { action: Action; principale
         {action.joursRestants !== undefined && action.echeance && <Delai jours={action.joursRestants} />}
       </div>
       <h2 className="titre-action">{action.titre}</h2>
-      <div className={`raison ${long && !deplie ? 'raison-courte' : ''}`}>{action.pourquoi}</div>
+      <div className="raison">{long && !deplie ? debut(action.pourquoi) : action.pourquoi}</div>
       {long && <button className="lien-suite" onClick={() => setDeplie((x) => !x)} aria-expanded={deplie}>{deplie ? 'Réduire' : 'Lire la suite'}</button>}
       <div className="fermeture-action"><CheckCircle2 size={14} aria-hidden="true" /> <span>Pour la régler : {minuscule(action.fermeture)}</span></div>
       <details className="pourquoi-action">
