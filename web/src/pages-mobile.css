@@ -161,3 +161,9 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 .reclasser-document .choix-type { justify-content: flex-start; }
 .carte .choix-type { justify-content: flex-start; }
 .choix-type .bouton { min-height: 44px; }
+
+/* Clavier virtuel ouvert : la fenêtre centrée tient dans la partie visible de l'écran, et défile à l'intérieur. */
+.voile.modale-centre { top: var(--vv-haut, 0px); bottom: auto; height: var(--vv-hauteur, 100%); }
+.voile.modale-centre > .modale { max-height: calc(var(--vv-hauteur, 100vh) - 24px); }
+/* « Créer mon véhicule » reste collé en bas de la fenêtre quand elle défile. */
+.suite-doc-actions { position: sticky; bottom: 0; z-index: 1; padding: 8px 0; background: var(--surface); box-shadow: 0 -10px 12px -8px var(--surface); }

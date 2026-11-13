@@ -63,6 +63,10 @@ export function Vide({ icone, titre, texte, children }: { icone?: ReactNode; tit
   );
 }
 
+/** Champ qui ouvre le clavier virtuel quand il reçoit le focus. */
+const estSaisie = (e: Element) => e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement
+  || (e instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'submit', 'reset', 'file', 'range', 'color'].includes(e.type));
+
 const FOCALISABLES = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -75,8 +79,11 @@ export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, 
     const origine = document.activeElement as HTMLElement | null;
     const boite = ref.current;
     if (focusInitial && boite && !boite.contains(document.activeElement)) {
-      const premier = boite.querySelector<HTMLElement>(FOCALISABLES);
-      (premier ?? boite).focus();
+      // Jamais un champ de saisie d'office : sur téléphone, le clavier s'ouvrirait et cacherait le bouton principal.
+      // Un champ qui doit être prêt à taper le demande lui-même (autoFocus) ; sinon, l'élément marqué data-focus-initial, ou le premier bouton.
+      const candidats = [...boite.querySelectorAll<HTMLElement>(FOCALISABLES)];
+      const cible = boite.querySelector<HTMLElement>('[data-focus-initial]') ?? candidats.find((x) => !estSaisie(x));
+      (cible ?? boite).focus({ preventScroll: true });
     }
     const clavier = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && fermer) { e.preventDefault(); fermer(); return; }

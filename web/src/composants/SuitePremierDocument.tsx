@@ -110,6 +110,8 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           spellCheck={false}
           enterKeyHint="done"
           maxLength={14}
+          // Clavier ouvert : le bouton « Créer mon véhicule » est ramené à l'écran une fois le clavier affiché.
+          onFocus={(e) => { const f = e.currentTarget.form; window.setTimeout(() => f?.querySelector('.suite-doc-actions')?.scrollIntoView({ block: 'nearest' }), 350); }}
         />
       </label>
       {v.plaque && <p className="petit second" style={{ margin: 0 }}>Vérifiez la plaque : touchez-la pour la corriger.</p>}
@@ -118,7 +120,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
       )}
       {erreur && <p className="petit" style={{ color: 'var(--danger)', margin: 0 }}>{erreur}</p>}
       <div className="suite-doc-actions">
-        <button type="submit" className="bouton primaire grand" disabled={enCours}>
+        <button type="submit" className="bouton primaire grand" disabled={enCours} data-focus-initial>
           {enCours ? <Loader2 size={18} className="tourne" /> : <CheckCircle2 size={18} />} Créer mon véhicule
         </button>
       </div>
