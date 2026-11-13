@@ -16,8 +16,21 @@ let demarre: Promise<EtatOnglet> | null = null;
 const abonnes = new Set<(e: EtatOnglet) => void>();
 
 type Verrous = {
-  request: (nom: string, options: { ifAvailable?: boolean; steal?: boolean }, rappel: (verrou: unknown) => unknown) => Promise<unknown>;
+  request: (nom: string, options: { ifAvailable?: boolean; steal?: boolean; signal?: AbortSignal }, rappel: (verrou: unknown) => unknown) => Promise<unknown>;
 };
+
+/**
+ * Safari ne rend pas toujours de lui-même un verrou tenu, ni une demande en file, quand la page se recharge :
+ * le rechargement suivant reste alors bloqué. On rend donc explicitement la main quand la page s'en va.
+ */
+let partir: (() => void) | null = null;
+let quitte = false;
+const abandon = typeof AbortController === 'function' ? new AbortController() : null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { quitte = true; partir?.(); abandon?.abort(); });
+  // Page reprise telle quelle (retour arrière instantané) : elle redemande la main.
+  window.addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted && quitte) location.reload(); });
+}
 const verrous = (): Verrous | undefined => (typeof navigator !== 'undefined' ? (navigator as unknown as { locks?: Verrous }).locks : undefined);
 
 function changer(e: EtatOnglet) {
@@ -32,15 +45,17 @@ function changer(e: EtatOnglet) {
  */
 function prendre(options: { ifAvailable?: boolean; steal?: boolean }): Promise<boolean> {
   const l = verrous()!;
+  // Une demande en file (sans option) peut être abandonnée au départ de la page ; ifAvailable et steal ne l'acceptent pas.
+  const demande = !options.ifAvailable && !options.steal && abandon ? { ...options, signal: abandon.signal } : options;
   return new Promise<boolean>((ok) => {
-    l.request(NOM, options, (verrou) => {
+    l.request(NOM, demande, (verrou) => {
       if (!verrou) { ok(false); return undefined; }
       ok(true);
       changer('maitre');
-      return new Promise(() => {}); // tenu tant que la page vit
+      return new Promise<void>((rendre) => { partir = rendre; }); // tenu tant que la page vit, rendu quand elle s'en va
     }).catch((e: unknown) => {
       // AbortError : une autre fenêtre a pris la main (« Utiliser ici »).
-      if ((e as { name?: string })?.name === 'AbortError') { changer('ailleurs'); attendreSonTour(); }
+      if ((e as { name?: string })?.name === 'AbortError' && !quitte) { changer('ailleurs'); attendreSonTour(); }
       ok(false);
     });
   });
