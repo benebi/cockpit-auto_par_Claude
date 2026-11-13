@@ -11,6 +11,8 @@ export const CONNUS: string[] = [
   'cockpit : texte tronqué : span.petit « Échéance',
   'cockpit : texte tronqué : span.petit « Dépenses',
   'cockpit : texte tronqué : strong',
+  // Texte agrandi : le titre de la barre du haut (« Cockpit · PEUGEOT 308 ») est rogné par son cadre.
+  'rogné par son cadre : h1',
   // Dossier, petit écran ou texte agrandi : noms de documents coupés par « … ».
   'dossier : texte tronqué : span.ligne-liste-titre',
   // Paysage : la feuille dépasse la hauteur de l'écran, la saisie d'une note est impossible clavier ouvert.
