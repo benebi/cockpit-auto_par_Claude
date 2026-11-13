@@ -3,21 +3,9 @@
  * Chaque ligne est un morceau du message « page : défaut ». À retirer dès que le défaut est corrigé.
  */
 export const CONNUS: string[] = [
-  // Cockpit, toutes tailles : le motif et le montant d'un avis sont coupés en hauteur (dernière ligne illisible).
-  'cockpit : texte coupé en hauteur : div.raison',
-  'cockpit : texte coupé en hauteur : span.petit « Amende minorée',
-  // Cockpit, texte agrandi à 130 % : libellés et valeurs des tuiles du haut tronqués.
-  'cockpit : texte tronqué : span.petit « Compteur',
-  'cockpit : texte tronqué : span.petit « Échéance',
-  'cockpit : texte tronqué : span.petit « Dépenses',
-  'cockpit : texte tronqué : strong',
-  // Texte agrandi : le titre de la barre du haut (« Cockpit · PEUGEOT 308 ») est rogné par son cadre.
+  // Texte agrandi : le titre masqué de la barre du haut (« Cockpit · PEUGEOT 308 »), réservé aux lecteurs d'écran, est rogné par son cadre : voulu.
   'rogné par son cadre : h1',
-  // Dossier, petit écran ou texte agrandi : noms de documents coupés par « … ».
-  'dossier : texte tronqué : span.ligne-liste-titre',
-  // Paysage : la feuille dépasse la hauteur de l'écran, la saisie d'une note est impossible clavier ouvert.
-  'feuille Ajouter : bouton Fermer hors de l’écran',
-  'clavier : note, clavier ouvert',
+  // Paysage, clavier ouvert : champ recouvert par la barre du bas (reste à corriger).
   'historique : champ « Rechercher dans l’historique » caché, clavier ouvert',
   'ateliers : champ « SELECT » caché, clavier ouvert',
 ];

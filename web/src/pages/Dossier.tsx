@@ -66,7 +66,7 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
                     <button className="ligne-liste" onClick={() => ouvrirDocument(d.id)}>
                       <span className="ligne-liste-icone" aria-hidden="true">{d.typeMime.startsWith('image') || d.ocr !== null ? <FileImage size={17} /> : <FileText size={17} />}</span>
                       <span className="ligne-liste-corps">
-                        <span className="ligne-liste-titre" style={{ display: 'block', whiteSpace: 'nowrap' }}>{d.nom}</span>
+                        <span className="ligne-liste-titre" style={{ display: 'block' }}>{d.nom}</span>
                         <span className="ligne-liste-sous" style={{ display: 'block' }}>
                           {dateFr(d.recuLe)} · {d.nbInformations} information{d.nbInformations > 1 ? 's' : ''}
                           {d.etat === 'en_attente' ? ' · à valider' : d.etat === 'annule' ? ' · ignoré' : ''}{d.sensible ? ' · exclu du dossier acheteur' : ''}

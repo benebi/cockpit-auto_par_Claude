@@ -30,7 +30,7 @@ function Essentiel({ documentId }: { documentId: string }) {
 }
 
 type Etat = 'range' | 'a_voir' | 'inconnu' | 'connu' | 'echec' | 'ignore' | 'retire';
-const MOTS: Record<Etat, string> = { range: 'Rangé', a_voir: 'À regarder', inconnu: 'À classer', connu: 'Déjà connu', echec: 'Non lu', ignore: 'Format non lu', retire: 'Retiré' };
+const MOTS: Record<Etat, string> = { range: 'Rangé', a_voir: 'À regarder', inconnu: 'À classer', connu: 'Déjà connu', echec: 'Non importé', ignore: 'Format non lu', retire: 'Retiré' };
 
 /**
  * Fin d'un import : un seul écran, un seul geste (« Terminé »). Ce qui a été lu est accepté d'office ;
@@ -64,7 +64,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
 
   const titre = seul
     ? seul.etat === 'range' ? `${libelleType(seul.r!.type)} : c’est rangé` : seul.etat === 'connu' ? 'Ce document est déjà rangé' : seul.etat === 'inconnu' ? 'Qu’est-ce que c’est ?'
-      : seul.etat === 'a_voir' ? 'Un point à regarder' : seul.etat === 'retire' ? 'Document retiré' : 'Document non lu'
+      : seul.etat === 'a_voir' ? 'Un point à regarder' : seul.etat === 'retire' ? 'Document retiré' : seul.etat === 'echec' ? 'Non importé' : 'Format non lu'
     : toutBon ? `${ranges} documents rangés` : `${ranges} rangé${ranges > 1 ? 's' : ''}${aVoir ? `, ${aVoir} à regarder` : ''}${nb('echec') ? `, ${nb('echec')} non lu${nb('echec') > 1 ? 's' : ''}` : ''}`;
   const Icone = toutBon || seul?.etat === 'connu' ? CheckCircle2 : seul?.etat === 'inconnu' ? FileQuestion : AlertCircle;
 
@@ -79,6 +79,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
           {seul.etat === 'range' && <Essentiel documentId={seul.r!.documentId} />}
           {seul.etat === 'a_voir' && <p className="suite-doc-texte" style={{ fontSize: 15 }}>{lisible(seul.r!.contradictions.join(' ') || seul.r!.explication)}</p>}
           {seul.etat === 'a_voir' && <p className="petit second" style={{ margin: 0 }}>Le document est gardé. Rien n’est bloqué : vous pourrez y revenir dans « À valider ».</p>}
+          {(seul.etat === 'echec' || seul.etat === 'ignore') && <p className="petit second" style={{ margin: 0, overflowWrap: 'anywhere' }}>{seul.s.nom}</p>}
           {seul.etat === 'echec' && <p className="suite-doc-texte" style={{ fontSize: 15 }}>{seul.s.erreur ?? 'La lecture n’a rien donné.'}</p>}
           {seul.etat === 'inconnu' && (
             <>
