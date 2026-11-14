@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, ChevronRight, Copy, FileQuestion, XCircle } from 'lucide-react';
+import { AlertCircle, Camera, CheckCircle2, ChevronRight, Copy, FileQuestion, XCircle } from 'lucide-react';
 import { api, type AssertionVue, type ResultatImport } from '../api';
 import { useApp } from '../contexte';
 import { libelleType, type SuiviImport } from '../importation';
@@ -66,13 +66,37 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
     setLus(null);
     if (idSeul) api.document(idSeul).then((d) => setLus(d.assertions.filter((a) => a.active))).catch(() => setLus([]));
   }, [idSeul, version]);
-  const phrase = idSeul && lus ? phraseDocument(seul!.r!.type, lus) : null;
+  // Photo trop floue pour être lue : on le dit, et on propose de la reprendre plutôt que de laisser un document vide.
+  const floue = !!seul?.r?.photoIllisible && !seul.r.doublon && seul.etat !== 'retire';
+  const phrase = !floue && idSeul && lus ? phraseDocument(seul!.r!.type, lus) : null;
+  const reprendre = async (evenement: 'cockpit:photographier' | 'cockpit:saisie') => {
+    await retirer([seul!.r!.documentId]).catch(() => undefined);
+    fermer();
+    window.dispatchEvent(evenement === 'cockpit:saisie' ? new CustomEvent('cockpit:saisie', { detail: '' }) : new Event(evenement));
+  };
 
   const titre = seul
     ? seul.etat === 'range' ? `${libelleType(seul.r!.type)} : c’est rangé` : seul.etat === 'connu' ? 'Ce document est déjà rangé' : seul.etat === 'inconnu' ? 'Qu’est-ce que c’est ?'
       : seul.etat === 'a_voir' ? 'Un point à regarder' : seul.etat === 'retire' ? 'Document retiré' : seul.etat === 'echec' ? 'Non importé' : 'Format non lu'
     : toutBon ? `${ranges} documents rangés` : `${ranges} rangé${ranges > 1 ? 's' : ''}${aVoir ? `, ${aVoir} à regarder` : ''}${nb('echec') ? `, ${nb('echec')} non lu${nb('echec') > 1 ? 's' : ''}` : ''}`;
   const Icone = toutBon || seul?.etat === 'connu' ? CheckCircle2 : seul?.etat === 'inconnu' ? FileQuestion : AlertCircle;
+
+  if (floue) {
+    return (
+      <div className="suite-doc bilan-import">
+        <span className="suite-doc-icone"><AlertCircle size={34} /></span>
+        <h2 id="titre-import">Photo trop floue</h2>
+        <p className="suite-doc-texte" style={{ fontSize: 15 }}>Je n’ai pas pu la lire. Reprenez-la de plus près, bien à plat, avec de la lumière.</p>
+        <div className="suite-doc-actions">
+          <button type="button" className="bouton primaire grand" onClick={() => void reprendre('cockpit:photographier')} data-focus-initial><Camera size={18} /> Reprendre la photo</button>
+          <button type="button" className="bouton grand" onClick={() => void reprendre('cockpit:saisie')}>Saisir à la main</button>
+        </div>
+        <div className="suite-doc-liens">
+          <button type="button" className="lien petit second" onClick={fermer}>Garder cette photo quand même</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="suite-doc bilan-import">
@@ -115,6 +139,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
                   <span className="petit muet">{s.nom}</span>
                   {etat === 'a_voir' && <span className="petit">{lisible(r!.contradictions.join(' ') || r!.explication)}</span>}
                   {etat === 'echec' && s.erreur && <span className="petit">{s.erreur}</span>}
+                  {r?.photoIllisible && etat !== 'retire' && <span className="petit">Photo trop floue : à reprendre de plus près.</span>}
                 </span>
                 <span className={`bilan-mot ${etat}`}>{MOTS[etat]}</span>
                 {r && <ChevronRight size={16} aria-hidden="true" />}
