@@ -21,8 +21,13 @@ const empreinte = (page: Page) => page.evaluate(() => {
   return `${location.hash}|${s.length}|${h}|${document.activeElement?.outerHTML.slice(0, 80)}`;
 });
 
-const nomDe = async (b: Locator, i: number) =>
-  ((await b.getAttribute('aria-label')) || (await b.innerText().catch(() => '')).trim() || (await b.getAttribute('title')) || `bouton ${i}`).replace(/\s+/g, ' ').slice(0, 70);
+/** Nom lisible du bouton, ou null s'il a disparu entre-temps (fenêtre qui se referme, liste qui se recompose). */
+const nomDe = async (b: Locator, i: number): Promise<string | null> => {
+  try {
+    const t = { timeout: 3_000 };
+    return ((await b.getAttribute('aria-label', t)) || (await b.innerText(t).catch(() => '')).trim() || (await b.getAttribute('title', t)) || `bouton ${i}`).replace(/\s+/g, ' ').slice(0, 70);
+  } catch { return null; }
+};
 
 /** Bouton dans un repli fermé (<details>) : invisible pour l'utilisateur tant qu'il n'a pas ouvert le repli. */
 const replie = (b: Locator) => b.evaluate((e) => !!e.closest('details:not([open])') && !e.closest('summary')).catch(() => true);
@@ -87,6 +92,7 @@ for (const cle of PAGES) {
       const b = zone.getByRole('button').nth(i);
       if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled({ timeout: 2_000 }).catch(() => false)) || (await replie(b))) continue;
       const nom = await nomDe(b, i);
+      if (nom === null) continue;
       if (EXCLUS.test(nom) || vus.has(nom)) continue;
       vus.add(nom);
       const r = await toucher(page, b, nom);
@@ -110,6 +116,7 @@ for (const cle of PAGES) {
         const b = page.getByRole('dialog').last().getByRole('button').nth(j);
         if (!(await b.count()) || !(await b.isVisible()) || !(await b.isEnabled({ timeout: 2_000 }).catch(() => false))) continue;
         const nom = await nomDe(b, j);
+        if (nom === null) continue;
         if (EXCLUS.test(nom) || vusFenetre.has(nom)) continue;
         vusFenetre.add(nom);
         const r = await toucher(page, b, `${ouvreur} › ${nom}`);
