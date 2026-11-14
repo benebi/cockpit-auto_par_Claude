@@ -116,7 +116,7 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
 
 export function vueEssentiel(
   etat: Etat, vehiculeId: string, aujourdhui: string, R: ReglesEssentiel,
-  d: { entretien: VueEntretien; pneus: VuePneus | null; freins: VueFreins | null; km: VueKilometrage; ct: { echeance: EcheanceCt | null; dispense: boolean; manquant: boolean; dernier: string | null }; deuxRoues: boolean },
+  d: { entretien: VueEntretien; pneus: VuePneus | null; freins: VueFreins | null; km: VueKilometrage; ct: { echeance: EcheanceCt | null; dispense: boolean; manquant: boolean; dernier: string | null; declare?: boolean }; deuxRoues: boolean },
 ): VueEssentiel {
   const kmActuel = d.km.estimationAujourdhui ?? d.km.dernier?.km ?? null;
   const rythme = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : null;
@@ -160,12 +160,12 @@ export function vueEssentiel(
         ...base, statut,
         quand: e.joursRestants < 0 ? `À refaire : valable jusqu'au ${jourFr(e.date)}` : `${contreVisite ? 'Contre-visite avant' : 'Avant'} le ${jourFr(e.date)}`,
         restant: e.joursRestants < 0 ? `dépassé ${dureeFr(e.joursRestants)}` : dureeFr(e.joursRestants),
-        detail: d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : 'Premier contrôle, calculé depuis la première immatriculation.',
+        detail: d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.declare ? 'Date limite indiquée par vous, telle qu’elle figure sur le timbre de la carte grise.' : 'Premier contrôle, calculé depuis la première immatriculation.',
       });
     } else {
       lignes.push({
         ...base, statut: 'inconnu', quand: 'À renseigner', restant: null,
-        detail: d.ct.manquant ? 'Le premier contrôle est passé : indiquez la date du dernier, ou photographiez le procès-verbal.' : 'Indiquez la date du dernier contrôle, ou photographiez le procès-verbal.',
+        detail: 'Une seule question : jusqu’à quand votre contrôle est-il valable ? La date est sur le timbre collé sur la carte grise.',
       });
     }
   }

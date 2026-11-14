@@ -171,6 +171,35 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(invite).toHaveCount(0);
   });
 
+  test('contrôle technique inconnu : une seule question, la date limite du timbre, et l’échéance s’affiche telle quelle', async ({ page }) => {
+    // Une vraie carte grise de 2017 : le premier contrôle est passé, aucun procès-verbal n'est connu.
+    const contenu = readFileSync(texte('carte-grise.txt'), 'utf8');
+    await page.evaluate((t) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([t], 'carte-grise.txt', { type: 'text/plain' }));
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, contenu);
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT', { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').getByRole('button', { name: /Fermer|Terminé|Plus tard/ }).first().click({ timeout: 2_000 }).catch(() => undefined);
+    await page.getByRole('button', { name: /Confirmer l.identité/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Confirmer|Oui|C.est bien/ }).first().click({ timeout: 2_000 }).catch(() => undefined);
+    await expect(ligne(page, 'Contrôle technique')).toContainText('À renseigner');
+    await ligne(page, 'Contrôle technique').click();
+    const feuille = page.getByRole('dialog', { name: 'Contrôle technique' });
+    await expect(feuille.getByRole('heading', { name: 'Jusqu’à quand est-il valable ?' })).toBeVisible();
+    await expect(feuille.getByRole('radio', { name: 'Valable jusqu’au' })).toHaveAttribute('aria-checked', 'true');
+    await expect(feuille).toContainText('timbre de contrôle collé sur votre carte grise');
+    // Une date dans huit mois, quelle que soit la date du jour.
+    const d = new Date(); d.setMonth(d.getMonth() + 8); d.setDate(14);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-14`;
+    await feuille.getByLabel('Date limite').fill(iso);
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Avant le 14 \\S+ ${d.getFullYear()}`));
+    await page.getByRole('button', { name: 'Annuler' }).click();
+    await expect(ligne(page, 'Contrôle technique')).toContainText('À renseigner');
+  });
+
   test('contrôle technique : photographier le procès-verbal ouvre l’appareil photo', async ({ page }) => {
     await ligne(page, 'Contrôle technique').click();
     const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Photographier le procès-verbal' }).click()]);
