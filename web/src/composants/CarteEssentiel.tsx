@@ -4,6 +4,7 @@ import { api, type Essentiel, type LigneEssentiel } from '../api';
 import { useApp } from '../contexte';
 import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
+import '../essentiel.css';
 
 /**
  * L'essentiel de l'entretien, tout en haut du cockpit : quand faire la vidange, le contrôle technique,

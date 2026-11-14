@@ -94,6 +94,17 @@ test.describe("l'essentiel de l'entretien", () => {
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
   });
 
+  test('le cockpit ne répète pas ce que la carte dit déjà', async ({ page }) => {
+    const cockpit = page.locator('#contenu-principal');
+    // Les échéances du contrôle technique et de la vidange ne figurent que dans « L'essentiel ».
+    const autres = cockpit.locator('.carte', { hasText: 'Autres échéances' });
+    await expect(autres).toBeVisible();
+    await expect(autres).not.toContainText(/contrôle technique|Vidange/i);
+    await expect(autres).toContainText(/assurance/i);
+    // Les rappels « pneus à faire vérifier » et « plaquettes » ne sont pas redits en cartes d'action.
+    await expect(cockpit.locator('.action-principale, .action-secondaire').filter({ hasText: /Pneus? .*à faire vérifier|Plaquettes/ })).toHaveCount(0);
+  });
+
   test('contrôle technique : photographier le procès-verbal ouvre l’appareil photo', async ({ page }) => {
     await ligne(page, 'Contrôle technique').click();
     const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Photographier le procès-verbal' }).click()]);

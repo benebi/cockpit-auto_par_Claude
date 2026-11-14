@@ -29,7 +29,13 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
 
   const nom = vehicule ? [vehicule.marque, vehicule.modele].filter(Boolean).join(' ') || 'Véhicule' : null;
   // La confirmation du véhicule a sa propre carte (avec le bouton) : pas de seconde carte qui dit la même chose.
-  const utile = (a: Action) => a.id !== 'confirmer-vehicule';
+  // Ce que la carte « L'essentiel » dit déjà n'est pas répété en carte d'action ni dans les échéances,
+  // sauf ce qui touche à la sécurité ou dont la date est dépassée : cela mérite d'être dit deux fois.
+  const essentielAffiche = d.confirme && !!d.essentiel && d.usage !== 'etude';
+  const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
+  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a);
+  const echeances = essentielAffiche ? d.echeances.filter((e) => !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange)/.test(e.libelle)) : d.echeances;
+  const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
   const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a));
   const autres = d.autres.filter(utile);
   const aVoir = [...suivantes, ...autres];
@@ -133,23 +139,23 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           {k.incoherences.length > 0 && <div className="petit" style={{ color: 'var(--danger)' }}>Incohérence : {k.incoherences.join(' ; ')}</div>}
         </div>
         <div className="carte">
-          <div className="carte-titre"><h2><CalendarClock size={16} /> Échéances</h2>{d.echeances.length > 0 && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter à l'agenda du téléphone toutes les échéances"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
+          <div className="carte-titre"><h2><CalendarClock size={16} /> {essentielAffiche ? 'Autres échéances' : 'Échéances'}</h2>{(d.echeances.length > 0) && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter à l'agenda du téléphone toutes les échéances"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
           <ul className="liste">
-            {d.echeances.slice(0, 4).map((e) => (
+            {echeances.slice(0, 4).map((e) => (
               <li key={e.libelle} className="echeance">
                 <span>{e.libelle}</span>
                 <Delai jours={e.joursRestants} />
                 <span className="muet petit">{dateFr(e.date)}</span>
               </li>
             ))}
-            {d.ct && (
+            {ctAMontrer && (
               <li>
-                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${d.ct.resultat === 'favorable' ? 'ok' : 'attention'}`}>{d.ct.resultat === 'favorable' ? 'Favorable' : 'Défavorable'}</span></div>
-                <div className="muet petit">{dateFr(d.ct.date)}{d.ct.defauts.length ? ` · ${d.ct.defauts.length} défaillance${d.ct.defauts.length > 1 ? 's' : ''} relevée${d.ct.defauts.length > 1 ? 's' : ''}` : ''}</div>
+                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat === 'favorable' ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : 'Défavorable'}</span></div>
+                <div className="muet petit">{dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
-            {d.echeances.length > 4 && <li><button className="bouton discret petit" onClick={() => aller('agenda')}>Voir les {d.echeances.length} échéances dans l’agenda</button></li>}
-            {!d.echeances.length && !d.ct && <li className="muet">Aucune date à surveiller pour l’instant. Ajoutez le dernier contrôle technique ou l’attestation d’assurance : leurs échéances s’afficheront ici.</li>}
+            {echeances.length > 4 && <li><button className="bouton discret petit" onClick={() => aller('agenda')}>Voir les {d.echeances.length} échéances dans l’agenda</button></li>}
+            {!echeances.length && !ctAMontrer && <li className="muet">{essentielAffiche ? 'Aucune autre date à surveiller. Ajoutez l’attestation d’assurance : son échéance s’affichera ici.' : 'Aucune date à surveiller pour l’instant. Ajoutez le dernier contrôle technique ou l’attestation d’assurance : leurs échéances s’afficheront ici.'}</li>}
           </ul>
           {d.usage !== 'etude' && (d.assurance || actif('entretien')) && <BlocAssurance a={d.assurance} />}
           {d.critair && actif('critair') && <BlocCritair c={d.critair} />}
