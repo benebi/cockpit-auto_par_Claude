@@ -185,7 +185,7 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 .bilan-ligne-corps .muet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bilan-puce { flex: none; display: grid; place-items: center; color: var(--texte-3); }
 .bilan-puce.range { color: var(--ok); }
-.bilan-puce.a_voir, .bilan-puce.inconnu { color: var(--attention); }
+.bilan-puce.a_voir, .bilan-puce.inconnu, .bilan-puce.floue { color: var(--attention); }
 .bilan-mot { flex: none; font-size: 13px; color: var(--texte-2); }
 .bilan-mot.range { color: var(--ok); font-weight: 600; }
 .bilan-lignes .choix-type { margin: 8px 0 4px; }

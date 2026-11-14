@@ -26,8 +26,8 @@ function Essentiel({ lus }: { lus: AssertionVue[] }) {
   );
 }
 
-type Etat = 'range' | 'a_voir' | 'inconnu' | 'connu' | 'echec' | 'ignore' | 'retire';
-const MOTS: Record<Etat, string> = { range: 'Rangé', a_voir: 'À regarder', inconnu: 'À classer', connu: 'Déjà connu', echec: 'Non importé', ignore: 'Format non lu', retire: 'Retiré' };
+type Etat = 'range' | 'a_voir' | 'floue' | 'inconnu' | 'connu' | 'echec' | 'ignore' | 'retire';
+const MOTS: Record<Etat, string> = { range: 'Rangé', a_voir: 'À regarder', floue: 'Trop floue', inconnu: 'À classer', connu: 'Déjà connu', echec: 'Non importé', ignore: 'Format non lu', retire: 'Retiré' };
 
 /**
  * Fin d'un import : un seul écran, un seul geste (« Terminé »). Ce qui a été lu est accepté d'office ;
@@ -47,13 +47,14 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
   const lignes = suivis.map((s) => {
     const choix = s.resultat ? reclasses[s.resultat.documentId] : undefined;
     const r = choix && choix !== 'laisse' ? choix : s.resultat;
-    const etat: Etat = s.etape === 'ignore' ? 'ignore' : !r ? 'echec' : retires.has(r.documentId) ? 'retire' : r.doublon ? 'connu'
+    const etat: Etat = s.etape === 'ignore' ? 'ignore' : !r ? 'echec' : retires.has(r.documentId) ? 'retire' : r.doublon ? 'connu' : r.photoIllisible ? 'floue'
       : r.type === 'inconnu' && !choix ? 'inconnu' : r.etat === 'applique' ? 'range' : r.type === 'inconnu' ? 'range' : 'a_voir';
     return { s, r, etat };
   });
   const nb = (e: Etat) => lignes.filter((l) => l.etat === e).length;
   const ranges = nb('range');
-  const aVoir = nb('a_voir') + nb('inconnu');
+  // Une photo trop floue n'est pas « rangée » : elle compte parmi ce qui reste à regarder.
+  const aVoir = nb('a_voir') + nb('inconnu') + nb('floue');
   const importes = lignes.filter((l) => l.r && !l.r.doublon && l.etat !== 'retire').map((l) => l.r!.documentId);
   const seul = lignes.length === 1 ? lignes[0]! : null;
   const vehicule = nomVehicule(lignes.find((l) => l.etat === 'range' && l.r?.vehiculeId)?.r?.vehiculeId ?? null);
@@ -67,7 +68,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
     if (idSeul) api.document(idSeul).then((d) => setLus(d.assertions.filter((a) => a.active))).catch(() => setLus([]));
   }, [idSeul, version]);
   // Photo trop floue pour être lue : on le dit, et on propose de la reprendre plutôt que de laisser un document vide.
-  const floue = !!seul?.r?.photoIllisible && !seul.r.doublon && seul.etat !== 'retire';
+  const floue = seul?.etat === 'floue';
   const phrase = !floue && idSeul && lus ? phraseDocument(seul!.r!.type, lus) : null;
   const reprendre = async (evenement: 'cockpit:photographier' | 'cockpit:saisie') => {
     await retirer([seul!.r!.documentId]).catch(() => undefined);
@@ -139,7 +140,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
                   <span className="petit muet">{s.nom}</span>
                   {etat === 'a_voir' && <span className="petit">{lisible(r!.contradictions.join(' ') || r!.explication)}</span>}
                   {etat === 'echec' && s.erreur && <span className="petit">{s.erreur}</span>}
-                  {r?.photoIllisible && etat !== 'retire' && <span className="petit">Photo trop floue : à reprendre de plus près.</span>}
+                  {etat === 'floue' && <span className="petit">Photo trop floue : à reprendre de plus près.</span>}
                 </span>
                 <span className={`bilan-mot ${etat}`}>{MOTS[etat]}</span>
                 {r && <ChevronRight size={16} aria-hidden="true" />}
