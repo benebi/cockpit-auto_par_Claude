@@ -121,6 +121,8 @@ export function vueEssentiel(
   const kmActuel = d.km.estimationAujourdhui ?? d.km.dernier?.km ?? null;
   const rythme = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : null;
   const lignes: LigneEssentiel[] = [];
+  // « Je ne sais pas » est une réponse : on la retient, et on le dit au lieu d'inventer une échéance.
+  const neSaitPas = new Set(assertionsDe(etat, vehiculeId, 'entretien.historique_inconnu').map((a) => texteValeur(a)));
 
   // Vidange : dernière intervention connue + repère (le vôtre, sinon le repère courant).
   const v = d.entretien.composants.find((c) => c.id === 'vidange');
@@ -129,7 +131,8 @@ export function vueEssentiel(
     const repere = { mois: v.repere?.mois ?? null, km: v.repere?.km ?? null, personnel: !!v.repere?.personnel };
     const rappel = [repere.km ? kmFr(repere.km) : '', repere.mois ? (repere.mois % 12 === 0 ? `${repere.mois / 12} an${repere.mois > 12 ? 's' : ''}` : `${repere.mois} mois`) : ''].filter(Boolean).join(' ou ');
     if (!v.derniere || (!v.derniere.date && v.derniere.km === null)) {
-      lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez la dernière vidange : la prochaine se calcule toute seule.', repere });
+      if (neSaitPas.has('vidange')) lignes.push({ ...base, statut: 'bientot', quand: 'À prévoir par prudence', restant: null, detail: `Dernière vidange inconnue : sans date, aucune échéance n'est calculée. Mieux vaut la faire au prochain passage au garage (repère : tous les ${rappel}).`, repere });
+      else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez la dernière vidange, même à peu près : la prochaine se calcule toute seule.', repere });
     } else {
       const cible = { km: repere.km && v.derniere.km !== null ? v.derniere.km + repere.km : null, date: repere.mois && v.derniere.date ? ajouterMois(v.derniere.date, repere.mois) : null };
       const e = echeance(cible, kmActuel, rythme, aujourdhui, R);
@@ -186,7 +189,8 @@ export function vueEssentiel(
     } else if (change) {
       lignes.push(ligneControle(base, change, `Changées ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.plaquettes, kmActuel, rythme, aujourdhui, R));
     } else {
-      lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou une épaisseur mesurée par le garage.' });
+      if (neSaitPas.has('plaquettes')) lignes.push({ ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: "Dernier changement inconnu : l'usure ne se devine pas. Demandez l'épaisseur au garage au prochain passage, puis indiquez-la ici." });
+      else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou une épaisseur mesurée par le garage.' });
     }
   }
 
@@ -210,7 +214,8 @@ export function vueEssentiel(
     } else if (change) {
       lignes.push(ligneControle(base, change, `Changés ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.pneus, kmActuel, rythme, aujourdhui, R));
     } else {
-      lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou la profondeur des rainures.' });
+      if (neSaitPas.has('pneus')) lignes.push({ ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: "Dernier changement inconnu : l'usure ne se devine pas. Regardez le témoin d'usure ou faites mesurer la profondeur des rainures, puis indiquez-la ici." });
+      else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou la profondeur des rainures.' });
     }
   }
 

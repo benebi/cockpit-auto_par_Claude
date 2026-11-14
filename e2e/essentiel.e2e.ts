@@ -105,6 +105,19 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(cockpit.locator('.action-principale, .action-secondaire').filter({ hasText: /Pneus? .*à faire vérifier|Plaquettes/ })).toHaveCount(0);
   });
 
+  test('« Je ne sais pas » est une réponse : la ligne ne réclame plus, rien n’est inventé, et cela s’annule', async ({ page }) => {
+    // La citadine électrique de la démo n'a aucun historique de pneus.
+    const voiture = page.getByLabel('Véhicule');
+    await voiture.selectOption({ label: await voiture.locator('option', { hasText: 'GK-552-ZE' }).innerText() });
+    await expect(ligne(page, 'Pneus')).toContainText('À renseigner');
+    await ligne(page, 'Pneus').click();
+    await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'Je ne sais pas' }).click();
+    await expect(ligne(page, 'Pneus')).toContainText('À faire contrôler');
+    await expect(ligne(page, 'Pneus')).not.toContainText(/\d{4}| km/); // aucune date, aucun kilométrage inventé
+    await page.getByRole('button', { name: 'Annuler' }).click();
+    await expect(ligne(page, 'Pneus')).toContainText('À renseigner');
+  });
+
   test('contrôle technique : photographier le procès-verbal ouvre l’appareil photo', async ({ page }) => {
     await ligne(page, 'Contrôle technique').click();
     const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Photographier le procès-verbal' }).click()]);
