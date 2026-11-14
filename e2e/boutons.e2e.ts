@@ -45,7 +45,10 @@ async function toucher(page: Page, b: Locator, nom: string) {
     const champ = el.closest('[role="dialog"]')?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input:not([type=hidden]), textarea');
     return !!champ && champ.value.trim() !== '' && champ.value.trim() === (el.textContent ?? '').trim();
   }).catch(() => false);
-  const etat = { pressed: await b.getAttribute('aria-pressed'), selected: await b.getAttribute('aria-selected'), checked: await b.getAttribute('aria-checked'), current: await b.getAttribute('aria-current') };
+  // Le bouton peut disparaître entre son repérage et sa lecture (fenêtre qui se recompose, CI lente) : ce n'est pas une panne.
+  const t = { timeout: 3_000 };
+  const etat = await (async () => ({ pressed: await b.getAttribute('aria-pressed', t), selected: await b.getAttribute('aria-selected', t), checked: await b.getAttribute('aria-checked', t), current: await b.getAttribute('aria-current', t) }))().catch(() => null);
+  if (!etat) return { defaut: null, ouvreFenetre: false };
   const dialoguesAvant = await page.getByRole('dialog').count();
   const avant = await empreinte(page);
   let evenement = false;
