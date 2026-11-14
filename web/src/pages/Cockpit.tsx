@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CalendarClock, CalendarPlus, Car, CheckCircle2, ChevronDown, Zap, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
-import { api, APPAREIL, dateFr, euros, kmFr, type Action, type TableauDeBord, type Vehicule } from '../api';
+import { api, APPAREIL, enDemo, LOCAL, dateFr, euros, kmFr, type Action, type TableauDeBord, type Vehicule } from '../api';
 import { BlocCritair } from '../composants/Critair';
 import { BlocAssurance } from '../composants/BlocAssurance';
 import { useApp } from '../contexte';
@@ -9,6 +9,7 @@ import { Courbe } from '../composants/graphiques';
 import { Delai } from '../composants/communs';
 import { CarteAction } from '../composants/CarteAction';
 import { CarteEssentiel } from '../composants/CarteEssentiel';
+import { InviteInstaller } from '../composants/InviteInstaller';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
 import { CarteStationnement } from '../composants/CarteStationnement';
@@ -58,6 +59,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </div>
       )}
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel vehiculeId={vehiculeId} essentiel={d.essentiel} />}
+      {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
+      {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
       {!d.confirme && (
         <div className="carte" style={{ borderColor: 'var(--attention)', background: 'var(--attention-doux)' }}>
           <div className="ligne-espacee">

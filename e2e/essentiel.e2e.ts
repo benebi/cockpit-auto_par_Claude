@@ -1,4 +1,5 @@
-import { test, expect, entrerDemo } from './outils.js';
+import { readFileSync } from 'node:fs';
+import { test, expect, entrerDemo, texte } from './outils.js';
 
 /**
  * L'essentiel : en haut du cockpit, quatre réponses (vidange, contrôle technique, plaquettes, pneus).
@@ -116,6 +117,58 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Pneus')).not.toContainText(/\d{4}| km/); // aucune date, aucun kilométrage inventé
     await page.getByRole('button', { name: 'Annuler' }).click();
     await expect(ligne(page, 'Pneus')).toContainText('À renseigner');
+  });
+
+  test('installation : proposée après le premier bénéfice sur une voiture à soi, refusable d’un geste, jamais reproposée', async ({ page }) => {
+    const annoncer = () => page.evaluate(() => {
+      const e = new Event('beforeinstallprompt', { cancelable: true }) as Event & { prompt?: unknown; userChoice?: unknown };
+      e.prompt = async () => undefined; e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+      window.dispatchEvent(e);
+    });
+    const invite = page.getByRole('complementary', { name: /écran d’accueil/ });
+    // En démonstration seule : rien, même si le navigateur sait installer.
+    await annoncer();
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+    await expect(invite).toHaveCount(0);
+    // Une vraie carte grise, pendant la démo.
+    const contenu = readFileSync(texte('carte-grise.txt'), 'utf8');
+    await page.evaluate((t) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([t], 'carte-grise.txt', { type: 'text/plain' }));
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, contenu);
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT', { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').getByRole('button', { name: /Fermer|Terminé|Plus tard/ }).first().click({ timeout: 2_000 }).catch(() => undefined);
+    await page.getByRole('button', { name: /Confirmer l.identité/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Confirmer|Oui|C.est bien/ }).first().click({ timeout: 2_000 }).catch(() => undefined);
+    // Voiture à soi, mais encore aucune réponse : on ne demande rien.
+    await expect(page.locator('.essentiel-ligne').first()).toBeVisible();
+    await expect(invite).toHaveCount(0);
+    // Première réponse obtenue (la vidange est datée) : l'invitation apparaît, discrète.
+    await ligne(page, 'Vidange').click();
+    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'C’est fait' }).click();
+    await expect(invite).toBeVisible();
+    // Android : le bouton du navigateur. iPhone : Safari n'en a pas, on dit seulement où toucher.
+    await expect(invite.getByRole('button', { name: /^(Installer|Comment faire)$/ })).toBeVisible();
+    const commentFaire = invite.getByRole('button', { name: 'Comment faire' });
+    if (await commentFaire.count()) {
+      await commentFaire.click();
+      await expect(invite).toContainText('Sur l’écran d’accueil');
+    }
+    // Même sur le plus petit écran, la ligne tient dans la largeur.
+    await page.setViewportSize({ width: 320, height: 568 });
+    const boite = (await invite.boundingBox())!;
+    expect(boite.x).toBeGreaterThanOrEqual(0);
+    expect(boite.x + boite.width).toBeLessThanOrEqual(320);
+    if (process.env.CAPTURE) await invite.screenshot({ path: process.env.CAPTURE });
+    await invite.getByRole('button', { name: /Non merci/ }).click();
+    await expect(invite).toHaveCount(0);
+    // Refus définitif : ni après rechargement, ni si le navigateur l'annonce de nouveau.
+    await page.reload();
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+    await annoncer();
+    await expect(invite).toHaveCount(0);
   });
 
   test('contrôle technique : photographier le procès-verbal ouvre l’appareil photo', async ({ page }) => {
