@@ -35,3 +35,9 @@
 .puce-choix { min-height: 44px; padding: 0 12px; border: 1px solid var(--bord-fort); border-radius: 999px; background: var(--surface); color: var(--texte); font: inherit; font-size: 14px; cursor: pointer; }
 .puce-choix[aria-pressed='true'] { background: var(--accent-doux); border-color: var(--accent); color: var(--accent-texte); font-weight: 600; }
 .puce-choix:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Invitation à installer : une ligne discrète sous la carte, jamais une fenêtre. */
+.invite-installer { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 14px; background: var(--surface); flex-wrap: wrap; }
+.invite-installer-texte { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.invite-installer .bouton { min-height: 44px; }
+.invite-installer-non { min-width: 44px; justify-content: center; padding: 0; border-color: transparent; background: transparent; }
