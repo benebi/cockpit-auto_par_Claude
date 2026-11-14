@@ -30,3 +30,20 @@ Le corpus compte aussi des avis de paiement de stationnement (FPS) et des docume
 qui cite le certificat d'immatriculation, ticket de péage, déclaration de cession, prospectus) qui doivent rester
 « non reconnus ». Le banc compte à part les **faux types** (type affirmé mais faux), le pire défaut : sur 192 photos,
 31 faux types avant le classement prudent (dont tous les FPS pris pour des cartes grises), 0 après.
+
+## Documents d'entretien
+
+Deux générateurs imitent ce qu'un garage ou un centre de contrôle imprime vraiment : `entretien` (facture de vidange, de freins,
+de pneus ou de révision, avec références, quantités, majuscules sans accents, date sur deux chiffres ou en lettres, date de mise
+en circulation et d'échéance de paiement comme pièges, « prochaine vidange à … ») et `ct` (procès-verbal en cases, libellé au-dessus
+de la valeur, résultat donné par son code, limite de validité ou de contre-visite). Le banc compte pour eux quatre champs de plus :
+`operations` (familles d'opérations reconnues), `prochain_km`, `resultat` et `echeance`.
+
+Sur 64 photos de ces documents : 49,5 % des champs justes au départ, 71,5 % aujourd'hui (plus de 87 % hors photos floues et de nuit),
+toujours 0 faux type. Les 192 photos d'origine passent de 81,1 % à 81,8 %.
+
+Pour régler une règle d'extraction sans relire les photos (quelques secondes au lieu de plusieurs minutes) :
+
+```sh
+npx tsx scripts/photos-test/banc.ts --textes /tmp/cp/verite.json /tmp/banc-resultats.json
+```

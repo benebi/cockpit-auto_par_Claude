@@ -199,3 +199,53 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 .choix-segments button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .essentiel-rappel > summary { min-height: 48px; }
 .essentiel-source { margin: 0; }
+
+/* Fin d'import : l'essentiel lu, puis un seul bouton. */
+.bilan-import { align-items: stretch; }
+.bilan-import > .suite-doc-icone { align-self: center; }
+.bilan-import .suite-doc-actions { align-self: center; }
+.bilan-essentiel { margin: 0; display: grid; gap: 0; text-align: left; border: 1px solid var(--bord); border-radius: 12px; overflow: hidden; }
+.bilan-essentiel > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 12px; }
+.bilan-essentiel > div + div { border-top: 1px solid var(--bord); }
+.bilan-essentiel dt { color: var(--texte-2); font-size: 13px; flex: 0 1 auto; }
+.bilan-essentiel dd { margin: 0; font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.bilan-lignes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; text-align: left; max-height: 46vh; overflow: auto; }
+.bilan-ligne { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 10px; border: 1px solid var(--bord); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bilan-ligne:disabled { cursor: default; }
+.bilan-ligne-corps { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.bilan-ligne-corps > * { overflow-wrap: anywhere; }
+.bilan-ligne-corps .muet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bilan-puce { flex: none; display: grid; place-items: center; color: var(--texte-3); }
+.bilan-puce.range { color: var(--ok); }
+.bilan-puce.a_voir, .bilan-puce.inconnu { color: var(--attention); }
+.bilan-mot { flex: none; font-size: 13px; color: var(--texte-2); }
+.bilan-mot.range { color: var(--ok); font-weight: 600; }
+.bilan-lignes .choix-type { margin: 8px 0 4px; }
+
+/* Toutes tailles d'écran et de texte : on passe à la ligne plutôt que de couper un mot ou une ligne. */
+.raison-courte { display: block; overflow: visible; }
+.carte-voiture-chiffres .petit, .carte-voiture-chiffres .deux-lignes, .carte-voiture-chiffres strong { white-space: normal; overflow: visible; text-overflow: clip; display: block; overflow-wrap: anywhere; -webkit-line-clamp: unset; }
+.carte-voiture-chiffres strong { line-height: 1.2; }
+.carte-voiture-nom { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.ligne-liste-titre { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.bilan-ligne-corps .muet { white-space: normal; overflow: visible; }
+/* Écran bas (téléphone couché, clavier ouvert) : les feuilles tiennent dans la hauteur visible et défilent. */
+.voile-feuille, .voile:has(> .feuille) { top: var(--vv-haut, 0px); bottom: auto; height: var(--vv-hauteur, 100%); }
+.feuille { max-height: calc(var(--vv-hauteur, 100dvh) - 8px); }
+@media (max-height: 480px) {
+  .feuille { padding-top: 4px; gap: 6px; }
+  .feuille .feuille-aide { display: none; }
+  .feuille .exemples-saisie { flex-wrap: nowrap; overflow-x: auto; }
+}
+.feuille-entete { position: sticky; top: -8px; z-index: 2; background: var(--surface); padding: 6px 0; margin: -6px 0; }
+
+/* Panneau d'un document : la croix reste en haut à droite, les actions passent dessous sans jamais sortir de l'écran. */
+@media (max-width: 720px) {
+  .panneau-entete { position: relative; padding: 12px 16px; }
+  .panneau-entete > .ligne:first-child { padding-right: 48px; min-width: 0; }
+  .panneau-entete > .ligne:first-child > div { min-width: 0; overflow-wrap: anywhere; }
+  .panneau-entete h2 { white-space: normal !important; }
+  .panneau-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; min-width: 0; }
+  .panneau-actions .bouton { min-height: 44px; }
+  .panneau-fermer { position: absolute; top: 6px; right: 6px; min-width: 44px; min-height: 44px; }
+}

@@ -42,14 +42,14 @@ export function pageDepuisResultat(data: ResultatTesseract): PageOcr {
  * « bloc » (une seule colonne de texte) lit mieux une photo floue, où le découpage automatique perd des paragraphes.
  * Les deux lectures sont faites et fusionnées.
  */
-export type ModeLecture = 'auto' | 'bloc' | 'plaque' | 'vin';
-export const PSM: Record<ModeLecture, string> = { auto: '3', bloc: '6', plaque: '7', vin: '7' };
+export type ModeLecture = 'auto' | 'bloc' | 'plaque' | 'vin' | 'ligne';
+export const PSM: Record<ModeLecture, string> = { auto: '3', bloc: '6', plaque: '7', vin: '7', ligne: '7' };
 /**
  * Relecture d'une seule ligne (plaque, VIN) avec l'alphabet qu'elle peut contenir : plus de « 1 » pour un « J »,
  * ni de « S » pour un « 5 » dans un VIN, que la lecture d'une page entière confond.
  */
 export const ALPHABET: Record<ModeLecture, string> = {
-  auto: '', bloc: '',
+  auto: '', bloc: '', ligne: '',
   plaque: 'ABCDEFGHJKLMNPQRSTVWXYZ0123456789- ',
   vin: 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789 ',
 };
@@ -59,12 +59,28 @@ export const reglagesLecture = (mode: ModeLecture) => ({ tessedit_pageseg_mode: 
 const jetons = (t: string) => (normaliserLigne(t).match(/[\p{L}\p{N}]{2,}/gu) ?? []);
 const normaliserLigne = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
+/** Libellés dont la valeur compte : total, kilométrage, date, résultat et échéances. */
+export const ETIQUETTE_CLE = /total|t\.?t\.?c\b|net a payer|\bh\.?t\b|t\.?v\.?a\b|\bkms?\b|kilom|compteur|\bdate\b|resultat|validit|contre.visite|prochain/;
+
+/**
+ * Une ligne « libellé + valeur » (« Total TTC 353,47 € ») que la lecture principale a séparée en colonnes : elle a lu
+ * le libellé d'un côté, le nombre de l'autre, et le lien entre les deux est perdu. L'autre lecture le rend.
+ */
+function etiquetteSansValeur(ligne: string, lignesPrincipales: string[]): boolean {
+  const n = normaliserLigne(ligne);
+  const cle = ETIQUETTE_CLE.exec(n)?.[0];
+  const nombres = n.slice(n.search(ETIQUETTE_CLE)).match(/\d+/g);
+  if (!cle || !nombres || !nombres.some((x) => x.length >= 2)) return false;
+  return !lignesPrincipales.some((l) => l.includes(cle) && nombres.every((x) => l.includes(x)));
+}
+
 /**
  * Fusion de deux lectures de la même page : la principale est gardée telle quelle, et les lignes de l'autre
  * qu'elle n'a pas lues (titre perdu, case sautée, paragraphe flou) y sont ajoutées à la fin, avec leurs cadres.
  */
 export function fusionnerLectures(principale: PageOcr, autre: PageOcr): PageOcr {
   const connus = new Set(jetons(principale.texte));
+  const lignesPrincipales = principale.texte.split('\n').map(normaliserLigne);
   let texte = principale.texte.replace(/\s+$/, '');
   const mots = [...principale.mots];
   let debutLigne = 0;
@@ -73,7 +89,7 @@ export function fusionnerLectures(principale: PageOcr, autre: PageOcr): PageOcr 
     const j = jetons(ligne);
     const nouveaux = j.filter((x) => !connus.has(x));
     // Une ligne vaut d'être ajoutée si elle apporte surtout du neuf, et au moins un vrai mot ou nombre.
-    if (j.length && nouveaux.length / j.length > 0.5 && nouveaux.some((x) => x.length >= 3)) {
+    if ((j.length && nouveaux.length / j.length > 0.5 && nouveaux.some((x) => x.length >= 3)) || etiquetteSansValeur(ligne, lignesPrincipales)) {
       const decalage = texte.length + 1 - debutLigne;
       texte += '\n' + ligne;
       for (const m of autre.mots) if (m.debut >= debutLigne && m.fin <= finLigne) mots.push({ ...m, debut: m.debut + decalage, fin: m.fin + decalage });

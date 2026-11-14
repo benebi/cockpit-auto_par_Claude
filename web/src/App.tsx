@@ -9,6 +9,7 @@ import { useAccessibiliteApp } from './composants/accessibilite';
 import { useApp } from './contexte';
 import { formatDe, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
+import { BilanImport } from './composants/BilanImport';
 import { PageCockpit } from './pages/Cockpit';
 import { PageHistorique } from './pages/Historique';
 import { PageCouts } from './pages/Couts';
@@ -141,7 +142,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
 }
 interface SpeechReco { lang: string; start(): void; onresult: (e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void; onend: () => void }
 
-function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { suivis: SuiviImport[]; enCours: boolean; arreter: () => void; fermer: () => void; aller: (p: string) => void; ajouter: () => void }) {
+function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter, nomDe }: { suivis: SuiviImport[]; enCours: boolean; arreter: () => void; fermer: () => void; aller: (p: string) => void; ajouter: () => void; nomDe: (id: string | null) => string | null }) {
   const { ouvrirDocument, rafraichir, notifier } = useApp();
   const traites = suivis.filter((s) => s.etape === 'fini' || s.etape === 'erreur').length;
   const aImporter = suivis.filter((s) => s.etape !== 'ignore').length;
@@ -210,6 +211,17 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter }: { su
         <div ref={boite} className="modale" role="dialog" aria-modal="true" aria-labelledby="titre-import" tabIndex={-1}>
           <SuitePremierDocument resultat={nouveau} ajouter={ajouter} accueil={() => aller('cockpit')} fermer={fermer} retirer={() => retirer([nouveau.documentId])} />
           {suivis.length > 1 && <div className="suite-doc"><button className="lien petit" onClick={() => setDetail(true)}>Détail des {aImporter} documents importés</button></div>}
+        </div>
+      </div>
+    );
+  }
+
+  // Lecture terminée : un seul écran, un seul geste. Le détail de chaque document est derrière sa ligne.
+  if (fini) {
+    return (
+      <div className="voile modale-centre">
+        <div ref={boite} className="modale" role="dialog" aria-modal="true" aria-labelledby="titre-import" tabIndex={-1}>
+          <BilanImport suivis={suivis} retires={retires} reclasses={reclasses} reclasser={(id, r) => setReclasses((x) => ({ ...x, [id]: r ?? 'laisse' }))} retirer={retirer} fermer={fermer} aller={aller} nomVehicule={nomDe} />
         </div>
       </div>
     );
@@ -672,7 +684,7 @@ export function App() {
       {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
-      {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} />}
+      {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} nomDe={(id) => { const v = vehicules?.find((x) => x.id === id); return v ? nomVehicule(v) : null; }} />}
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
           pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'personnaliser', libelle: 'Personnaliser l’affichage' }, { cle: 'journal', libelle: 'Sauvegarde et journal' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}

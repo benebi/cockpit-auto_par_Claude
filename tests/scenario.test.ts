@@ -201,3 +201,38 @@ describe('cockpit', () => {
     expect(km.dernier).toMatchObject({ km: 90500, nature: 'declaration_utilisateur' });
   });
 });
+
+describe('lecture optique : valeurs acceptées par défaut', () => {
+  const photo = (c: Cockpit, nom: string, confianceOcr: number) =>
+    c.importerDocument({ nom, typeMime: 'image/jpeg', pages: [fixture(nom)], methode: 'ocr', confianceOcr });
+
+  const proposees = (c: Cockpit) => [...c.etat().assertions.values()].filter((a) => a.statut === 'proposee').map((a) => a.predicat);
+
+  it('une photo correcte ne laisse rien à valider champ par champ', () => {
+    const { c } = nouveauCockpit();
+    const cg = photo(c, 'carte-grise.txt', 0.8);
+    c.identifierVehicule(cg.vehiculeId!, null);
+    const r = photo(c, 'facture-vidange.txt', 0.8);
+    expect(r.etat).toBe('applique');
+    expect(r.nbProposes).toBe(0);
+    expect(proposees(c)).toEqual([]);
+  });
+
+  it('une lecture vraiment douteuse reste proposée, sans rien bloquer', () => {
+    const { c } = nouveauCockpit();
+    const cg = photo(c, 'carte-grise.txt', 0.8);
+    c.identifierVehicule(cg.vehiculeId!, null);
+    const r = photo(c, 'facture-vidange.txt', 0.45);
+    expect(r.nbProposes).toBeGreaterThan(0);
+  });
+
+  it('un paiement ou un défaut réparé ne sont jamais acceptés d’office', () => {
+    const { c } = nouveauCockpit();
+    const cg = importer(c, 'carte-grise.txt');
+    c.identifierVehicule(cg.vehiculeId!, null);
+    importer(c, 'pv-ct-2025.txt');
+    importer(c, 'facture-freins.txt');
+    expect(proposees(c).every((p) => p === 'ct.defaut_clos' || p === 'paiement.confirme')).toBe(true);
+    expect(proposees(c).length).toBeGreaterThan(0);
+  });
+});
