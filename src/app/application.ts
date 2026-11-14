@@ -514,6 +514,14 @@ export class ApplicationCommune {
           { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable' } },
         ];
         break;
+      case 'vidange-inconnu':
+      case 'plaquettes-inconnu':
+      case 'pneus-inconnu': {
+        // « Je ne sais pas » : aucune date ni kilométrage, seulement la réponse elle-même.
+        const cle = String(corps.type).split('-')[0]!;
+        const nomCle = { vidange: 'dernière vidange', plaquettes: 'dernier changement des plaquettes', pneus: 'dernier changement des pneus' }[cle]!;
+        return this.cockpit.declarerEntretien(vehiculeId, `Historique inconnu : ${nomCle}`, aujourdhui, null, [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte', texte: cle } }]);
+      }
       default:
         throw new ErreurUtilisateur('Entretien inconnu.');
     }

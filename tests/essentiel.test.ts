@@ -41,6 +41,26 @@ describe("l'essentiel de l'entretien", () => {
     expect(ligne('pneus')!.detail).toContain("2,6 mm à l'arrière gauche");
   });
 
+  it('« je ne sais pas » est retenu : la ligne ne réclame plus, aucune échéance n’est inventée, et cela s’annule', () => {
+    const tous = app.vehicules().flatMap((v) => (app.tableauDeBord(v.id).essentiel?.lignes ?? []).filter((l) => l.statut === 'inconnu' && l.cle !== 'ct').map((l) => ({ v: v.id, cle: l.cle })));
+    expect(tous.length).toBeGreaterThan(0);
+    for (const { v, cle } of tous) {
+      const lotId = app.declarerEntretien(v, { type: `${cle}-inconnu` });
+      const l = ligne(cle, v)!;
+      expect(l.statut).toBe('bientot');
+      expect(l.quand).toBe(cle === 'vidange' ? 'À prévoir par prudence' : 'À faire contrôler');
+      expect(l.restant).toBeNull();
+      expect(l.detail).toMatch(/inconnu/);
+      app.cockpit.annulerLot(lotId);
+      expect(ligne(cle, v)!.statut).toBe('inconnu');
+    }
+    // Une vraie réponse ensuite l'emporte sur « je ne sais pas ».
+    const { v, cle } = tous[0]!;
+    app.declarerEntretien(v, { type: `${cle}-inconnu` });
+    app.declarerEntretien(v, { type: cle, date: '2026-06-01', km: '' });
+    expect(ligne(cle, v)!.detail).not.toMatch(/inconnu/);
+  });
+
   it('ne montre pas de vidange pour une électrique, et la refuse à la saisie', () => {
     expect(ligne('vidange', electrique)).toBeUndefined();
     expect(() => app.declarerEntretien(electrique, { type: 'vidange', date: '2026-11-12', km: '' })).toThrow(/électrique/);

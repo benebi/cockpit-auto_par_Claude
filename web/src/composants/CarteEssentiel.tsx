@@ -111,6 +111,24 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
     }
   };
 
+  // « Je ne sais pas » est une vraie réponse : la ligne cesse de réclamer, sans inventer d'échéance.
+  const neSaitPas = async () => {
+    setEnCours(true);
+    setErreur('');
+    try {
+      const r = await api.entretienFait(vehiculeId, { type: `${ligne.cle}-inconnu` });
+      notifier({
+        type: 'ok', titre: `${ligne.libelle} : c’est noté`, texte: 'Aucune échéance inventée : un contrôle au prochain passage au garage suffira.',
+        action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
+      });
+      fermer();
+      rafraichir();
+    } catch (err) {
+      setErreur((err as Error).message);
+      setEnCours(false);
+    }
+  };
+
   const reglerRappel = async (mois: number | null, kmRappel: number | null) => {
     try {
       await api.definirIntervalle(vehiculeId, 'vidange', mois ? String(mois) : '', kmRappel ? String(kmRappel) : '');
@@ -172,6 +190,9 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'C’est fait'}
         </button>
+        {ligne.statut === 'inconnu' && ligne.cle !== 'ct' && mode === 'fait' && (
+          <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>
+        )}
       </form>
 
       {ligne.cle === 'vidange' && ligne.repere && (

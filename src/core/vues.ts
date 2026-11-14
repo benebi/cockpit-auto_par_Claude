@@ -159,6 +159,7 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat.startsWith('demarche.'))) titre = 'Démarche';
     else if (as.some((a) => a.predicat === 'vehicule.usage')) titre = 'Statut du véhicule';
     else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d'entretien";
+    else if (as.some((a) => a.predicat === 'entretien.historique_inconnu')) titre = 'Historique inconnu';
     else if (as.some((a) => a.predicat === 'pense_bete.note')) titre = 'Note';
     else if (as.some((a) => a.predicat === 'pense_bete.fait')) titre = 'Note faite';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Observation';
