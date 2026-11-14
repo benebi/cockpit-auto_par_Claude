@@ -8,6 +8,7 @@ import { useModules } from '../modules';
 import { Courbe } from '../composants/graphiques';
 import { Delai } from '../composants/communs';
 import { CarteAction } from '../composants/CarteAction';
+import { CarteEssentiel } from '../composants/CarteEssentiel';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
 import { CarteStationnement } from '../composants/CarteStationnement';
@@ -50,6 +51,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           </div>
         </div>
       )}
+      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel vehiculeId={vehiculeId} essentiel={d.essentiel} />}
       {!d.confirme && (
         <div className="carte" style={{ borderColor: 'var(--attention)', background: 'var(--attention-doux)' }}>
           <div className="ligne-espacee">

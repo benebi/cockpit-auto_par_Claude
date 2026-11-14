@@ -441,8 +441,11 @@ export function App() {
   const entreeDocuments = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const ouvrir = (e: Event) => ((e as CustomEvent<string>).detail === 'galerie' ? entreeGalerie : entreeDocuments).current?.click();
+    // Une carte peut demander l'appareil photo (« photographier le procès-verbal ») sans connaître les champs fichier.
+    const photo = () => entreePhoto.current?.click();
     window.addEventListener('cockpit:choisir', ouvrir);
-    return () => window.removeEventListener('cockpit:choisir', ouvrir);
+    window.addEventListener('cockpit:photographier', photo);
+    return () => { window.removeEventListener('cockpit:choisir', ouvrir); window.removeEventListener('cockpit:photographier', photo); };
   }, []);
   // Bouton appareil photo : version téléphone, ou écran tactile.
   const appareilPhoto = LOCAL || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);

@@ -1,0 +1,107 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { Application } from '../src/serveur/application.js';
+import { chargerDemo } from '../src/app/demo.js';
+
+/** L'essentiel : vidange, contrôle technique, plaquettes, pneus. Une réponse par ligne, et « c'est fait » en deux champs. */
+describe("l'essentiel de l'entretien", () => {
+  const dossiers: string[] = [];
+  let app: Application;
+  let id: string;
+  let electrique: string;
+  beforeEach(() => {
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-essentiel-'));
+    dossiers.push(dossier);
+    app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+    chargerDemo(app);
+    id = app.vehicules().find((v) => v.plaque === 'FN-318-QR')!.id;
+    electrique = app.vehicules().find((v) => v.energie === 'EL')!.id;
+  });
+  afterAll(() => dossiers.forEach((d) => rmSync(d, { recursive: true, force: true })));
+  /** Les espaces insécables des nombres sont ramenées à des espaces simples, pour comparer du texte lisible. */
+  const ligne = (cle: string, v = id) => {
+    const l = app.tableauDeBord(v).essentiel!.lignes.find((x) => x.cle === cle);
+    return l && { ...l, quand: l.quand.replace(/[\u202f\u00a0]/g, ' '), detail: l.detail.replace(/[\u202f\u00a0]/g, ' ') };
+  };
+
+  it('répond aux quatre questions, dans l’ordre, sur la voiture de démo', () => {
+    const e = app.tableauDeBord(id).essentiel!;
+    expect(e.lignes.map((l) => l.cle)).toEqual(['vidange', 'ct', 'plaquettes', 'pneus']);
+    // Vidange facturée le 20/05/2026 à 86 120 km, repère courant 15 000 km ou 1 an.
+    expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 101 100 km ou mai 2027' });
+    expect(ligne('vidange')!.detail).toMatch(/86 120 km.*Repère courant : tous les 15 000 km ou 1 an/);
+    expect(ligne('ct')).toMatchObject({ statut: 'ok' });
+    expect(ligne('ct')!.quand).toMatch(/^Avant le \d+ \S+ 2027$/);
+    // Plaquettes arrière mesurées à 2,8 mm (repère 3 mm) ; pneu arrière gauche à 2,6 mm (repère 3 mm, minimum 1,6 mm).
+    expect(ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    expect(ligne('plaquettes')!.detail).toContain("2,8 mm à l'arrière");
+    expect(ligne('pneus')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    expect(ligne('pneus')!.detail).toContain("2,6 mm à l'arrière gauche");
+  });
+
+  it('ne montre pas de vidange pour une électrique, et la refuse à la saisie', () => {
+    expect(ligne('vidange', electrique)).toBeUndefined();
+    expect(() => app.declarerEntretien(electrique, { type: 'vidange', date: '2026-11-12', km: '' })).toThrow(/électrique/);
+  });
+
+  it('la prochaine vidange apparaît dans les échéances (agenda), même sans rappel réglé', () => {
+    expect(app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'))).toMatchObject({ libelle: 'Vidange (repère courant)', date: '2027-05-20' });
+  });
+
+  it('« vidange faite » avec date et kilométrage : la prochaine se recalcule, et tout s’annule', () => {
+    const lot = app.declarerEntretien(id, { type: 'vidange', date: '2026-11-12', km: '97 000' });
+    expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km ou novembre 2027' });
+    expect(app.tableauDeBord(id).kilometrage.dernier).toMatchObject({ km: 97000, date: '2026-11-12' });
+    app.cockpit.annulerLot(lot);
+    expect(ligne('vidange')!.quand).toBe('Vers 101 100 km ou mai 2027');
+  });
+
+  it('sans kilométrage, la vidange se rappelle à la date seulement', () => {
+    app.declarerEntretien(id, { type: 'vidange', date: '2026-11-01', km: '' });
+    expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'En novembre 2027' });
+  });
+
+  it('une vidange dépassée le dit sans détour', () => {
+    app.definirIntervalle(id, 'vidange', '5', '');
+    expect(ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant' });
+    expect(ligne('vidange')!.detail).toContain('Votre rappel');
+  });
+
+  it('refuse un kilométrage qui contredit les relevés connus, une date future, une mesure absurde', () => {
+    expect(() => app.declarerEntretien(id, { type: 'vidange', date: '2026-11-12', km: '50000' })).toThrow(/Kilométrage à vérifier/);
+    expect(() => app.declarerEntretien(id, { type: 'vidange', date: '2027-01-01', km: '' })).toThrow(/futur/);
+    // Juste après minuit, le téléphone a un jour d'avance sur l'horloge UTC : le lendemain est accepté.
+    expect(() => app.declarerEntretien(id, { type: 'ct', date: '2026-11-14', km: '' })).toThrow(/futur/);
+    expect(app.declarerEntretien(id, { type: 'ct', date: '2026-11-13', km: '' })).toBeTruthy();
+    expect(() => app.declarerEntretien(id, { type: 'pneus-mesure', date: '2026-11-12', km: '', mm: '45' })).toThrow(/millimètres/);
+    expect(() => app.declarerEntretien(id, { type: 'autre', date: '2026-11-12', km: '' })).toThrow(/inconnu/);
+  });
+
+  it('plaquettes changées à l’arrière : la mesure basse ne compte plus, un contrôle est rappelé plus tard', () => {
+    app.declarerEntretien(id, { type: 'plaquettes', ou: 'arriere', date: '2026-11-12', km: '97000' });
+    const l = ligne('plaquettes')!;
+    expect(l.statut).toBe('ok');
+    expect(l.quand).toMatch(/^Contrôle /); // reste la mesure de l'avant (6 mm) : simple rappel de contrôle
+  });
+
+  it('plaquettes mesurées sous 2 mm : à changer maintenant', () => {
+    app.declarerEntretien(id, { type: 'plaquettes-mesure', ou: 'avant', mm: '1,5', date: '2026-11-12', km: '' });
+    expect(ligne('plaquettes')).toMatchObject({ statut: 'depasse', quand: 'À changer maintenant' });
+  });
+
+  it('pneus : sous 1,6 mm à changer maintenant ; les 4 changés, plus rien à prévoir', () => {
+    app.declarerEntretien(id, { type: 'pneus-mesure', ou: 'avant', mm: '1,4', date: '2026-11-12', km: '' });
+    expect(ligne('pneus')).toMatchObject({ statut: 'depasse', quand: 'À changer maintenant' });
+    expect(ligne('pneus')!.detail).toContain('Minimum légal : 1,6 mm');
+    app.declarerEntretien(id, { type: 'pneus', ou: 'tous', date: '2026-11-12', km: '97000' });
+    expect(ligne('pneus')).toMatchObject({ statut: 'ok', quand: 'Contrôle vers 117 000 km ou novembre 2027' });
+  });
+
+  it('contrôle technique déclaré : l’échéance repart pour 2 ans', () => {
+    app.declarerEntretien(id, { type: 'ct', date: '2026-11-10', km: '' });
+    expect(ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 nov. 2028' }); // veille de l'anniversaire, comme pour un procès-verbal lu
+    expect(ligne('ct')!.detail).toContain('10 nov. 2026');
+  });
+});

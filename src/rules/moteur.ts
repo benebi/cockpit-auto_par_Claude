@@ -32,6 +32,7 @@ import { vueContraventions, type ReglesContravention } from '../core/contraventi
 import { vueStationnement, type ReglesStationnement } from '../core/stationnement.js';
 import { usageDe } from '../core/achat.js';
 import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
+import { vueEssentiel, type ReglesEssentiel, type VueEssentiel } from '../core/essentiel.js';
 import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
 import { ajouterMois, echeanceAnniversaire, pollutionUtilitaire, premierCt, profilCt, regimeCt, type ReglesCtPeriodique } from '../core/reglesCt.js';
 
@@ -54,6 +55,7 @@ export interface Pack {
     contravention?: ReglesContravention;
     stationnement?: ReglesStationnement;
     energie?: ReglesEnergie;
+    essentiel?: ReglesEssentiel;
   };
 }
 
@@ -92,6 +94,8 @@ export interface VueCockpit {
   dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
   manques: string[];
   alertes: string[];
+  /** Vidange, contrôle technique, plaquettes, pneus : une réponse par ligne. */
+  essentiel: VueEssentiel | null;
 }
 
 export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: string, pack: Pack = chargerPack(), demarches: DemarcheVue[] = []): VueCockpit {
@@ -365,8 +369,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     });
   }
   // Rappels réglés par l'utilisateur : leur échéance datée rejoint les autres (agenda, notifications, carnet).
-  for (const c of entretien.composants.filter((x) => x.repere?.personnel && x.prochaine?.date)) {
-    echeances.push({ libelle: `${c.libelle} (votre rappel)`, date: c.prochaine!.date!, joursRestants: Math.round((Date.parse(c.prochaine!.date!) - Date.parse(aujourdhui)) / 86_400_000) });
+  for (const c of entretien.composants.filter((x) => (x.repere?.personnel || x.id === 'vidange') && x.prochaine?.date)) {
+    echeances.push({ libelle: c.repere!.personnel ? `${c.libelle} (votre rappel)` : 'Vidange (repère courant)', date: c.prochaine!.date!, joursRestants: Math.round((Date.parse(c.prochaine!.date!) - Date.parse(aujourdhui)) / 86_400_000) });
   }
   // Pense-bêtes : notes de l'utilisateur, rappelées à leur échéance ; seul l'utilisateur les marque faits.
   for (const p of vuePenseBetes(etat, vehiculeId, aujourdhui).filter((x) => x.etat !== 'fait')) {
@@ -481,6 +485,16 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     });
   }
 
+  // L'essentiel : la réponse courte aux quatre questions d'entretien, à partir de ce qui vient d'être calculé.
+  const echeanceCt = echeances.find((e) => /^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique)/.test(e.libelle)) ?? null;
+  const essentiel = R.essentiel ? vueEssentiel(etat, vehiculeId, aujourdhui, R.essentiel, {
+    entretien, km,
+    pneus: R.pneus ? vuePneus(etat, vehiculeId, aujourdhui, R.pneus) : null,
+    freins: R.freins ? vueFreins(etat, vehiculeId, R.freins) : null,
+    ct: { echeance: echeanceCt, dispense: !!regime.dispense, manquant: manques.includes('Dernier procès-verbal de contrôle technique'), dernier: ct?.dateControlePeriodique ?? null },
+    deuxRoues: profil.famille === 'deux_roues',
+  }) : null;
+
   const notees = actions.map(noter).sort((a, b) => b.score - a.score);
   const evts = chronologie(etat, vehiculeId);
   const recents = [...etat.ordreLots].reverse().map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId).slice(0, 5);
@@ -505,5 +519,6 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     }),
     manques,
     alertes,
+    essentiel,
   };
 }

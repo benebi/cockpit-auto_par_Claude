@@ -1,0 +1,177 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
+import { api, type Essentiel, type LigneEssentiel } from '../api';
+import { useApp } from '../contexte';
+import { dateLongue } from './dates';
+import { Feuille } from './Feuilles';
+
+/**
+ * L'essentiel de l'entretien, tout en haut du cockpit : quand faire la vidange, le contrôle technique,
+ * les plaquettes et les pneus. Une ligne par sujet ; au toucher, une feuille pour dire « c'est fait »
+ * en deux champs (date, kilométrage proposé).
+ */
+
+const ICONES: Record<LigneEssentiel['cle'], ReactNode> = {
+  vidange: <Droplets size={20} />, ct: <ClipboardCheck size={20} />, plaquettes: <Disc3 size={20} />, pneus: <LifeBuoy size={20} />,
+};
+const ETATS: Record<LigneEssentiel['statut'], string> = { ok: 'Rien à prévoir', bientot: 'À prévoir', depasse: 'À faire', inconnu: 'À renseigner' };
+const jourLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const kmFr = (n: number) => n.toLocaleString('fr-FR');
+
+export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; essentiel: Essentiel }) {
+  const [ouverte, setOuverte] = useState<LigneEssentiel['cle'] | null>(null);
+  const ligne = essentiel.lignes.find((l) => l.cle === ouverte);
+  const aFaire = essentiel.lignes.filter((l) => l.statut === 'depasse' || l.statut === 'bientot').length;
+  return (
+    <section className="carte carte-essentiel" aria-labelledby="titre-essentiel">
+      <div className="carte-titre">
+        <h2 id="titre-essentiel">L’essentiel</h2>
+        <span className="petit muet">{aFaire ? `${aFaire} à prévoir` : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : ''}</span>
+      </div>
+      <ul className="essentiel-lignes">
+        {essentiel.lignes.map((l) => (
+          <li key={l.cle}>
+            <button className={`essentiel-ligne ${l.statut}`} onClick={() => setOuverte(l.cle)}>
+              <span className="essentiel-icone" aria-hidden="true">{l.statut === 'inconnu' ? <CircleDashed size={20} /> : ICONES[l.cle]}</span>
+              <span className="essentiel-texte">
+                <span className="essentiel-nom">{l.libelle}</span>
+                <span className="essentiel-quand">{l.quand}</span>
+              </span>
+              {l.restant && <span className={`badge ${l.statut === 'depasse' ? 'danger' : l.statut === 'bientot' ? 'attention' : ''}`}>{l.restant}</span>}
+              {!l.restant && l.statut !== 'ok' && <span className={`badge ${l.statut === 'depasse' ? 'danger' : l.statut === 'bientot' ? 'attention' : 'accent'}`}>{l.statut === 'inconnu' ? 'Compléter' : ETATS[l.statut]}</span>}
+              <ChevronRight size={18} className="essentiel-fleche" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {ligne && <FeuilleEssentiel vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} fermer={() => setOuverte(null)} />}
+    </section>
+  );
+}
+
+const KM_VIDANGE = [10_000, 15_000, 20_000, 30_000];
+const MOIS_VIDANGE = [12, 24];
+
+function Segments<T extends string>({ nom, valeur, choix, changer }: { nom: string; valeur: T; choix: [T, string][]; changer: (v: T) => void }) {
+  return (
+    <div className="choix-segments" role="radiogroup" aria-label={nom}>
+      {choix.map(([v, libelle]) => (
+        <button key={v} type="button" role="radio" aria-checked={valeur === v} onClick={() => changer(v)}>{libelle}</button>
+      ))}
+    </div>
+  );
+}
+
+function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; fermer: () => void }) {
+  const { rafraichir, notifier } = useApp();
+  const aujourdhui = jourLocal();
+  const usure = ligne.cle === 'plaquettes' || ligne.cle === 'pneus';
+  const [mode, setMode] = useState<'fait' | 'mesure'>('fait');
+  const [ou, setOu] = useState<'avant' | 'arriere' | 'tous'>(ligne.cle === 'plaquettes' ? 'avant' : 'tous');
+  const [date, setDate] = useState(aujourdhui);
+  // Le kilométrage du jour est proposé ; pour une date passée, on ne devine pas : le champ se vide tant qu'il n'a pas été touché.
+  const propose = essentiel.kmPropose !== null && essentiel.kmSur ? kmFr(essentiel.kmPropose) : '';
+  const environ = essentiel.kmPropose !== null && !essentiel.kmSur ? `Environ ${kmFr(Math.round(essentiel.kmPropose / 100) * 100)} ?` : 'Facultatif';
+  const [km, setKm] = useState(propose);
+  const [kmTouche, setKmTouche] = useState(false);
+  const [mm, setMm] = useState('');
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState('');
+  const feminin = ligne.cle === 'plaquettes';
+
+  const changerDate = (d: string) => {
+    setDate(d);
+    if (!kmTouche) setKm(d === aujourdhui ? propose : '');
+  };
+
+  const enregistrer = async (e: FormEvent) => {
+    e.preventDefault();
+    setEnCours(true);
+    setErreur('');
+    try {
+      const type = usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
+      const r = await api.entretienFait(vehiculeId, { type, date, km: ligne.cle === 'ct' ? '' : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
+      // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l'affichera.
+      const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
+      notifier({
+        type: 'ok', titre: `${ligne.libelle} : c’est noté`,
+        ...(suite ? { texte: `${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}` } : {}),
+        action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
+      });
+      fermer();
+      rafraichir();
+    } catch (err) {
+      setErreur((err as Error).message);
+      setEnCours(false);
+    }
+  };
+
+  const reglerRappel = async (mois: number | null, kmRappel: number | null) => {
+    try {
+      await api.definirIntervalle(vehiculeId, 'vidange', mois ? String(mois) : '', kmRappel ? String(kmRappel) : '');
+      rafraichir();
+    } catch (err) {
+      setErreur((err as Error).message);
+    }
+  };
+
+  const titreAction = ligne.cle === 'vidange' ? 'La vidange est faite ?' : ligne.cle === 'ct' ? 'Le contrôle est passé ?' : null;
+  return (
+    <Feuille titre={ligne.libelle} fermer={fermer}>
+      <div className={`essentiel-resume ${ligne.statut}`}>
+        <strong>{ligne.quand}</strong>{ligne.restant && <span> · {ligne.restant}</span>}
+        <p className="petit">{ligne.detail}</p>
+      </div>
+
+      {ligne.cle === 'ct' && (
+        <button type="button" className="bouton feuille-bouton" onClick={() => { fermer(); window.dispatchEvent(new Event('cockpit:photographier')); }}>
+          <Camera size={18} /> Photographier le procès-verbal
+        </button>
+      )}
+
+      <form className="feuille-formulaire essentiel-saisie" onSubmit={enregistrer}>
+        {titreAction && <h3>{titreAction}</h3>}
+        {usure && (
+          <>
+            <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés']]} />
+            <Segments nom="Où" valeur={ou} changer={setOu} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />
+          </>
+        )}
+        {usure && mode === 'mesure' && (
+          <label className="champ-etiquete">{ligne.cle === 'pneus' ? 'Profondeur des rainures, au plus bas (mm)' : 'Épaisseur de garniture, au plus bas (mm)'}
+            <input className="champ" inputMode="decimal" required value={mm} placeholder={ligne.cle === 'pneus' ? 'Ex. 4,5' : 'Ex. 6'} onChange={(e) => setMm(e.target.value)} />
+          </label>
+        )}
+        <div className="essentiel-champs">
+          <label className="champ-etiquete">Date
+            <input className="champ" type="date" lang="fr" required max={aujourdhui} value={date} onChange={(e) => changerDate(e.target.value)} />
+            {date && date !== aujourdhui && <span className="date-lisible">{dateLongue(date)}</span>}
+            {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
+          </label>
+          {ligne.cle !== 'ct' && (
+            <label className="champ-etiquete">Compteur (km)
+              <input className="champ" inputMode="numeric" value={km} placeholder={date === aujourdhui ? environ : 'Facultatif'} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+              <span className="date-lisible">{!kmTouche && km && date === aujourdhui ? 'Dernier relevé connu' : km ? '' : 'Pour un rappel plus juste'}</span>
+            </label>
+          )}
+        </div>
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>À utiliser si le contrôle est passé sans contre-visite. Sinon, photographiez le procès-verbal : les dates s’y lisent toutes seules.</p>}
+        {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
+        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours}>
+          {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'C’est fait'}
+        </button>
+      </form>
+
+      {ligne.cle === 'vidange' && ligne.repere && (
+        <details className="repli essentiel-rappel">
+          <summary><span>Régler le rappel<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>Comme dans le carnet d’entretien de la voiture</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
+          <div className="feuille-formulaire" style={{ marginTop: 10 }}>
+            <Segments nom="Tous les combien de kilomètres" valeur={String(ligne.repere.km ?? '')} changer={(v) => void reglerRappel(ligne.repere!.mois, Number(v))} choix={KM_VIDANGE.map((k) => [String(k), `${kmFr(k)} km`])} />
+            <Segments nom="Ou tous les combien de temps" valeur={String(ligne.repere.mois ?? '')} changer={(v) => void reglerRappel(Number(v), ligne.repere!.km)} choix={MOIS_VIDANGE.map((m) => [String(m), m === 12 ? 'ou 1 an' : 'ou 2 ans'])} />
+          </div>
+        </details>
+      )}
+      <p className="petit muet essentiel-source">{ligne.cle === 'ct' ? 'Calculé selon la règle officielle du contrôle technique.' : essentiel.source}</p>
+    </Feuille>
+  );
+}

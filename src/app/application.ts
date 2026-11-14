@@ -447,6 +447,79 @@ export class ApplicationCommune {
     return this.cockpit.declarerIntervalle(vehiculeId, def.id, def.libelle, lire(mois, 240), lire(km, 500_000));
   }
 
+  /**
+   * « C'est fait » : vidange, changement ou mesure des plaquettes et des pneus, contrôle technique favorable.
+   * Deux champs suffisent (date, kilométrage) ; le kilométrage est refusé s'il contredit les relevés connus.
+   */
+  declarerEntretien(vehiculeId: string, corps: Record<string, unknown>) {
+    this.verifierVehicule(vehiculeId);
+    const aujourdhui = this.cockpit.aujourdhui();
+    // Le téléphone donne sa date locale : juste après minuit, elle a un jour d'avance sur l'horloge UTC de l'application.
+    const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const date = String(corps.date ?? '').trim() || aujourdhui;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
+    const kmBrut = String(corps.km ?? '').replace(/[\s.\u202f\u00a0]/g, '').replace(/km$/i, '');
+    if (kmBrut && !/^\d{1,7}$/.test(kmBrut)) throw new ErreurUtilisateur('Kilométrage invalide.');
+    const km = kmBrut ? Number(kmBrut) : null;
+    if (km !== null) {
+      for (const r of vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves) {
+        if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
+          throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}.`);
+        }
+      }
+    }
+    const ou = corps.ou === 'avant' || corps.ou === 'arriere' ? corps.ou : 'tous';
+    const essieux = ou === 'tous' ? (['avant', 'arriere'] as const) : ([ou] as const);
+    const nom = (e: string) => (e === 'arriere' ? 'arrière' : e);
+    const mm = (max: number) => {
+      const n = Number(String(corps.mm ?? '').replace(',', '.').replace(/\s|mm/gi, ''));
+      if (!Number.isFinite(n) || n < 0 || n > max) throw new ErreurUtilisateur(`Indiquez une mesure en millimètres (0 à ${max}).`);
+      return Math.round(n * 10) / 10;
+    };
+    const op = (libelle: string) => ({ predicat: 'operation.realisee', valeur: { type: 'operation' as const, libelle } });
+    const quand = `le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
+    const lieu = ou === 'tous' ? '' : ` ${nom(ou)}`;
+    let texte: string;
+    let faits: { predicat: string; valeur: Valeur }[];
+    switch (String(corps.type)) {
+      case 'vidange':
+        if (this.entretien(vehiculeId).electrique) throw new ErreurUtilisateur('Pas de vidange sur un véhicule électrique.');
+        texte = `Vidange faite ${quand}`;
+        faits = [op('Vidange et filtre à huile')];
+        break;
+      case 'plaquettes':
+        texte = `Plaquettes de frein${lieu} changées ${quand}`;
+        faits = essieux.map((e) => op(`Remplacement des plaquettes de frein ${nom(e)}`));
+        break;
+      case 'plaquettes-mesure': {
+        const v = mm(20);
+        texte = `Plaquettes de frein${lieu} : ${v.toLocaleString('fr-FR')} mm mesurés ${quand}`;
+        faits = [{ predicat: 'frein.mesure', valeur: { type: 'frein', element: 'plaquettes', essieu: ou, valeur: v, unite: 'mm' } }];
+        break;
+      }
+      case 'pneus':
+        texte = `Pneus${lieu} changés ${quand}`;
+        faits = essieux.map((e) => op(`Remplacement des pneus ${nom(e)}`));
+        break;
+      case 'pneus-mesure': {
+        const v = mm(12);
+        texte = `Pneus${lieu} : ${v.toLocaleString('fr-FR')} mm de profondeur mesurés ${quand}`;
+        faits = [{ predicat: 'pneu.mesure', valeur: { type: 'pneu', mesure: 'profondeur', position: ou, valeur: v, unite: 'mm' } }];
+        break;
+      }
+      case 'ct':
+        texte = `Contrôle technique passé ${quand}, sans contre-visite`;
+        faits = [
+          { predicat: 'ct.date', valeur: { type: 'date', date } },
+          { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable' } },
+        ];
+        break;
+      default:
+        throw new ErreurUtilisateur('Entretien inconnu.');
+    }
+    return this.cockpit.declarerEntretien(vehiculeId, texte, date, km, faits);
+  }
+
   /** Consommation habituelle, mesures inhabituelles, prix payé et dépenses mensuelles d'énergie. */
   analyseEnergie(vehiculeId: string) {
     this.verifierVehicule(vehiculeId);
