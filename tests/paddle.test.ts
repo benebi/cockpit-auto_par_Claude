@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boitesDepuisCarte, decoder, dictionnairePaddle, lirePagePaddle, resserrer, type MoteurPaddle } from '../src/extraction/paddle.js';
+import { boitesDepuisCarte, decoder, dictionnairePaddle, lirePagePaddle, redresserLigne, resserrer, type MoteurPaddle } from '../src/extraction/paddle.js';
 import type { Gris } from '../src/extraction/pretraitement.js';
 
 describe('moteur PP-OCR : calculs autour des réseaux', () => {
@@ -45,7 +45,8 @@ describe('moteur PP-OCR : calculs autour des réseaux', () => {
     const zones = [[40, 60, 200, 84], [420, 62, 600, 86], [40, 160, 300, 184]] as const;
     for (const [x0, y0, x1, y1] of zones) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x += 2) g.px[y * 640 + x] = 0;
     const dico = ['', 'T', 'O', 'A', 'L', '9', 'K', 'M', ' '];
-    const textes = [[1, 2, 1, 3, 4], [5, 5], [6, 7]];
+    // Lectures sûres et assez longues pour leur ligne : aucune seconde lecture n'est demandée.
+    const textes = [[1, 2, 1, 3, 4, 8, 1, 2, 1, 3, 4], [5, 5, 5, 5, 5, 5, 5, 5], [6, 7, 8, 1, 2, 1, 3, 4, 8, 6, 7]];
     let appel = 0;
     const moteur: MoteurPaddle = {
       async detecter(_e, l, h) {
@@ -58,15 +59,82 @@ describe('moteur PP-OCR : calculs autour des réseaux', () => {
         expect(l).toBeGreaterThanOrEqual(320);
         const t = textes[appel++]!;
         const donnees = new Float32Array(t.length * 2 * dico.length);
-        t.forEach((c, i) => { donnees[i * 2 * dico.length + c] = 0.95; donnees[(i * 2 + 1) * dico.length] = 0.95; });
+        t.forEach((c, i) => { donnees[i * 2 * dico.length + c] = 0.99; donnees[(i * 2 + 1) * dico.length] = 0.99; });
         return { donnees, pas: t.length * 2, classes: dico.length };
       },
     };
     const page = await lirePagePaddle(g, moteur, dico);
-    expect(page.texte).toBe('TOTAL  99\nKM\n');
+    expect(appel).toBe(3);
+    expect(page.texte).toBe('TOTAL TOTAL  99999999\nKM TOTAL KM\n');
     expect(page.mots).toHaveLength(3);
-    expect(page.texte.slice(page.mots[1]!.debut, page.mots[1]!.fin)).toBe('99');
+    expect(page.texte.slice(page.mots[1]!.debut, page.mots[1]!.fin)).toBe('99999999');
     expect(page.mots[1]!.x0).toBeGreaterThan(380);
     expect(page.confiance).toBeGreaterThan(0.9);
+  });
+
+  /** Ligne de « lettres » (barres verticales de 14 px de haut) dont la hauteur suit `centre(x)`. */
+  function ligne(L: number, H: number, centre: (x: number) => number): Gris {
+    const c: Gris = { largeur: L, hauteur: H, px: new Uint8Array(L * H).fill(230) };
+    for (let x = 6; x < L - 6; x += 5) {
+      if (Math.floor(x / 60) % 4 === 3) continue; // blanc entre deux mots
+      const m = Math.round(centre(x));
+      for (let y = m - 7; y < m + 7; y++) { c.px[y * L + x] = 20; c.px[y * L + x + 1] = 20; }
+    }
+    return c;
+  }
+  const etendue = (c: Gris) => {
+    let haut = c.hauteur, bas = 0;
+    for (let y = 0; y < c.hauteur; y++) for (let x = 0; x < c.largeur; x++) if (c.px[y * c.largeur + x]! < 100) { haut = Math.min(haut, y); bas = Math.max(bas, y); }
+    return bas - haut + 1;
+  };
+
+  it('redresse une ligne ondulée (feuille froissée) et laisse une ligne droite telle quelle', () => {
+    const droite = ligne(600, 60, () => 30);
+    expect(redresserLigne(droite)).toBe(droite);
+    const ondulee = ligne(600, 60, (x) => 30 + 12 * Math.sin(x / 95));
+    expect(etendue(ondulee)).toBeGreaterThan(34);
+    const r = redresserLigne(ondulee);
+    expect(r.largeur).toBe(600); expect(r.hauteur).toBe(60);
+    expect(etendue(r)).toBeLessThan(22);
+  });
+
+  it('ne touche pas à un texte clair sur bandeau sombre', () => {
+    const c = ligne(600, 60, (x) => 30 + 12 * Math.sin(x / 95));
+    for (let i = 0; i < c.px.length; i++) c.px[i] = 250 - c.px[i]!;
+    expect(redresserLigne(c)).toBe(c);
+  });
+
+  it("resserre sur le corps des lettres en écartant le bas de la ligne du dessus", () => {
+    const c: Gris = { largeur: 300, hauteur: 60, px: new Uint8Array(300 * 60).fill(230) };
+    for (let y = 26; y < 40; y++) for (let x = 10; x < 290; x += 3) c.px[y * 300 + x] = 20; // la ligne
+    for (let y = 0; y < 6; y++) for (let x = 10; x < 290; x += 4) c.px[y * 300 + x] = 20; // jambages de la ligne du dessus
+    expect(resserrer(c).y0).toBeLessThan(5);
+    const r = resserrer(c, 'coeur');
+    expect(r.y0).toBeGreaterThan(15);
+    expect(r.image.hauteur).toBeLessThan(26);
+  });
+
+  it('relit autrement une ligne douteuse et garde la lecture qui rend le plus de texte sûr', async () => {
+    const g: Gris = { largeur: 640, hauteur: 200, px: new Uint8Array(640 * 200).fill(255) };
+    for (let y = 60; y < 84; y++) for (let x = 40; x < 600; x += 2) g.px[y * 640 + x] = 0;
+    const dico = ['', 'V', 'I', 'D', 'A', 'N', 'G', 'E', ' '];
+    const lectures = [{ t: [1, 2, 3], p: 0.7 }, { t: [1, 2, 3, 4, 5, 6, 7], p: 0.97 }];
+    let appel = 0;
+    const moteur: MoteurPaddle = {
+      async detecter(_e, l, h) {
+        const carte = new Float32Array(l * h);
+        for (let y = 66; y < 78; y++) for (let x = 44; x < 596; x++) carte[y * l + x] = 0.9;
+        return carte;
+      },
+      async reconnaitre() {
+        const { t, p } = lectures[appel++]!;
+        const donnees = new Float32Array(t.length * 2 * dico.length);
+        t.forEach((c, i) => { donnees[i * 2 * dico.length + c] = p; donnees[(i * 2 + 1) * dico.length] = p; });
+        return { donnees, pas: t.length * 2, classes: dico.length };
+      },
+    };
+    const page = await lirePagePaddle(g, moteur, dico);
+    expect(appel).toBe(2);
+    expect(page.texte).toBe('VIDANGE\n');
   });
 });
