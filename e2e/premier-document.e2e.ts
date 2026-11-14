@@ -29,7 +29,10 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(feuille).toBeVisible();
     await choisirFichier(page, feuille.getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
     await expect(dialogue(page)).toContainText(/Facture/, { timeout: 60_000 });
-    await dialogue(page).getByRole('button', { name: 'Terminé' }).click();
+    // Fin de scan : une seule phrase à confirmer, faite de ce qui a été lu, avec « Corriger » facultatif.
+    await expect(dialogue(page).getByRole('heading', { name: /Vidange.*20\/03\/2026.*88 120 km/ })).toBeVisible();
+    await expect(dialogue(page).getByRole('button', { name: 'Corriger' })).toBeVisible();
+    await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
     await expect(dialogue(page)).toHaveCount(0);
 
     // Accueil du véhicule : le véhicule créé est choisi et l'appli ne revient pas à l'écran vide.

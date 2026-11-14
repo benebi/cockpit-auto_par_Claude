@@ -5,6 +5,7 @@ import { useApp } from '../contexte';
 import { libelleType, type SuiviImport } from '../importation';
 import { ChoixTypeDocument } from './ChoixTypeDocument';
 import { lisible } from './dates';
+import { phraseDocument } from '../phrase-document';
 
 /** Ce qu'on montre d'abord d'un document lu : l'essentiel, dans cet ordre, quatre lignes au plus. */
 const ESSENTIEL = [
@@ -13,11 +14,7 @@ const ESSENTIEL = [
   'stationnement.montant', 'stationnement.date_limite', 'vehicule.date_premiere_immatriculation', 'vehicule.energie', 'ct.date_limite_contre_visite',
 ];
 
-function Essentiel({ documentId }: { documentId: string }) {
-  const { version } = useApp();
-  const [lus, setLus] = useState<AssertionVue[] | null>(null);
-  useEffect(() => { api.document(documentId).then((d) => setLus(d.assertions.filter((a) => a.active))).catch(() => setLus([])); }, [documentId, version]);
-  if (!lus?.length) return null;
+function Essentiel({ lus }: { lus: AssertionVue[] }) {
   const rang = (a: AssertionVue) => { const i = ESSENTIEL.indexOf(a.predicat); return i < 0 ? 99 : i; };
   const vus = new Set<string>();
   const lignes = [...lus].sort((a, b) => rang(a) - rang(b)).filter((a) => rang(a) < 99 && !vus.has(a.predicat) && vus.add(a.predicat)).slice(0, 4);
@@ -46,7 +43,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
   aller: (page: string) => void;
   nomVehicule: (id: string | null) => string | null;
 }) {
-  const { ouvrirDocument } = useApp();
+  const { ouvrirDocument, version } = useApp();
   const lignes = suivis.map((s) => {
     const choix = s.resultat ? reclasses[s.resultat.documentId] : undefined;
     const r = choix && choix !== 'laisse' ? choix : s.resultat;
@@ -62,6 +59,15 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
   const vehicule = nomVehicule(lignes.find((l) => l.etat === 'range' && l.r?.vehiculeId)?.r?.vehiculeId ?? null);
   const toutBon = aVoir === 0 && nb('echec') === 0 && ranges > 0;
 
+  // Un seul document rangé : ce qui a été lu tient en une phrase à confirmer d'un geste.
+  const idSeul = seul?.etat === 'range' ? seul.r!.documentId : null;
+  const [lus, setLus] = useState<AssertionVue[] | null>(null);
+  useEffect(() => {
+    setLus(null);
+    if (idSeul) api.document(idSeul).then((d) => setLus(d.assertions.filter((a) => a.active))).catch(() => setLus([]));
+  }, [idSeul, version]);
+  const phrase = idSeul && lus ? phraseDocument(seul!.r!.type, lus) : null;
+
   const titre = seul
     ? seul.etat === 'range' ? `${libelleType(seul.r!.type)} : c’est rangé` : seul.etat === 'connu' ? 'Ce document est déjà rangé' : seul.etat === 'inconnu' ? 'Qu’est-ce que c’est ?'
       : seul.etat === 'a_voir' ? 'Un point à regarder' : seul.etat === 'retire' ? 'Document retiré' : seul.etat === 'echec' ? 'Non importé' : 'Format non lu'
@@ -71,12 +77,22 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
   return (
     <div className="suite-doc bilan-import">
       <span className={`suite-doc-icone ${toutBon || seul?.etat === 'connu' ? 'ok' : ''}`}><Icone size={34} /></span>
-      <h2 id="titre-import">{titre}</h2>
-      {toutBon && <p className="petit second" style={{ margin: 0 }}>{vehicule ? `Avec ${vehicule}. ` : ''}Rien à valider : corrigez seulement si quelque chose vous semble faux.</p>}
+      {phrase ? (
+        <>
+          <p className="petit second bilan-type" style={{ margin: 0 }}>{libelleType(seul!.r!.type)}{vehicule ? ` · ${vehicule}` : ''}</p>
+          <h2 id="titre-import" className="bilan-phrase">{phrase}</h2>
+          <p className="suite-doc-texte" style={{ margin: 0 }}>C’est bien ça ?</p>
+        </>
+      ) : (
+        <>
+          <h2 id="titre-import">{titre}</h2>
+          {toutBon && <p className="petit second" style={{ margin: 0 }}>{vehicule ? `Avec ${vehicule}. ` : ''}Rien à valider : corrigez seulement si quelque chose vous semble faux.</p>}
+        </>
+      )}
 
       {seul ? (
         <>
-          {seul.etat === 'range' && <Essentiel documentId={seul.r!.documentId} />}
+          {seul.etat === 'range' && !phrase && lus && <Essentiel lus={lus} />}
           {seul.etat === 'a_voir' && <p className="suite-doc-texte" style={{ fontSize: 15 }}>{lisible(seul.r!.contradictions.join(' ') || seul.r!.explication)}</p>}
           {seul.etat === 'a_voir' && <p className="petit second" style={{ margin: 0 }}>Le document est gardé. Rien n’est bloqué : vous pourrez y revenir dans « À valider ».</p>}
           {(seul.etat === 'echec' || seul.etat === 'ignore') && <p className="petit second" style={{ margin: 0, overflowWrap: 'anywhere' }}>{seul.s.nom}</p>}
@@ -110,10 +126,11 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
       )}
 
       <div className="suite-doc-actions">
-        <button type="button" className="bouton primaire grand" onClick={fermer} data-focus-initial>Terminé</button>
+        <button type="button" className="bouton primaire grand" onClick={fermer} data-focus-initial>{phrase ? 'Oui, c’est ça' : 'Terminé'}</button>
+        {phrase && <button type="button" className="bouton grand" onClick={() => ouvrirDocument(idSeul!)}>Corriger</button>}
       </div>
       <div className="suite-doc-liens">
-        {seul?.r && seul.etat === 'range' && <button type="button" className="lien petit second" onClick={() => ouvrirDocument(seul.r!.documentId)}>Voir ou corriger ce qui a été lu</button>}
+        {seul?.r && seul.etat === 'range' && !phrase && <button type="button" className="lien petit second" onClick={() => ouvrirDocument(seul.r!.documentId)}>Voir ou corriger ce qui a été lu</button>}
         {seul?.r && seul.etat === 'a_voir' && <button type="button" className="lien petit second" onClick={() => { fermer(); aller('validation'); }}>Regarder maintenant</button>}
         {seul?.r && !seul.r.doublon && seul.etat !== 'retire' && <button type="button" className="lien petit second" onClick={() => void retirer([seul.r!.documentId])}>Mauvais document ? Retirer</button>}
         {!seul && importes.length > 1 && <button type="button" className="lien petit second" onClick={() => void retirer(importes)}>Retirer tout cet import</button>}
