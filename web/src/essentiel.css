@@ -41,3 +41,8 @@
 .invite-installer-texte { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .invite-installer .bouton { min-height: 44px; }
 .invite-installer-non { min-width: 44px; justify-content: center; padding: 0; border-color: transparent; background: transparent; }
+
+/* Rappel de vidange : une valeur libre, à côté des valeurs courantes. */
+.essentiel-rappel-autre { display: flex; align-items: flex-end; gap: 8px; }
+.essentiel-rappel-autre .champ-etiquete { flex: 1 1 auto; min-width: 0; }
+.essentiel-rappel-autre .bouton { min-height: 44px; }

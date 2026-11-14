@@ -83,6 +83,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
   const [km, setKm] = useState(propose);
   const [kmTouche, setKmTouche] = useState(false);
   const [mm, setMm] = useState('');
+  const [kmAutre, setKmAutre] = useState('');
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
   const feminin = ligne.cle === 'plaquettes';
@@ -203,10 +204,16 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
 
       {ligne.cle === 'vidange' && ligne.repere && (
         <details className="repli essentiel-rappel">
-          <summary><span>Régler le rappel<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>Comme dans le carnet d’entretien de la voiture</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
+          <summary><span>Rappel : tous les {[ligne.repere.km ? `${kmFr(ligne.repere.km)} km` : '', ligne.repere.mois ? (ligne.repere.mois % 12 === 0 ? `${ligne.repere.mois / 12} an${ligne.repere.mois > 12 ? 's' : ''}` : `${ligne.repere.mois} mois`) : ''].filter(Boolean).join(' ou ')}<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{ligne.repere.personnel ? 'Votre réglage. Touchez pour le changer.' : 'Valeur courante. Touchez pour mettre celle de votre carnet d’entretien.'}</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
           <div className="feuille-formulaire" style={{ marginTop: 10 }}>
             <Segments nom="Tous les combien de kilomètres" valeur={String(ligne.repere.km ?? '')} changer={(v) => void reglerRappel(ligne.repere!.mois, Number(v))} choix={KM_VIDANGE.map((k) => [String(k), `${kmFr(k)} km`])} />
             <Segments nom="Ou tous les combien de temps" valeur={String(ligne.repere.mois ?? '')} changer={(v) => void reglerRappel(Number(v), ligne.repere!.km)} choix={MOIS_VIDANGE.map((m) => [String(m), m === 12 ? 'ou 1 an' : 'ou 2 ans'])} />
+            <form className="essentiel-rappel-autre" onSubmit={(e) => { e.preventDefault(); const n = Number(kmAutre.replace(/\D/g, '')); if (n > 0) { void reglerRappel(ligne.repere!.mois, n); setKmAutre(''); } }}>
+              <label className="champ-etiquete">Autre valeur (km)
+                <input className="champ" inputMode="numeric" value={kmAutre} placeholder="Ex. 25 000" onChange={(e) => setKmAutre(e.target.value)} />
+              </label>
+              <button className="bouton" type="submit" disabled={!/\d/.test(kmAutre)}>Appliquer</button>
+            </form>
           </div>
         </details>
       )}

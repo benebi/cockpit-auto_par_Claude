@@ -41,7 +41,16 @@ test.describe("l'essentiel de l'entretien", () => {
   test('vidange : le rappel se règle d’un toucher, comme dans le carnet', async ({ page }) => {
     await ligne(page, 'Vidange').click();
     const feuille = page.getByRole('dialog', { name: 'Vidange' });
-    await feuille.getByText('Régler le rappel').click();
+    // Le réglage en cours se lit sans rien ouvrir.
+    await expect(feuille.locator('.essentiel-rappel summary')).toContainText(/Rappel : tous les 15.000 km ou 1 an/);
+    await feuille.locator('.essentiel-rappel summary').click();
+    // Une valeur libre, celle du carnet d'entretien.
+    await feuille.getByLabel('Autre valeur (km)').fill('25000');
+    await feuille.getByRole('button', { name: 'Appliquer' }).click();
+    await expect(feuille.locator('.essentiel-rappel summary')).toContainText(/Rappel : tous les 25.000 km ou 1 an/);
+    await expect(feuille.locator('.essentiel-rappel summary')).toContainText('Votre réglage');
+    await expect(feuille.locator('.essentiel-resume')).toContainText(/Vers 111.100 km/);
+    // Ou une valeur courante, d'un toucher.
     await feuille.getByRole('radio', { name: /30.000 km/ }).click();
     await expect(feuille.getByRole('radio', { name: /30.000 km/ })).toHaveAttribute('aria-checked', 'true');
     await expect(feuille.locator('.essentiel-resume')).toContainText(/Vers 116.100 km/);
