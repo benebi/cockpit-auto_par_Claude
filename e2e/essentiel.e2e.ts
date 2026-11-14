@@ -76,6 +76,24 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Plaquettes')).toContainText('À changer maintenant');
   });
 
+  test('« Il y a 1 an » remplit la date d’un toucher, et la réponse s’en déduit', async ({ page }) => {
+    await ligne(page, 'Vidange').click();
+    const feuille = page.getByRole('dialog', { name: 'Vidange' });
+    const aujourdhui = await feuille.locator('input[type=date]').inputValue();
+    await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
+    const choisie = await feuille.locator('input[type=date]').inputValue();
+    expect(choisie < aujourdhui).toBe(true);
+    await expect(feuille.getByRole('button', { name: 'Il y a 6 mois' })).toHaveAttribute('aria-pressed', 'true');
+    // Pour une date passée, aucun kilométrage n'est deviné.
+    await expect(feuille.getByLabel('Compteur (km)')).toHaveValue('');
+  });
+
+  test('l’échéance s’ajoute au calendrier du téléphone', async ({ page }) => {
+    await ligne(page, 'Contrôle technique').click();
+    const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Ajouter à mon calendrier' }).click()]);
+    expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
+  });
+
   test('contrôle technique : photographier le procès-verbal ouvre l’appareil photo', async ({ page }) => {
     await ligne(page, 'Contrôle technique').click();
     const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Photographier le procès-verbal' }).click()]);

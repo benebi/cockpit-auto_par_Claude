@@ -249,3 +249,9 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
   .panneau-actions .bouton { min-height: 44px; }
   .panneau-fermer { position: absolute; top: 6px; right: 6px; min-width: 44px; min-height: 44px; }
 }
+
+/* Saisie rapide de la date : « il y a 1 an » en un toucher. */
+.essentiel-quand-vite { display: flex; flex-wrap: wrap; gap: 6px; }
+.puce-choix { min-height: 44px; padding: 0 12px; border: 1px solid var(--bord-fort); border-radius: 999px; background: var(--surface); color: var(--texte); font: inherit; font-size: 14px; cursor: pointer; }
+.puce-choix[aria-pressed='true'] { background: var(--accent-doux); border-color: var(--accent); color: var(--accent-texte); font-weight: 600; }
+.puce-choix:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
