@@ -47,3 +47,17 @@ Pour régler une règle d'extraction sans relire les photos (quelques secondes a
 ```sh
 npx tsx scripts/photos-test/banc.ts --textes /tmp/cp/verite.json /tmp/banc-resultats.json
 ```
+
+## Moteur PP-OCRv5
+
+Depuis le 14/11/2026, les photos sont lues par PP-OCRv5 (PaddleOCR, modèles dans `modeles/paddle/`, exécutés par
+onnxruntime-web en WebAssembly, sous Node comme sur le téléphone) ; tesseract ne sert plus que de secours.
+`COCKPIT_MOTEUR_OCR=tesseract` rejoue le banc avec l'ancien moteur.
+
+| Jeu | tesseract | PP-OCRv5 | Faux types |
+|---|---|---|---|
+| 192 photos d'origine | 81,8 % | 88,3 % | 0 |
+| 64 photos de documents d'entretien | 71,5 % | 89,5 % | 0 |
+
+Photos nettes, de biais, en paysage, à reflet, basse définition : 100 %. Floues : 51 % → 86 %. De nuit : 73 % → 88 %.
+Très floues : 15 % → 34 % (49 % sur les documents d'entretien). Froissées : 97 % → 86 % sur les 192 photos, seul recul.
