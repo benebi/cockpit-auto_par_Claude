@@ -217,3 +217,10 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
   .panneau-actions .bouton { min-height: 44px; }
   .panneau-fermer { position: absolute; top: 6px; right: 6px; min-width: 44px; min-height: 44px; }
 }
+
+/* Écran très bas (paysage, surtout clavier ouvert) : la barre du haut défile avec la page au lieu de rester collée,
+   sinon elle recouvre le champ qu'on est en train de remplir. */
+@media (max-height: 420px) {
+  .entete { position: static; }
+  #contenu-principal :is(input, select, textarea) { scroll-margin-block: 12px; }
+}
