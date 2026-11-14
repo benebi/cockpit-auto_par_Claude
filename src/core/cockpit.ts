@@ -45,6 +45,8 @@ export interface ResultatImport {
   contradictions: string[];
   nbAppliques: number;
   nbProposes: number;
+  /** Vrai si la photo était trop floue pour être lue : l'interface peut proposer de la reprendre plutôt que de montrer une lecture pauvre. */
+  photoIllisible?: boolean;
   /** Véhicule auquel le document est rattaché, tel qu'il est connu après l'import (pour le parcours du premier document). */
   vehicule?: ResumeVehicule | null;
 }

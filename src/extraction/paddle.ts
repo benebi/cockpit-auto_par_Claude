@@ -25,6 +25,8 @@ const SCORE_BOITE_MIN = 0.5;
 const SCORE_LECTURE_MIN = 0.5;
 /** En dessous, une ligne est relue autrement découpée. */
 const SCORE_SUR = 0.95;
+/** À partir de ce score, une ligne compte comme lue pour de bon dans la mesure de lisibilité de la page. */
+const SCORE_LISIBLE = 0.8;
 
 /** Caractères du modèle : la classe 0 est le « blanc » du décodage, la dernière est l'espace. */
 export function dictionnairePaddle(fichier: string): string[] {
@@ -228,7 +230,8 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t[c * L * H + i] = (v[i]! / 255 - moyenne[c]!) / ecart[c]!;
   const carte = await moteur.detecter(t, L, H);
   const lues: (Boite & { texte: string; score: number })[] = [];
-  for (const b of boitesDepuisCarte(carte, L, H, g.largeur / L, g.hauteur / H)) {
+  const boites = boitesDepuisCarte(carte, L, H, g.largeur / L, g.hauteur / H);
+  for (const b of boites) {
     const d = decouper(g, b.x0, b.y0, b.x1, b.y1);
     let s = resserrer(d.image);
     let r = await lireLigne(s.image, moteur, dictionnaire);
@@ -264,5 +267,7 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
     texte += '\n';
   }
   const confiance = lues.length ? lues.reduce((s, x) => s + x.score, 0) / lues.length : 0;
-  return { texte, mots, confiance, largeur: g.largeur, hauteur: g.hauteur };
+  // Part des lignes vues sur la page qui ont été lues avec assurance : très basse, la photo est trop floue pour être lue.
+  const lisibilite = boites.length ? lues.filter((x) => x.score >= SCORE_LISIBLE).length / boites.length : 0;
+  return { texte, mots, confiance, lisibilite, largeur: g.largeur, hauteur: g.hauteur };
 }

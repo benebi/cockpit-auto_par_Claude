@@ -46,7 +46,7 @@ async function lireAvecMoteurDePage(photo: ImageRgba, r: PhotoRedressee, lirePag
     }
   }
   return {
-    texte: nettoyerLecture(page.texte), confiance: page.confiance, mots: page.mots.map((m) => replacer(m, vers, photo)), largeur: photo.largeur, hauteur: photo.hauteur,
+    texte: nettoyerLecture(page.texte), confiance: page.confiance, ...(page.lisibilite !== undefined ? { lisibilite: page.lisibilite } : {}), mots: page.mots.map((m) => replacer(m, vers, photo)), largeur: photo.largeur, hauteur: photo.hauteur,
     corrections: { feuille: !!r.feuille, angle: r.angle, retournee },
   };
 }

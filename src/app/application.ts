@@ -124,7 +124,7 @@ export class ApplicationCommune {
     const [lu, empreinte] = await Promise.all([lireOctets(nom, octets, this.lecteur, options), sha256HexAsync(octets)]);
     const r = this.cockpit.importerDocument({ nom, typeMime: lu.typeMime, octets, empreinte, pages: lu.pages, methode: lu.methode, ...(vehiculeSuggere ? { vehiculeSuggere } : {}), ...(lu.mots ? { mots: lu.mots } : {}), ...(lu.confianceOcr !== undefined ? { confianceOcr: lu.confianceOcr } : {}) });
     if (!r.doublon) this.ranger(octets, nom, empreinte);
-    return r;
+    return lu.photoIllisible ? { ...r, photoIllisible: true } : r;
   }
 
   /** Document formé de plusieurs images (scan multipage, PDF scanné rendu en images par l'interface). */

@@ -1,6 +1,6 @@
 import type { Methode, MotOcr } from '../core/types.js';
 import { extension } from '../plateforme/depot.js';
-import type { PageOcr } from './ocrCommun.js';
+import { photoIllisible, type PageOcr } from './ocrCommun.js';
 
 /**
  * Lecteurs propres à la plateforme : sur l'ordinateur, pdf.js et tesseract.js sous Node ;
@@ -19,6 +19,8 @@ export interface FichierLu {
   methode: Methode;
   mots?: MotOcr[][];
   confianceOcr?: number;
+  /** Vrai si la photo est trop floue pour être lue (voir `photoIllisible`) : l'interface peut proposer de la reprendre. */
+  photoIllisible?: boolean;
 }
 
 const MIME: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -38,7 +40,7 @@ export async function lireOctets(nom: string, octets: Uint8Array, lecteur: Lecte
   }
   if (MIME[ext]) {
     const page = await lecteur.ocr(octets, options.redressee ? { redressee: true } : undefined);
-    return { octets, typeMime: MIME[ext]!, pages: [page.texte], mots: [page.mots], confianceOcr: page.confiance, methode: 'ocr' };
+    return { octets, typeMime: MIME[ext]!, pages: [page.texte], mots: [page.mots], confianceOcr: page.confiance, methode: 'ocr', ...(photoIllisible(page) ? { photoIllisible: true } : {}) };
   }
   throw new FormatNonPrisEnCharge(`Format non pris en charge : ${ext || 'sans extension'} (formats acceptés : PDF, JPG, PNG, WEBP, TXT, CSV).`);
 }

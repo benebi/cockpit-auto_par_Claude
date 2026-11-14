@@ -4,8 +4,24 @@ export interface PageOcr {
   texte: string;
   mots: MotOcr[];
   confiance: number;
+  /**
+   * Part (0 à 1) des lignes repérées sur la page qui ont été lues avec assurance, quand le moteur sait la mesurer.
+   * Sous `LISIBILITE_MIN`, la photo est trop floue : mieux vaut proposer de la reprendre que montrer une lecture pauvre.
+   */
+  lisibilite?: number;
   largeur: number;
   hauteur: number;
+}
+
+/**
+ * Seuil mesuré sur le banc (256 photos) : toutes les photos nettes, de biais, sombres, de nuit, froissées ou simplement
+ * floues sont au-dessus de 0,35 ; les deux tiers des photos très floues sont en dessous de 0,3.
+ */
+export const LISIBILITE_MIN = 0.3;
+
+/** Vrai si la page a été mesurée et qu'elle est trop floue pour être lue : à reprendre en photo. */
+export function photoIllisible(p: { lisibilite?: number | undefined }): boolean {
+  return p.lisibilite !== undefined && p.lisibilite < LISIBILITE_MIN;
 }
 
 export interface ResultatTesseract {

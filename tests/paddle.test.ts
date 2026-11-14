@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { boitesDepuisCarte, decoder, dictionnairePaddle, lirePagePaddle, redresserLigne, resserrer, type MoteurPaddle } from '../src/extraction/paddle.js';
 import type { Gris } from '../src/extraction/pretraitement.js';
+import { photoIllisible } from '../src/extraction/ocrCommun.js';
 
 describe('moteur PP-OCR : calculs autour des réseaux', () => {
   it('lit le dictionnaire : classe 0 pour le blanc du décodage, espace en dernier', () => {
@@ -136,5 +137,34 @@ describe('moteur PP-OCR : calculs autour des réseaux', () => {
     const page = await lirePagePaddle(g, moteur, dico);
     expect(appel).toBe(2);
     expect(page.texte).toBe('VIDANGE\n');
+    expect(page.lisibilite).toBe(1);
+  });
+
+  it('mesure la lisibilité : une page dont presque aucune ligne repérée n’est lue avec assurance est illisible', async () => {
+    const g: Gris = { largeur: 640, hauteur: 400, px: new Uint8Array(640 * 400).fill(255) };
+    const ys = [40, 100, 160, 220, 280];
+    for (const y0 of ys) for (let y = y0; y < y0 + 24; y++) for (let x = 40; x < 600; x += 2) g.px[y * 640 + x] = 0;
+    const dico = ['', 'A', 'B', ' '];
+    let appel = 0;
+    const moteur: MoteurPaddle = {
+      async detecter(_e, l, h) {
+        const carte = new Float32Array(l * h);
+        for (const y0 of ys) for (let y = y0 + 6; y < y0 + 18; y++) for (let x = 44; x < 596; x++) carte[y * l + x] = 0.9;
+        return carte;
+      },
+      async reconnaitre() {
+        // Une seule ligne lue nettement (ses deux lectures), les autres à peine devinées.
+        const p = appel++ < 2 ? 0.9 : 0.55;
+        const t = [1, 2, 1, 2];
+        const donnees = new Float32Array(t.length * 2 * dico.length);
+        t.forEach((c, i) => { donnees[i * 2 * dico.length + c] = p; donnees[(i * 2 + 1) * dico.length] = p; });
+        return { donnees, pas: t.length * 2, classes: dico.length };
+      },
+    };
+    const page = await lirePagePaddle(g, moteur, dico);
+    expect(page.lisibilite).toBeCloseTo(0.2, 5);
+    expect(photoIllisible(page)).toBe(true);
+    expect(photoIllisible({ lisibilite: 0.35 })).toBe(false);
+    expect(photoIllisible({})).toBe(false);
   });
 });

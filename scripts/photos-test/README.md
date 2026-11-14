@@ -61,3 +61,8 @@ onnxruntime-web en WebAssembly, sous Node comme sur le téléphone) ; tesseract 
 
 Photos nettes, de biais, en paysage, à reflet, basse définition : 100 %. Floues : 51 % → 86 %. De nuit : 73 % → 88 %.
 Très floues : 15 % → 34 % (49 % sur les documents d'entretien). Froissées : 97 % → 92 % sur les 192 photos (100 % sur les documents d'entretien), grâce à une seconde lecture des lignes douteuses, redressées et resserrées sur le corps des lettres.
+
+Photos très floues : le moteur mesure la « lisibilité » de la page (part des lignes repérées lues avec assurance).
+Sous 0,3 (`photoIllisible`, `src/extraction/ocrCommun.ts`), l'import porte `photoIllisible: true` pour que l'interface propose
+de reprendre la photo. Sur les 256 photos du banc : aucune photo nette, sombre, de nuit, froissée ou simplement floue n'est
+sous 0,35 ; 15 des 31 photos très floues sont sous 0,3.

@@ -288,6 +288,8 @@ export interface ResultatImport {
   contradictions: string[];
   nbAppliques: number;
   nbProposes: number;
+  /** Photo trop floue pour être lue : proposer de la reprendre. */
+  photoIllisible?: boolean;
   vehicule?: ResumeVehicule | null;
 }
 
