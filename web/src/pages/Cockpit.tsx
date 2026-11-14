@@ -47,7 +47,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           <div className="carte-voiture-chiffres">
             <div><span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong>{k.dernier && <span className="petit">km</span>}</div>
             <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle}</span>}</div>
-            <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>
+            {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>
       )}

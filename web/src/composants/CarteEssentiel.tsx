@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
+import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
 import { api, type Essentiel, type LigneEssentiel } from '../api';
 import { useApp } from '../contexte';
 import { dateLongue } from './dates';
@@ -26,7 +26,7 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
     <section className="carte carte-essentiel" aria-labelledby="titre-essentiel">
       <div className="carte-titre">
         <h2 id="titre-essentiel">L’essentiel</h2>
-        <span className="petit muet">{aFaire ? `${aFaire} à prévoir` : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : ''}</span>
+        <span className="petit muet">{aFaire ? `${aFaire} à prévoir` : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
       <ul className="essentiel-lignes">
         {essentiel.lignes.map((l) => (
@@ -48,6 +48,10 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
     </section>
   );
 }
+
+/** Date d'il y a n mois, au jour près : pour répondre « il y a environ un an » sans chercher dans un calendrier. */
+const ilYA = (mois: number) => { const d = new Date(); const j = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - mois); d.setDate(Math.min(j, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const QUAND: [number, string][] = [[0, 'Aujourd’hui'], [6, 'Il y a 6 mois'], [12, 'Il y a 1 an'], [24, 'Il y a 2 ans']];
 
 const KM_VIDANGE = [10_000, 15_000, 20_000, 30_000];
 const MOIS_VIDANGE = [12, 24];
@@ -142,6 +146,13 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
             <input className="champ" inputMode="decimal" required value={mm} placeholder={ligne.cle === 'pneus' ? 'Ex. 4,5' : 'Ex. 6'} onChange={(e) => setMm(e.target.value)} />
           </label>
         )}
+        {mode === 'fait' && (
+          <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
+            {QUAND.map(([mois, libelle]) => (
+              <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => changerDate(ilYA(mois))}>{libelle}</button>
+            ))}
+          </div>
+        )}
         <div className="essentiel-champs">
           <label className="champ-etiquete">Date
             <input className="champ" type="date" lang="fr" required max={aujourdhui} value={date} onChange={(e) => changerDate(e.target.value)} />
@@ -170,6 +181,9 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
             <Segments nom="Ou tous les combien de temps" valeur={String(ligne.repere.mois ?? '')} changer={(v) => void reglerRappel(Number(v), ligne.repere!.km)} choix={MOIS_VIDANGE.map((m) => [String(m), m === 12 ? 'ou 1 an' : 'ou 2 ans'])} />
           </div>
         </details>
+      )}
+      {(ligne.cle === 'vidange' || ligne.cle === 'ct') && ligne.statut !== 'inconnu' && ligne.quand !== 'Dispensé' && (
+        <a className="bouton feuille-bouton" href={`/api/vehicules/${vehiculeId}/agenda.ics`}><CalendarPlus size={18} /> Ajouter à mon calendrier</a>
       )}
       <p className="petit muet essentiel-source">{ligne.cle === 'ct' ? 'Calculé selon la règle officielle du contrôle technique.' : essentiel.source}</p>
     </Feuille>
