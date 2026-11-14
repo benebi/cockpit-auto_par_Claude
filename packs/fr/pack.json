@@ -81,6 +81,7 @@
     },
     "fraicheur_kilometrage": {
       "joursMax": 45,
+      "relanceJours": 90,
       "nature": "conseil_preventif"
     },
     "entretien_reperes": {
