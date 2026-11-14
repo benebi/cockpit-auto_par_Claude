@@ -229,6 +229,9 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const corps = await corpsJson();
       return json(200, { lotId: app.declarerAchat(p[1], String(corps.prix ?? ''), String(corps.date ?? ''), String(corps.km ?? '')) });
     }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'entretien-fait') {
+      return json(200, { lotId: app.declarerEntretien(p[1], await corpsJson()) });
+    }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'intervalles') {
       const corps = await corpsJson();
       return json(200, { lotId: app.definirIntervalle(p[1], String(corps.composant ?? ''), String(corps.mois ?? ''), String(corps.km ?? '')) });

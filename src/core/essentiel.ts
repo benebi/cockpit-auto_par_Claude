@@ -1,0 +1,218 @@
+import { assertionsDe, texteValeur, type Etat } from './etat.js';
+import { kmDuLot, type VueEntretien } from './composants.js';
+import { estRemplacementPneus, type VuePneus } from './pneus.js';
+import type { VueFreins } from './freins.js';
+import type { VueKilometrage } from './vues.js';
+
+/**
+ * L'essentiel de l'entretien : quand faire la vidange, le contrôle technique, les plaquettes et les pneus.
+ * Une ligne par sujet, une phrase par ligne. La vidange et le contrôle technique ont une échéance calculée ;
+ * l'usure des plaquettes et des pneus ne se devine pas : on applique les seuils à vos mesures, sinon on
+ * rappelle seulement de les faire contrôler.
+ */
+
+export interface ReglesEssentiel {
+  source: string;
+  bientotJours: number;
+  bientotKm: number;
+  plaquettes: { controleKm: number; controleMois: number; minimumMm: number };
+  pneus: { controleKm: number; controleMois: number };
+}
+
+export type CleEssentiel = 'vidange' | 'ct' | 'plaquettes' | 'pneus';
+/** ok : rien à prévoir ; bientot : à prévoir ; depasse : à faire maintenant ; inconnu : il manque une information. */
+export type StatutEssentiel = 'ok' | 'bientot' | 'depasse' | 'inconnu';
+
+export interface LigneEssentiel {
+  cle: CleEssentiel;
+  libelle: string;
+  statut: StatutEssentiel;
+  /** La réponse, en quelques mots : « Vers 101 120 km ou en mai 2027 ». */
+  quand: string;
+  /** Ce qui reste, si cela se compte : « dans 5 100 km », « dans 4 mois ». */
+  restant: string | null;
+  /** D'où vient la réponse : dernière intervention, mesure, repère appliqué. */
+  detail: string;
+  /** Repère appliqué à la vidange (modifiable par l'utilisateur). */
+  repere?: { mois: number | null; km: number | null; personnel: boolean };
+}
+
+export interface VueEssentiel {
+  lignes: LigneEssentiel[];
+  /** Kilométrage du jour (dernier relevé, ou estimation d'après le rythme observé) : valeur proposée à la saisie. */
+  kmPropose: number | null;
+  /** Vrai si ce kilométrage est un relevé de moins de 8 jours : lui seul est pré-rempli, une estimation n'est que suggérée. */
+  kmSur: boolean;
+  source: string;
+}
+
+export interface EcheanceCt { libelle: string; date: string; joursRestants: number }
+
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const jourFr = (iso: string) => `${Number(iso.slice(8, 10))} ${COURTS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const moisFr = (iso: string) => `${MOIS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const kmFr = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} km`;
+/** Une échéance en kilomètres est un ordre de grandeur : arrondie à la centaine. */
+const kmRond = (n: number) => kmFr(n >= 1000 ? Math.round(n / 100) * 100 : n);
+const mmFr = (n: number) => `${n.toLocaleString('fr-FR')} mm`;
+const joursEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
+function ajouterMois(iso: string, mois: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  const jour = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + mois);
+  const dernier = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(jour, dernier));
+  return d.toISOString().slice(0, 10);
+}
+
+export function dureeFr(jours: number): string {
+  const j = Math.abs(jours);
+  if (j === 0) return "aujourd'hui";
+  const t = j < 60 ? `${j} jour${j > 1 ? 's' : ''}` : j < 730 ? `${Math.round(j / 30.4)} mois` : `${Math.round(j / 365)} ans`;
+  return jours < 0 ? `depuis ${t}` : `dans ${t}`;
+}
+
+interface Repere { km: number | null; date: string | null }
+
+/** Échéance « au premier des deux » : état, phrase et reste à parcourir. */
+function echeance(cible: Repere, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel) {
+  const jours = cible.date ? joursEntre(aujourdhui, cible.date) : null;
+  const km = cible.km !== null && kmActuel !== null ? cible.km - kmActuel : null;
+  const statut: StatutEssentiel = (jours !== null && jours < 0) || (km !== null && km < 0) ? 'depasse'
+    : (jours !== null && jours <= R.bientotJours) || (km !== null && km <= R.bientotKm) ? 'bientot' : 'ok';
+  const ou = [cible.km !== null ? `vers ${kmRond(cible.km)}` : '', cible.date ? `${cible.km !== null ? '' : 'en '}${moisFr(cible.date)}` : ''].filter(Boolean).join(' ou ');
+  // Ce qui arrive en premier : les kilomètres sont convertis en jours d'après le rythme observé, quand il est connu.
+  const kmEnJours = km !== null && rythme ? km / rythme : null;
+  const kmDabord = km !== null && (jours === null || km < 0 || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
+  const restant = kmDabord ? (km! < 0 ? `dépassé de ${kmRond(-km!)}` : `dans ${kmRond(km!)}`) : jours !== null ? (jours < 0 ? `dépassé ${dureeFr(jours)}` : dureeFr(jours)) : null;
+  return { statut, ou, restant };
+}
+
+const position = (p: string) => ({ avant: "à l'avant", arriere: "à l'arrière", tous: '', avant_gauche: "à l'avant gauche", avant_droit: "à l'avant droit", arriere_gauche: "à l'arrière gauche", arriere_droit: "à l'arrière droit" } as Record<string, string>)[p] ?? '';
+const controleSeul = (t: string) => /contr[ôo]le|v[ée]rif|mesure|niveau/i.test(t) && !/remplac|chang|neu[fv]|montage|pose|fourniture/i.test(t);
+
+/** Dernier remplacement prouvé ou déclaré : date et kilométrage du même document. */
+function dernierRemplacement(etat: Etat, vehiculeId: string, concerne: (libelle: string) => boolean): Repere | null {
+  const ops = assertionsDe(etat, vehiculeId, 'operation.realisee').filter((a) => concerne(texteValeur(a)) && a.dateEffet).sort((a, b) => (a.dateEffet ?? '').localeCompare(b.dateEffet ?? ''));
+  const d = ops.at(-1);
+  return d ? { date: d.dateEffet, km: kmDuLot(etat, vehiculeId, d.lotId) } : null;
+}
+
+/** Rappel de contrôle depuis un point de départ (remplacement ou mesure) : jamais « dépassé », seulement « à faire contrôler ». */
+function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Repere, origine: string, r: { controleKm: number; controleMois: number }, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel): LigneEssentiel {
+  const cible = { km: depart.km !== null ? depart.km + r.controleKm : null, date: depart.date ? ajouterMois(depart.date, r.controleMois) : null };
+  const e = echeance(cible, kmActuel, rythme, aujourdhui, R);
+  const atteint = e.statut !== 'ok';
+  return {
+    ...base, statut: atteint ? 'bientot' : 'ok',
+    quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
+    restant: atteint ? null : e.restant,
+    detail: `${origine}. Repère : un contrôle tous les ${kmFr(r.controleKm)} ou ${r.controleMois} mois.`,
+  };
+}
+
+export function vueEssentiel(
+  etat: Etat, vehiculeId: string, aujourdhui: string, R: ReglesEssentiel,
+  d: { entretien: VueEntretien; pneus: VuePneus | null; freins: VueFreins | null; km: VueKilometrage; ct: { echeance: EcheanceCt | null; dispense: boolean; manquant: boolean; dernier: string | null }; deuxRoues: boolean },
+): VueEssentiel {
+  const kmActuel = d.km.estimationAujourdhui ?? d.km.dernier?.km ?? null;
+  const rythme = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : null;
+  const lignes: LigneEssentiel[] = [];
+
+  // Vidange : dernière intervention connue + repère (le vôtre, sinon le repère courant).
+  const v = d.entretien.composants.find((c) => c.id === 'vidange');
+  if (v) {
+    const base = { cle: 'vidange' as const, libelle: 'Vidange' };
+    const repere = { mois: v.repere?.mois ?? null, km: v.repere?.km ?? null, personnel: !!v.repere?.personnel };
+    const rappel = [repere.km ? kmFr(repere.km) : '', repere.mois ? (repere.mois % 12 === 0 ? `${repere.mois / 12} an${repere.mois > 12 ? 's' : ''}` : `${repere.mois} mois`) : ''].filter(Boolean).join(' ou ');
+    if (!v.derniere || (!v.derniere.date && v.derniere.km === null)) {
+      lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez la dernière vidange : la prochaine se calcule toute seule.', repere });
+    } else {
+      const cible = { km: repere.km && v.derniere.km !== null ? v.derniere.km + repere.km : null, date: repere.mois && v.derniere.date ? ajouterMois(v.derniere.date, repere.mois) : null };
+      const e = echeance(cible, kmActuel, rythme, aujourdhui, R);
+      const derniere = `Dernière : ${[v.derniere.date ? `le ${jourFr(v.derniere.date)}` : '', v.derniere.km !== null ? `à ${kmFr(v.derniere.km)}` : ''].filter(Boolean).join(' ')}`;
+      lignes.push({
+        ...base, statut: e.ou ? e.statut : 'inconnu',
+        quand: !e.ou ? 'À renseigner' : e.statut === 'depasse' ? 'À faire maintenant' : e.ou.charAt(0).toUpperCase() + e.ou.slice(1),
+        restant: e.restant,
+        detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Repère courant'} : tous les ${rappel}${cible.km !== null && cible.date ? ', au premier des deux' : ''}.`,
+        repere,
+      });
+    }
+  }
+
+  // Contrôle technique : la règle officielle, calculée par le moteur.
+  {
+    const base = { cle: 'ct' as const, libelle: 'Contrôle technique' };
+    const e = d.ct.echeance;
+    if (d.ct.dispense) {
+      lignes.push({ ...base, statut: 'ok', quand: 'Dispensé', restant: null, detail: 'Véhicule de collection dispensé de contrôle technique.' });
+    } else if (e) {
+      const contreVisite = /contre-visite/i.test(e.libelle);
+      const statut: StatutEssentiel = e.joursRestants < 0 ? 'depasse' : e.joursRestants <= 60 || contreVisite ? 'bientot' : 'ok';
+      lignes.push({
+        ...base, statut,
+        quand: e.joursRestants < 0 ? `À refaire : valable jusqu'au ${jourFr(e.date)}` : `${contreVisite ? 'Contre-visite avant' : 'Avant'} le ${jourFr(e.date)}`,
+        restant: e.joursRestants < 0 ? `dépassé ${dureeFr(e.joursRestants)}` : dureeFr(e.joursRestants),
+        detail: d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : 'Premier contrôle, calculé depuis la première immatriculation.',
+      });
+    } else {
+      lignes.push({
+        ...base, statut: 'inconnu', quand: 'À renseigner', restant: null,
+        detail: d.ct.manquant ? 'Le premier contrôle est passé : indiquez la date du dernier, ou photographiez le procès-verbal.' : 'Indiquez la date du dernier contrôle, ou photographiez le procès-verbal.',
+      });
+    }
+  }
+
+  // Plaquettes : seuils appliqués à une mesure ; sinon rappel de contrôle depuis le dernier remplacement.
+  {
+    const base = { cle: 'plaquettes' as const, libelle: 'Plaquettes de frein' };
+    const mesures = (d.freins?.mesures ?? []).filter((m) => m.element === 'plaquettes');
+    const pire = [...mesures].sort((a, b) => a.valeur - b.valeur)[0];
+    const conseil = d.freins?.regles.plaquettesConseilMm ?? 3;
+    const change = dernierRemplacement(etat, vehiculeId, (t) => /plaquette/i.test(t) && !controleSeul(t));
+    if (pire && pire.valeur < conseil) {
+      const urgent = pire.valeur < R.plaquettes.minimumMm;
+      lignes.push({
+        ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer bientôt', restant: null,
+        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}. Repère : à changer sous ${mmFr(conseil)}.`.replace(/ ,/, ','),
+      });
+    } else if (pire) {
+      const texte = mesures.map((m) => `${mmFr(m.valeur)} ${position(m.essieu)}`.trim()).join(', ');
+      lignes.push(ligneControle(base, { date: pire.date, km: kmDuLot(etat, vehiculeId, etat.assertions.get(pire.assertionId)?.lotId ?? '') }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}`, R.plaquettes, kmActuel, rythme, aujourdhui, R));
+    } else if (change) {
+      lignes.push(ligneControle(base, change, `Changées ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.plaquettes, kmActuel, rythme, aujourdhui, R));
+    } else {
+      lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou une épaisseur mesurée par le garage.' });
+    }
+  }
+
+  // Pneus : minimum légal et repère appliqués à vos mesures ; sinon rappel de contrôle depuis le dernier remplacement.
+  {
+    const base = { cle: 'pneus' as const, libelle: 'Pneus' };
+    const roues = (d.pneus?.roues ?? []).filter((r) => r.profondeur);
+    const pire = [...roues].sort((a, b) => a.profondeur!.mm - b.profondeur!.mm)[0];
+    const change = dernierRemplacement(etat, vehiculeId, estRemplacementPneus);
+    const R2 = d.pneus?.regles;
+    if (pire && R2 && pire.profondeur!.mm < R2.conseilMm) {
+      const sous = !d.deuxRoues && pire.profondeur!.mm < R2.minimumLegalMm;
+      const tous = roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm);
+      lignes.push({
+        ...base, statut: sous ? 'depasse' : 'bientot', quand: sous ? 'À changer maintenant' : 'À changer bientôt', restant: null,
+        detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(pire.roue)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d'usure." : sous ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; l'adhérence sous la pluie baisse sous ${mmFr(R2.conseilMm)}.`}`,
+      });
+    } else if (pire) {
+      const a = etat.assertions.get(pire.profondeur!.assertionId);
+      lignes.push(ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)} au plus bas${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}`, R.pneus, kmActuel, rythme, aujourdhui, R));
+    } else if (change) {
+      lignes.push(ligneControle(base, change, `Changés ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.pneus, kmActuel, rythme, aujourdhui, R));
+    } else {
+      lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou la profondeur des rainures.' });
+    }
+  }
+
+  return { lignes, kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, source: R.source };
+}

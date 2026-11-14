@@ -23,6 +23,10 @@ export interface ReglesPneus {
 export const estRemplacementPneus = (libelle: string) =>
   /pneu/i.test(libelle) && /remplac|neuf|montage|mont[ée]s?\b|pose|fourniture|changement/i.test(libelle) && !/contr[ôo]le|v[ée]rif|pression|permutation|r[ée]paration|crevaison|gonflage/i.test(libelle);
 
+/** L'opération suit-elle la mesure ? Le même jour, un remplacement noté à part après la mesure l'emporte (« 1,4 mm », puis « changés »). */
+export const apres = (o: Assertion, m: Assertion) =>
+  (o.dateEffet ?? '') > (m.dateEffet ?? '') || ((o.dateEffet ?? '') === (m.dateEffet ?? '') && o.lotId !== m.lotId && o.enregistreeLe >= m.enregistreeLe && o.nature === 'declaration_utilisateur');
+
 export type Roue = 'avant_gauche' | 'avant_droit' | 'arriere_gauche' | 'arriere_droit';
 export const ROUES: Roue[] = ['avant_gauche', 'avant_droit', 'arriere_gauche', 'arriere_droit'];
 
@@ -62,7 +66,7 @@ export function vuePneus(etat: Etat, vehiculeId: string, aujourdhui: string, reg
     const p = derniere(profondeurs, roue);
     const pr = derniere(pressions, roue);
     // Un remplacement facturé après la mesure rend celle-ci caduque.
-    const remplacee = p && operations.some((o) => (o.dateEffet ?? '') > (p.dateEffet ?? '') && (/avant/i.test(texteValeur(o)) ? roue.startsWith('avant') : /arri[èe]re/i.test(texteValeur(o)) ? roue.startsWith('arriere') : true));
+    const remplacee = p && operations.some((o) => apres(o, p) && (/avant/i.test(texteValeur(o)) ? roue.startsWith('avant') : /arri[èe]re/i.test(texteValeur(o)) ? roue.startsWith('arriere') : true));
     const mm = p && !remplacee && p.valeur.type === 'pneu' ? p.valeur.valeur : null;
     return {
       roue,

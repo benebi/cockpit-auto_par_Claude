@@ -77,7 +77,7 @@ export function composantsDe(libelle: string): DefinitionComposant[] {
 }
 
 /** Kilométrage prouvé par le même document que l'opération. */
-function kmDuLot(etat: Etat, vehiculeId: string, lotId: string): number | null {
+export function kmDuLot(etat: Etat, vehiculeId: string, lotId: string): number | null {
   const r = assertionsDe(etat, vehiculeId, 'odometre.releve').find((a) => a.lotId === lotId && a.valeur.type === 'nombre');
   return r?.valeur.type === 'nombre' ? r.valeur.nombre : null;
 }

@@ -39,7 +39,19 @@ export interface Releve {
   assertionId: string;
 }
 
+export interface LigneEssentiel {
+  cle: 'vidange' | 'ct' | 'plaquettes' | 'pneus';
+  libelle: string;
+  statut: 'ok' | 'bientot' | 'depasse' | 'inconnu';
+  quand: string;
+  restant: string | null;
+  detail: string;
+  repere?: { mois: number | null; km: number | null; personnel: boolean };
+}
+export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; source: string }
+
 export interface TableauDeBord {
+  essentiel: Essentiel | null;
   vehiculeId: string;
   confirme: boolean;
   resume: string;
@@ -576,6 +588,7 @@ export const api = {
   partages: (id: string) => requete<{ partages: Partage[]; sections: Record<string, string>; durees: number[] }>(`/vehicules/${id}/partages`),
   creerPartage: (id: string, sections: string[], jours: number, libelle: string) => post<Partage>(`/vehicules/${id}/partages`, { sections, jours, libelle }),
   revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),
+  entretienFait: (id: string, corps: { type: string; date: string; km: string; ou?: string; mm?: string }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
   /** Sauvegarde complète en octets, pour la chiffrer sur l'appareil avant de la proposer. */

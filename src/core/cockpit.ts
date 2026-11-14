@@ -651,6 +651,14 @@ export class Cockpit {
     ]);
   }
 
+  /** Entretien déclaré par l'utilisateur (« c'est fait ») : opérations, mesures et, s'il est donné, le kilométrage du jour. */
+  declarerEntretien(vehiculeId: string, texte: string, date: string, km: number | null, faits: { predicat: string; valeur: Valeur }[]): string {
+    return this.declarer(vehiculeId, 'entretien', texte, `Déclaré par vous : ${texte}.`, [
+      ...faits.map((f) => ({ ...f, nature: 'declaration_utilisateur' as const, dateEffet: date })),
+      ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' }, nature: 'declaration_utilisateur' as const, dateEffet: date }] : []),
+    ]);
+  }
+
   /** Pense-bête libre, avec une date et/ou un kilométrage d'échéance, ou sans échéance. */
   noterPenseBete(vehiculeId: string, texte: string, date: string | null, km: number | null): string {
     const valeur = { type: 'pense_bete' as const, texte, date, km };

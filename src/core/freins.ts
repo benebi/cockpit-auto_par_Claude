@@ -1,5 +1,6 @@
 import { assertionsDe, texteValeur, type Etat } from './etat.js';
 import type { Assertion, ElementFrein } from './types.js';
+import { apres } from './pneus.js';
 
 /**
  * Freins : mesures saisies par l'utilisateur ou relevées par un atelier.
@@ -44,7 +45,7 @@ export function vueFreins(etat: Etat, vehiculeId: string, regles: ReglesFreins):
       const concerne = element === 'liquide'
         ? /liquide de frein|purge/.test(t) && /remplac|purge|vidange|changement/.test(t)
         : t.includes(element.slice(0, -1)) && /remplac|neu[fv]|montage|pose|fourniture|changement/.test(t) && (essieu === 'tous' || t.includes(essieu === 'arriere' ? 'arri' : 'avant'));
-      return concerne && (o.dateEffet ?? '') > (m.dateEffet ?? '');
+      return concerne && apres(o, m);
     });
 
   const mesures: MesureFrein[] = [];

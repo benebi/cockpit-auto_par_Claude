@@ -85,12 +85,12 @@
     },
     "entretien_reperes": {
       "nature": "conseil_preventif",
-      "source": "Repères généraux volontairement larges, utilisés seulement quand le carnet du constructeur n'est pas connu. Le carnet fait toujours foi.",
+      "source": "Repères courants, utilisés tant que vous n'avez pas indiqué ceux du carnet du constructeur. Le carnet fait toujours foi.",
       "aVerifier": true,
       "composants": {
         "vidange": {
-          "mois": 24,
-          "km": 30000
+          "mois": 12,
+          "km": 15000
         },
         "liquide_frein": {
           "mois": 24
@@ -325,6 +325,22 @@
       "mesuresMin": 4,
       "explication": "La consommation varie avec l'usage : trajets courts, froid, charge, vitesse, climatisation. Une mesure plus élevée est un constat, pas un diagnostic ; si l'écart persiste, mentionnez-le à un professionnel.",
       "aVerifier": false
+    },
+    "essentiel": {
+      "nature": "conseil_preventif",
+      "aVerifier": true,
+      "source": "Repères courants pour rappeler un contrôle : l'usure dépend de la conduite, seule une mesure la donne. Le carnet du constructeur fait toujours foi.",
+      "bientotJours": 45,
+      "bientotKm": 1500,
+      "plaquettes": {
+        "controleKm": 20000,
+        "controleMois": 24,
+        "minimumMm": 2
+      },
+      "pneus": {
+        "controleKm": 20000,
+        "controleMois": 12
+      }
     }
   }
 }
