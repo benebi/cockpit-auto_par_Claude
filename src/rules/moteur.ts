@@ -45,7 +45,7 @@ export interface Pack {
     ct_periodique: ReglesCtPeriodique & { sanction?: string };
     contre_visite: { delaiMois: number; source: string };
     defaillance_critique: { explication: string; source: string };
-    fraicheur_kilometrage: { joursMax: number };
+    fraicheur_kilometrage: { joursMax: number; relanceJours?: number };
     entretien_reperes?: { source: string; composants: Record<string, RepereEntretien> };
     dossier?: { trouMaxMois: number };
     pneus?: ReglesPneus;
@@ -494,6 +494,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     ct: { echeance: echeanceCt, dispense: !!regime.dispense, manquant: manques.includes('Dernier procès-verbal de contrôle technique'), dernier: ct?.dateControlePeriodique ?? null },
     deuxRoues: profil.famille === 'deux_roues',
   }) : null;
+
+  // Le kilométrage n'est redemandé que s'il change une réponse : une échéance en kilomètres approche, ou le relevé est vraiment ancien.
+  if (essentiel && km.dernier) {
+    const i = actions.findIndex((a) => a.id === 'kilometrage');
+    const enKm = essentiel.lignes.some((l) => l.cle !== 'ct' && (l.statut === 'bientot' || l.statut === 'depasse') && /km/.test(`${l.quand} ${l.restant ?? ''}`));
+    if (i >= 0 && !enKm && km.dernier.ageJours <= (R.fraicheur_kilometrage.relanceJours ?? 90)) actions.splice(i, 1);
+  }
 
   const notees = actions.map(noter).sort((a, b) => b.score - a.score);
   const evts = chronologie(etat, vehiculeId);
