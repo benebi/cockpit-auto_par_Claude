@@ -73,7 +73,10 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
   const usure = ligne.cle === 'plaquettes' || ligne.cle === 'pneus';
   const [mode, setMode] = useState<'fait' | 'mesure'>('fait');
   const [ou, setOu] = useState<'avant' | 'arriere' | 'tous'>(ligne.cle === 'plaquettes' ? 'avant' : 'tous');
-  const [date, setDate] = useState(aujourdhui);
+  // Contrôle technique sans date connue : une seule question, la date limite écrite sur le timbre de la carte grise.
+  const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && ligne.statut === 'inconnu' ? 'limite' : 'passe');
+  const limite = ligne.cle === 'ct' && ctMode === 'limite';
+  const [date, setDate] = useState(limite ? '' : aujourdhui);
   // Le kilométrage du jour est proposé ; pour une date passée, on ne devine pas : le champ se vide tant qu'il n'a pas été touché.
   const propose = essentiel.kmPropose !== null && essentiel.kmSur ? kmFr(essentiel.kmPropose) : '';
   const environ = essentiel.kmPropose !== null && !essentiel.kmSur ? `Environ ${kmFr(Math.round(essentiel.kmPropose / 100) * 100)} ?` : 'Facultatif';
@@ -94,7 +97,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
     setEnCours(true);
     setErreur('');
     try {
-      const type = usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
+      const type = limite ? 'ct-validite' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
       const r = await api.entretienFait(vehiculeId, { type, date, km: ligne.cle === 'ct' ? '' : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l'affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
@@ -138,7 +141,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
     }
   };
 
-  const titreAction = ligne.cle === 'vidange' ? 'La vidange est faite ?' : ligne.cle === 'ct' ? 'Le contrôle est passé ?' : null;
+  const titreAction = ligne.cle === 'vidange' ? 'La vidange est faite ?' : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Le contrôle est passé ?') : null;
   return (
     <Feuille titre={ligne.libelle} fermer={fermer}>
       <div className={`essentiel-resume ${ligne.statut}`}>
@@ -165,7 +168,10 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
             <input className="champ" inputMode="decimal" required value={mm} placeholder={ligne.cle === 'pneus' ? 'Ex. 4,5' : 'Ex. 6'} onChange={(e) => setMm(e.target.value)} />
           </label>
         )}
-        {mode === 'fait' && (
+        {ligne.cle === 'ct' && (
+          <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setDate(v === 'limite' ? '' : aujourdhui); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Passé le']]} />
+        )}
+        {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
             {QUAND.map(([mois, libelle]) => (
               <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => changerDate(ilYA(mois))}>{libelle}</button>
@@ -173,8 +179,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
           </div>
         )}
         <div className="essentiel-champs">
-          <label className="champ-etiquete">Date
-            <input className="champ" type="date" lang="fr" required max={aujourdhui} value={date} onChange={(e) => changerDate(e.target.value)} />
+          <label className="champ-etiquete">{limite ? 'Date limite' : 'Date'}
+            <input className="champ" type="date" lang="fr" required {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)} />
             {date && date !== aujourdhui && <span className="date-lisible">{dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
           </label>
@@ -185,10 +191,10 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
             </label>
           )}
         </div>
-        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>À utiliser si le contrôle est passé sans contre-visite. Sinon, photographiez le procès-verbal : les dates s’y lisent toutes seules.</p>}
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? 'La date limite est écrite sur le timbre de contrôle collé sur votre carte grise, et sur le procès-verbal.' : 'À utiliser si le contrôle est passé sans contre-visite. Sinon, photographiez le procès-verbal : les dates s’y lisent toutes seules.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours}>
-          {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'C’est fait'}
+          {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : limite ? 'Enregistrer' : 'C’est fait'}
         </button>
         {ligne.statut === 'inconnu' && ligne.cle !== 'ct' && mode === 'fait' && (
           <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>

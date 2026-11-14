@@ -15,6 +15,7 @@ import type { Journal } from '../core/journal.js';
 import { CATALOGUE, definition } from '../core/catalogue.js';
 import { Cockpit, type ResultatImport } from '../core/cockpit.js';
 import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } from '../core/etat.js';
+import { ajouterMois, profilCt, regimeCt } from '../core/reglesCt.js';
 import type { Assertion, DocumentRecu, TypeDocument, Valeur } from '../core/types.js';
 
 /** Types qu'on peut choisir pour un document non reconnu. */
@@ -454,6 +455,16 @@ export class ApplicationCommune {
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>) {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
+    if (String(corps.type) === 'ct-validite') {
+      // La date limite de validité, lue sur le timbre de la carte grise : future le plus souvent, jamais calculée par nous.
+      const limite = String(corps.date ?? '').trim();
+      const regime = regimeCt(profilCt(identite(this.cockpit.etat(), vehiculeId, true)), this.pack.regles.ct_periodique);
+      if (regime.dispense) throw new ErreurUtilisateur('Ce véhicule est dispensé de contrôle technique.');
+      const max = ajouterMois(aujourdhui, regime.periodiciteMois);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(limite) || Number.isNaN(Date.parse(limite)) || limite < '1990-01-01') throw new ErreurUtilisateur('Indiquez la date limite écrite sur le timbre de la carte grise.');
+      if (limite > max) throw new ErreurUtilisateur(`Date trop lointaine : pour ce véhicule, un contrôle est valable ${regime.periodiciteMois / 12} ans au plus. Vérifiez l’année.`);
+      return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique valable jusqu’au ${limite.split('-').reverse().join('/')}`, aujourdhui, null, [{ predicat: 'ct.date_validite', valeur: { type: 'date', date: limite } }]);
+    }
     // Le téléphone donne sa date locale : juste après minuit, elle a un jour d'avance sur l'horloge UTC de l'application.
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     const date = String(corps.date ?? '').trim() || aujourdhui;

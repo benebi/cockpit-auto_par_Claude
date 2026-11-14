@@ -134,6 +134,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   const profil = profilCt(id);
   const regime = regimeCt(profil, R.ct_periodique);
   const sanction = R.ct_periodique.sanction ?? '';
+  // « Valable jusqu'au … » indiqué par l'utilisateur sans procès-verbal (dernière réponse donnée).
+  const validiteSeule = ct ? null : assertionsDe(etat, vehiculeId, 'ct.date_validite').sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe)).at(-1);
+  const validiteDeclaree = validiteSeule?.valeur.type === 'date' ? validiteSeule.valeur.date : null;
   if (regime.dispense) {
     // Collection d'avant 1960 : dispensé, aucune échéance ni action de contrôle technique.
   } else if (ct) {
@@ -200,6 +203,18 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
           });
         }
       }
+    }
+  } else if (validiteDeclaree) {
+    // Aucun procès-verbal, mais la date limite du timbre de la carte grise a été indiquée : elle fait foi, rien n'est calculé.
+    const restants = jours(aujourdhui, validiteDeclaree);
+    echeances.push({ libelle: 'Prochain contrôle technique', date: validiteDeclaree, joursRestants: restants });
+    if (restants <= R.ct_periodique.rappelJoursAvant) {
+      actions.push({
+        id: 'ct-periodique', titre: `Faire le contrôle technique au plus tard le ${dateFr(validiteDeclaree)}`,
+        pourquoi: `Date limite de validité indiquée par vous (timbre de la carte grise ou procès-verbal). ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
+        fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
+        source: regime.source, echeance: validiteDeclaree, joursRestants: restants, effort: 3,
+      });
     }
   } else if (datePremiere) {
     const p = premierCt(profil, R.ct_periodique)!;
@@ -491,7 +506,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     entretien, km,
     pneus: R.pneus ? vuePneus(etat, vehiculeId, aujourdhui, R.pneus) : null,
     freins: R.freins ? vueFreins(etat, vehiculeId, R.freins) : null,
-    ct: { echeance: echeanceCt, dispense: !!regime.dispense, manquant: manques.includes('Dernier procès-verbal de contrôle technique'), dernier: ct?.dateControlePeriodique ?? null },
+    ct: { echeance: echeanceCt, dispense: !!regime.dispense, manquant: manques.includes('Dernier procès-verbal de contrôle technique'), dernier: ct?.dateControlePeriodique ?? null, declare: !!validiteDeclaree },
     deuxRoues: profil.famille === 'deux_roues',
   }) : null;
 
