@@ -1,6 +1,6 @@
 import type { MotOcr } from '../core/types.js';
 import type { ImageRgba } from '../plateforme/png.js';
-import { fusionnerLectures, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
+import { ETIQUETTE_CLE, fusionnerLectures, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
 import { nettoyerLecture, repererPlaques, repererVins } from './reperage.js';
 import { demiTour, effacerFilets, imagePourOcr, redresserPhoto, zoomer, type Gris, type PhotoRedressee, type VersOrigine } from './pretraitement.js';
 
@@ -45,7 +45,7 @@ export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur, op
     }
   }
   const fusion = score(lu.bloc) > score(lu.auto) * 1.3 ? fusionnerLectures(lu.bloc, lu.auto) : fusionnerLectures(lu.auto, lu.bloc);
-  const page = await relireIdentifiants(fusion, lu.g, reconnaitre);
+  const page = await relireLignes(await relireIdentifiants(fusion, lu.g, reconnaitre), lu.g, reconnaitre);
   const mots = page.mots.map((m) => replacer(m, vers, photo));
   return {
     texte: nettoyerLecture(page.texte), confiance: page.confiance, mots, largeur: photo.largeur, hauteur: photo.hauteur,
@@ -124,6 +124,57 @@ async function relireIdentifiants(page: PageOcr, g: Gris, reconnaitre: Reconnais
       ...resultat,
       texte: `${resultat.texte.replace(/\s+$/, '')}\n${ligne}\n`,
       mots: [...resultat.mots, { debut, fin: debut + valeur.length, x0: Math.round(z.x0), y0: Math.round(z.y0), x1: Math.round(z.x1), y1: Math.round(z.y1) }],
+    };
+  }
+  return resultat;
+}
+
+/** Au plus ce nombre de lignes relues par page. */
+const LIGNES_RELUES_MAX = 6;
+/** Libellés qui doivent être suivis d'une valeur ; s'ils n'en ont pas, la ligne est relue seule sur toute la largeur de la page. */
+const LIGNE_A_VALEUR: [RegExp, RegExp][] = [
+  [/total\s*t\.?t\.?c|net\s+[àa]\s+payer|montant\s+t\.?t\.?c|(?:total|montant)\s+h\.?\s?t|^\W*t\.?v\.?a\b/i, /\d[.,]\d{2}(?!\s*%)/],
+  [/kilom[ée]trage|\bkms?\b\s*(?:compteur|relev[ée]|au compteur)?\s*:|\bcompteur\b/i, /\d{3}/],
+  [/\bdate\s+(?:de\s+(?:la\s+)?factur\w*|du\s+contr[ôo]le)|limite\s+de\s+validit|prochain\s+contr[ôo]le\s+[àa]\s+effectuer|contre[- ]visite\s+(?:[àa]\s+effectuer\s+)?avant/i, /\d{1,2}[/.-]\d{1,2}[/.-]\d{2}/],
+];
+
+/**
+ * Relecture des lignes à libellé sans valeur : sur une facture en tableau, le découpage de la page lit souvent les libellés
+ * (« Total TTC ») et la colonne des montants séparément, ou perd celle-ci. La bande de la page à la hauteur du libellé
+ * est relue agrandie comme une seule ligne ; si la valeur attendue y apparaît, la ligne est ajoutée au texte.
+ */
+async function relireLignes(page: PageOcr, g: Gris, reconnaitre: Reconnaisseur): Promise<PageOcr> {
+  let resultat = page;
+  let relues = 0;
+  let debutLigne = 0;
+  const sansAccent = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (const ligne of page.texte.split('\n')) {
+    const debut = debutLigne;
+    debutLigne += ligne.length + 1;
+    if (relues >= LIGNES_RELUES_MAX || ligne.length > 60) continue;
+    const regle = LIGNE_A_VALEUR.find(([libelle]) => libelle.test(ligne));
+    if (!regle) continue;
+    const m = regle[0].exec(ligne)!;
+    if (regle[1].test(ligne.slice(m.index + m[0].length))) continue;
+    // La même valeur est peut-être lisible sur une autre ligne du même libellé (lecture « bloc » fusionnée) : inutile de relire.
+    const cle = sansAccent(m[0]).replace(/\W+/g, ' ').trim();
+    if (resultat.texte.split('\n').some((l) => l !== ligne && sansAccent(l).replace(/\W+/g, ' ').includes(cle) && regle[1].test(l.slice(Math.max(0, sansAccent(l).search(ETIQUETTE_CLE)))))) continue;
+    const mots = page.mots.filter((x) => x.debut >= debut && x.fin <= debut + ligne.length);
+    if (!mots.length) continue;
+    const y0 = Math.min(...mots.map((x) => x.y0)), y1 = Math.max(...mots.map((x) => x.y1)), x0 = Math.min(...mots.map((x) => x.x0));
+    const h = y1 - y0;
+    if (h < 6 || h > g.hauteur / 8) continue;
+    relues++;
+    const marge = h * 0.4;
+    const image = zoomer(g, x0 - marge, y0 - marge, g.largeur, y1 + marge, Math.max(1, Math.min(3, 48 / h)));
+    const lu = (await reconnaitre(image, 'ligne')).text.replace(/\s+/g, ' ').trim();
+    const lm = regle[0].exec(lu);
+    if (!lm || !regle[1].test(lu.slice(lm.index + lm[0].length))) continue;
+    const base = resultat.texte.replace(/\s+$/, '');
+    resultat = {
+      ...resultat,
+      texte: `${base}\n${lu}\n`,
+      mots: [...resultat.mots, { debut: base.length + 1, fin: base.length + 1 + lu.length, x0: Math.round(x0), y0: Math.round(y0), x1: g.largeur, y1: Math.round(y1) }],
     };
   }
   return resultat;

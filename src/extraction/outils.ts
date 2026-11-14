@@ -46,16 +46,47 @@ export function preuveDe(t: Trouvaille): FaitExtrait['preuve'] {
   return { page: t.page, extrait: t.extrait, debut: t.debut, fin: t.fin };
 }
 
-/** « 15/03/2017 », « 15-03-2017 » ou « 15.03.2017 » → « 2017-03-15 », ou null si la date n'existe pas. */
-export function lireDate(brut: string | undefined): string | null {
-  if (!brut) return null;
-  const m = brut.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
-  if (!m) return null;
-  const [j, mo, a] = [Number(m[1]), Number(m[2]), Number(m[3])];
+const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+
+/**
+ * Source d'expression d'une date telle qu'un garage l'imprime : « 12/03/2025 », « 12.03.25 », « 6 octobre 2026 ».
+ * Plus large que les dates à quatre chiffres : à n'employer que là où une date est attendue.
+ */
+export const DATE_SOUPLE = String.raw`\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})(?!\d)|\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)\s+\d{4}`;
+
+function dateIso(j: number, mo: number, a: number): string | null {
   const d = new Date(Date.UTC(a, mo - 1, j));
   if (d.getUTCFullYear() !== a || d.getUTCMonth() !== mo - 1 || d.getUTCDate() !== j) return null;
   if (a < 1900 || a > 2100) return null;
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * « 15/03/2017 », « 15-03-2017 » ou « 15.03.2017 » → « 2017-03-15 », ou null si la date n'existe pas.
+ * Lit aussi « 15 mars 2017 » et l'année sur deux chiffres (« 15/03/17 », comprise entre 1970 et 2069).
+ */
+export function lireDate(brut: string | undefined): string | null {
+  if (!brut) return null;
+  const m = brut.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+  if (m) return dateIso(Number(m[1]), Number(m[2]), Number(m[3]));
+  const lettres = normaliser(brut).match(/(\d{1,2})(?:er)?\s+([a-z]+)\s+(\d{4})/);
+  if (lettres) {
+    const mois = MOIS.indexOf(lettres[2]!);
+    return mois < 0 ? null : dateIso(Number(lettres[1]), mois + 1, Number(lettres[3]));
+  }
+  const court = brut.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{2})(?!\d)/);
+  if (court) return dateIso(Number(court[1]), Number(court[2]), Number(court[3]) + (Number(court[3]) < 70 ? 2000 : 1900));
+  return null;
+}
+
+/** La ligne qui porte une trouvaille, ce qui la précède sur cette ligne, et la ligne non vide du dessus. */
+export function contexte(pages: string[], t: Trouvaille, decalage = 0): { ligne: string; avant: string; dessus: string } {
+  const texte = pages[t.page - 1] ?? '';
+  const position = t.debut + decalage;
+  const debut = texte.lastIndexOf('\n', position - 1) + 1;
+  const fin = texte.indexOf('\n', position);
+  const dessus = texte.slice(0, Math.max(0, debut - 1)).split('\n').filter((l) => l.trim()).at(-1) ?? '';
+  return { ligne: texte.slice(debut, fin < 0 ? undefined : fin), avant: texte.slice(debut, position), dessus };
 }
 
 /** « 1 234,56 » ou « 1234.56 » → centimes. */

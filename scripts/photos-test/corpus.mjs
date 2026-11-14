@@ -272,6 +272,102 @@ const TYPES = {
       </div>`;
     return { type: 'ticket_energie', corps, attendu: { date: d, montant: total } };
   },
+  /** Facture d'entretien courant (vidange, freins, pneus), telle qu'un garage l'imprime : références, quantités, majuscules sans accents, dates pièges. */
+  entretien(g) {
+    const v = vehicule(g);
+    const d = g.date(2021, 2026);
+    const km = g.entre(8000, 240000);
+    const variante = g.choix(['vidange', 'freins', 'pneus', 'revision']);
+    const dim = `${g.choix([185, 195, 205, 215, 225])}/${g.choix([45, 55, 60, 65])} R${g.choix([15, 16, 17, 18])} ${g.entre(82, 98)}${g.choix(['H', 'V', 'T', 'W'])}`;
+    const LIGNES = {
+      vidange: [['vidange', g.choix(['VIDANGE MOTEUR', 'Forfait vidange', 'Vidange moteur + remplacement filtre']), 1, 2900], [null, g.choix(['HUILE 5W30 C3', 'Huile moteur 0W20 (litre)', 'HUILE TOTAL QUARTZ 5W40']), g.entre(4, 6), 1490], ['filtre_huile', g.choix(['FILTRE A HUILE', 'Filtre à huile', 'CARTOUCHE FILTRE HUILE']), 1, 1290], [null, 'Joint de bouchon de vidange', 1, 180]],
+      freins: [['plaquettes', g.choix(['JEU DE PLAQUETTES DE FREIN AV', 'Plaquettes de frein avant', 'PLAQUETTES AV (jeu de 4)', 'Remplacement plaquettes arrière']), 1, 5890], ...(g.r() < 0.5 ? [['disques', g.choix(['DISQUES DE FREIN AV (x2)', 'Disque de frein avant ventilé', 'JEU DISQUES AV']), 2, 4750]] : []), [null, g.choix(['MO MECANIQUE T2', 'Main d’œuvre mécanique', 'M.O. atelier']), 1, 8200], ...(g.r() < 0.4 ? [['liquide_frein', g.choix(['Purge et remplacement liquide de frein', 'LIQUIDE DE FREIN DOT4']), 1, 3900]] : [])],
+      pneus: [['pneus', g.choix([`PNEU MICHELIN PRIMACY 4 ${dim}`, `Pneumatique CONTINENTAL ${dim}`, `PNEUS HANKOOK VENTUS ${dim}`, `Pneu été ${dim} BRIDGESTONE`]), g.choix([2, 4]), g.entre(6500, 14900)], [null, g.choix(['MONTAGE EQUILIBRAGE', 'Montage et équilibrage', 'Forfait montage']), 2, 1500], [null, 'Valve', 2, 250], [null, g.choix(['Eco-participation', 'ECO CONTRIBUTION RECYCLAGE']), 2, 135], ...(g.r() < 0.4 ? [['geometrie', g.choix(['GEOMETRIE TRAIN AVANT', 'Géométrie / parallélisme']), 1, 6900]] : [])],
+      revision: [['vidange', g.choix(['REVISION CONSTRUCTEUR AVEC VIDANGE', 'Révision + vidange moteur', 'ENTRETIEN PERIODIQUE - VIDANGE']), 1, 8900], ['filtre_huile', 'FILTRE A HUILE', 1, 1350], ['filtre_air', g.choix(['FILTRE A AIR', 'Filtre à air']), 1, 2190], ['filtre_habitacle', g.choix(['FILTRE HABITACLE', 'Filtre d’habitacle (pollen)']), 1, 2490], [null, 'HUILE 5W30', 5, 1390], ...(g.r() < 0.5 ? [['balais', 'BALAIS ESSUIE-GLACE AV', 1, 3200]] : [])],
+    }[variante];
+    const ht = LIGNES.reduce((s, l) => s + l[2] * l[3], 0);
+    const tva = Math.round(ht * 0.2);
+    const ttc = ht + tva;
+    const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const dateTexte = g.choix([fr(d), fr(d), fr(d).replace(/\//g, '.'), `${Number(d.slice(8))} ${MOIS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`, `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(2, 4)}`]);
+    const kmTexte = g.choix([`${kmFr(km)} km`, `${km}`, `${km} Km`, `${kmFr(km).replace(/[  ]/g, '.')} km`, `${kmFr(km)} kms`]);
+    const lKm = g.choix(['Kilométrage', 'Km', 'KM compteur', 'Kilométrage au compteur', 'Kms', 'Km relevé']);
+    const mec = g.date(2008, 2020);
+    const echeanceReglement = new Date(Date.parse(d) + 30 * 864e5).toISOString().slice(0, 10);
+    const prochainKm = Math.round((km + g.choix([10000, 15000, 20000, 30000])) / 500) * 500;
+    const prochaineDate = `${Number(d.slice(0, 4)) + g.choix([1, 2])}${d.slice(4)}`;
+    const avecProchain = variante === 'vidange' || variante === 'revision' ? g.r() < 0.7 : false;
+    const prochain = g.choix([
+      `Prochaine révision : ${kmFr(prochainKm)} km ou ${fr(prochaineDate)}`,
+      `Prochain entretien à prévoir avant le ${fr(prochaineDate)} ou à ${kmFr(prochainKm)} km`,
+      `PROCHAINE VIDANGE A ${prochainKm} KM OU LE ${fr(prochaineDate)}`,
+      `Prochaine vidange : ${kmFr(prochainKm)} km (au plus tard le ${fr(prochaineDate)})`,
+    ]);
+    const garage = `${g.choix(['GARAGE', 'Garage', 'ATELIER', 'Centre Auto', 'SARL', 'PNEUS', 'Speed'])} ${g.choix(['DU PORT', 'Saint-Michel', 'des Lilas', 'MOREAU', 'de la Gare', 'AUTO 35', 'Services'])}`;
+    const colonnes = g.r() < 0.5;
+    const entete = colonnes
+      ? `<table><tr><th>Date</th><th>${libPlaque(g)}</th><th>${lKm}</th><th>1ère mise en circ.</th></tr><tr><td>${dateTexte}</td><td>${v.plaque}</td><td>${kmTexte}</td><td>${fr(mec)}</td></tr></table>
+         <div class="ligne"><span>Véhicule : ${v.marque} ${v.modele}</span><span>Client : ${g.choix(NOMS)}</span></div>`
+      : `<div class="ligne"><span>${g.choix(['Date', 'Date de facture', 'Le', 'Facture du'])} ${g.choix([':', ''])} ${dateTexte}</span><span>Client : ${g.choix(NOMS)}</span></div>
+         <div class="ligne"><span>Véhicule : ${v.marque} ${v.modele}</span><span>${libPlaque(g)} : ${v.plaque}</span></div>
+         <div class="ligne"><span>${g.choix(['Date de 1ère mise en circulation', 'MEC', '1ère immat.'])} : ${fr(mec)}</span><span>${lKm} : ${kmTexte}</span></div>`;
+    const corps = `
+      <h1>${garage}</h1>
+      <div class="petit">${g.entre(1, 90)} rue ${g.choix(['de Brest', 'Jean Jaurès', 'Pasteur'])}, ${g.entre(10, 95)}000 ${g.choix(VILLES)} · SIRET 000 000 000 00000 (fictif) · Tél. 02 00 00 00 00</div>
+      <h2>${g.choix(['FACTURE', 'Facture', 'FACTURE ATELIER'])} N° ${g.choix(['F', 'FA', 'FC'])}${d.slice(2, 4)}${pad(g.entre(1, 99999), 5)}</h2>
+      ${entete}
+      <table>
+        <tr><th>Réf.</th><th>Désignation</th><th class="d">Qté</th><th class="d">P.U. HT</th><th class="d">Montant HT</th></tr>
+        ${LIGNES.map((l) => `<tr><td>${g.entre(100000, 999999)}</td><td>${l[1]}</td><td class="d">${l[2]}</td><td class="d">${euros(l[3])}</td><td class="d">${euros(l[2] * l[3])}</td></tr>`).join('')}
+      </table>
+      <div class="ligne" style="margin-top:16px"><span>${g.choix(['Total HT', 'TOTAL H.T.', 'Montant HT'])}</span><span>${euros(ht)} €</span></div>
+      <div class="ligne"><span>TVA 20,00 %</span><span>${euros(tva)} €</span></div>
+      <div class="ligne"><strong>${g.choix(['Total TTC', 'NET A PAYER', 'TOTAL T.T.C.', 'Montant TTC', 'Net à payer TTC'])}</strong><strong>${euros(ttc)} €</strong></div>
+      <div class="petit" style="margin-top:14px">${g.choix(['Date d’échéance', 'Échéance de règlement', 'Règlement avant le'])} : ${fr(echeanceReglement)} · Mode de règlement : carte bancaire</div>
+      ${avecProchain ? `<div class="cadre">${prochain}</div>` : ''}
+      ${g.r() < 0.3 ? `<div class="petit">À prévoir : ${g.choix(['plaquettes arrière à 50 %', 'pneus avant à surveiller', 'courroie de distribution à 120 000 km'])}</div>` : ''}`;
+    return { type: 'facture', corps, attendu: { plaque: v.plaque, date: d, montant: ttc, km, operations: [...new Set(LIGNES.map((l) => l[0]).filter(Boolean))].sort().join('+'), prochain_km: avecProchain ? prochainKm : null } };
+  },
+  /** Procès-verbal de contrôle technique à la présentation proche des vrais : cases à libellé au-dessus de la valeur, résultat codé, validité. */
+  ct(g) {
+    const v = vehicule(g);
+    const d = g.date(2021, 2026);
+    const km = g.entre(20000, 250000);
+    const favorable = g.r() < 0.6;
+    const mec = g.date(2005, 2019);
+    const plus = (iso, mois) => { const x = new Date(Date.parse(iso)); x.setUTCMonth(x.getUTCMonth() + mois); x.setUTCDate(x.getUTCDate() - (mois === 24 ? 1 : 0)); return x.toISOString().slice(0, 10); };
+    const echeance = favorable ? plus(d, 24) : plus(d, 2);
+    const resultat = favorable
+      ? g.choix(['A - Favorable', 'FAVORABLE', 'A', 'Favorable (A)'])
+      : g.choix(['S - Défavorable pour défaillances majeures', 'DÉFAVORABLE POUR DÉFAILLANCES MAJEURES', 'S', 'Défavorable (S) : contre-visite obligatoire']);
+    const lEcheance = favorable
+      ? g.choix(['Limite de validité du contrôle', 'Prochain contrôle à effectuer avant le', 'Date limite de validité', 'Validité du contrôle jusqu’au'])
+      : g.choix(['Contre-visite à effectuer avant le', 'Date limite de contre-visite', 'Contre-visite avant le']);
+    const kmTexte = g.choix([`${kmFr(km)} km`, `${km} km`, `${km}`, `${kmFr(km)}`]);
+    const lKm = g.choix(['Kilométrage relevé', 'Kilométrage', 'Kilométrage inscrit au compteur', 'Km au compteur']);
+    const cases = g.r() < 0.5;
+    const identite = cases
+      ? `<table><tr><th>Immatriculation</th><th>Date de 1re mise en circulation</th><th>Date du contrôle</th><th>${lKm}</th></tr>
+         <tr><td>${v.plaque}</td><td>${fr(mec)}</td><td>${fr(d)}</td><td>${kmTexte}</td></tr></table>
+         <table><tr><th>N° dans la série du type (VIN)</th><th>Marque</th><th>Énergie</th></tr><tr><td class="mono">${v.vin}</td><td>${v.marque}</td><td>${g.choix(['ES', 'GO'])}</td></tr></table>
+         <table><tr><th>Résultat du contrôle</th><th>${lEcheance}</th><th>Nature du contrôle</th></tr><tr><td>${resultat}</td><td>${fr(echeance)}</td><td>Visite technique périodique</td></tr></table>`
+      : `<div class="cadre">
+          <div class="ligne"><span>Date du contrôle : ${fr(d)}</span><span>Nature du contrôle : visite technique périodique</span></div>
+          <div class="ligne"><span>Immatriculation : ${v.plaque}</span><span>${lKm} : ${kmTexte}</span></div>
+          <div class="ligne"><span>Date de 1re mise en circulation : ${fr(mec)}</span><span>Marque : ${v.marque}</span></div>
+          <div>N° d’identification : <span class="mono">${v.vin}</span></div>
+        </div>
+        <div class="cadre"><div class="ligne"><strong>Résultat du contrôle : ${resultat}</strong><span>${lEcheance} : ${fr(echeance)}</span></div></div>`;
+    const corps = `
+      <div class="petit">${g.choix(['Contrôle Auto', 'Sécuritest', 'Autosur', 'Dekra', 'Autovision'])} ${g.choix(VILLES)} (fictif) · N° d’agrément du centre S${g.entre(100, 999)}Z${g.entre(100, 999)} · Contrôleur n° ${g.entre(100, 999)}</div>
+      <h1>${g.choix(['PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE', 'PROCES-VERBAL DE CONTROLE TECHNIQUE D’UN VEHICULE', 'Procès-verbal de contrôle technique périodique'])}</h1>
+      ${identite}
+      <h2>${favorable ? 'Défaillances mineures' : 'Défaillances majeures'}</h2>
+      <div>1.1.13.a.${favorable ? 1 : 2} ${g.choix(['Garnitures ou plaquettes de frein : usure prononcée', 'Disque de frein avant gauche usé'])} ${g.choix(['AVG', 'AVD', 'AV'])}</div>
+      <div>5.2.3.e.1 ${g.choix(['Pneumatiques : usure anormale', 'Pneumatique : profondeur des sculptures proche de la limite'])} ARD</div>
+      <div class="petit" style="margin-top:24px">Mesures : émissions CO ${g.entre(1, 30) / 100} % · freinage efficacité globale ${g.entre(55, 85)} % · le prochain contrôle n’exonère pas de l’entretien du véhicule.</div>`;
+    return { type: 'pv_ct', corps, attendu: { plaque: v.plaque, vin: v.vin, date: d, km, resultat: favorable ? 'favorable' : 'defavorable_majeure', echeance } };
+  },
 };
 
 /** n documents par type, avec police, taille de texte et libellés variés. */
