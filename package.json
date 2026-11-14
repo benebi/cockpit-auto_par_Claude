@@ -30,6 +30,7 @@
     "@tesseract.js-data/fra": "^1.0.0",
     "fflate": "^0.8.3",
     "jpeg-js": "^0.4.4",
+    "onnxruntime-web": "^1.20.1",
     "pdfjs-dist": "^5.4.296",
     "pngjs": "^7.0.0",
     "tesseract.js": "^7.0.0"

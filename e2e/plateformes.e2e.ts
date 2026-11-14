@@ -50,9 +50,9 @@ test.describe('Hors ligne et service worker', () => {
     // Le lecteur OCR et pdf.js sont précachés : le premier import hors ligne ne casse pas sur un fichier absent.
     const ocr = await page.evaluate(async () => {
       const cles = (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname)))).flat();
-      return { coeur: cles.some((c) => /tesseract-core-.*\.wasm\.js$/.test(c)), modele: cles.includes('/ocr/fra.traineddata.gz'), pdf: cles.some((c) => /\/assets\/pdf-.*\.js$/.test(c)) };
+      return { coeur: cles.some((c) => /tesseract-core-.*\.wasm\.js$/.test(c)), modele: cles.includes('/ocr/fra.traineddata.gz'), paddle: ['detection.onnx', 'reconnaissance-latin.onnx', 'dictionnaire-latin.txt', 'ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs'].every((f) => cles.includes(`/ocr/paddle/${f}`)), pdf: cles.some((c) => /\/assets\/pdf-.*\.js$/.test(c)) };
     });
-    expect(ocr).toEqual({ coeur: true, modele: true, pdf: true });
+    expect(ocr).toEqual({ coeur: true, modele: true, paddle: true, pdf: true });
     await context.setOffline(false);
   });
 

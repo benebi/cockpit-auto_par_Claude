@@ -1,5 +1,6 @@
 import type { Lecteur } from '../../../src/extraction/lecture.js';
-import { lirePhoto } from '../../../src/extraction/lectureOptique.js';
+import { lirePhoto, type LecteurDePage } from '../../../src/extraction/lectureOptique.js';
+import { dictionnairePaddle, lirePagePaddle, type MoteurPaddle } from '../../../src/extraction/paddle.js';
 import { reglagesLecture, type ModeLecture, type ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
 import type { Gris } from '../../../src/extraction/pretraitement.js';
 import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js';
@@ -7,9 +8,9 @@ import { imageDepuisOctets } from '../photo';
 import { chargerPdfjs } from '../pdf';
 
 /**
- * Lecture des documents dans le navigateur du téléphone : pdf.js pour le texte des PDF,
- * tesseract.js pour les photos, après prétraitement (recadrage, redressement, éclairage, sens de lecture).
- * Le moteur OCR et le modèle français sont servis avec l'application (dossier /ocr/) : aucune image n'est envoyée nulle part.
+ * Lecture des documents dans le navigateur du téléphone : pdf.js pour le texte des PDF ; pour les photos,
+ * après recadrage et redressement, le moteur PP-OCRv5 (onnxruntime-web), et tesseract.js s'il ne peut pas se charger.
+ * Moteurs et modèles sont servis avec l'application (dossier /ocr/) : aucune image n'est envoyée nulle part.
  */
 type Travailleur = Awaited<ReturnType<typeof import('tesseract.js').createWorker>>;
 let travailleur: Promise<Travailleur> | null = null;
@@ -26,7 +27,12 @@ function arreterMinuterie() {
 /** Libère le moteur OCR s'il ne lit rien (inactivité, page masquée) : il sera recréé à la prochaine lecture. */
 export function libererOcr() {
   arreterMinuterie();
-  if (enCours || !travailleur) return;
+  if (enCours) return;
+  // Les deux réseaux PP-OCR tiennent plusieurs dizaines de Mo : rendus eux aussi, rechargés depuis le cache à la prochaine photo.
+  const p = paddle;
+  paddle = null;
+  void p?.then(() => liberationPaddle?.()).catch(() => undefined);
+  if (!travailleur) return;
   const t = travailleur;
   travailleur = null;
   modeActuel = null; // le prochain moteur repart des réglages par défaut
@@ -34,6 +40,46 @@ export function libererOcr() {
 }
 
 let modeActuel: ModeLecture | null = null;
+
+/**
+ * Moteur PP-OCRv5, chargé à la première photo : les deux réseaux tournent en WebAssembly dans un fil à part
+ * (l'interface reste fluide pendant la lecture). Null si l'appareil ne peut pas le charger : tesseract lit alors seul.
+ */
+let paddle: Promise<LecteurDePage | null> | null = null;
+let liberationPaddle: (() => void) | null = null;
+function moteurDePage(): Promise<LecteurDePage | null> {
+  paddle ??= (async () => {
+    const ort = await import('onnxruntime-web/wasm');
+    ort.env.wasm.wasmPaths = '/ocr/paddle/';
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.proxy = true;
+    const octets = async (f: string) => {
+      const r = await fetch(`/ocr/paddle/${f}`);
+      if (!r.ok) throw new Error(`${f} : ${r.status}`);
+      return new Uint8Array(await r.arrayBuffer());
+    };
+    const [detection, reconnaissance, dico] = await Promise.all([
+      octets('detection.onnx').then((o) => ort.InferenceSession.create(o, { executionProviders: ['wasm'] })),
+      octets('reconnaissance-latin.onnx').then((o) => ort.InferenceSession.create(o, { executionProviders: ['wasm'] })),
+      octets('dictionnaire-latin.txt').then((o) => new TextDecoder().decode(o)),
+    ]);
+    const dictionnaire = dictionnairePaddle(dico);
+    liberationPaddle = () => { liberationPaddle = null; void detection.release().catch(() => undefined); void reconnaissance.release().catch(() => undefined); };
+    const moteur: MoteurPaddle = {
+      async detecter(entree, largeur, hauteur) {
+        const s = await detection.run({ [detection.inputNames[0]!]: new ort.Tensor('float32', entree, [1, 3, hauteur, largeur]) });
+        return s[detection.outputNames[0]!]!.data as Float32Array;
+      },
+      async reconnaitre(entree, largeur, hauteur) {
+        const s = await reconnaissance.run({ [reconnaissance.inputNames[0]!]: new ort.Tensor('float32', entree, [1, 3, hauteur, largeur]) });
+        const o = s[reconnaissance.outputNames[0]!]!;
+        return { donnees: o.data as Float32Array, pas: o.dims[1]!, classes: o.dims[2]! };
+      },
+    };
+    return ((g) => lirePagePaddle(g, moteur, dictionnaire)) as LecteurDePage;
+  })().catch(() => null);
+  return paddle;
+}
 
 function ocrPret(): Promise<Travailleur> {
   arreterMinuterie();
@@ -79,19 +125,23 @@ export const lecteurNavigateur: Lecteur = {
   async ocr(image, options) {
     enCours++;
     try {
-      const w = await ocrPret();
       const photo = await imageDepuisOctets(image);
+      const lirePage = photo ? await moteurDePage() : null;
+      // Tesseract n'est démarré que s'il sert : format d'image que la page ne sait pas décoder, ou relais du moteur principal.
+      let w: Travailleur | null = lirePage ? null : await ocrPret();
       const reconnaitre = async (g: Gris, mode: ModeLecture) => {
+        w ??= await ocrPret();
         if (modeActuel !== mode) { await w.setParameters(reglagesLecture(mode) as never); modeActuel = mode; }
         const c = canvasDepuisGris(g);
         try { return (await w.recognize(c, {}, { text: true, blocks: true })).data as unknown as ResultatTesseract; } finally { liberer(c); }
       };
       if (!photo) {
+        w ??= await ocrPret();
         const { pageDepuisResultat } = await import('../../../src/extraction/ocrCommun.js');
         const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });
         return pageDepuisResultat(r.data as unknown as ResultatTesseract);
       }
-      return await lirePhoto(photo, reconnaitre, options?.redressee ? { redressee: true } : {});
+      return await lirePhoto(photo, reconnaitre, { ...(options?.redressee ? { redressee: true } : {}), lirePage });
     } finally {
       enCours--;
       if (!enCours) { arreterMinuterie(); minuterie = setTimeout(libererOcr, INACTIVITE_OCR_MS); }

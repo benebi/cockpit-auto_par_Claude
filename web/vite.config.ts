@@ -8,7 +8,7 @@ import react from '@vitejs/plugin-react';
 const require = createRequire(import.meta.url);
 
 /**
- * Version téléphone : le moteur OCR (tesseract.js) et le modèle français sont servis avec l'application,
+ * Version téléphone : les moteurs OCR (PP-OCRv5 et tesseract.js) et leurs modèles sont servis avec l'application,
  * dans /ocr/, pour qu'aucune image ni aucun téléchargement ne passe par un service tiers.
  */
 function fichiersOcr(): Plugin {
@@ -19,6 +19,13 @@ function fichiersOcr(): Plugin {
     // Modèle « best_int » : plus léger (0,7 Mo) et plus rapide sur un téléphone.
     ['fra.traineddata.gz', path.join(path.dirname(require.resolve('@tesseract.js-data/fra/package.json')), '4.0.0_best_int/fra.traineddata.gz')],
   ];
+  // Second moteur, PP-OCRv5 : ses deux réseaux, son dictionnaire et l'exécuteur WebAssembly (onnxruntime-web).
+  const paddle = path.resolve(__dirname, '../modeles/paddle');
+  const ort = path.dirname(require.resolve('onnxruntime-web'));
+  fichiers.push(
+    ...['detection.onnx', 'reconnaissance-latin.onnx', 'dictionnaire-latin.txt'].map((f) => [`paddle/${f}`, path.join(paddle, f)] as [string, string]),
+    ...['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs'].map((f) => [`paddle/${f}`, path.join(ort, f)] as [string, string]),
+  );
   return {
     name: 'cockpit-fichiers-ocr',
     generateBundle() {
@@ -28,7 +35,7 @@ function fichiersOcr(): Plugin {
       serveur.middlewares.use((req, res, suite) => {
         const f = fichiers.find(([nom]) => req.url === `/ocr/${nom}`);
         if (!f) return suite();
-        res.setHeader('Content-Type', f[0].endsWith('.js') ? 'text/javascript' : 'application/octet-stream');
+        res.setHeader('Content-Type', /\.m?js$/.test(f[0]) ? 'text/javascript' : f[0].endsWith('.wasm') ? 'application/wasm' : f[0].endsWith('.txt') ? 'text/plain; charset=utf-8' : 'application/octet-stream');
         res.end(readFileSync(f[1]));
       });
     },
