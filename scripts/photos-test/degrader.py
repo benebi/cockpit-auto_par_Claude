@@ -124,7 +124,10 @@ def photographier(propre, rng, scenario):
         # Reflet du flash ou d'une lampe sur un papier brillant.
         cx, cy = rng.uniform(0.3, 0.7) * W, rng.uniform(0.25, 0.6) * H
         r2 = ((xx - cx) / (0.18 * W)) ** 2 + ((yy - cy) / (0.12 * H)) ** 2
-        a = a + 140 * np.exp(-r2)[..., None]
+        a = a + (140 if scenario['reflet'] is True else scenario['reflet']) * np.exp(-r2)[..., None]
+    if scenario.get('penombre'):
+        # Pièce très sombre : toute la photo manque de lumière.
+        a = a * scenario['penombre']
     # Balance des blancs un peu chaude ou froide.
     a = a * np.array(rng.choice([[1.04, 1.0, 0.92], [0.95, 1.0, 1.06], [1, 1, 1]]))
     photo = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
@@ -176,6 +179,16 @@ SCENARIOS.update({
     'tres-flou': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=2.6, bouge=5, bruit=6, cote=1800),
 })
 
+# Défauts qu'un conseil à la prise de vue peut éviter : feuille trop loin, reflet franc, pièce trop sombre.
+SCENARIOS.update({
+    'loin': dict(biais=0.03, rotation=3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2600, marge=(2.6, 2.4)),
+    'tres-loin': dict(biais=0.03, rotation=-3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=3000, marge=(3.6, 3.4)),
+    'reflet-fort': dict(biais=0.05, rotation=-2, eclairage=0.2, ombre=False, flou=0.6, bruit=4, cote=2200, reflet=320),
+    'penombre': dict(biais=0.04, rotation=2, eclairage=0.3, ombre=False, flou=0.8, bruit=10, cote=2200, penombre=0.3),
+    'noir': dict(biais=0.04, rotation=2, eclairage=0.3, ombre=False, flou=0.8, bruit=12, cote=2200, penombre=0.15),
+})
+CONSEILS = {'loin', 'tres-loin', 'reflet-fort', 'penombre', 'noir'}
+
 REELS = {'doigt', 'pli', 'ombre-nette', 'perspective', 'compresse', 'ombre-plein-cadre', 'ombre-forte', 'doigt-pli-biais', 'table-claire', 'coupe', 'fond-charge', 'reflet-ombre'}
 
 if __name__ == '__main__':
@@ -189,7 +202,7 @@ if __name__ == '__main__':
         # Troisième argument : un nombre (tirage de N scénarios) ou une liste de noms séparés par des virgules.
         choix = sys.argv[3] if len(sys.argv) > 3 else ''
         # Le tirage au hasard garde les 11 scénarios d'origine : les jeux de référence ne changent pas.
-        noms = list(SCENARIOS) if not choix else tirage.sample([n for n in SCENARIOS if n not in REELS], int(choix)) if choix.isdigit() else choix.split(',')
+        noms = list(SCENARIOS) if not choix else tirage.sample([n for n in SCENARIOS if n not in REELS and n not in CONSEILS], int(choix)) if choix.isdigit() else choix.split(',')
         for s in noms:
             params = SCENARIOS[s]
             rng = random.Random(f'{nom}-{s}')
