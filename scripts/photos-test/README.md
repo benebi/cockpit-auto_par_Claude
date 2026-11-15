@@ -56,11 +56,11 @@ onnxruntime-web en WebAssembly, sous Node comme sur le téléphone) ; tesseract 
 
 | Jeu | tesseract | PP-OCRv5 | Faux types |
 |---|---|---|---|
-| 192 photos d'origine | 81,8 % | 90,2 % | 0 |
-| 64 photos de documents d'entretien | 71,5 % | 91,6 % | 0 |
+| 192 photos d'origine | 81,8 % | 90,9 % | 0 |
+| 64 photos de documents d'entretien | 71,5 % | 91,8 % | 0 |
 
-Photos nettes, de biais, en paysage, à reflet, basse définition : 100 %. Floues : 51 % → 86 %. De nuit : 73 % → 96 %, sombres : 99 % (le coin de la feuille resté dans l'ombre est retrouvé par ses bords).
-Très floues : 15 % → 34 % (49 % sur les documents d'entretien). Froissées : 97 % → 92 % sur les 192 photos (100 % sur les documents d'entretien), grâce à une seconde lecture des lignes douteuses, redressées et resserrées sur le corps des lettres.
+Photos nettes, de biais, en paysage, à reflet, basse définition : 100 %. Floues : 51 % → 92 %. De nuit : 73 % → 96 %, sombres : 99 % (le coin de la feuille resté dans l'ombre est retrouvé par ses bords).
+Très floues : 15 % → 34 % (49 % sur les documents d'entretien). Froissées : 97 % → 93 % sur les 192 photos (100 % sur les documents d'entretien), grâce à une seconde lecture des lignes douteuses, redressées et resserrées sur le corps des lettres.
 
 Photos très floues : le moteur mesure la « lisibilité » de la page (part des lignes repérées lues avec assurance).
 Sous 0,3 (`photoIllisible`, `src/extraction/ocrCommun.ts`), l'import porte `photoIllisible: true` pour que l'interface propose

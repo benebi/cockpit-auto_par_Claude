@@ -54,9 +54,12 @@ export function repererPlaques(pages: string[]): Candidat[] {
   const candidats: Candidat[] = [];
   pages.forEach((texte, p) => {
     // Trois groupes 2-3-2 de caractères alphanumériques (ou confusables), séparés par tiret, espace, point ou rien.
-    const motif = /(?<![\p{L}\p{N}])([\p{L}\p{N}|]{2})(\s?[-–—.]\s?|\s)?([\p{L}\p{N}|]{3})(\s?[-–—.]\s?|\s)?([\p{L}\p{N}|]{2})(?![\p{L}\p{N}])/gu;
+    const motif = /(?:(?<![\p{L}\p{N}])|(?<=\p{Ll})(?=[A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2}(?![\p{L}\p{N}])))([\p{L}\p{N}|]{2})(\s?[-–—.]\s?|\s)?([\p{L}\p{N}|]{3})(\s?[-–—.]\s?|\s)?([\p{L}\p{N}|]{2})(?![\p{L}\p{N}])/gu;
     for (const m of texte.matchAll(motif)) {
       const [extrait, g1, s1, g2, s2, g3] = m as unknown as [string, string, string | undefined, string, string | undefined, string];
+      // Collée à un mot en minuscules (étiquette mal lue : « vécAD-643-JR ») : seule une plaque écrite sans faute, avec ses tirets, est acceptée.
+      const collee = /\p{Ll}/u.test(texte[(m.index ?? 0) - 1] ?? '');
+      if (collee && !/^[A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2}$/.test(extrait)) continue;
       const a = corriger(g1, 'lettre'), n = corriger(g2, 'chiffre'), b = corriger(g3, 'lettre');
       if (!a || !n || !b || n.texte === '000') continue;
       const corrections = a.corrections + n.corrections + b.corrections;

@@ -46,9 +46,17 @@ async function lireAvecMoteurDePage(photo: ImageRgba, r: PhotoRedressee, lirePag
     }
   }
   return {
-    texte: nettoyerLecture(page.texte), confiance: page.confiance, ...(page.lisibilite !== undefined ? { lisibilite: page.lisibilite } : {}), mots: page.mots.map((m) => replacer(m, vers, photo)), largeur: photo.largeur, hauteur: photo.hauteur,
+    texte: nettoyerLecture(page.texte), confiance: confianceSelonLisibilite(page), ...(page.lisibilite !== undefined ? { lisibilite: page.lisibilite } : {}), mots: page.mots.map((m) => replacer(m, vers, photo)), largeur: photo.largeur, hauteur: photo.hauteur,
     corrections: { feuille: !!r.feuille, angle: r.angle, retournee },
   };
+}
+
+/**
+ * Une page dont une part des lignes n'a pas pu être lue avec assurance (photo floue) vaut moins que la moyenne de ses
+ * lignes lues : les valeurs qu'on en tire sont alors proposées à la vérification plutôt qu'appliquées d'office.
+ */
+export function confianceSelonLisibilite(page: { confiance: number; lisibilite?: number | undefined }): number {
+  return page.lisibilite === undefined ? page.confiance : page.confiance * Math.min(1, page.lisibilite / 0.9);
 }
 
 export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur, options: { redressee?: boolean; lirePage?: LecteurDePage | null } = {}): Promise<LecturePhoto> {

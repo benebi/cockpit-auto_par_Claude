@@ -30,10 +30,11 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /proces[- ]verbal de contre[- ]visite/, poids: 0.3 },
   ],
   facture: [
-    { motif: /facture\b/, poids: 0.5, titre: true },
+    // « FACTUREN » : le « N° » collé au mot sur une photo floue.
+    { motif: /facturen?\b/, poids: 0.5, titre: true },
     { motif: /\bfacture n/, poids: 0.2 },
-    { motif: /total\s+(ttc|net a payer|a payer)|net a payer|total ht/, poids: 0.3 },
-    { motif: /\btva\b/, poids: 0.1 },
+    { motif: /tota\w\s+(ttc|net a payer|a payer)|net a payer|total ht/, poids: 0.3 },
+    { motif: /\btva(?:\b|(?=\s?\d))/, poids: 0.1 },
     { motif: /main[- ]d.(oe|œ)uvre/, poids: 0.1 },
   ],
   ticket_energie: [

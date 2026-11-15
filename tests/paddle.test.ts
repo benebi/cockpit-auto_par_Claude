@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { boitesDepuisCarte, decoder, dictionnairePaddle, lirePagePaddle, redresserLigne, resserrer, type MoteurPaddle } from '../src/extraction/paddle.js';
 import type { Gris } from '../src/extraction/pretraitement.js';
 import { photoIllisible } from '../src/extraction/ocrCommun.js';
+import { confianceSelonLisibilite } from '../src/extraction/lectureOptique.js';
 
 describe('moteur PP-OCR : calculs autour des réseaux', () => {
   it('lit le dictionnaire : classe 0 pour le blanc du décodage, espace en dernier', () => {
@@ -166,5 +167,12 @@ describe('moteur PP-OCR : calculs autour des réseaux', () => {
     expect(photoIllisible(page)).toBe(true);
     expect(photoIllisible({ lisibilite: 0.35 })).toBe(false);
     expect(photoIllisible({})).toBe(false);
+  });
+
+  it('baisse la confiance d’une page à moitié lisible, pas celle d’une page nette', () => {
+    expect(confianceSelonLisibilite({ confiance: 0.96, lisibilite: 1 })).toBe(0.96);
+    expect(confianceSelonLisibilite({ confiance: 0.96, lisibilite: 0.93 })).toBe(0.96);
+    expect(confianceSelonLisibilite({ confiance: 0.9, lisibilite: 0.45 })).toBeCloseTo(0.45, 5);
+    expect(confianceSelonLisibilite({ confiance: 0.8 })).toBe(0.8);
   });
 });
