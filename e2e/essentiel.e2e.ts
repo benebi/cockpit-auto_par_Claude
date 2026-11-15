@@ -177,6 +177,21 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(page.getByRole('button', { name: /Répondre aux \d questions/ })).toHaveCount(0);
   });
 
+  test('écrire « vidange faite hier » dans une note met le rappel à jour, et s’annule', async ({ page }) => {
+    const avant = await ligne(page, 'Vidange').innerText();
+    await page.getByRole('navigation').getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+    const note = page.getByRole('dialog', { name: 'Écrire une note' });
+    await note.getByRole('button', { name: 'vidange faite hier' }).click();
+    await expect(note.getByRole('textbox')).toHaveValue('vidange faite hier');
+    await note.getByRole('textbox').press('Enter');
+    const toast = page.locator('.toast', { hasText: 'Vidange : c’est noté' });
+    await expect(toast).toBeVisible();
+    await expect(ligne(page, 'Vidange')).not.toHaveText(avant, { useInnerText: true });
+    await toast.getByRole('button', { name: 'Annuler' }).click();
+    await expect(ligne(page, 'Vidange')).toHaveText(avant, { useInnerText: true });
+  });
+
   test('installation : proposée après le premier bénéfice sur une voiture à soi, refusable d’un geste, jamais reproposée', async ({ page }) => {
     const annoncer = () => page.evaluate(() => {
       const e = new Event('beforeinstallprompt', { cancelable: true }) as Event & { prompt?: unknown; userChoice?: unknown };

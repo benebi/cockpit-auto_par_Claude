@@ -28,6 +28,7 @@ import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
+import { lirePhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -452,6 +453,29 @@ export class ApplicationCommune {
    * « C'est fait » : vidange, changement ou mesure des plaquettes et des pneus, contrôle technique favorable.
    * Deux champs suffisent (date, kilométrage) ; le kilométrage est refusé s'il contredit les relevés connus.
    */
+  /**
+   * Saisie libre. Une phrase qui dit sans ambiguïté qu'un entretien essentiel est fait, avec sa date
+   * (« vidange faite hier », « ct passé le 02/11/2026 »), met à jour le rappel comme le ferait la carte
+   * « L'essentiel ». Sans date, rien n'est deviné : la phrase reste une note, et on dit comment la compléter.
+   */
+  noter(texte: string, vehiculeId?: string): ResultatImport {
+    const etat = this.cockpit.etat();
+    const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
+    const phrase = cible && etat.vehicules.has(cible) ? lirePhraseEntretien(texte, this.cockpit.aujourdhui()) : null;
+    const nom = phrase && { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus' }[phrase.type];
+    if (phrase?.date && cible) {
+      const lotId = this.declarerEntretien(cible, { type: phrase.type, date: phrase.date, km: phrase.type === 'ct' ? '' : phrase.km, ou: phrase.ou });
+      const suite = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === phrase.type);
+      const explication = `${nom} : c’est noté au ${phrase.date.split('-').reverse().join('/')}.${suite ? ` ${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}.` : ''}`;
+      return { documentId: '', lotId, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: 1, nbProposes: 0 };
+    }
+    const r = this.cockpit.noter(texte, vehiculeId);
+    if (phrase && r.etat === 'applique') {
+      return { ...r, explication: `Ajouté à vos notes. Pour mettre à jour le rappel (${nom!.toLowerCase()}), dites quand : « ${texte.trim().replace(/[.!\s]+$/, '')} hier », ou touchez la ligne dans « L’essentiel ».` };
+    }
+    return r;
+  }
+
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>) {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
