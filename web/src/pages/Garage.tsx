@@ -24,11 +24,8 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
   }, [version]);
   if (!liste) return <div className="vide">Chargement…</div>;
   // La prochaine échéance n'est pas répétée quand c'est déjà la chose à faire affichée au-dessus (même jour).
-  const memeJour = (v: VehiculeGarage) => {
-    if (!v.prochaine || !v.prioritaire || v.prioritaire.joursRestants === null) return false;
-    const ecart = Math.round((new Date(v.prochaine.date).getTime() - Date.now()) / 86_400_000);
-    return Math.abs(ecart - v.prioritaire.joursRestants) <= 1;
-  };
+  const memeJour = (v: VehiculeGarage) => !!v.prochaine && !!v.prioritaire && v.prioritaire.joursRestants !== null
+    && v.prochaine.joursRestants === v.prioritaire.joursRestants;
 
   const ordre = { securite: 0, legal: 1, financier: 2, donnees: 3, confort: 4 } as const;
   const tries = [...liste].sort((a, b) => (a.prioritaire ? ordre[a.prioritaire.gravite] : 9) - (b.prioritaire ? ordre[b.prioritaire.gravite] : 9));
