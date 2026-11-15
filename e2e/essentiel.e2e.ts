@@ -198,6 +198,25 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Vidange')).toHaveText(avant, { useInnerText: true });
   });
 
+  test('compteur : un toucher sur la tuile, un champ, et les rappels en kilomètres se recalent', async ({ page }) => {
+    const tuile = page.getByRole('button', { name: /^Compteur.*mettre à jour$/ });
+    await expect(tuile).toContainText(/96.044/);
+    await tuile.click();
+    const feuille = page.getByRole('dialog', { name: 'Compteur' });
+    await expect(feuille).toContainText(/Dernier relevé : 96.044 km/);
+    // Un chiffre qui contredit les relevés est refusé sur place, rien n'est gardé.
+    await feuille.getByLabel(/Kilométrage affiché/).fill('50000');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('alert')).toContainText(/incohérent|vérif/i);
+    await feuille.getByLabel(/Kilométrage affiché/).fill('97 500');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(tuile).toContainText(/97.500/);
+    await expect(ligne(page, 'Vidange')).toContainText(/dans 3.600 km/);
+    await page.locator('.toast', { hasText: 'Compteur mis à jour' }).getByRole('button', { name: 'Annuler' }).click();
+    await expect(tuile).toContainText(/96.044/);
+  });
+
   test('installation : proposée après le premier bénéfice sur une voiture à soi, refusable d’un geste, jamais reproposée', async ({ page }) => {
     const annoncer = () => page.evaluate(() => {
       const e = new Event('beforeinstallprompt', { cancelable: true }) as Event & { prompt?: unknown; userChoice?: unknown };

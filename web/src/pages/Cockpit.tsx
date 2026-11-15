@@ -12,16 +12,19 @@ import { CarteEssentiel } from '../composants/CarteEssentiel';
 import { InviteInstaller } from '../composants/InviteInstaller';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
+import { FeuilleCompteur } from '../composants/FeuilleCompteur';
 import { CarteStationnement } from '../composants/CarteStationnement';
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
   const { actif } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
+  const [compteur, setCompteur] = useState(false);
   useEffect(() => {
     api.cockpit(vehiculeId).then(setD).catch(() => setD(null));
   }, [vehiculeId, version]);
   if (!d) return <div className="vide">Chargement…</div>;
+
 
   const k = d.kilometrage;
   const releves = k.releves.map((r) => ({ x: Date.parse(r.date), y: r.km, etiquette: `${dateFr(r.date)} : ${kmFr(r.km)}` }));
@@ -59,7 +62,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             </div>
           </div>
           <div className="carte-voiture-chiffres">
-            <div><span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong>{k.dernier && <span className="petit">km</span>}</div>
+            <button type="button" className="tuile-compteur" onClick={() => setCompteur(true)}>
+              <span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{k.dernier ? 'km · ' : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
+            </button>
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle}</span>}</div>}
@@ -67,6 +72,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           </div>
         </div>
       )}
+      {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel vehiculeId={vehiculeId} essentiel={d.essentiel} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
