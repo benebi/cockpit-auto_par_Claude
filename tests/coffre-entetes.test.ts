@@ -67,7 +67,7 @@ describe('route /api/coffre', () => {
 
   it("un import range l'original sous une extension admise seulement", async () => {
     const a = appMemoire();
-    await a.importer('facture.pdf', new TextEncoder().encode('%PDF-1.4 faux'));
+    await a.importer('facture.pdf', new TextEncoder().encode('%PDF-1.4 Facture du garage : vidange du moteur et filtre, total 89,90 euros TTC'));
     expect(a.coffre.noms().every((n) => /^[a-f0-9]{64}\.pdf$/.test(n))).toBe(true);
   });
 });
