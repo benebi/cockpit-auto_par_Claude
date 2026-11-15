@@ -54,7 +54,10 @@ const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', '
  */
 /** Séparateur d'une date en chiffres ; une barre peut être entourée d'espaces (« 10 / 09 / 2026 »). */
 const SEP = String.raw`(?:[.-]| ?\/ ?)`;
-export const DATE_SOUPLE = String.raw`\d{1,2}${SEP}\d{1,2}${SEP}(?:\d{4}|\d{2})(?!\d)|\d{1,2}(?:er)?\s+(?:janv(?:ier|\.)?|f[ée]v(?:rier|r?\.)?|mars|avr(?:il|\.)?|mai|juin|juil(?:let|\.)?|ao[ûu]t|sept(?:embre|\.)?|oct(?:obre|\.)?|nov(?:embre|\.)?|d[ée]c(?:embre|\.)?)\s+\d{4}`;
+const DATE_EN_LETTRES = String.raw`\d{1,2}(?:er)?\s+(?:janv(?:ier|\.)?|f[ée]v(?:rier|r?\.)?|mars|avr(?:il|\.)?|mai|juin|juil(?:let|\.)?|ao[ûu]t|sept(?:embre|\.)?|oct(?:obre|\.)?|nov(?:embre|\.)?|d[ée]c(?:embre|\.)?)\s+\d{4}`;
+/** Date à l'année entière, en chiffres ou en lettres : pour les documents où l'année sur deux chiffres serait risquée. */
+export const DATE_LONGUE = String.raw`\d{1,2}${SEP}\d{1,2}${SEP}\d{4}|${DATE_EN_LETTRES}`;
+export const DATE_SOUPLE = String.raw`\d{1,2}${SEP}\d{1,2}${SEP}(?:\d{4}|\d{2})(?!\d)|${DATE_EN_LETTRES}`;
 
 function dateIso(j: number, mo: number, a: number): string | null {
   const d = new Date(Date.UTC(a, mo - 1, j));

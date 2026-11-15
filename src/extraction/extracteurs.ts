@@ -11,6 +11,7 @@ import {
   normaliserPlaque,
   preuveDe,
   vinValide,
+  DATE_LONGUE,
   DATE_SOUPLE,
   MOTIF_PLAQUE,
   type FaitExtrait,
@@ -371,7 +372,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
 
 type GraviteCt = 'mineure' | 'majeure' | 'critique';
 
-const DATE_4 = /(?<![\d/.-])(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\d)/g;
+const DATE_4 = new RegExp(String.raw`(?<![\d/.-])(${DATE_LONGUE})(?!\d)`, 'gi');
 
 /** Dates de la première ligne de valeurs située sous une ligne d'en-têtes (tableau lu ligne à ligne). */
 function datesSousEnTete(pages: string[], enTete: RegExp): Trouvaille[] {
@@ -421,9 +422,9 @@ function dateApresLibelle(pages: string[], libelle: RegExp, saufSi?: RegExp): Tr
 
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  let d = chercher(pages, /date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
   // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
-  d ??= chercher(pages, /(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  d ??= chercher(pages, new RegExp(String.raw`(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(${DATE_LONGUE})`, 'i'));
   let confianceDate = 0.95;
   if (!d) {
     // Procès-verbal en cases : « Date de 1re mise en circulation | Date du contrôle » au-dessus, les deux dates dessous.
@@ -434,10 +435,10 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   }
   if (!d) {
     // « Contrôle effectué le 12/03/2026 », ou une ligne « Date : 12/03/2026 » seule : sur un procès-verbal, c'est le jour du contrôle.
-    d = chercher(pages, /contr[ôo]le\s+(?:effectu[ée]|r[ée]alis[ée])\s+le\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i) ?? chercher(pages, /(?:^|\n)[ \t]*date\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+    d = chercher(pages, new RegExp(String.raw`contr[ôo]le\s+(?:effectu[ée]|r[ée]alis[ée])\s+le\s+(${DATE_LONGUE})`, 'i')) ?? chercher(pages, new RegExp(String.raw`(?:^|\n)[ \t]*date\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
     confianceDate = 0.85;
   }
-  const dateCt = lireDate(d?.groupes[0]) ?? lireDate(chercher(pages, /\bdate\b[^\n\d]{0,24}?(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i)?.groupes[0]);
+  const dateCt = lireDate(d?.groupes[0]) ?? lireDate(chercher(pages, new RegExp(String.raw`\bdate\b[^\n\d]{0,24}?(${DATE_LONGUE})`, 'i'))?.groupes[0]);
   if (d && dateCt) faits.push(fait('ct.date', { type: 'date', date: dateCt }, d, confianceDate, dateCt));
   faits.push(...identifiants(pages, dateCt));
   faits.push(...kilometrage(pages, dateCt));

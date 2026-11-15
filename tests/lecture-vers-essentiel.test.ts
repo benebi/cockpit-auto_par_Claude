@@ -201,6 +201,17 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(decimales.find((x) => x.predicat === 'odometre.releve')).toMatchObject({ valeur: { nombre: 91200 } });
   });
 
+  it('procès-verbal de contrôle technique daté « 12 / 03 / 2026 » ou « 12 mars 2026 » : contrôle, validité et limite de contre-visite lus', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const date = (faits: ReturnType<typeof extraire>, p: string) => (faits.find((x) => x.predicat === p)?.valeur as { date?: string } | undefined)?.date;
+    const favorable = extraire('pv_ct', ['DEKRA\nPROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12 / 03 / 2026   N° PV : 26012345\nImmatriculation : GH-482-KT   Kilométrage relevé : 91 450\nRésultat : FAVORABLE\nLimite de validité du visa : 11 / 03 / 2028\n'], '2026-11-12');
+    expect(date(favorable, 'ct.date')).toBe('2026-03-12');
+    expect(date(favorable, 'ct.date_validite')).toBe('2028-03-11');
+    const defavorable = extraire('pv_ct', ['SECURITEST\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nVisite technique périodique du 12 mars 2026\nImmatriculation GH-482-KT  Kilométrage 91 450 km\nRésultat : S - DÉFAVORABLE pour défaillances majeures\nContre-visite à effectuer avant le 12 mai 2026\n'], '2026-11-12');
+    expect(date(defavorable, 'ct.date')).toBe('2026-03-12');
+    expect(date(defavorable, 'ct.date_limite_contre_visite')).toBe('2026-05-12');
+  });
+
   it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
