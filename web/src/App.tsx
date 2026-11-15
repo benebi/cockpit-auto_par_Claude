@@ -9,7 +9,7 @@ import { useDialogue } from './composants/communs';
 import { useAccessibiliteApp } from './composants/accessibilite';
 import { useApp } from './contexte';
 import { moteurLecturePret } from './plateforme';
-import { formatDe, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
+import { formatDe, fichiersDepuisDepot, fichiersPartages, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
 import { BilanImport } from './composants/BilanImport';
 import { FeuilleNouvelleVoiture } from './composants/FeuilleNouvelleVoiture';
@@ -568,6 +568,26 @@ export function App() {
     if (nouveau?.vehiculeId) setVehiculeId(nouveau.vehiculeId);
     rafraichir();
   }, [vehiculeId, rafraichir]);
+
+  // « Partager vers Cockpit » depuis une autre application : les documents reçus sont lus dès l'ouverture, et au retour sur l'application.
+  const dernierImport = useRef(lancerImport);
+  dernierImport.current = lancerImport;
+  useEffect(() => {
+    if (!LOCAL || vehicules === null) return;
+    let occupe = false;
+    const reprendre = async () => {
+      if (occupe || document.visibilityState !== 'visible') return;
+      occupe = true;
+      try {
+        const recus = await fichiersPartages();
+        if (new URLSearchParams(location.search).has('recu')) history.replaceState(null, '', `/${location.hash}`);
+        if (recus.length) await dernierImport.current(recus);
+      } finally { occupe = false; }
+    };
+    void reprendre();
+    document.addEventListener('visibilitychange', reprendre);
+    return () => document.removeEventListener('visibilitychange', reprendre);
+  }, [vehicules === null]);
 
   useEffect(() => {
     let compteur = 0;

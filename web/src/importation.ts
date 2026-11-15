@@ -132,3 +132,29 @@ export async function importerFichiers(fichiers: File[], vehiculeId: string | un
   }
   return resultats;
 }
+
+/**
+ * Documents reçus par « Partager » depuis une autre application (courriel, galerie, fichiers) : le service worker
+ * les a rangés sur l'appareil ; on les reprend une seule fois, puis ils sont effacés de cette file d'attente.
+ */
+export async function fichiersPartages(): Promise<File[]> {
+  try {
+    if (typeof caches === 'undefined') return [];
+    const cache = await caches.open('cockpit-recus');
+    const cles = await cache.keys();
+    const recus: { rang: string; fichier: File }[] = [];
+    for (const cle of cles) {
+      const reponse = await cache.match(cle);
+      await cache.delete(cle);
+      if (!reponse) continue;
+      const contenu = await reponse.blob();
+      const type = reponse.headers.get('Content-Type') ?? contenu.type;
+      let nom = '';
+      try { nom = decodeURIComponent(reponse.headers.get('X-Nom') ?? ''); } catch { /* nom illisible : on s'en passe */ }
+      recus.push({ rang: new URL(cle.url).pathname, fichier: new File([contenu], nom || 'document partagé', { type }) });
+    }
+    return recus.sort((a, b) => a.rang.localeCompare(b.rang, 'fr', { numeric: true })).map((r) => r.fichier);
+  } catch {
+    return [];
+  }
+}
