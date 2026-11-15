@@ -671,6 +671,8 @@ const DATES_DU_DOCUMENT = new Set(['document.date', 'ct.date']);
  * Faits d'un document. Avec la date du jour, une date de document située dans l'avenir est écartée : c'est un
  * chiffre mal lu (« 2025 » lu « 2028 »). Les travaux restent, sans date, plutôt que datés d'un jour qui n'a pas eu lieu.
  */
+/** Sous le seuil d'acceptation d'office (0,6) : une valeur réparée reste à confirmer. */
+const CONFIANCE_REPAREE = 0.55;
 const enChiffres = (s: string) => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
 
 /**
@@ -687,7 +689,15 @@ export function chiffresRepares(page: string): string {
 
 export function extraire(type: TypeDocument, pagesLues: string[], aujourdhui?: string): FaitExtrait[] {
   const pages = pagesLues.map(chiffresRepares);
-  const faits = extraireSelonType(type, pages);
+  // Une valeur dont l'extrait a dû être réparé est une déduction, pas une lecture nette : sa confiance passe sous le
+  // seuil d'acceptation d'office, pour qu'elle reste à confirmer à l'écran.
+  const faits = extraireSelonType(type, pages).map((f) => {
+    const p = f.preuve as { page?: number; debut?: number; fin?: number } | undefined;
+    if (!p || p.page === undefined || p.debut === undefined || p.fin === undefined) return f;
+    // Les pages des preuves sont numérotées à partir de 1.
+    const repare = (pagesLues[p.page - 1] ?? '').slice(p.debut, p.fin) !== (pages[p.page - 1] ?? '').slice(p.debut, p.fin);
+    return repare ? { ...f, confiance: Math.min(f.confiance, CONFIANCE_REPAREE) } : f;
+  });
   if (!aujourdhui) return faits;
   if (type === 'carte_grise') {
     // Champ X.1 « Visite avant le … » : échéance du contrôle technique imprimée le jour où la carte a été éditée.
