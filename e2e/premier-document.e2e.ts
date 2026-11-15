@@ -199,6 +199,33 @@ test.describe('Photos réelles de documents (lecture optique dans le navigateur)
 });
 
 test.describe('Sans aucun document', () => {
+  test('première minute : marque, modèle, quatre réponses, et le cockpit dit le prochain rendez-vous sans rien d’autre à lire', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    for (const nom of ['Vidange', 'Contrôle technique', 'Plaquettes de frein', 'Pneus']) {
+      const question = page.getByRole('dialog', { name: nom });
+      await expect(question).toBeVisible();
+      if (nom === 'Contrôle technique') { await question.getByRole('button', { name: /^Passer/ }).click(); continue; }
+      await question.getByRole('button', { name: 'Il y a 6 mois' }).click();
+      await question.getByRole('button', { name: 'C’est fait' }).click();
+    }
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.carte-essentiel')).toContainText(/Prochain rendez-vous/);
+    // Trois confirmations à la suite : une seule reste à l'écran, le cockpit n'est pas recouvert.
+    await expect(page.locator('.toast.ok')).toHaveCount(1);
+    // Le compteur jamais indiqué est proposé par la tuile du haut, pas par une grande carte en plus.
+    await expect(page.getByRole('heading', { name: 'Indiquer le kilométrage actuel' })).toHaveCount(0);
+    // Ce qui a été dit porte son nom dans l'historique, pas « Note ».
+    await page.goto('/#/historique');
+    await expect(page.locator('main')).toContainText('Voiture décrite à la main');
+    await expect(page.locator('main')).toContainText('Entretien fait');
+    await expect(page.locator('main').getByText('Note', { exact: true })).toHaveCount(0);
+  });
+
   test('décrire sa voiture en touchant marque et modèle, puis régler ses rappels à la main', async ({ page }) => {
     await ouvrir(page);
     await page.getByRole('button', { name: /Décrire ma voiture/ }).click();

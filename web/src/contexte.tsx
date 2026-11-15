@@ -63,7 +63,8 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
   const notifier = useCallback((t: Omit<Toast, 'id'>) => {
     const id = Date.now() + Math.random();
     // Deux notifications au plus : sur téléphone, une pile plus haute recouvre le haut des feuilles (bouton Fermer).
-    setToasts((l) => [...l.slice(-1), { ...t, id }]);
+    // Une confirmation chasse la précédente : après quatre réponses à la suite, une seule reste à l'écran.
+    setToasts((l) => [...l.filter((x) => !(t.type === 'ok' && x.type === 'ok')).slice(-1), { ...t, id }]);
   }, []);
   // Messages venus hors de React (téléchargements préparés dans la page, voir telechargement.ts).
   useEffect(() => {

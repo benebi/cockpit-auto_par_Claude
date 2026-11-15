@@ -50,7 +50,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
   // Mode simple : un papier qui manque (attestation, carte grise) ne prend jamais la grande carte « à faire en premier » ;
   // il attend, replié, dans « autres choses à voir ». La place est à ce qui est à faire sur la voiture.
-  const papierManquant = (a: Action) => profil === 'simple' && LOCAL && /^ajouter-/.test(a.id);
+  // Mode simple : un papier manquant ou un compteur jamais indiqué (la tuile du haut le propose déjà) ne prend pas la grande carte.
+  const papierManquant = (a: Action) => profil === 'simple' && LOCAL && (/^ajouter-/.test(a.id) || a.id === 'kilometrage');
   const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && !papierManquant(a));
   const autres = [...[d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && papierManquant(a)), ...d.autres.filter(utile)];
   const aVoir = [...suivantes, ...autres];
