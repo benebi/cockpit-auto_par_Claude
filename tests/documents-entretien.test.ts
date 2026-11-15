@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extraire } from '../src/extraction/extracteurs.js';
 import { classer } from '../src/extraction/classifier.js';
-import { repererPlaques } from '../src/extraction/reperage.js';
+import { nettoyerLecture, repererPlaques, repererVins } from '../src/extraction/reperage.js';
 import { fusionnerLectures, type PageOcr } from '../src/extraction/ocrCommun.js';
 import { lireDate, type FaitExtrait } from '../src/extraction/outils.js';
 
@@ -208,5 +208,27 @@ Montant minoré si paiement sous 72 h : 25,00 €
     expect(repererPlaques(['Imarclation  vécAD-643-JR\n'])[0]?.valeur).toBe('AD-643-JR');
     expect(repererPlaques(['modèleAB 123 CD\n'])).toHaveLength(0);
     expect(repererPlaques(['refXAD-643-JR\n'])).toHaveLength(0);
+  });
+
+  it('remet les accents que le français n’emploie pas, et lit alors la date et le résultat du contrôle', () => {
+    const texte = nettoyerLecture(`PROCÉS-VERBAL DE CONTRÓLE TECHNIQUE
+Date du contróle : 14/01/2022  Nature du contrôle : visite technique périodique
+Immatriculation : SN-769-HK
+Résuitat du contróle : Favorable (A)  Date limite de validité : 13/01/2024
+`);
+    expect(texte).toContain('Date du contrôle');
+    const faits = extraire('pv_ct', [texte]);
+    expect(texteDe(faits, 'ct.date')).toBe('2022-01-14');
+    expect(texteDe(faits, 'ct.resultat')).toBe('favorable');
+  });
+
+  it('corrige une année 28xx (un 0 lu 8), mais pas un mois impossible', () => {
+    expect(lireDate('04/01/2826')).toBe('2026-01-04');
+    expect(lireDate('23/91/2825')).toBeNull();
+  });
+
+  it('détache la lettre du champ du certificat collée à la plaque ou au numéro de série', () => {
+    expect(repererPlaques(['CERTIFICAT D\'IMMATRICULATION\nART-925-XV\nB. 22/01/2023\n'])[0]?.valeur).toBe('RT-925-XV');
+    expect(repererVins(['E VF1VY81HB4D183172\n'])[0]?.valeur).toBe('VF1VY81HB4D183172');
   });
 });

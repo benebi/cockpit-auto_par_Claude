@@ -1,5 +1,5 @@
 import type { ImageRgba } from '../../src/plateforme/png.js';
-import { redresserPhoto } from '../../src/extraction/pretraitement.js';
+import { qualitePhoto, redresserPhoto, type QualitePhoto } from '../../src/extraction/pretraitement.js';
 import { COTE_MAX, QUALITE_JPEG } from './photo-reglages';
 
 /** Réduit un canvas à rien : WebKit ne rend sa mémoire qu'ainsi (limite totale des canvas sur iPhone). */
@@ -70,7 +70,7 @@ const IMAGE = /\.(jpe?g|png|webp|heic|heif)$/i;
 export const MESSAGE_HEIC =
   'Photo au format HEIC, que ce navigateur ne sait pas lire. Choisissez-la depuis la galerie (elle est alors convertie en JPEG), ou réglez l’appareil photo sur JPEG (iPhone : Réglages → Appareil photo → Formats → « Le plus compatible »).';
 
-type ReponseTravail = { blob?: Blob; illisible?: boolean; erreur?: string };
+type ReponseTravail = { blob?: Blob; nettete?: number; illisible?: boolean; erreur?: string };
 
 /** Redressement dans un worker quand le navigateur le permet (OffscreenCanvas) ; null s'il faut le faire ici. */
 async function preparerHorsFil(f: File): Promise<ReponseTravail | null> {
@@ -108,14 +108,15 @@ export async function preparerPhoto(f: File): Promise<File> {
   if (!IMAGE.test(f.name)) return f;
   const heic = HEIC.test(f.name);
   const nomJpeg = f.name.replace(/\.\w+$/, '.jpg');
-  const enFichier = (blob: Blob, redressee = true) => {
+  const enFichier = (blob: Blob, redressee = true, netteteMesuree?: number) => {
     const prete = new File([blob], nomJpeg, { type: 'image/jpeg', lastModified: f.lastModified });
     if (redressee) redressees.add(prete);
+    if (netteteMesuree !== undefined) nettetes.set(prete, netteteMesuree);
     return prete;
   };
 
   const horsFil = await preparerHorsFil(f);
-  if (horsFil?.blob) return enFichier(horsFil.blob);
+  if (horsFil?.blob) return enFichier(horsFil.blob, true, horsFil.nettete);
   if (horsFil?.illisible && heic) throw new Error(MESSAGE_HEIC);
 
   const image = await imageDepuisOctets(f);
@@ -126,7 +127,7 @@ export async function preparerPhoto(f: File): Promise<File> {
   try {
     const r = redresserPhoto(image);
     const blob = await enJpeg(r.image);
-    if (blob) return enFichier(blob);
+    if (blob) return enFichier(blob, true, r.nettete);
   } catch {
     /* redressement impossible : on garde la photo telle quelle, sauf une HEIC, qu'il faut convertir */
   }
@@ -139,3 +140,10 @@ export async function preparerPhoto(f: File): Promise<File> {
 /** Photos déjà redressées ici : la lecture optique les lit telles quelles, sans refaire le redressement. */
 const redressees = new WeakSet<File>();
 export const estRedressee = (f: File) => redressees.has(f);
+
+/**
+ * Netteté mesurée à la préparation de la photo (avant toute lecture) : permet de dire tout de suite « photo floue,
+ * reprends-la » au lieu d'attendre une lecture ratée. `null` si la photo n'a pas été mesurée (fichier non préparé).
+ */
+const nettetes = new WeakMap<File, number>();
+export const qualiteDeLaPhoto = (f: File): QualitePhoto | null => { const n = nettetes.get(f); return n === undefined ? null : qualitePhoto(n); };

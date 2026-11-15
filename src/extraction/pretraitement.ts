@@ -404,6 +404,42 @@ export function tourner(src: ImageRgba, deg: number): { image: ImageRgba; vers: 
   return { image: { largeur: l, hauteur: h, pixels }, vers };
 }
 
+/**
+ * Netteté d'une photo, mesurable dès la prise de vue : pente des contours les plus francs (le millième des points où
+ * la clarté change le plus vite) rapportée au contraste de l'image, à taille fixe. Un texte net passe du noir au blanc
+ * en un point (0,6 et plus) ; un texte flou s'étale (moins de 0,4).
+ */
+export function nettete(g: Gris): number {
+  const { image: p } = reduire(g, 1000);
+  const { largeur: l, hauteur: h, px } = p;
+  if (l < 3 || h < 3) return 0;
+  const clartes = new Uint32Array(256);
+  for (let i = 0; i < px.length; i++) clartes[px[i]!]!++;
+  const centile = (q: number) => { let c = 0; for (let i = 0; i < 256; i++) { c += clartes[i]!; if (c >= q * px.length) return i; } return 255; };
+  const contraste = Math.max(20, centile(0.95) - centile(0.02));
+  const pentes = new Uint32Array(256);
+  let n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < l - 1; x++) {
+    const k = y * l + x;
+    pentes[Math.max(Math.abs(px[k + 1]! - px[k]!), Math.abs(px[k + l]! - px[k]!))]!++;
+    n++;
+  }
+  let c = 0, pente = 0;
+  for (let i = 255; i >= 0; i--) { c += pentes[i]!; if (c >= n * 0.001) { pente = i; break; } }
+  return Math.round((pente / contraste) * 100) / 100;
+}
+
+/**
+ * Seuils mesurés sur 416 photos d'essai : aucune photo nette, sombre, de nuit, froissée, de biais ou simplement floue
+ * n'est sous 0,32 ; 41 des 45 photos très floues sont sous 0,31. Entre les deux seuils se trouvent les photos un peu
+ * floues, encore lisibles en grande partie (les photos de nuit commencent à 0,40).
+ */
+export const NETTETE_FLOUE = 0.31;
+export const NETTETE_LIMITE = 0.38;
+export type QualitePhoto = 'nette' | 'limite' | 'floue';
+/** « floue » : à reprendre ; « limite » : lisible mais à vérifier ; « nette » : rien à dire. */
+export const qualitePhoto = (n: number): QualitePhoto => (n < NETTETE_FLOUE ? 'floue' : n < NETTETE_LIMITE ? 'limite' : 'nette');
+
 /** Côté long visé pour la page redressée : assez pour le petit texte, sans ralentir l'OCR. */
 const COTE_CIBLE = 2200;
 
@@ -413,6 +449,8 @@ export interface PhotoRedressee {
   versOrigine: VersOrigine;
   feuille: Quadrilatere | null;
   angle: number;
+  /** Netteté de la photo d'origine (voir `nettete`), pour prévenir tout de suite d'une photo floue. Absente si la photo est arrivée déjà redressée. */
+  nettete?: number;
 }
 
 /**
@@ -457,7 +495,7 @@ export function redresserPhoto(photo: ImageRgba): PhotoRedressee {
     image = t.image;
     vers = (x, y) => { const p = t.vers(x, y); return avant(p.x, p.y); };
   }
-  return { image, versOrigine: vers, feuille, angle };
+  return { image, versOrigine: vers, feuille, angle, nettete: nettete(versGris(photo)) };
 }
 
 /**

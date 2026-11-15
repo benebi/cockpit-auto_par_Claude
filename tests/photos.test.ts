@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { arreterOcr, decoderImage, ocr } from '../src/extraction/ocr.js';
 import { classer } from '../src/extraction/classifier.js';
 import { extraire } from '../src/extraction/extracteurs.js';
-import { detecterFeuille, redresserPhoto, versBlancheur } from '../src/extraction/pretraitement.js';
+import { detecterFeuille, nettete, qualitePhoto, redresserPhoto, versBlancheur } from '../src/extraction/pretraitement.js';
 
 /**
  * Vraies photos de documents fictifs, prises « au téléphone » (scripts/photos-test) : de biais, floues,
@@ -61,6 +61,36 @@ describe('feuille dont un coin est dans l\'ombre', () => {
   it('ne change rien à une feuille bien éclairée', () => {
     const q = detecterFeuille(photo(false))!;
     q.forEach((c, i) => expect(Math.hypot(c.x - coins[i]!.x, c.y - coins[i]!.y), `coin ${i}`).toBeLessThan(8));
+  });
+});
+
+describe('netteté mesurée dès la prise de vue', () => {
+  /** Page blanche couverte de « lignes de texte » (petits traits noirs), puis adoucie `passes` fois. */
+  function page(passes: number) {
+    const l = 800, h = 1000;
+    let px = new Uint8Array(l * h).fill(235);
+    for (let y = 60; y < h - 60; y += 22) for (let x = 60; x < l - 60; x += 12) for (let dy = 0; dy < 9; dy++) for (let dx = 0; dx < 4; dx++) px[(y + dy) * l + x + dx] = 25;
+    for (let p = 0; p < passes; p++) {
+      const s = px.slice();
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < l - 1; x++) {
+        let t = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) t += px[(y + dy) * l + x + dx]!;
+        s[y * l + x] = t / 9;
+      }
+      px = s;
+    }
+    return { largeur: l, hauteur: h, px };
+  }
+
+  it('distingue une page nette d’une page floue', () => {
+    expect(qualitePhoto(nettete(page(0)))).toBe('nette');
+    expect(qualitePhoto(nettete(page(8)))).toBe('floue');
+    expect(nettete(page(0))).toBeGreaterThan(nettete(page(8)) * 2);
+  });
+
+  it('mesure la netteté des vraies photos au moment du redressement', () => {
+    expect(qualitePhoto(redresserPhoto(decoderImage(lire('controle-technique--net.jpg'))!).nettete!)).toBe('nette');
+    expect(redresserPhoto(decoderImage(lire('facture--sombre.jpg'))!).nettete!).toBeGreaterThan(0.38);
   });
 });
 
