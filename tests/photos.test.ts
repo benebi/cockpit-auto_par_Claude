@@ -64,6 +64,36 @@ describe('feuille dont un coin est dans l\'ombre', () => {
   });
 });
 
+describe('ombre nette du téléphone en travers de la feuille', () => {
+  const coins = [{ x: 80, y: 90 }, { x: 500, y: 70 }, { x: 540, y: 720 }, { x: 100, y: 740 }];
+  /** Feuille claire sur table sombre ; une ombre au bord net monte du bas jusqu'au milieu de la feuille. */
+  function photo(table: number) {
+    const l = 600, h = 800, px = new Uint8Array(l * h).fill(table);
+    const dedans = (x: number, y: number) => coins.every((a, i) => { const b = coins[(i + 1) % 4]!; return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) >= 0; });
+    for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
+      const ombre = x > 200 && x < 420 && y > 380;
+      if (dedans(x, y)) px[y * l + x] = ombre ? 105 : 225;
+      else if (ombre) px[y * l + x] = Math.round(table / 2);
+    }
+    return { largeur: l, hauteur: h, px };
+  }
+
+  for (const table of [40, 90]) {
+    it(`retrouve les quatre coins de la feuille malgré l'ombre (table à ${table})`, () => {
+      const q = detecterFeuille(photo(table))!;
+      expect(q).not.toBeNull();
+      q.forEach((c, i) => expect(Math.hypot(c.x - coins[i]!.x, c.y - coins[i]!.y), `coin ${i}`).toBeLessThan(10));
+    });
+  }
+
+  it('ne prend pas pour une feuille une forme claire quelconque', () => {
+    const l = 600, h = 800, px = new Uint8Array(l * h).fill(40);
+    // Un « L » clair : son enveloppe est bien plus grande que lui et ses bords ne la suivent pas.
+    for (let y = 100; y < 700; y++) for (let x = 100; x < 500; x++) if (x < 220 || y > 560) px[y * l + x] = 225;
+    expect(detecterFeuille({ largeur: l, hauteur: h, px })).toBeNull();
+  });
+});
+
 describe('netteté mesurée dès la prise de vue', () => {
   /** Page blanche couverte de « lignes de texte » (petits traits noirs), puis adoucie `passes` fois. */
   function page(passes: number) {
