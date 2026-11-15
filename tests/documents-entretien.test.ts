@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extraire } from '../src/extraction/extracteurs.js';
+import { classer } from '../src/extraction/classifier.js';
+import { repererPlaques } from '../src/extraction/reperage.js';
 import { fusionnerLectures, type PageOcr } from '../src/extraction/ocrCommun.js';
 import { lireDate, type FaitExtrait } from '../src/extraction/outils.js';
 
@@ -172,5 +174,39 @@ describe('fusion des deux lectures : libellé et valeur', () => {
     const f = fusionnerLectures(lecture('Total TTC 353,47 €\nKm : 84 512 km\n'), lecture('Total TTC 353,47 €\nKm : 84 512 km\n'));
     expect(f.texte.match(/353,47/g)).toHaveLength(1);
     expect(f.texte.match(/84 512/g)).toHaveLength(1);
+  });
+});
+
+describe('lectures abîmées par une photo floue ou froissée', () => {
+  it('reconnaît une facture dont le « N° » est collé au titre, et garde la purge du liquide de frein', () => {
+    const texte = `Centre Auto DU PORT
+FACTUREN F-2828-8618
+Date de facture : 09/04/2020  Client : LAURENT
+Kilometrage : 37 418 km
+365889  Purge et remplacement lquide de frein  1  39.00  39.00
+Tosul HT  179€
+TVA20%
+Totad à payer : 225,48 €
+`;
+    expect(classer([texte]).type).toBe('facture');
+    expect(libelles(extraire('facture', [texte]), 'operation.realisee').some((l) => /purge/i.test(l))).toBe(true);
+  });
+
+  it("lit le montant d'un forfait post-stationnement dont le libellé est mal lu, sans le confondre avec le montant minoré", () => {
+    const texte = `AVIS DE PAIEMENT DU FORFAIT DE POST-STATIONNEMENT
+Date et heure du constat : 21/07/2024 à 8h28
+Montant à régler
+Montant du foait d post-stationnemen: 35,00 €
+Montant minoré si paiement sous 72 h : 25,00 €
+`;
+    const faits = extraire('avis_fps', [texte]);
+    expect(texteDe(faits, 'stationnement.montant')).toBe(3500);
+    expect(texteDe(faits, 'stationnement.montant_minore')).toBe(2500);
+  });
+
+  it('repère une plaque collée à son étiquette mal lue, mais pas un mot qui lui ressemble', () => {
+    expect(repererPlaques(['Imarclation  vécAD-643-JR\n'])[0]?.valeur).toBe('AD-643-JR');
+    expect(repererPlaques(['modèleAB 123 CD\n'])).toHaveLength(0);
+    expect(repererPlaques(['refXAD-643-JR\n'])).toHaveLength(0);
   });
 });

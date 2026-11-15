@@ -177,7 +177,100 @@ export function detecterFeuille(g: Gris): Quadrilatere | null {
   const quad = [tl!, tr!, br!, bl!].map((c) => ({ x: (c.x + 0.5) / echelle, y: (c.y + 0.5) / echelle })) as Quadrilatere;
   // La zone doit être bien remplie par le quadrilatère (sinon ce n'est pas une feuille).
   if (aireQuad(quad) * echelle * echelle < tailleMax * 0.85 || aireQuad(quad) * echelle * echelle > tailleMax * 1.25) return null;
-  return quad;
+  // Un coin de la feuille dans l'ombre (photo de nuit, lampe d'un seul côté) sort de la zone claire : le coin trouvé est alors
+  // celui de l'ombre, et le bord droit ou bas du texte serait coupé. Les bords droits encore visibles donnent le vrai coin.
+  const parBords = coinsParLesBords(contour, lisse, l, h, [tl!, tr!, br!, bl!], Math.sqrt(tailleMax));
+  return parBords ? (parBords.map((c) => ({ x: (c.x + 0.5) / echelle, y: (c.y + 0.5) / echelle })) as Quadrilatere) : quad;
+}
+
+/**
+ * Quadrilatère formé par les quatre bords droits du contour (transformée de Hough), quand il est nettement plus grand
+ * que celui des points extrêmes et que chacun de ses côtés suit bien un bord papier / fond, même peu contrasté.
+ * Renvoie null si les bords ne se laissent pas trouver ou n'apportent rien.
+ */
+function coinsParLesBords(contour: Point[], lisse: Float32Array, l: number, h: number, coins: Point[], cote: number): Point[] | null {
+  const PAS_RHO = 2, diag = Math.ceil(Math.hypot(l, h)), nRho = Math.ceil((2 * diag) / PAS_RHO) + 1;
+  const votes = new Uint16Array(180 * nRho);
+  const cos = new Float64Array(180), sin = new Float64Array(180);
+  for (let a = 0; a < 180; a++) { cos[a] = Math.cos((a * Math.PI) / 180); sin[a] = Math.sin((a * Math.PI) / 180); }
+  for (const p of contour) for (let a = 0; a < 180; a++) votes[a * nRho + Math.round((p.x * cos[a]! + p.y * sin[a]! + diag) / PAS_RHO)]!++;
+  // Droites les plus votées, sans doublon voisin.
+  interface Droite { a: number; rho: number; v: number }
+  const droites: Droite[] = [];
+  const ordre = Array.from(votes.keys()).filter((i) => votes[i]! >= cote * 0.15).sort((i, j) => votes[j]! - votes[i]!);
+  const ecartAngle = (a: number, b: number) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
+  for (const i of ordre) {
+    const a = Math.floor(i / nRho), rho = (i % nRho) * PAS_RHO - diag;
+    // Même droite vue à deux angles voisins (rho change de signe au passage 179° / 0°).
+    if (droites.some((d) => ecartAngle(d.a, a) < 8 && Math.abs((Math.abs(d.a - a) > 90 ? -d.rho : d.rho) - rho) < 12)) continue;
+    droites.push({ a, rho, v: votes[i]! });
+    if (droites.length >= 8) break;
+  }
+  if (droites.length < 4) return null;
+  // Chaque côté de la feuille : la droite bien votée qui passe par l'un au moins de ses deux coins connus et qui est
+  // à peu près parallèle au côté d'en face (dont les deux coins sont justes quand un seul coin est dans l'ombre).
+  const distance = (d: Droite, p: Point) => Math.abs(p.x * cos[d.a]! + p.y * sin[d.a]! - d.rho);
+  const tol = Math.max(4, cote * 0.03);
+  const choix: Droite[][] = [];
+  for (let i = 0; i < 4; i++) {
+    const A = coins[i]!, B = coins[(i + 1) % 4]!, C = coins[(i + 2) % 4]!, D = coins[(i + 3) % 4]!;
+    // Angle de la normale du côté d'en face (C-D), entre 0 et 180.
+    const enFace = (((Math.atan2(D.y - C.y, D.x - C.x) * 180) / Math.PI + 90) % 180 + 180) % 180;
+    // La droite qui passe par les deux coins (côté bien trouvé, ou limite de l'ombre), et celle qui part d'un seul coin, parallèle au côté d'en face.
+    const parLesDeux = droites.find((d) => distance(d, A) <= tol && distance(d, B) <= tol);
+    const parUn = droites.find((d) => d !== parLesDeux && ecartAngle(d.a, enFace) <= 12 && Math.min(distance(d, A), distance(d, B)) <= tol);
+    const possibles = [parLesDeux, parUn].filter((d): d is Droite => !!d);
+    if (!possibles.length) return null;
+    choix.push(possibles);
+  }
+  const croiser = (d: Droite, e: Droite): Point | null => {
+    const det = cos[d.a]! * sin[e.a]! - sin[d.a]! * cos[e.a]!;
+    if (Math.abs(det) < 1e-6) return null;
+    return { x: (d.rho * sin[e.a]! - e.rho * sin[d.a]!) / det, y: (e.rho * cos[d.a]! - d.rho * cos[e.a]!) / det };
+  };
+  const lire = (x: number, y: number) => lisse[Math.min(h - 1, Math.max(0, Math.round(y))) * l + Math.min(l - 1, Math.max(0, Math.round(x)))]!;
+  /** Chaque côté doit longer un bord : plus clair dedans que dehors, sur presque toute sa longueur. Renvoie le contraste moyen, 0 sinon. */
+  const contrasteDesBords = (q: Point[]): number => {
+    let total = 0;
+    const cx = q.reduce((s, p) => s + p.x, 0) / 4, cy = q.reduce((s, p) => s + p.y, 0) / 4;
+    for (let i = 0; i < 4; i++) {
+      const a = q[i]!, b = q[(i + 1) % 4]!;
+      const long = dist(a, b);
+      if (long < cote * 0.3) return 0;
+      let nx = -(b.y - a.y) / long, ny = (b.x - a.x) / long;
+      if ((cx - a.x) * nx + (cy - a.y) * ny < 0) { nx = -nx; ny = -ny; }
+      let bons = 0, n = 0, ecart = 0;
+      for (let t = 0.08; t <= 0.92; t += 0.02) {
+        const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+        const dehors = { x: x - nx * 5, y: y - ny * 5 };
+        if (dehors.x < 0 || dehors.y < 0 || dehors.x > l - 1 || dehors.y > h - 1) return 0;
+        const d = lire(x + nx * 5, y + ny * 5) - lire(dehors.x, dehors.y);
+        n++; ecart += d;
+        if (d > 3) bons++;
+      }
+      if (bons < n * 0.8 || ecart / n < 6) return 0;
+      total += ecart / n;
+    }
+    return total;
+  };
+  // Toutes les combinaisons (seize au plus) : parmi les quadrilatères plus grands que celui de départ, on garde celui
+  // dont les côtés suivent le mieux un bord (le plus grand contraste papier / fond).
+  let meilleur: Point[] | null = null, contrasteMax = 0;
+  const aireMin = aireQuad(coins as Quadrilatere) * 1.03;
+  for (let combinaison = 0; combinaison < 16; combinaison++) {
+    const cotes = choix.map((c, i) => c[(combinaison >> i) & 1]);
+    if (cotes.some((c) => !c)) continue;
+    // Le coin i est à la rencontre du côté précédent et du côté i.
+    const pts = [0, 1, 2, 3].map((i) => croiser(cotes[(i + 3) % 4]!, cotes[i]!));
+    if (pts.some((p) => !p || p.x < -2 || p.y < -2 || p.x > l + 1 || p.y > h + 1)) continue;
+    const q = (pts as Point[]).map((p) => ({ x: Math.min(l - 1, Math.max(0, p.x)), y: Math.min(h - 1, Math.max(0, p.y)) }));
+    if (aireQuad(q as Quadrilatere) <= aireMin) continue;
+    const contraste = contrasteDesBords(q);
+    if (contraste > contrasteMax) { meilleur = q; contrasteMax = contraste; }
+  }
+  // Rien à corriger si aucun coin ne bouge vraiment.
+  if (!meilleur || Math.max(...meilleur.map((p, i) => dist(p, coins[i]!))) < cote * 0.06) return null;
+  return meilleur;
 }
 
 function aireQuad(q: Quadrilatere): number {

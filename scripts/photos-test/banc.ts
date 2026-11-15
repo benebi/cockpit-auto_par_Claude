@@ -15,7 +15,7 @@ const CHAMPS: Champ[] = ['type', 'plaque', 'vin', 'date', 'montant', 'km', 'oper
 /** Familles d'opérations d'entretien comptées par le banc : celles qui alimentent les échéances. */
 const FAMILLES: [string, RegExp][] = [
   ['vidange', /vidange/i], ['filtre_huile', /filtre\s*(?:[àa]\s*)?huile/i], ['filtre_air', /filtre\s*[àa]\s*air/i], ['filtre_habitacle', /habitacle|pollen/i],
-  ['plaquettes', /plaquette/i], ['disques', /disque/i], ['liquide_frein', /liquide de frein/i], ['pneus', /pneu/i], ['geometrie', /g[ée]om[ée]trie/i], ['balais', /balais|essuie/i],
+  ['plaquettes', /plaquette/i], ['disques', /disque/i], ['liquide_frein', /liquide de frein|purge/i], ['pneus', /pneu/i], ['geometrie', /g[ée]om[ée]trie/i], ['balais', /balais|essuie/i],
 ];
 
 async function champs(texteLu: string) {
