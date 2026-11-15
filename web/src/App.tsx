@@ -119,7 +119,26 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
     }
     try {
       const r = await api.noter(texte, vehiculeId);
-      notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Noté' : 'En attente', texte: r.explication, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
+      const annuler = async (lots: string[]) => { for (const l of lots) await api.annulerLot(l); rafraichir(); };
+      const proposition = r.proposition;
+      if (proposition && r.vehiculeId) {
+        // Compris à un doute près : la note est gardée, et un seul geste met les rappels à jour. Rien n'est supposé.
+        const cible = r.vehiculeId;
+        notifier({ type: 'info', titre: 'Noté', texte: r.explication, action: { libelle: 'Oui', faire: async () => {
+          const faits: string[] = [];
+          try {
+            for (const e of proposition.entretiens) faits.push((await api.entretienFait(cible, e)).lotId);
+            notifier({ type: 'ok', titre: 'Rappels mis à jour', action: { libelle: 'Annuler', faire: () => annuler(faits) } });
+          } catch (e) {
+            for (const l of faits) await api.annulerLot(l).catch(() => undefined);
+            notifier({ type: 'danger', titre: 'Rappels non mis à jour', texte: (e as Error).message });
+          }
+          rafraichir();
+        } } });
+      } else {
+        const lots = r.lots ?? (r.lotId ? [r.lotId] : []);
+        notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Noté' : 'En attente', texte: r.explication, ...(lots.length ? { action: { libelle: 'Annuler', faire: () => annuler(lots) } } : {}) });
+      }
       setTexte('');
       rafraichir();
       apres?.();
@@ -558,9 +577,14 @@ export function App() {
   const [photoFloue, setPhotoFloue] = useState<{ repondre: (lire: boolean) => void } | null>(null);
   const lancerImport = useCallback(async (recus: File[], depuisAppareil = false) => {
     // Un fichier de sauvegarde choisi ou partagé comme un document : c'est une restauration qui est voulue.
-    const sauvegarde = recus.find((f) => !formatDe(f) && estFichierSauvegarde(f));
-    if (sauvegarde) demanderRestauration(sauvegarde);
-    const tous = recus.filter((f) => f !== sauvegarde);
+    // Elle ne se mélange à rien : les autres fichiers du même envoi attendent (on le dit), pour ne pas écrire pendant qu'elle s'installe.
+    const sauvegarde = LOCAL ? recus.find((f) => !formatDe(f) && estFichierSauvegarde(f)) : undefined;
+    if (sauvegarde) {
+      demanderRestauration(sauvegarde);
+      if (recus.length > 1) notifier({ type: 'attention', titre: 'Sauvegarde reçue', texte: 'Les autres fichiers envoyés avec elle n’ont pas été lus : ajoutez-les ensuite.' });
+      return;
+    }
+    const tous = recus;
     if (!tous.length) return;
     // La carte grise d'abord quand son nom la trahit : le véhicule est proposé avant que les factures n'arrivent.
     const carteGrise = (f: File) => (/carte|grise|certificat|immatriculation|\bcg\b/i.test(f.name) ? 0 : 1);
@@ -582,7 +606,7 @@ export function App() {
     const nouveau = resultats.find((r) => r.vehiculeId && r.vehiculeId !== vehiculeId && !r.doublon);
     if (nouveau?.vehiculeId) setVehiculeId(nouveau.vehiculeId);
     rafraichir();
-  }, [vehiculeId, rafraichir]);
+  }, [vehiculeId, rafraichir, notifier]);
 
   // « Partager vers Cockpit » depuis une autre application : les documents reçus sont lus dès l'ouverture, et au retour sur l'application.
   const dernierImport = useRef(lancerImport);
@@ -668,9 +692,9 @@ export function App() {
 
   return (
     <>
-      <input ref={entree} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entree} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept={`.pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*${LOCAL ? ',.zip,.cockpit' : ''}`} onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreeGalerie} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/jpeg,image/png,image/webp" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      <input ref={entreeDocuments} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="application/pdf,.pdf,text/plain,.txt,text/csv,.csv" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreeDocuments} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept={`application/pdf,.pdf,text/plain,.txt,text/csv,.csv${LOCAL ? ',application/zip,.zip,.cockpit' : ''}`} onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])], true); e.target.value = ''; }} />
       <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {secours ? <EcranSecours raison={secours.raison} /> : vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (

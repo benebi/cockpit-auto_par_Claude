@@ -29,7 +29,7 @@ import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { lirePhraseEntretien } from '../core/phraseEntretien.js';
+import { lirePhrasesEntretien, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -457,20 +457,41 @@ export class ApplicationCommune {
    */
   noter(texte: string, vehiculeId?: string): ResultatImport {
     const etat = this.cockpit.etat();
+    const aujourdhui = this.cockpit.aujourdhui();
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
-    const lue = cible && etat.vehicules.has(cible) ? lirePhraseEntretien(texte, this.cockpit.aujourdhui()) : null;
+    const lue = cible && etat.vehicules.has(cible) ? lirePhrasesEntretien(texte, aujourdhui) : null;
     // « Vidange faite » sur une voiture électrique : pas de rappel à mettre à jour, la phrase reste une simple note.
-    const phrase = lue?.type === 'vidange' && cible && this.entretien(cible).electrique ? null : lue;
-    const nom = phrase && { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus' }[phrase.type];
-    if (phrase?.date && cible) {
-      const lotId = this.declarerEntretien(cible, { type: phrase.type, date: phrase.date, km: phrase.type === 'ct' ? '' : phrase.km, ou: phrase.ou });
-      const suite = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === phrase.type);
-      const explication = `${nom} : c’est noté au ${phrase.date.split('-').reverse().join('/')}.${suite ? ` ${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}.` : ''}`;
-      return { documentId: '', lotId, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: 1, nbProposes: 0 };
+    const phrases = lue && !(lue.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? lue : null;
+    const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
+    const jourFr = (d: string) => d.split('-').reverse().join('/');
+    if (phrases && cible && !phrases.doute && phrases.entretiens.every((e) => e.date)) {
+      // Tout est dit sans ambiguïté : appliqué d'un bloc (si l'un est refusé, rien n'est gardé), et annulable.
+      const lots: string[] = [];
+      try {
+        for (const e of phrases.entretiens) lots.push(this.declarerEntretien(cible, { type: e.type, date: e.date, km: e.km, ou: e.ou }));
+      } catch (err) {
+        for (const l of lots) this.cockpit.annulerLot(l);
+        throw err;
+      }
+      const lignes = this.tableauDeBord(cible).essentiel?.lignes ?? [];
+      const explication = phrases.entretiens.map((e) => {
+        const suite = lignes.find((l) => l.cle === (e.type === 'ct-validite' ? 'ct' : e.type));
+        const fait = e.type === 'ct-validite' ? `${NOMS[e.type]} : valable jusqu’au ${jourFr(e.date!)}.` : `${NOMS[e.type]} : c’est noté au ${jourFr(e.date!)}.`;
+        return `${fait}${suite && e.type !== 'ct-validite' ? ` ${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}.` : ''}`;
+      }).join(' ');
+      return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
     }
     const r = this.cockpit.noter(texte, vehiculeId);
-    if (phrase && r.etat === 'applique') {
-      return { ...r, explication: `Ajouté à vos notes. Pour mettre à jour le rappel (${nom!.toLowerCase()}), dites quand : « ${texte.trim().replace(/[.!\s]+$/, '')} hier », ou touchez la ligne dans « L’essentiel ».` };
+    if (phrases && cible && r.etat === 'applique') {
+      // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
+      const dire = (e: PhraseEntretien) => {
+        const quand = e.date ? `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}` : 'aujourd’hui';
+        if (e.type === 'ct-validite') return `contrôle technique à refaire avant le ${jourFr(e.date!)}`;
+        const fait = { vidange: 'vidange faite', ct: 'contrôle technique passé', plaquettes: `plaquettes${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changées`, pneus: `pneus${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changés` }[e.type];
+        return `${fait} ${quand}${e.km ? ` à ${Number(e.km).toLocaleString('fr-FR')} km` : ''}`;
+      };
+      const question = `Mettre à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
+      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.date ?? aujourdhui, km: e.km, ou: e.ou })) } };
     }
     return r;
   }
@@ -1144,6 +1165,21 @@ export class ApplicationCommune {
       this.essayer(lue);
       if (!this.estVide()) throw new SauvegardeInvalide("La restauration ne se fait que dans un espace vide, pour ne rien écraser.");
       return ecrireSauvegarde(this.journal, this.coffre, lue);
+    } catch (e) {
+      if (e instanceof SauvegardeInvalide) throw new ErreurUtilisateur(e.message);
+      throw e;
+    }
+  }
+
+  /**
+   * Vérifie une sauvegarde sans rien écrire : empreintes, forme du journal, puis affichage dans un espace d'essai.
+   * Sert avant de remplacer des données existantes : on n'efface que si la sauvegarde est sûre de se restaurer.
+   */
+  async verifierSauvegarde(zip: Uint8Array) {
+    try {
+      const lue = await lireSauvegardeAsync(zip);
+      this.essayer(lue);
+      return { nbEntrees: lue.entrees.length, creeLe: String(lue.manifest.creeLe ?? '') };
     } catch (e) {
       if (e instanceof SauvegardeInvalide) throw new ErreurUtilisateur(e.message);
       throw e;

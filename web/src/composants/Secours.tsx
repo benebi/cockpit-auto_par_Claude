@@ -47,7 +47,7 @@ export function EcranSecours({ raison }: { raison: string | null }) {
       notifier({ type: 'ok', titre: 'Tout est revenu', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });
       recharger();
     } catch (err) {
-      notifier({ type: 'danger', titre: 'Restauration refusée', texte: `${(err as Error).message} Rien n'a été effacé.` });
+      notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as { apresEffacement?: boolean }).apresEffacement ? (err as Error).message : `${(err as Error).message} Rien n'a été effacé.` });
       setEnCours(null);
     }
   };

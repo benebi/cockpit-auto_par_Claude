@@ -327,6 +327,9 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       }
       return json(200, { id: c.confirmerPaiement(String(corps.vehiculeId), centimes, String(corps.date), String(corps.justificatif)) });
     }
+    if (p[0] === 'restauration' && p[1] === 'verifier') {
+      return json(200, await app.verifierSauvegarde(await req.corps(LIMITE_SAUVEGARDE)));
+    }
     if (p[0] === 'restauration') {
       const zip = await req.corps(LIMITE_SAUVEGARDE);
       return json(200, await app.restaurer(zip));

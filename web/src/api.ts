@@ -288,6 +288,10 @@ export interface ResultatImport {
   contradictions: string[];
   nbAppliques: number;
   nbProposes: number;
+  /** Note qui met plusieurs rappels à jour d'un coup : tous les lots créés, pour tout annuler d'un geste. */
+  lots?: string[];
+  /** Note comprise à un doute près : rien n'est appliqué, la question se pose en un geste. */
+  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string }[] };
   /** Photo trop floue pour être lue : proposer de la reprendre. */
   photoIllisible?: boolean;
   vehicule?: ResumeVehicule | null;
@@ -656,17 +660,31 @@ export const api = {
    * Mode secours (téléphone) : remplace une base illisible par une sauvegarde. La sauvegarde est d'abord
    * entièrement vérifiée ; la base n'est effacée qu'ensuite, puis la sauvegarde est restaurée.
    */
+  /** Vérifie une sauvegarde en entier (empreintes, journal, affichage à l'essai) sans rien écrire. */
+  verifierSauvegarde: (fichier: Blob) => requete<{ nbEntrees: number; creeLe: string }>('/restauration/verifier', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
+  /**
+   * Téléphone : remplace ce qui est sur l'appareil par une sauvegarde (mode secours, ou restauration acceptée par-dessus
+   * des données). La sauvegarde est d'abord vérifiée en entier, jusqu'à son affichage à l'essai ; la base n'est effacée
+   * qu'ensuite. Un échec après l'effacement (place manquante, écriture refusée) est dit comme tel : `apresEffacement`.
+   */
   remplacerParSauvegarde: async (fichier: Blob) => {
-    const [{ lireSauvegardeAsync }, m] = await Promise.all([import('../../src/sauvegarde.js'), import('./local/moteur')]);
+    const m = await import('./local/moteur');
     try {
-      await lireSauvegardeAsync(new Uint8Array(await fichier.arrayBuffer()));
+      await api.verifierSauvegarde(fichier);
     } catch (e) {
-      throw new ErreurApi((e as Error).message);
+      // Base illisible (mode secours) : le moteur ne répond plus, la sauvegarde est vérifiée sans lui.
+      if (!(e instanceof ErreurApi) || e.code !== 'corrompu') throw e;
+      const { lireSauvegardeAsync } = await import('../../src/sauvegarde.js');
+      try { await lireSauvegardeAsync(new Uint8Array(await fichier.arrayBuffer())); } catch (err) { throw new ErreurApi((err as Error).message); }
     }
     await m.effacerToutLocal();
     retenirDemo(null);
     try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ }
-    return api.restaurer(fichier);
+    try {
+      return await api.restaurer(fichier);
+    } catch (e) {
+      throw Object.assign(new ErreurApi(`${(e as Error).message} Les données de l’appareil avaient déjà été effacées : choisissez de nouveau la sauvegarde pour la restaurer.`), { apresEffacement: true });
+    }
   },
   /**
    * Efface tout ce qui est enregistré dans l'application. Sur téléphone, la base de l'appareil est supprimée

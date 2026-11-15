@@ -29,7 +29,7 @@ describe('décrire sa voiture : des propositions pertinentes', () => {
   });
 
   it.each([
-    ['Renault', 'megan', 'Mégane'], ['Renault', 'cilo', 'Clio'], ['Renault', 'twigo', 'Twingo'], ['Dacia', 'sendero', 'Sandero'], ['Peugeot', '20008', '2008'],
+    ['Renault', 'megan', 'Mégane'], ['Renault', 'cilo', 'Clio'], ['Renault', 'twigo', 'Twingo'], ['Dacia', 'sendero', 'Sandero'],
     ['Volkswagen', 'tigan', 'Tiguan'], ['Toyota', 'yarris', 'Yaris'], ['Citroën', 'berligo', 'Berlingo'], ['Nissan', 'quashqai', 'Qashqai'],
   ])('faute de frappe sur le modèle : %s « %s » propose %s', (marque, saisie, modele) => {
     expect(proposer(modelesDe(marque), saisie, 8)).toContain(modele);
@@ -78,6 +78,20 @@ describe('décrire sa voiture : des propositions pertinentes', () => {
   it('un modèle qui n’existe qu’en électrique est connu comme tel, jamais un modèle qui existe aussi en thermique', () => {
     for (const [m, x] of [['Tesla', 'Model 3'], ['tesla', 'Cybertruck'], ['Renault', 'Zoe'], ['renault', 'zoé'], ['Dacia', 'Spring'], ['VW', 'ID.3'], ['Nissan', 'Leaf'], ['Fiat', '500e'], ['MG', 'MG4'], ['Peugeot', 'iOn']] as const) expect(toutElectrique(m, x), `${m} ${x}`).toBe(true);
     for (const [m, x] of [['Peugeot', '208'], ['Renault', 'R5'], ['Renault', 'Clio'], ['Fiat', '500'], ['MG', 'ZS'], ['Hyundai', 'Kona'], ['Kia', 'Niro'], ['Mini', 'Mini'], ['Smart', 'Fortwo'], ['Leapmotor', 'C10'], ['Inconnue', 'Zoe'], ['Renault', '']] as const) expect(toutElectrique(m, x), `${m} ${x}`).toBe(false);
-    // Chaque modèle dit électrique existe bien dans la liste proposée.
+    // Ceux qui existent aussi avec un moteur thermique (hybride, prolongateur d'autonomie, ancienne génération à essence).
+    for (const [m, x] of [['BMW', 'i3'], ['Renault', 'Mégane E-Tech'], ['BYD', 'Atto 2'], ['Polestar', 'Polestar 1'], ['Citroën', 'Ami'], ['Fiat', 'Topolino'], ['Renault', 'R4']] as const) expect(toutElectrique(m, x), `${m} ${x}`).toBe(false);
+  });
+
+  it('pas de marque absurde pour un modèle bien écrit, pas de voisins pour un modèle chiffré', () => {
+    for (const [saisie, marque] of [['polo', 'Polestar'], ['master', 'Maserati'], ['leaf', 'Leapmotor'], ['city', 'Citroën'], ['mito', 'Mitsubishi'], ['pand', 'Land Rover']] as const) expect(proposer(NOMS_MARQUES, saisie, 8), saisie).not.toContain(marque);
+    expect(proposer(modelesDe('Volvo'), 'xc70', 8)).toEqual([]);
+    expect(proposer(modelesDe('Peugeot'), '1008', 8)).toEqual([]);
+    expect(proposer(modelesDe('BMW'), 'serie 7', 8)).toEqual([]);
+  });
+
+  it('un modèle dont le nom commence comme une marque est proposé quand même', () => {
+    expect(voitures('c-hr')).toEqual(['Toyota C-HR']);
+    expect(voitures('chr')).toEqual(['Toyota C-HR']);
+    expect(voitures('is')).toEqual(['Lexus IS']);
   });
 });

@@ -198,6 +198,41 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Vidange')).toHaveText(avant, { useInnerText: true });
   });
 
+  const ecrire = async (page: import('@playwright/test').Page, phrase: string) => {
+    await page.getByRole('navigation').getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+    const note = page.getByRole('dialog', { name: 'Écrire une note' });
+    await note.getByRole('textbox').fill(phrase);
+    await note.getByRole('textbox').press('Enter');
+  };
+
+  test('note à peu près datée : rien n’est supposé, un « Oui » met le rappel à jour, et cela s’annule', async ({ page }) => {
+    const avant = await ligne(page, 'Vidange').innerText();
+    await ecrire(page, 'vidange faite la semaine dernière');
+    const question = page.locator('.toast', { hasText: /Mettre à jour vos rappels : vidange faite vers le \d{2}\/\d{2}\/\d{4} \?/ });
+    await expect(question).toBeVisible();
+    await expect(ligne(page, 'Vidange')).toHaveText(avant, { useInnerText: true });
+    await question.getByRole('button', { name: 'Oui' }).click();
+    const fait = page.locator('.toast', { hasText: 'Rappels mis à jour' });
+    await expect(fait).toBeVisible();
+    await expect(ligne(page, 'Vidange')).not.toHaveText(avant, { useInnerText: true });
+    await fait.getByRole('button', { name: 'Annuler' }).click();
+    await expect(ligne(page, 'Vidange')).toHaveText(avant, { useInnerText: true });
+  });
+
+  test('deux informations dans une note : les deux rappels changent, un seul « Annuler » défait les deux', async ({ page }) => {
+    const vidange = await ligne(page, 'Vidange').innerText();
+    const plaquettes = await ligne(page, 'Plaquettes').innerText();
+    await ecrire(page, 'vidange faite et plaquettes changées hier');
+    const toast = page.locator('.toast', { hasText: /Vidange : c’est noté.*Plaquettes de frein : c’est noté/s });
+    await expect(toast).toBeVisible();
+    await expect(ligne(page, 'Vidange')).not.toHaveText(vidange, { useInnerText: true });
+    await expect(ligne(page, 'Plaquettes')).not.toHaveText(plaquettes, { useInnerText: true });
+    await toast.getByRole('button', { name: 'Annuler' }).click();
+    await expect(ligne(page, 'Vidange')).toHaveText(vidange, { useInnerText: true });
+    await expect(ligne(page, 'Plaquettes')).toHaveText(plaquettes, { useInnerText: true });
+  });
+
   test('compteur : un toucher sur la tuile, un champ, et les rappels en kilomètres se recalent', async ({ page }) => {
     const tuile = page.getByRole('button', { name: /^Compteur.*mettre à jour$/ });
     await expect(tuile).toContainText(/96.044/);

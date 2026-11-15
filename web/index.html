@@ -33,8 +33,9 @@
       .demarrage .vide { padding: 0; color: #4f5a6e; }
       .demarrage-lent { font-size: 14px; margin: 18px 0 0; color: #4f5a6e; opacity: 0; animation: demarrage-paraitre 0.4s 4s forwards; }
       @keyframes demarrage-paraitre { to { opacity: 1; } }
+      html[data-theme='dark'] { background: #0e131c; color: #e8ecf4; }
       @media (prefers-color-scheme: dark) {
-        html { background: #0e131c; color: #e8ecf4; }
+        html:not([data-theme='light']) { background: #0e131c; color: #e8ecf4; }
         .demarrage-nom { color: #6f95ff; }
         .demarrage-phrase, .demarrage .vide, .demarrage-lent { color: #b3bccb; }
       }

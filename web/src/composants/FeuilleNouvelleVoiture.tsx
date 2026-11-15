@@ -55,16 +55,16 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
       <p className="second feuille-aide">Sans aucun document : la marque et le modèle suffisent. Vous pourrez ajouter des papiers plus tard, ils la retrouveront.</p>
       <form className="feuille-formulaire nouvelle-voiture" onSubmit={creer}>
         <label className="champ-etiquete">Marque
-          <input className="champ" autoFocus data-focus-initial="" autoComplete="off" autoCapitalize="words" enterKeyHint="next" value={marque} placeholder="Touchez une marque ou écrivez-la" onChange={(e) => { setMarque(e.target.value); setModele(''); }} />
+          <input className="champ" autoFocus data-focus-initial="" autoComplete="off" autoCapitalize="words" enterKeyHint="next" value={marque} placeholder="Touchez une marque ou écrivez-la" onChange={(e) => { setMarque(e.target.value); setModele(''); setEnergie(null); }} />
         </label>
         {marques.length > 0 && (
           <div className="puces-choix" role="group" aria-label="Marques proposées">
-            {marques.map((m) => <button key={m} type="button" className="puce-choix" onClick={() => { setMarque(m); setModele(''); }}>{m}</button>)}
+            {marques.map((m) => <button key={m} type="button" className="puce-choix" onClick={() => { setMarque(m); setModele(''); setEnergie(null); }}>{m}</button>)}
           </div>
         )}
         {voitures.length > 0 && (
           <div className="puces-choix" role="group" aria-label="Voitures proposées">
-            {voitures.map((v) => <button key={`${v.marque} ${v.modele}`} type="button" className="puce-choix" onClick={() => { setMarque(v.marque); setModele(v.modele); }}>{v.modele.toLowerCase().startsWith(v.marque.toLowerCase()) ? v.modele : `${v.marque} ${v.modele}`}</button>)}
+            {voitures.map((v) => <button key={`${v.marque} ${v.modele}`} type="button" className="puce-choix" onClick={() => { setMarque(v.marque); setModele(v.modele); setEnergie(null); }}>{v.modele.toLowerCase().startsWith(v.marque.toLowerCase()) ? v.modele : `${v.marque} ${v.modele}`}</button>)}
           </div>
         )}
         {marque.trim() && (

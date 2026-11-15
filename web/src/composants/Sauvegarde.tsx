@@ -124,46 +124,50 @@ export const demanderRestauration = (f: File) => { window.dispatchEvent(new Cust
 export function Restauration() {
   const { rafraichir, notifier } = useApp();
   const [protegee, setProtegee] = useState<Uint8Array | null>(null);
-  const [remplacer, setRemplacer] = useState<{ zip: Blob; voitures: string[] } | null>(null);
+  const [remplacer, setRemplacer] = useState<{ zip: Blob; contenu: string } | null>(null);
   const [enCours, setEnCours] = useState(false);
+  // Une restauration à la fois : un second fichier choisi pendant la première n'est pas lancé par-dessus.
+  const occupe = useRef(false);
   const reussi = async (r: ResultatRestauration) => {
+    const jour = /^\d{4}-\d{2}-\d{2}/.test(String(r.creeLe)) ? String(r.creeLe).slice(0, 10) : null;
     // Le fichier qui vient de servir est une sauvegarde valable, rangée hors de ce téléphone : sa date vaut ici aussi.
     try {
       const connue = lireDerniere();
-      if (!connue || connue.slice(0, 10) < r.creeLe.slice(0, 10)) localStorage.setItem(CLE_DERNIERE, new Date(`${r.creeLe.slice(0, 10)}T12:00:00`).toISOString());
+      if (jour && (!connue || connue.slice(0, 10) < jour)) localStorage.setItem(CLE_DERNIERE, new Date(`${jour}T12:00:00`).toISOString());
     } catch { /* stockage indisponible */ }
     let voitures = 0;
     try { voitures = (await api.vehicules()).vehicules.length; } catch { /* le message se passe du compte */ }
-    notifier({ type: 'ok', titre: 'Tout est revenu', texte: `${voitures > 1 ? `Vos ${voitures} voitures, leurs` : 'Votre voiture, ses'} échéances et ${voitures > 1 ? 'leurs' : 'ses'} documents sont là, tels qu’à la sauvegarde du ${dateFr(r.creeLe)}. Chaque fichier a été vérifié.` });
+    const quoi = voitures > 1 ? `Vos ${voitures} voitures, leurs échéances et leurs documents sont là` : voitures === 1 ? 'Votre voiture, ses échéances et ses documents sont là' : 'Vos documents sont là';
+    notifier({ type: 'ok', titre: 'Tout est revenu', texte: `${quoi}${jour ? `, tels qu’à la sauvegarde du ${dateFr(jour)}` : ''}. Chaque fichier a été vérifié.` });
     rafraichir();
     if (LOCAL) window.location.hash = '/cockpit';
   };
   const refuser = (err: unknown) => notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as Error).message });
   const installer = async (zip: Blob) => {
-    try {
-      await reussi(await api.restaurer(zip));
-    } catch (err) {
-      // « Espace vide » : le moteur refuse d'écrire par-dessus quoi que ce soit (voir Application.restaurer).
-      if (!LOCAL || !/espace vide/.test((err as Error).message)) throw err;
-      const { vehicules } = await api.vehicules();
-      const siennes = vehicules.filter((v) => !v.demo);
-      if (siennes.length) {
-        setRemplacer({ zip, voitures: siennes.map((v) => [v.marque, v.modele, v.plaque].filter(Boolean).join(' ') || 'Voiture sans nom') });
-        return;
-      }
-      await reussi(await api.remplacerParSauvegarde(zip));
-    }
+    const { vehicules, vide, demo } = await api.vehicules();
+    if (vide || !LOCAL) { await reussi(await api.restaurer(zip)); return; }
+    // Il y a déjà quelque chose sur ce téléphone. La sauvegarde est vérifiée en entier avant toute question :
+    // un fichier qui n'en est pas une est refusé ici, sans jamais proposer d'effacer quoi que ce soit.
+    await api.verifierSauvegarde(zip);
+    const siennes = vehicules.filter((v) => !v.demo);
+    const documents = demo?.documentsPerso ?? 0;
+    // Rien à soi (démo seule, voiture créée puis annulée) : la sauvegarde s'installe sans question.
+    if (!siennes.length && !documents) { await reussi(await api.remplacerParSauvegarde(zip)); return; }
+    const noms = siennes.map((v) => [v.marque, v.modele, v.plaque].filter(Boolean).join(' ') || 'une voiture sans nom');
+    setRemplacer({ zip, contenu: siennes.length ? `${siennes.length > 1 ? `${siennes.length} voitures` : 'une voiture'} (${noms.join(', ')})` : `${documents > 1 ? `${documents} documents ou notes` : 'un document ou une note'}` });
   };
   useEffect(() => {
     const surDemande = (e: Event) => {
       const f = (e as CustomEvent<File>).detail;
+      if (occupe.current) { notifier({ type: 'attention', titre: 'Restauration déjà en cours', texte: 'Attendez qu’elle se termine.' }); return; }
+      occupe.current = true;
       void (async () => {
         // Taille contrôlée avant toute lecture du fichier en mémoire.
         if (f.size > 1024 * 1024 * 1024) throw new Error('Sauvegarde trop volumineuse (1 Go maximum).');
         const debut = new Uint8Array(await f.slice(0, 32).arrayBuffer());
         if (estChiffree(debut)) setProtegee(new Uint8Array(await f.arrayBuffer()));
         else await installer(f);
-      })().catch(refuser);
+      })().catch(refuser).finally(() => { occupe.current = false; });
     };
     window.addEventListener(EVENEMENT_RESTAURER, surDemande);
     return () => window.removeEventListener(EVENEMENT_RESTAURER, surDemande);
@@ -175,14 +179,15 @@ export function Restauration() {
         <Feuille titre="Remplacer ce qui est sur ce téléphone ?" fermer={() => { if (!enCours) setRemplacer(null); }}>
           <div className="feuille-formulaire">
             <p className="second feuille-aide">
-              {APPAREIL.charAt(0).toUpperCase() + APPAREIL.slice(1)} contient déjà {remplacer.voitures.length > 1 ? `${remplacer.voitures.length} voitures` : 'une voiture'} : <strong>{remplacer.voitures.join(', ')}</strong>. Une sauvegarde ne se mélange pas avec ce qui existe : elle le remplace.
+              {APPAREIL.charAt(0).toUpperCase() + APPAREIL.slice(1)} contient déjà <strong>{remplacer.contenu}</strong>. Une sauvegarde ne se mélange pas avec ce qui existe : elle le remplace.
             </p>
             <div className="encart-attention"><TriangleAlert size={18} aria-hidden="true" />
-              <span><strong>Ce qui est sur {APPAREIL} sera effacé</strong>, puis remplacé par le contenu de la sauvegarde. La sauvegarde est vérifiée entièrement avant : si elle est abîmée, rien n’est effacé.</span>
+              <span><strong>Ce qui est sur {APPAREIL} sera effacé</strong>, puis remplacé par le contenu de la sauvegarde. Elle vient d’être vérifiée en entier.</span>
             </div>
             <button type="button" className="bouton danger-plein feuille-bouton" disabled={enCours} onClick={() => {
               setEnCours(true);
-              void api.remplacerParSauvegarde(remplacer.zip).then(reussi, (err) => notifier({ type: 'danger', titre: 'Restauration refusée', texte: `${(err as Error).message} Rien n’a été effacé.` }))
+              void api.remplacerParSauvegarde(remplacer.zip).then(reussi)
+                .catch((err) => { notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as { apresEffacement?: boolean }).apresEffacement ? (err as Error).message : `${(err as Error).message} Rien n’a été effacé.` }); rafraichir(); })
                 .finally(() => { setEnCours(false); setRemplacer(null); });
             }}>
               {enCours ? <><Loader2 size={18} className="tourne" /> Remplacement…</> : <><ArchiveRestore size={18} /> Remplacer par la sauvegarde</>}
