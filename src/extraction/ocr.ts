@@ -63,7 +63,7 @@ function moteurDePage(): Promise<LecteurDePage | null> {
         return { donnees: o.data as Float32Array, pas: o.dims[1]!, classes: o.dims[2]! };
       },
     };
-    return ((g) => lirePagePaddle(g, moteur, dictionnaire)) as LecteurDePage;
+    return ((g, options) => lirePagePaddle(g, moteur, dictionnaire, options)) as LecteurDePage;
   })().catch((e) => { if (process.env.COCKPIT_TRACE_OCR) console.error(e); return null; });
   return paddle;
 }

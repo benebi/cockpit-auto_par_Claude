@@ -220,8 +220,11 @@ async function lireLigne(c: Gris, moteur: MoteurPaddle, dictionnaire: string[]):
 /**
  * Lit une page (niveaux de gris, déjà redressée) : lignes détectées, lues une à une, puis remises dans l'ordre de lecture.
  * Deux boîtes à la même hauteur font une seule ligne de texte (libellé à gauche, valeur à droite).
+ *
+ * `apercu` : ne lit que les N lignes les plus larges, une seule fois chacune. Dix fois moins de travail, assez pour savoir
+ * si la page est à l'endroit (une page à l'envers ne rend presque rien).
  */
-export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire: string[]): Promise<PageOcr> {
+export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire: string[], options: { apercu?: number } = {}): Promise<PageOcr> {
   const e = Math.min(1, COTE_DETECTION / Math.max(g.largeur, g.hauteur));
   const L = Math.max(32, Math.round((g.largeur * e) / 32) * 32), H = Math.max(32, Math.round((g.hauteur * e) / 32) * 32);
   const v = redimensionner(g, L, H);
@@ -230,7 +233,8 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t[c * L * H + i] = (v[i]! / 255 - moyenne[c]!) / ecart[c]!;
   const carte = await moteur.detecter(t, L, H);
   const lues: (Boite & { texte: string; score: number })[] = [];
-  const boites = boitesDepuisCarte(carte, L, H, g.largeur / L, g.hauteur / H);
+  let boites = boitesDepuisCarte(carte, L, H, g.largeur / L, g.hauteur / H);
+  if (options.apercu) boites = [...boites].sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0)).slice(0, options.apercu);
   for (const b of boites) {
     const d = decouper(g, b.x0, b.y0, b.x1, b.y1);
     let s = resserrer(d.image);
@@ -238,7 +242,7 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
     // Lecture douteuse ou trop courte pour la longueur de la ligne (lettres sautées) : seconde lecture, ligne redressée
     // et resserrée sur le corps des lettres. La lecture qui rend le plus de texte sûr est gardée.
     const attendus = s.image.largeur / (s.image.hauteur * 0.55);
-    if (r.score < SCORE_SUR || r.texte.trim().length < attendus * 0.5) {
+    if (!options.apercu && (r.score < SCORE_SUR || r.texte.trim().length < attendus * 0.5)) {
       const s2 = resserrer(redresserLigne(d.image), 'coeur');
       const r2 = await lireLigne(s2.image, moteur, dictionnaire);
       if (r2.score * r2.texte.trim().length > r.score * r.texte.trim().length) { s = s2; r = r2; }
