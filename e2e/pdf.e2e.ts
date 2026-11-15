@@ -27,6 +27,7 @@ test.describe('Documents PDF', () => {
     test.setTimeout(240_000);
     await ouvrir(page);
     await chargerDepuisAccueil(page, pdf('controle-technique-scan.pdf'));
-    await expect(dialogue(page)).toContainText(/Contrôle technique/i, { timeout: 200_000 });
+    await expect(dialogue(page)).toContainText(/Lu sur : contrôle technique/i, { timeout: 200_000 });
+    await expect(dialogue(page)).toContainText('PEUGEOT');
   });
 });
