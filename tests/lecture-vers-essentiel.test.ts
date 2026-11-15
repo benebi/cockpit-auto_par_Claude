@@ -349,6 +349,14 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const facture = extraire('facture', ["GARAGE DU LAC\nFACTURE du 10/09/2026\nGH-482-KT\nForfait 100 km compris 2026\nTotal TTC : 89,00 €\n"], '2026-11-12');
     expect(facture.find((f) => f.predicat === 'odometre.releve')).toBeUndefined();
   });
+  it('garde-fous : « date de la contre-visite » sur un contrôle périodique n’est pas la date du contrôle ; un « 8. » daté après le certificat n’est pas le champ B', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const pv = extraire('pv_ct', ['PROCES-VERBAL DE CONTROLE TECHNIQUE\nImmatriculation GH-482-KT\nContrôle effectué le 12/03/2026\nRésultat : S DEFAVORABLE\nDate de la contre-visite : 11/05/2026\n'], '2026-11-12');
+    expect(pv.find((x) => x.predicat === 'ct.date')?.valeur).not.toMatchObject({ date: '2026-05-11' });
+    const carte = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nA GH-482-KT\nD.1 PEUGEOT\nD.3 308\nP.1 1598  8. 12/01/2027\nI 03/02/2021\n"], '2026-11-12');
+    expect(carte.find((x) => x.predicat === 'vehicule.date_premiere_immatriculation')).toBeUndefined();
+  });
+
   it('PV de contre-visite : sa date est celle de la contre-visite, jamais celle du contrôle périodique rappelé', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const faits = extraire('pv_ct', ["PROCES VERBAL DE CONTRE-VISITE\nContrôle technique périodique du 12/03/2026\nDate de la contre-visite : 20/04/2026\nGH-482-KT   91 650 km\nRésultat : DEFAVORABLE POUR DEFAILLANCES MAJEURES\nNouvelle contre-visite avant le 20/06/2026\n"], '2026-11-12');
