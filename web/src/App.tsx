@@ -91,9 +91,19 @@ function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
 }
 
 /** Saisie en langage naturel, avec dictée si le navigateur la propose. */
+const CLE_BROUILLON = 'cockpit-brouillon-note';
+const lireBrouillon = () => { try { return localStorage.getItem(CLE_BROUILLON) ?? ''; } catch { return ''; } };
+const ecrireBrouillon = (t: string) => { try { if (t) localStorage.setItem(CLE_BROUILLON, t); else localStorage.removeItem(CLE_BROUILLON); } catch { /* stockage indisponible : le brouillon ne vaut que pour l'écran ouvert */ } };
+
 function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string; initial?: string }) {
   const { notifier, rafraichir } = useApp();
-  const [texte, setTexte] = useState(initial);
+  // Brouillon gardé sur l'appareil : une note commencée survit à un passage par une autre appli, même si le téléphone recharge la page.
+  const [texte, setTexteBrut] = useState(() => initial || lireBrouillon());
+  const courant = useRef(texte);
+  const setTexte = (v: string | ((t: string) => string)) => { const n = typeof v === 'function' ? v(courant.current) : v; courant.current = n; ecrireBrouillon(n); setTexteBrut(n); };
+  // Un double toucher sur « Noter » n'enregistre qu'une fois.
+  const envoi = useRef(false);
+  const [enCours, setEnCours] = useState(false);
   const [ecoute, setEcoute] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -113,6 +123,9 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
       notifier({ type: 'attention', titre: 'Écrivez d’abord ce que vous voulez noter', texte: 'Par exemple « plein 42 L 76,50 € à 88 500 km », « 91 200 km » ou « bruit à l’avant en freinant ». L’application le range au bon endroit.' });
       return;
     }
+    if (envoi.current) return;
+    envoi.current = true;
+    setEnCours(true);
     try {
       const r = await api.noter(texte, vehiculeId);
       notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Noté' : 'En attente', texte: r.explication, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
@@ -121,6 +134,9 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
       apres?.();
     } catch (e) {
       notifier({ type: 'danger', titre: 'Non enregistré', texte: (e as Error).message });
+    } finally {
+      envoi.current = false;
+      setEnCours(false);
     }
   };
   const dicter = () => {
@@ -136,7 +152,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
     <form className={`saisie-rapide ${className}`} onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
       <input ref={champ} className="champ" data-focus-initial={autoFocus ? '' : undefined} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Une remarque, des km, un plein…" title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" autoFocus={autoFocus} />
       {Reco && <button type="button" className={`bouton ${ecoute ? 'primaire' : ''}`} onClick={dicter} title="Dicter (utilise la reconnaissance vocale du navigateur)"><Mic size={15} /></button>}
-      <button type="submit" className="bouton"><Send size={15} /> Noter</button>
+      <button type="submit" className="bouton" aria-disabled={enCours || undefined}><Send size={15} /> Noter</button>
     </form>
   );
 }

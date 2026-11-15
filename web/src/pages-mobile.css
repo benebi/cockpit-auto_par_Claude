@@ -228,3 +228,6 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 /* Fin de scan : la phrase à confirmer est le titre, lisible d'un coup d'œil, jamais coupée. */
 .bilan-phrase { font-size: 20px; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; margin: 0; }
 .bilan-type { text-transform: none; }
+
+/* Doigts : un bouton réduit à une icône garde 44 px de large. */
+@media (pointer: coarse), (max-width: 720px) { .bouton.petit:not(:has(> :not(svg))) { min-width: 44px; justify-content: center; } }
