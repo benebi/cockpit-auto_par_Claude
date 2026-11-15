@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte, selecteurOuChoix } from './outils.js';
 import type { Page } from '@playwright/test';
 
@@ -195,6 +196,47 @@ test.describe('Photos réelles de documents (lecture optique dans le navigateur)
     await d.getByRole('button', { name: 'Créer mon véhicule' }).click();
     await expect(d.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
     await expect(d).toContainText('AB-123-CD');
+  });
+});
+
+test.describe('Facture incomplète : la seule information manquante se complète sur place', () => {
+  const FACTURE = 'Garage du Centre (exemple fictif)\nFACTURE n° 2026-0031 du 20/03/2026\nImmatriculation : GH-482-KT\n';
+  async function voitureEtFacture(page: Page, info: { workerIndex: number }, lignes: string) {
+    // Dossier temporaire au nom simple : le sélecteur de fichiers n'aime pas les accents du dossier de résultats.
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const fichier = path.join(mkdtempSync(path.join(tmpdir(), 'cockpit-facture-')), `facture-${info.workerIndex}.txt`);
+    writeFileSync(fichier, FACTURE + lignes);
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), fichier);
+    await expect(dialogue(page).getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
+  }
+
+  test('vidange sans kilométrage : on le dit, et un champ permet de l’ajouter', async ({ page }, info) => {
+    await voitureEtFacture(page, info, 'Vidange huile moteur et filtre à huile          89,90 €\nTotal TTC : 89,90 €\n');
+    await expect(dialogue(page)).toContainText('Kilométrage non lu sur la facture');
+    await dialogue(page).getByLabel(/Kilométrage non lu/).fill('88 120');
+    await dialogue(page).getByRole('button', { name: 'Ajouter' }).click();
+    await expect(dialogue(page).getByRole('status')).toContainText('88 120 km le 20/03/2026');
+    await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
+    await expect(page.locator('.carte-voiture')).toContainText('88 120');
+  });
+
+  test('opération non lue : « Qu’est-ce qui a été fait ? », un toucher règle le rappel', async ({ page }, info) => {
+    await voitureEtFacture(page, info, 'Kilométrage : 90 300 km\nForfait atelier                                 120,00 €\nTotal TTC : 120,00 €\n');
+    await dialogue(page).getByRole('group', { name: 'Qu’est-ce qui a été fait ?' }).getByRole('button', { name: 'Vidange' }).click();
+    await expect(dialogue(page).getByRole('status')).toContainText('Vidange : c’est noté au 20/03/2026');
+    await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/mars 2027/);
+  });
+
+  test('facture complète : aucune question en plus', async ({ page }, info) => {
+    await voitureEtFacture(page, info, 'Kilométrage : 88 120 km\nVidange huile moteur et filtre à huile          89,90 €\nTotal TTC : 89,90 €\n');
+    await expect(dialogue(page).locator('.complement-facture')).toHaveCount(0);
   });
 });
 

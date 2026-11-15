@@ -81,3 +81,6 @@
   :root:not([data-theme='light']) .carte-voiture { color: #fff; background: linear-gradient(135deg, #2b52c8, #162a6e); box-shadow: 0 10px 26px rgb(0 0 0 / .45); }
 }
 :root[data-theme='dark'] .carte-voiture { color: #fff; background: linear-gradient(135deg, #2b52c8, #162a6e); box-shadow: 0 10px 26px rgb(0 0 0 / .45); }
+
+/* Fin de scan d'une facture : la seule information manquante se complète sur place. */
+.complement-facture { width: 100%; padding: 12px; border: 1px dashed var(--bord-fort); border-radius: 12px; text-align: center; }

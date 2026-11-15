@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Camera, CheckCircle2, ChevronRight, Copy, FileQuestion, XCircle } from 'lucide-react';
 import { api, type AssertionVue, type ResultatImport } from '../api';
 import { useApp } from '../contexte';
@@ -63,8 +63,11 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
   // Un seul document rangé : ce qui a été lu tient en une phrase à confirmer d'un geste.
   const idSeul = seul?.etat === 'range' ? seul.r!.documentId : null;
   const [lus, setLus] = useState<AssertionVue[] | null>(null);
+  const idLu = useRef<string | null>(null);
   useEffect(() => {
-    setLus(null);
+    // Même document relu après un complément (kilométrage ajouté) : l'écran ne se vide pas le temps de la relecture.
+    if (idLu.current !== idSeul) setLus(null);
+    idLu.current = idSeul;
     if (idSeul) api.document(idSeul).then((d) => setLus(d.assertions.filter((a) => a.active))).catch(() => setLus([]));
   }, [idSeul, version]);
   // Photo trop floue pour être lue : on le dit, et on propose de la reprendre plutôt que de laisser un document vide.
@@ -153,6 +156,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
         </ul>
       )}
 
+      {phrase && seul?.r?.type === 'facture' && seul.r.vehiculeId && lus && <ComplementFacture key={seul.r.documentId} vehiculeId={seul.r.vehiculeId} lus={lus} />}
       <div className="suite-doc-actions">
         <button type="button" className="bouton primaire grand" onClick={fermer} data-focus-initial>{phrase ? 'Oui, c’est ça' : 'Terminé'}</button>
         {phrase && <button type="button" className="bouton grand" onClick={() => ouvrirDocument(idSeul!)}>Corriger</button>}
@@ -163,6 +167,59 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
         {seul?.r && !seul.r.doublon && seul.etat !== 'retire' && <button type="button" className="lien petit second" onClick={() => void retirer([seul.r!.documentId])}>Mauvais document ? Retirer</button>}
         {!seul && importes.length > 1 && <button type="button" className="lien petit second" onClick={() => void retirer(importes)}>Retirer tout cet import</button>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Ce que la facture ne dit pas et qui change le rappel : le kilométrage du jour, ou ce qui a été fait.
+ * Une seule question, facultative, sur place ; rien n'est deviné à la place de l'utilisateur.
+ */
+function ComplementFacture({ vehiculeId, lus }: { vehiculeId: string; lus: AssertionVue[] }) {
+  const { rafraichir } = useApp();
+  const date = lus.find((a) => a.predicat === 'document.date')?.dateEffet ?? null;
+  const aKm = lus.some((a) => a.predicat === 'odometre.releve');
+  const aOperation = lus.some((a) => a.predicat === 'operation.realisee');
+  const kmLu = (lus.find((a) => a.predicat === 'odometre.releve')?.valeur ?? '').replace(/\D/g, '');
+  const [km, setKm] = useState('');
+  const [fait, setFait] = useState('');
+  const [erreur, setErreur] = useState('');
+  const [enCours, setEnCours] = useState(false);
+  const agir = async (action: () => Promise<unknown>, message: string) => {
+    setEnCours(true);
+    setErreur('');
+    try { await action(); setFait(message); rafraichir(); } catch (e) { setErreur((e as Error).message); } finally { setEnCours(false); }
+  };
+  if (fait) return <p className="petit second" role="status" style={{ margin: 0 }}>{fait}</p>;
+  if (!date || (aKm && aOperation)) return null;
+  const jour = date.split('-').reverse().join('/');
+  return (
+    <div className="complement-facture">
+      {!aOperation ? (
+        <div role="group" aria-label="Qu’est-ce qui a été fait ?">
+          <p className="petit second" style={{ margin: '0 0 8px' }}>Qu’est-ce qui a été fait ? Je ne l’ai pas lu sur la facture.</p>
+          <div className="puces-choix" style={{ justifyContent: 'center' }}>
+            {([['vidange', 'Vidange'], ['plaquettes', 'Plaquettes'], ['pneus', 'Pneus']] as const).map(([type, nom]) => (
+              <button key={type} type="button" className="puce-choix" disabled={enCours} onClick={() => void agir(() => api.entretienFait(vehiculeId, { type, date, km: kmLu, ou: 'tous' }), `${nom} : c’est noté au ${jour}.`)}>{nom}</button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); if (km) void agir(async () => {
+          const r = await api.noter(`${km} km le ${jour}`, vehiculeId);
+          if (r.etat !== 'applique' || !r.nbAppliques) {
+            if (r.lotId) await api.annulerLot(r.lotId).catch(() => undefined);
+            throw new Error(r.explication.replace(/^Mis en attente : /, '') || 'Kilométrage à vérifier.');
+          }
+        }, `Compteur noté : ${Number(km).toLocaleString('fr-FR')} km le ${jour}.`); }}>
+          <label className="petit second" htmlFor="km-facture" style={{ display: 'block', marginBottom: 6 }}>Kilométrage non lu sur la facture. L’ajouter rend le rappel plus juste.</label>
+          <div className="ligne" style={{ gap: 8, justifyContent: 'center' }}>
+            <input id="km-facture" className="champ" style={{ maxWidth: 160 }} inputMode="numeric" placeholder="Ex. 88 120" value={km} onChange={(e) => setKm(e.target.value.replace(/\D/g, '').slice(0, 7))} />
+            <button type="submit" className="bouton" disabled={enCours || !km}>Ajouter</button>
+          </div>
+        </form>
+      )}
+      {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
     </div>
   );
 }
