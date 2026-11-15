@@ -336,7 +336,8 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     faits.push(fait(predicatCout, { type: 'montant', centimes, devise: 'EUR' }, preuve, 0.7, dateDoc));
   } else {
     // Facture écrite à la main : « Total   175 € », seul sur sa ligne, sans « TTC » ni centimes.
-    const simple = chercher(pages, /(?:^|\n)[ \t]*total[ \t]*[:.]?[ \t]*(\d{1,5}(?:[.,]\d{2})?)[ \t]*(?:€|euros?\b)/i);
+    // Rien d'autre après le montant : « Total 175 € HT » ou « Total 30 € de remise » ne sont pas un total à payer.
+    const simple = chercher(pages, /(?:^|\n)[ \t]*total[ \t]*[:.]?[ \t]*(\d{1,5}(?:[.,]\d{2})?)[ \t]*(?:€|euros?\b)[ \t]*(?:t\.?t\.?c\.?)?[ \t]*(?=\n|$)/i);
     const c = lireMontant(simple?.groupes[0]);
     if (simple && c !== null && c > 0) faits.push(fait(predicatCout, { type: 'montant', centimes: c, devise: 'EUR' }, simple, 0.7, dateDoc));
   }

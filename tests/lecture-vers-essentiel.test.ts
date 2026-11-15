@@ -222,6 +222,11 @@ describe('du document lu aux rappels de l’essentiel', () => {
     // « Total HT 175 € » seul n'est pas un total à payer.
     const ht = extraire('facture', ['GARAGE MARTIN\nFacture n° 17 du 03/10/2026\nvidange 95 €\nTotal HT 175 €\n'], '2026-11-12');
     expect(ht.find((x) => x.predicat === 'cout.facture')).toBeUndefined();
+    // Un mot après le montant change son sens : on s'abstient.
+    for (const ligne of ['Total 175 € HT', 'Total 175 euros hors taxes', 'Total 30 € de remise']) {
+      const f = extraire('facture', [`GARAGE MARTIN\nFacture n° 17 du 03/10/2026\nvidange 95 €\n${ligne}\n`], '2026-11-12');
+      expect(f.find((x) => x.predicat === 'cout.facture'), ligne).toBeUndefined();
+    }
   });
 
   it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
