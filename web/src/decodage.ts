@@ -63,7 +63,10 @@ export async function decoderPhoto(fichier: Blob, coteMax: number): Promise<Imag
     const taille = tailleJpeg(new Uint8Array(await fichier.slice(0, 262144).arrayBuffer()));
     const cible = taille && tailleReduite(taille, coteMax);
     if (cible) {
-      const img = await createImageBitmap(fichier, { imageOrientation: 'from-image', resizeWidth: cible.largeur, resizeHeight: cible.hauteur, resizeQuality: 'high' });
+      // Une seule dimension demandée : le navigateur garde les proportions. S'il réduit avant de remettre la photo à l'endroit
+      // (photo couchée), le résultat n'a pas la taille attendue et on décode en entier, au lieu d'obtenir une photo étirée
+      // aux bonnes dimensions que rien ne permettrait de repérer.
+      const img = await createImageBitmap(fichier, { imageOrientation: 'from-image', resizeWidth: cible.largeur, resizeQuality: 'high' });
       if (Math.abs(img.width - cible.largeur) <= 1 && Math.abs(img.height - cible.hauteur) <= 1) return img;
       img.close();
     }
