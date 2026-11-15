@@ -426,6 +426,9 @@ function dateApresLibelle(pages: string[], libelle: RegExp, saufSi?: RegExp): Tr
   return null;
 }
 
+/** Procès-verbal qui n'est pas celui d'un contrôle périodique : visite volontaire, contrôle complémentaire pollution (annoncé dans le titre ou la nature). */
+const HORS_PERIODIQUE = /(?:visite|contr[ôo]le)\s+(?:technique\s+)?volontaire|proc[èe]s[- ]verbal\s+de\s+contr[ôo]le\s+(?:technique\s+)?compl[ée]mentaire|nature\s+du\s+contr[ôo]le\s*:[^\n]*compl[ée]mentaire|(?:^|\n)[ \t]*contr[ôo]le\s+(?:technique\s+)?compl[ée]mentaire/i;
+
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
@@ -533,7 +536,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (limite && dateLimite && (!dateCt || (jours(dateCt, dateLimite) > 0 && jours(dateCt, dateLimite) <= 100))) {
     faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, 0.9, dateCt));
   }
-  const validite = dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|limite\s+de\s+validit[ée]|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
+  const validite = dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|limite\s+de\s+validit[ée]|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
   const dateValidite = lireDate(validite?.groupes[0]);
   // Validité : entre six mois et cinq ans après le contrôle (un an pour un utilitaire, deux pour une voiture, cinq pour une collection).
   if (validite && dateValidite && (!dateCt || (jours(dateCt, dateValidite) > 150 && jours(dateCt, dateValidite) <= 5 * 366))) {
@@ -545,10 +548,16 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   const resultatEffectif = resultatRetenu?.type === 'texte' ? resultatRetenu.texte : null;
   if (dateCt && resultatEffectif && !faits.some((f) => f.predicat === 'ct.date_validite' || f.predicat === 'ct.date_limite_contre_visite')) {
     const favorable = resultatEffectif === 'favorable';
-    const candidates = toutesDates(pages).filter(({ date }) => { const j = jours(dateCt, date); return favorable ? j > 150 && j <= 5 * 366 : j > 0 && j <= 100; });
+    // La date du prochain contrôle complémentaire pollution (utilitaires) n'est pas l'échéance du contrôle périodique.
+    const candidates = toutesDates(pages).filter(({ date, t }) => { const j = jours(dateCt, date); return !/compl[ée]mentaire/i.test(contexte(pages, t).ligne) && (favorable ? j > 150 && j <= 5 * 366 : j > 0 && j <= 100); });
     if (candidates.length && new Set(candidates.map((c) => c.date)).size === 1) {
       faits.push(fait(favorable ? 'ct.date_validite' : 'ct.date_limite_contre_visite', { type: 'date', date: candidates[0]!.date }, candidates[0]!.t, 0.8, dateCt));
     }
+  }
+  // Visite volontaire ou contrôle complémentaire pollution : ni l'une ni l'autre ne repousse l'échéance du contrôle
+  // périodique. On garde la voiture, le compteur et l'échéance si elle est imprimée ; jamais « contrôle favorable ce jour ».
+  if (HORS_PERIODIQUE.test(pages.join('\n'))) {
+    return faits.filter((f) => !f.predicat.startsWith('ct.') || (f.predicat === 'ct.date_validite' && f.confiance >= 0.9));
   }
   return faits;
 }

@@ -236,6 +236,20 @@ describe('du document lu aux rappels de l’essentiel', () => {
     }
   });
 
+  it('visite technique volontaire ou contrôle complémentaire pollution : l’échéance du contrôle n’est pas repoussée de deux ans', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const pv = (nature: string, fin = '') => extraire('pv_ct', [`PROCES-VERBAL DE CONTROLE TECHNIQUE\n${nature}\nDate du contrôle : 12/03/2026\nImmatriculation GH-482-KT  Km 91 450\nRésultat : FAVORABLE\n${fin}`], '2026-11-12');
+    const ct = (faits: ReturnType<typeof extraire>) => faits.filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
+    expect(ct(pv('Nature du contrôle : VISITE TECHNIQUE VOLONTAIRE'))).toEqual([]);
+    expect(ct(pv('Contrôle complémentaire pollution'))).toEqual([]);
+    // L'échéance imprimée, elle, reste lue ; le compteur aussi.
+    const complementaire = pv('Contrôle complémentaire pollution', 'Prochain contrôle technique périodique avant le 11/03/2027\n');
+    expect(ct(complementaire)).toEqual(['ct.date_validite']);
+    expect(complementaire.find((x) => x.predicat === 'odometre.releve')).toMatchObject({ valeur: { nombre: 91450 } });
+    // Le contrôle périodique n'est pas touché, même s'il annonce le prochain contrôle complémentaire.
+    expect(ct(pv('Nature du contrôle : VISITE TECHNIQUE PERIODIQUE', 'Prochain contrôle complémentaire pollution avant le 11/03/2027\n'))).toEqual(['ct.date', 'ct.resultat']);
+  });
+
   it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
