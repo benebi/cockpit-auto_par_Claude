@@ -1,0 +1,72 @@
+import type { Page } from '@playwright/test';
+import { test, expect, entrerDemo, ouvrir, zonesSysteme, chevauchements, TELEPHONES } from './outils.js';
+
+/**
+ * Appli affichée bord à bord (installée sur l'écran d'accueil, ou emballée pour les stores) : rien ne doit se lire
+ * ni se toucher sous l'heure, l'encoche ou la barre de gestes du téléphone, ni à l'arrivée sur un écran, ni après
+ * avoir fait défiler, ni dans le menu, une feuille ou la fiche d'un document.
+ * Retour de Ben du 15/11/2026 : « la barre du haut est gênée par l'heure, l'icône du wifi ». Les navigateurs de test
+ * ne dessinent pas ces zones : ce test les simule (Chromium seulement).
+ */
+const PAGES = ['cockpit', 'garage', 'agenda', 'historique', 'journal', 'personnaliser', 'validation'];
+
+async function allerA(page: Page, cle: string) {
+  await page.goto(`/#/${cle}`);
+  await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });
+  await page.waitForTimeout(400);
+}
+
+for (const profil of Object.keys(TELEPHONES) as (keyof typeof TELEPHONES)[]) {
+  test.describe(`téléphone ${profil} bord à bord`, () => {
+    test.beforeEach(async ({ page }) => {
+      test.skip(!(await zonesSysteme(page, profil)), 'marges du système non simulables dans ce navigateur');
+    });
+
+    test(`${profil} : accueil et pages, en haut de page puis après défilement`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await ouvrir(page);
+      expect.soft(await chevauchements(page, profil), 'accueil').toEqual([]);
+      await entrerDemo(page);
+      for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
+      for (const cle of PAGES) {
+        await allerA(page, cle);
+        expect.soft(await chevauchements(page, profil), `${cle}, haut de page`).toEqual([]);
+        await page.evaluate(() => window.scrollBy(0, 260));
+        await page.waitForTimeout(150);
+        expect.soft(await chevauchements(page, profil), `${cle}, après défilement`).toEqual([]);
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await page.waitForTimeout(150);
+        expect.soft(await chevauchements(page, profil), `${cle}, bas de page`).toEqual([]);
+      }
+    });
+
+    test(`${profil} : menu, feuilles et fiche d’un document`, async ({ page }) => {
+      await entrerDemo(page);
+      for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
+      const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
+      await barre.getByRole('button', { name: /^Menu/ }).click();
+      await expect(page.locator('.barre-laterale.ouverte')).toBeVisible();
+      expect.soft(await chevauchements(page, profil), 'menu').toEqual([]);
+      await page.keyboard.press('Escape');
+      await allerA(page, 'cockpit');
+      await barre.getByRole('button', { name: 'Ajouter' }).click();
+      await expect(page.getByRole('dialog', { name: 'Ajouter' })).toBeVisible();
+      await page.waitForTimeout(350);
+      expect.soft(await chevauchements(page, profil), 'feuille Ajouter').toEqual([]);
+      await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+      await page.waitForTimeout(350);
+      expect.soft(await chevauchements(page, profil), 'feuille Note').toEqual([]);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /^Rechercher/ }).click();
+      await page.waitForTimeout(350);
+      expect.soft(await chevauchements(page, profil), 'recherche').toEqual([]);
+      await page.keyboard.press('Escape');
+      await allerA(page, 'historique');
+      await page.locator('main details.evenement summary').first().click();
+      await page.locator('main details.evenement[open] button').first().click();
+      await expect(page.getByRole('dialog').first()).toBeVisible();
+      await page.waitForTimeout(350);
+      expect.soft(await chevauchements(page, profil), 'fiche d’un document').toEqual([]);
+    });
+  });
+}
