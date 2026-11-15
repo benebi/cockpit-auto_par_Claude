@@ -20,17 +20,22 @@ const ETATS: Record<LigneEssentiel['statut'], string> = { ok: 'Rien à prévoir'
 const jourLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const kmFr = (n: number) => n.toLocaleString('fr-FR');
 
-type Echeances = { libelle: string; date: string }[];
+type Echeances = { libelle: string; date: string; joursRestants: number }[];
 /** Ce que le fichier de calendrier contient vraiment pour les lignes de l’essentiel : seules les échéances datées y sont. */
-function dansLeCalendrier(echeances: Echeances): { cle: 'vidange' | 'ct'; nom: string }[] {
-  const ct = echeances.some((e) => /contrôle technique|contre-visite/i.test(e.libelle));
-  const vidange = echeances.some((e) => /^vidange/i.test(e.libelle));
-  return [...(ct ? [{ cle: 'ct' as const, nom: 'contrôle technique' }] : []), ...(vidange ? [{ cle: 'vidange' as const, nom: 'vidange' }] : [])];
+function dansLeCalendrier(echeances: Echeances): { cle: 'vidange' | 'ct' | 'plaquettes' | 'pneus'; nom: string }[] {
+  // Une date passée n’a plus rien à faire dans un calendrier de rappels.
+  const a = (re: RegExp) => echeances.some((e) => e.joursRestants >= 0 && re.test(e.libelle));
+  return [
+    ...(a(/contrôle technique|contre-visite/i) ? [{ cle: 'ct' as const, nom: 'contrôle technique' }] : []),
+    ...(a(/^vidange/i) ? [{ cle: 'vidange' as const, nom: 'vidange' }] : []),
+    ...(a(/contrôler les plaquettes/i) ? [{ cle: 'plaquettes' as const, nom: 'plaquettes' }] : []),
+    ...(a(/contrôler les pneus/i) ? [{ cle: 'pneus' as const, nom: 'pneus' }] : []),
+  ];
 }
 /** Le téléchargement est silencieux : on dit ce qui vient de se passer, ce que le fichier contient et quoi en faire. */
 function direRappels(echeances: Echeances, notifier: ReturnType<typeof useApp>['notifier']) {
   const noms = dansLeCalendrier(echeances).map((x) => x.nom);
-  notifier({ type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Il est dans vos téléchargements : ouvrez-le pour ajouter ${noms.join(' et ')} à votre calendrier, qui vous alertera avant chaque date.` });
+  notifier({ type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Dans vos téléchargements. Ouvrez-le pour ajouter ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} à votre calendrier.` });
 }
 
 export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances }) {
@@ -113,7 +118,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const question = ligne.cle !== 'ct';
   const [ou, setOu] = useState<'avant' | 'arriere' | 'tous'>(ligne.cle === 'plaquettes' ? 'avant' : 'tous');
   // Contrôle technique sans date connue : une seule question, la date limite écrite sur le timbre de la carte grise.
-  const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && (ligne.statut === 'inconnu' || ligne.quand === 'Date à vérifier') ? 'limite' : 'passe');
+  const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && !/Dernier contrôle/.test(ligne.detail) ? 'limite' : 'passe');
   const limite = ligne.cle === 'ct' && ctMode === 'limite';
   const [dateSaisie, setDate] = useState('');
   const date = dateSaisie;
@@ -128,21 +133,29 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const [kmAutre, setKmAutre] = useState('');
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
+  const [passeConfirmee, setPasseConfirmee] = useState('');
   const feminin = ligne.cle === 'plaquettes';
 
   const changerDate = (d: string) => {
     setDate(d);
+    setErreur('');
     if (!kmTouche) setKm(d === aujourdhui ? propose : '');
   };
 
   const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string }) => {
     e?.preventDefault();
     const date = vite?.date ?? dateSaisie;
+    // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
+    if (limite && date && date < aujourdhui && passeConfirmee !== date) {
+      setPasseConfirmee(date);
+      setErreur('Cette date est déjà passée. Si c’est le jour du contrôle, choisissez « Fait le ». Sinon, touchez encore « Enregistrer ».');
+      return;
+    }
     setEnCours(true);
     setErreur('');
     try {
       const type = limite ? 'ct-validite' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
-      const r = await api.entretienFait(vehiculeId, { type, date, km: ligne.cle === 'ct' || (vite && !kmTouche) ? '' : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
+      const r = await api.entretienFait(vehiculeId, { type, date, km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
@@ -222,6 +235,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             {QUAND.map(([mois, libelle]) => (
               <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ ') }) : changerDate(ilYA(mois)))} disabled={enCours}>{libelle}</button>
             ))}
+            {ligne.statut === 'inconnu' && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>}
           </div>
         )}
         <div className="essentiel-champs">
@@ -242,7 +256,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'Enregistrer'}
         </button>
-        {ligne.statut === 'inconnu' && mode === 'fait' && (
+        {ligne.statut === 'inconnu' && ligne.cle === 'ct' && (
           <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>
         )}
         {suivante && (
@@ -252,7 +266,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
 
       {ligne.cle === 'vidange' && ligne.repere && (
         <details className="repli essentiel-rappel">
-          <summary><span>Rappel : tous les {[ligne.repere.km ? `${kmFr(ligne.repere.km)} km` : '', ligne.repere.mois ? (ligne.repere.mois % 12 === 0 ? `${ligne.repere.mois / 12} an${ligne.repere.mois > 12 ? 's' : ''}` : `${ligne.repere.mois} mois`) : ''].filter(Boolean).join(' ou ')}<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{ligne.repere.personnel ? 'Votre réglage. Touchez pour le changer.' : 'Valeur courante. Touchez pour la changer.'}</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
+          <summary><span>Rappel : tous les {[ligne.repere.km ? `${kmFr(ligne.repere.km)} km` : '', ligne.repere.mois ? (ligne.repere.mois % 12 === 0 ? `${ligne.repere.mois / 12} an${ligne.repere.mois > 12 ? 's' : ''}` : `${ligne.repere.mois} mois`) : ''].filter(Boolean).join(' ou ')}<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{ligne.repere.personnel ? 'Votre réglage. Touchez pour le changer.' : 'Touchez pour changer ce rappel.'}</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
           <div className="feuille-formulaire" style={{ marginTop: 10 }}>
             <Segments nom="Tous les combien de kilomètres" valeur={String(ligne.repere.km ?? '')} changer={(v) => void reglerRappel(ligne.repere!.mois, Number(v))} choix={KM_VIDANGE.map((k) => [String(k), `${kmFr(k)} km`])} />
             <Segments nom="Ou tous les combien de temps" valeur={String(ligne.repere.mois ?? '')} changer={(v) => void reglerRappel(Number(v), ligne.repere!.km)} choix={MOIS_VIDANGE.map((m) => [String(m), m === 12 ? 'ou 1 an' : 'ou 2 ans'])} />

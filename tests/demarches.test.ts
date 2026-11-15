@@ -65,7 +65,7 @@ describe('agenda', () => {
     expect(ics).toContain('TRIGGER:-P13DT15H');
     // Aucune ligne ne dépasse 75 octets (les longues sont repliées) ; dépliée, le titre dit quoi faire et avant quand.
     expect(ics.split('\r\n').every((l) => Buffer.byteLength(l, 'utf8') <= 75)).toBe(true);
-    expect(ics.replace(/\r\n /g, '')).toMatch(/SUMMARY:[^\r\n]+ · (avant le|jusqu’au|le) 27 novembre 2026\r\n/);
+    expect(ics.replace(/\r\n /g, '')).toMatch(/SUMMARY:[^\r\n]+ · (avant le|au plus tard le|jusqu’au|le) 27 novembre 2026\r\n/);
     expect(ics).not.toContain('VF3LBYHZ8KS512345');
   });
 });

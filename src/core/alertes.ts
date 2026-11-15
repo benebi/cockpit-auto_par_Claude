@@ -35,6 +35,8 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
   const quand = /\(à partir du /i.test(e.libelle) ? ''
     : /^validité/i.test(e.libelle) ? ` · jusqu’au ${jourLong(e.date)}`
     : /^(fin |note)/i.test(e.libelle) ? ` · le ${jourLong(e.date)}`
+    : /^faire contrôler/i.test(e.libelle) ? ` · vers le ${jourLong(e.date)}`
+    : /contrôle technique|contre-visite/i.test(e.libelle) ? ` · au plus tard le ${jourLong(e.date)}`
     : ` · avant le ${jourLong(e.date)}`;
   return `${e.libelle} · ${voiture}${quand}`;
 }

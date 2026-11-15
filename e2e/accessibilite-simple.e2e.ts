@@ -196,7 +196,7 @@ for (const schema of ['light', 'dark'] as const) {
     // Ce que lit un lecteur d'écran sur chaque ligne : le sujet, l'échéance, puis le délai ou l'état.
     await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange En \S+ \d{4} dans 6 mois$/);
     await expect(ligne('Contrôle technique')).toHaveAccessibleName(/^Contrôle technique .+ dans \d+ jours$/);
-    await expect(ligne('Plaquettes')).toHaveAccessibleName(/^Plaquettes de frein À changer bientôt À prévoir$/);
+    await expect(ligne('Plaquettes')).toHaveAccessibleName(/^Plaquettes de frein À changer À prévoir$/);
     await ligne('Vidange').click();
     await vidange.locator('.essentiel-rappel summary').click();
     await controle('vidange, réglage du rappel ouvert');

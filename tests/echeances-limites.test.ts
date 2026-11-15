@@ -83,7 +83,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     // À 3 mm pile, le repère est atteint : c’est « à changer », comme le disent les guides d’entretien.
     const pile = voiture();
     pile.fait({ type: 'plaquettes-mesure', ou: 'avant', mm: '3' });
-    expect(pile.ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    expect(pile.ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer' });
     expect(pile.ligne('plaquettes').detail).toContain('Repère : à changer à 3 mm ou moins.');
     const quatre = voiture();
     quatre.fait({ type: 'plaquettes-mesure', ou: 'avant', mm: '4' });
@@ -118,12 +118,12 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     v.fait({ type: 'ct-validite', date: '2027-01-01' });
     const ct = v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01');
     expect(ct.map((a) => [a.date, a.joursAvant])).toEqual([['2026-12-04', 28], ['2026-12-18', 14]]);
-    expect(ct[0]!.titre).toBe('Prochain contrôle technique · RENAULT CLIO · avant le 1er janvier 2027');
+    expect(ct[0]!.titre).toBe('Prochain contrôle technique · RENAULT CLIO · au plus tard le 1er janvier 2027');
     expect(ct[0]!.texte).toBe('Prochain contrôle technique : dans 4 semaines');
     expect(new Set(v.app.alertes(v.id).map((a) => a.id)).size).toBe(v.app.alertes(v.id).length);
     // Le calendrier porte les mêmes alertes et le même titre ; elles sonnent à 9 h, et les lignes longues sont repliées.
     const deplie = (ics: string) => ics.replace(/\r\n /g, '');
-    expect(deplie(v.app.agenda(v.id))).toContain('SUMMARY:Prochain contrôle technique · RENAULT CLIO · avant le 1er janvier 2027');
+    expect(deplie(v.app.agenda(v.id))).toContain('SUMMARY:Prochain contrôle technique · RENAULT CLIO · au plus tard le 1er janvier 2027');
     expect(v.app.agenda(v.id)).toMatch(/TRIGGER:-P27DT15H[\s\S]*TRIGGER:-P13DT15H/);
     expect(v.app.agenda(v.id).split('\r\n').every((l) => Buffer.byteLength(l, 'utf8') <= 75)).toBe(true);
     // Une alerte dont le jour est passé n’est plus à programmer.

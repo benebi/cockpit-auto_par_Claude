@@ -35,7 +35,7 @@ describe("l’essentiel de l’entretien", () => {
     expect(ligne('ct')).toMatchObject({ statut: 'ok' });
     expect(ligne('ct')!.quand).toMatch(/^Jusqu’au \d+ \S+ 2027$/);
     // Plaquettes arrière mesurées à 2,8 mm (repère 3 mm) ; pneu arrière gauche à 2,6 mm (repère 3 mm, minimum 1,6 mm).
-    expect(ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    expect(ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer' });
     expect(ligne('plaquettes')!.detail).toContain("2,8 mm à l’arrière");
     expect(ligne('pneus')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
     expect(ligne('pneus')!.detail).toContain("2,6 mm à l’arrière gauche");

@@ -123,7 +123,9 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const e = await essentielApres("FEU VERT\nTICKET FACTURE N° 004512\nLe 10/09/2026 à 16:42\nGH482KT  PEUGEOT 308  91200 KM\nFORFAIT VIDANGE CONFORT 5W30      79,90\nPLAQUETTES AV : 60% D'USURE\nPNEUS AV 5 MM  AR 3 MM\nTOTAL TTC                         79,90\n");
     expect(e('vidange').statut).toBe('ok');
     expect(e('plaquettes').statut).toBe('inconnu');
-    expect(e('pneus').detail).toMatch(/^3 mm au plus bas/);
+    // 3 mm : le repère d’adhérence est atteint, la ligne passe « à changer bientôt ».
+    expect(e('pneus')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    expect(e('pneus').detail).toMatch(/^3 mm à l’arrière/);
   });
 
   it('« Nous vous conseillons : remplacement des 2 pneus arrière sous 3 mois » : un conseil, pas un changement', async () => {
