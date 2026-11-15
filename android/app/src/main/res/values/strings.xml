@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cockpit auto</string>
+    <string name="title_activity_main">Cockpit auto</string>
+    <string name="package_name">fr.cockpitauto.app</string>
+    <string name="custom_url_scheme">fr.cockpitauto.app</string>
+</resources>

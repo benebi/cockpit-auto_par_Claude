@@ -23,10 +23,18 @@
     "dev:telephone": "vite --config web/vite.config.ts --mode telephone",
     "e2e": "npm run build:telephone && playwright test",
     "e2e:android": "npm run build:telephone && playwright test --project=android",
-    "e2e:iphone": "npm run build:telephone && playwright test --project=iphone"
+    "e2e:iphone": "npm run build:telephone && playwright test --project=iphone",
+    "store:preparer": "npm run build:telephone && cap sync",
+    "store:apk-essai": "npm run store:preparer && cd android && ./gradlew assembleDebug"
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/ios": "^8.6.2",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/share": "^8.0.3",
     "@tesseract.js-data/fra": "^1.0.0",
     "fflate": "^0.8.3",
     "jpeg-js": "^0.4.4",
@@ -37,6 +45,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
+    "@capacitor/cli": "^8.6.2",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.18.13",
     "@types/pngjs": "^6.0.5",

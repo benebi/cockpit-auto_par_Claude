@@ -1,0 +1,77 @@
+/**
+ * Pont vers le téléphone quand l'application est installée depuis un store (emballage Capacitor).
+ * Dans un navigateur, `estNatif()` est faux et rien d'ici n'est chargé : la version web ne change pas.
+ * Tout reste sur le téléphone : les notifications sont programmées localement, aucun serveur ne les envoie.
+ */
+import { planifier, type AlerteAPlanifier } from './plan';
+
+type CapacitorGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string };
+const capacitor = () => (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
+
+/** Vrai dans l'application installée (Android ou iPhone), faux dans un navigateur. */
+export const estNatif = () => capacitor()?.isNativePlatform?.() === true;
+
+// Le module natif est un objet « magique » (toute propriété y est un appel au téléphone, `then` compris) : il ne doit
+// jamais être la valeur d'une promesse. On rend donc le module JavaScript qui le contient.
+const module = () => import('@capacitor/local-notifications');
+
+export type PermissionNative = 'granted' | 'denied' | 'default';
+let permissionConnue: PermissionNative = 'default';
+/** Dernière autorisation connue, sans attendre (relue à l'ouverture et après chaque demande). */
+export const permissionNative = () => permissionConnue;
+const retenir = (etat: string): PermissionNative => (permissionConnue = etat === 'granted' ? 'granted' : etat === 'denied' ? 'denied' : 'default');
+
+export async function lirePermissionNative(): Promise<PermissionNative> {
+  return retenir((await (await module()).LocalNotifications.checkPermissions()).display);
+}
+
+/** Demande l'autorisation au système (Android 13 et plus, iPhone) : à n'appeler que sur un geste de l'utilisateur. */
+export async function demanderPermissionNative(): Promise<boolean> {
+  const n = (await module()).LocalNotifications;
+  const actuel = retenir((await n.checkPermissions()).display);
+  if (actuel === 'granted') return true;
+  return retenir((await n.requestPermissions()).display) === 'granted';
+}
+
+/** Redonne au téléphone la liste entière des alertes : annule celles qui n'ont plus lieu d'être, programme les autres. */
+export async function synchroniserNotifications(alertes: AlerteAPlanifier[], maintenant = new Date()): Promise<number> {
+  const n = (await module()).LocalNotifications;
+  const enAttente = (await n.getPending()).notifications.map((x) => x.id);
+  const plan = planifier(alertes, enAttente, maintenant);
+  if (plan.aAnnuler.length) await n.cancel({ notifications: plan.aAnnuler.map((id) => ({ id })) });
+  // Heure approximative (sans autorisation « alarme exacte ») : pour un rappel à quatre semaines, c'est suffisant.
+  if (plan.aProgrammer.length) await n.schedule({ notifications: plan.aProgrammer.map((x) => ({ id: x.id, title: x.title, body: x.body, schedule: { at: x.at, allowWhileIdle: true }, extra: x.extra })) });
+  return plan.aProgrammer.length;
+}
+
+export async function annulerNotifications(): Promise<void> {
+  const n = (await module()).LocalNotifications;
+  const enAttente = (await n.getPending()).notifications;
+  if (enAttente.length) await n.cancel({ notifications: enAttente.map((x) => ({ id: x.id })) });
+}
+
+let ecoute = false;
+/** Un toucher sur une notification ouvre l'application sur la voiture concernée. */
+export function ecouterNotifications() {
+  if (ecoute || !estNatif()) return;
+  ecoute = true;
+  void module().then((m) => m.LocalNotifications.addListener('localNotificationActionPerformed', () => { location.hash = '#/cockpit'; })).then(() => undefined).catch(() => undefined);
+}
+
+/**
+ * Remet un fichier (sauvegarde, export) par la feuille de partage du système : une vue web embarquée ne sait pas
+ * « télécharger ». Le fichier est écrit dans le dossier temporaire de l'application, puis proposé au partage.
+ */
+export async function remettreNatif(fichier: File): Promise<void> {
+  const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
+  const octets = new Uint8Array(await fichier.arrayBuffer());
+  let binaire = '';
+  for (let i = 0; i < octets.length; i += 0x8000) binaire += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+  const { uri } = await Filesystem.writeFile({ path: fichier.name, data: btoa(binaire), directory: Directory.Cache });
+  try {
+    await Share.share({ title: fichier.name, files: [uri] });
+  } catch (e) {
+    // Partage refermé sans rien choisir : ce n'est pas une erreur.
+    if (!/cancel/i.test((e as Error).message ?? '')) throw e;
+  }
+}
