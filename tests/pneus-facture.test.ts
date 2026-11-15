@@ -9,6 +9,8 @@ describe('pneus sur une facture', () => {
     '2 PNEUS 225/45 R17 94W',
     'Montage de 2 pneus',
     'Remplacement des pneus avant',
+    'Montage et équilibrage 2 pneus',
+    '2 pneus Michelin 205/55 R16 équilibrage compris',
   ])('« %s » : remplacement', (l) => expect(estRemplacementPneus(l)).toBe(true));
 
   it.each([
@@ -19,5 +21,7 @@ describe('pneus sur une facture', () => {
     'Pneu : usure à surveiller',
     'Écotaxe pneus',
     'Référence 205 pneus',
+    'Equilibrage 2 pneus',
+    'Équilibrage des 4 pneus',
   ])('« %s » : pas un remplacement', (l) => expect(estRemplacementPneus(l)).toBe(false));
 });

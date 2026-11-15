@@ -13,7 +13,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
   const { version } = useApp();
   const { profil } = useModules();
   // Mode simple : un papier qui manque n'est pas « la » chose à faire sur une voiture ; la ligne d'échéance suffit.
-  const discret = (v: VehiculeGarage) => profil === 'simple' && LOCAL && v.prioritaire?.gravite === 'donnees';
+  const discret = (v: VehiculeGarage) => profil === 'simple' && LOCAL && v.prioritaire?.gravite === 'donnees' && /^Ajouter /.test(v.prioritaire.titre);
   const [liste, setListe] = useState<VehiculeGarage[] | null>(null);
   const [ajout, setAjout] = useState(false);
   const [aSupprimer, setASupprimer] = useState<{ id: string; nom: string } | null>(null);

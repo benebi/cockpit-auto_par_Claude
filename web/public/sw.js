@@ -181,6 +181,11 @@ self.addEventListener('install', (e) => {
 // pour ne jamais basculer une page en cours sous un autre jeu de fichiers.
 self.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'cockpit-activer') self.skipWaiting();
+  // Combien de fenêtres utilisent l'application : une page seule peut prendre une nouvelle version sans gêner personne.
+  if (e.data && e.data.type === 'cockpit-fenetres' && e.ports[0]) {
+    const port = e.ports[0];
+    e.waitUntil(self.clients.matchAll({ type: 'window' }).then((f) => port.postMessage({ fenetres: f.length })));
+  }
   // La page, une fois affichée, demande le moteur de lecture ; elle reçoit « prêt » ou non en réponse.
   if (LOCAL && e.data && e.data.type === 'cockpit-moteur-lecture') {
     e.waitUntil(prechargerOcr().then((pret) => { if (e.ports[0]) e.ports[0].postMessage({ pret }); }));

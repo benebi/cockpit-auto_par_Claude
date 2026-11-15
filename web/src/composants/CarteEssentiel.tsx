@@ -123,7 +123,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer, suivante, rest
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l'affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
-        type: 'ok', titre: `${ligne.libelle} : c’est noté`,
+        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`,
         ...(suite ? { texte: `${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}` } : {}),
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
@@ -142,7 +142,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer, suivante, rest
     try {
       const r = await api.entretienFait(vehiculeId, { type: `${ligne.cle}-inconnu` });
       notifier({
-        type: 'ok', titre: `${ligne.libelle} : c’est noté`, texte: 'Aucune échéance inventée : un contrôle au prochain passage au garage suffira.',
+        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: 'Aucune échéance inventée : un contrôle au prochain passage au garage suffira.',
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
       apres();

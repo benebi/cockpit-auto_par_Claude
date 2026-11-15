@@ -680,6 +680,24 @@ export class ApplicationCommune {
     return { vehicule: this.cockpit.resumeVehicule(cibleId) };
   }
 
+  /** Kilométrage absent d'une facture, ajouté par l'utilisateur à la date de la facture. */
+  completerKilometrage(documentId: string, saisie: string) {
+    const km = lireKmSaisi(saisie);
+    if (km === null || km === false || km <= 0) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
+    const etat = this.cockpit.etat();
+    const lot = [...etat.lots.values()].find((l) => l.documentId === documentId && l.etat !== 'annule' && l.vehiculeId);
+    const date = lot && [...etat.assertions.values()].find((a) => a.lotId === lot.id && a.predicat === 'document.date' && a.statut !== 'retiree' && a.statut !== 'corrigee')?.dateEffet;
+    if (!lot?.vehiculeId || !date) throw new ErreurUtilisateur('Ce document n’a pas de date lue : ajoutez le kilométrage depuis « Corriger ».');
+    const aujourdhui = this.cockpit.aujourdhui();
+    if (date > aujourdhui) throw new ErreurUtilisateur('La date lue sur ce document est dans le futur : corrigez-la d’abord.');
+    for (const r of vueKilometrage(etat, lot.vehiculeId, aujourdhui).releves) {
+      if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
+        throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}.`);
+      }
+    }
+    return { assertionId: this.cockpit.completerKilometrage(documentId, km) };
+  }
+
   defaireReconnaissance(cibleId: string) {
     this.verifierVehicule(cibleId);
     return this.cockpit.defaireReconnaissance(cibleId);

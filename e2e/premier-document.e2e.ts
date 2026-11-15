@@ -224,6 +224,8 @@ test.describe('Facture incomplète : la seule information manquante se complète
     await expect(dialogue(page).getByRole('status')).toContainText('88 120 km le 20/03/2026');
     await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
     await expect(page.locator('.carte-voiture')).toContainText('88 120');
+    // Le kilométrage ajouté compte pour le rappel : la vidange s'annonce aussi en kilomètres.
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/103\s100 km/);
   });
 
   test('opération non lue : « Qu’est-ce qui a été fait ? », un toucher règle le rappel', async ({ page }, info) => {
@@ -231,7 +233,18 @@ test.describe('Facture incomplète : la seule information manquante se complète
     await dialogue(page).getByRole('group', { name: 'Qu’est-ce qui a été fait ?' }).getByRole('button', { name: 'Vidange' }).click();
     await expect(dialogue(page).getByRole('status')).toContainText('Vidange : c’est noté au 20/03/2026');
     await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
-    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/mars 2027/);
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).not.toContainText('À renseigner');
+  });
+
+  test('opération non lue : plaquettes demande lesquelles, et « Annuler » défait la réponse', async ({ page }, info) => {
+    await voitureEtFacture(page, info, 'Kilométrage : 90 300 km\nForfait atelier                                 120,00 €\nTotal TTC : 120,00 €\n');
+    await dialogue(page).getByRole('group', { name: 'Qu’est-ce qui a été fait ?' }).getByRole('button', { name: 'Plaquettes' }).click();
+    await dialogue(page).getByRole('group', { name: 'Lesquels ?' }).getByRole('button', { name: 'Avant', exact: true }).click();
+    await expect(dialogue(page).getByRole('status')).toContainText('Plaquettes (avant) : c’est noté');
+    await dialogue(page).getByRole('status').getByRole('button', { name: 'Annuler' }).click();
+    await expect(dialogue(page).getByRole('group', { name: 'Qu’est-ce qui a été fait ?' })).toBeVisible();
+    await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Plaquettes' })).toContainText('À renseigner');
   });
 
   test('facture complète : aucune question en plus', async ({ page }, info) => {
@@ -255,10 +268,10 @@ test.describe('Sans aucun document', () => {
       await question.getByRole('button', { name: 'Il y a 6 mois' }).click();
       await question.getByRole('button', { name: 'C’est fait' }).click();
     }
+    // Trois confirmations à la suite : une seule reste à l'écran, le cockpit n'est pas recouvert.
+    await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(1);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.carte-essentiel')).toContainText(/Prochain rendez-vous/);
-    // Trois confirmations à la suite : une seule reste à l'écran, le cockpit n'est pas recouvert.
-    await expect(page.locator('.toast.ok')).toHaveCount(1);
     // Le compteur jamais indiqué est proposé par la tuile du haut, pas par une grande carte en plus.
     await expect(page.getByRole('heading', { name: 'Indiquer le kilométrage actuel' })).toHaveCount(0);
     // Ce qui a été dit porte son nom dans l'historique, pas « Note ».

@@ -280,6 +280,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const corps = await corpsJson();
       return json(200, app.reclasserDocument(p[1], String(corps.type ?? '')));
     }
+    if (p[0] === 'documents' && p[1] && p[2] === 'kilometrage') return json(200, app.completerKilometrage(p[1], String((await corpsJson()).km ?? '')));
     if (p[0] === 'documents' && p[1] && p[2] === 'effacer') {
       const corps = await corpsJson();
       if (corps.confirmation !== true) throw new ErreurUtilisateur('Confirmation manquante.');

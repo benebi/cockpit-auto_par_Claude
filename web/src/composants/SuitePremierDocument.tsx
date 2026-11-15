@@ -52,7 +52,13 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
   };
 
   // Une marque lue qui n'est pas celle de la voiture décrite : ce n'est pas elle, on ne la propose pas.
-  const memeMarque = (a: string | null, b: string | null) => !a || !b || a.trim().toLowerCase() === b.trim().toLowerCase();
+  const sansAccent = (m: string) => m.normalize('NFD').replace(/[^a-zA-Z0-9 ]/g, '').toLowerCase().trim();
+  const memeMarque = (a: string | null, b: string | null) => {
+    if (!a || !b) return true;
+    const [x, y] = [sansAccent(a), sansAccent(b)];
+    // « Citroën » et « CITROEN », « Mercedes » et « MERCEDES-BENZ » : la même marque.
+    return x === y || x.startsWith(y) || y.startsWith(x);
+  };
   // Voitures décrites à la main, sans plaque ni numéro de série : ce document est peut-être le leur. On le demande,
   // on ne le suppose jamais.
   const [aLaMain, setALaMain] = useState<Vehicule[]>([]);
@@ -72,7 +78,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
       rafraichir();
       fermer();
     } catch (e) {
-      setErreur((e as Error).message);
+      notifier({ type: 'attention', titre: 'Annulation impossible', texte: (e as Error).message });
       setEnCours(false);
     }
   };

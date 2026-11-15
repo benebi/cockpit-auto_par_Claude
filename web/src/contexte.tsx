@@ -8,6 +8,8 @@ interface Toast {
   titre: string;
   texte?: string;
   action?: { libelle: string; faire: () => void };
+  /** Notifications d'une même série (réponses à la suite) : la nouvelle remplace la précédente de même série. */
+  serie?: string;
 }
 
 interface Contexte {
@@ -63,8 +65,8 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
   const notifier = useCallback((t: Omit<Toast, 'id'>) => {
     const id = Date.now() + Math.random();
     // Deux notifications au plus : sur téléphone, une pile plus haute recouvre le haut des feuilles (bouton Fermer).
-    // Une confirmation chasse la précédente : après quatre réponses à la suite, une seule reste à l'écran.
-    setToasts((l) => [...l.filter((x) => !(t.type === 'ok' && x.type === 'ok')).slice(-1), { ...t, id }]);
+    // Réponses à la suite (les questions de l'essentiel) : une seule confirmation de la série reste à l'écran.
+    setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie)).slice(-1), { ...t, id }]);
   }, []);
   // Messages venus hors de React (téléchargements préparés dans la page, voir telechargement.ts).
   useEffect(() => {

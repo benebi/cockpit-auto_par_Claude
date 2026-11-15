@@ -3,9 +3,9 @@
  */
 
 /**
- * Une nouvelle version est installée et attend. Elle est prise sans rien demander aux deux moments où cela ne dérange
- * personne : à l'ouverture de l'application (avant tout geste), et quand l'application passe à l'arrière-plan sans
- * rien en cours. Sinon la page l'annonce (bandeau) : jamais de bascule sous les doigts de l'utilisateur.
+ * Une nouvelle version est installée et attend. Elle est prise sans rien demander au seul moment où cela ne dérange
+ * personne : à l'ouverture de l'application, avant tout geste, et seulement si aucune autre fenêtre ne l'utilise.
+ * Sinon la page l'annonce (bandeau) : jamais de bascule sous les doigts de l'utilisateur, ni pendant une photo.
  */
 export const EVENEMENT_MISE_A_JOUR = 'cockpit:mise-a-jour';
 let enAttente: ServiceWorker | null = null;
@@ -16,9 +16,17 @@ function annoncer(sw: ServiceWorker) {
   window.dispatchEvent(new CustomEvent(EVENEMENT_MISE_A_JOUR));
 }
 
-/** Rien d'ouvert ni en cours de saisie : recharger ne fait rien perdre. */
-const tranquille = () => !document.querySelector('[role="dialog"], [aria-busy="true"]')
-  && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+/** Nombre de fenêtres de l'application, demandé au service worker qui tourne ; null s'il ne sait pas répondre. */
+function compterFenetres(): Promise<number | null> {
+  const sw = navigator.serviceWorker.controller;
+  if (!sw) return Promise.resolve(null);
+  return new Promise((repondre) => {
+    const canal = new MessageChannel();
+    const delai = setTimeout(() => repondre(null), 1000);
+    canal.port1.onmessage = (m) => { clearTimeout(delai); repondre(typeof (m.data as { fenetres?: unknown }).fenetres === 'number' ? (m.data as { fenetres: number }).fenetres : null); };
+    sw.postMessage({ type: 'cockpit-fenetres' }, [canal.port2]);
+  });
+}
 
 const CLE_SILENCE = 'cockpit-maj-silencieuse';
 /** Une seule bascule silencieuse par ouverture : si elle ne prend pas, le bandeau reste le recours (jamais de boucle). */
@@ -53,14 +61,13 @@ export function enregistrerServiceWorker(url: string) {
         sw.addEventListener('statechange', verifier);
         verifier();
       };
-      // Version déjà prête à l'ouverture : on la prend tout de suite, l'utilisateur n'a encore rien touché.
+      // Version déjà prête à l'ouverture : on la prend tout de suite si cette fenêtre est la seule, l'utilisateur
+      // n'a encore rien touché. Dans tous les autres cas, le bandeau la propose.
       if (reg.waiting && reg.active && navigator.serviceWorker.controller) {
-        enAttente = reg.waiting;
-        if (!basculerEnSilence()) annoncer(reg.waiting);
+        const prete = reg.waiting;
+        enAttente = prete;
+        void compterFenetres().then((n) => { if (n !== 1 || !basculerEnSilence()) annoncer(prete); });
       }
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden' && enAttente && tranquille()) basculerEnSilence();
-      });
       suivre(reg.installing);
       reg.addEventListener('updatefound', () => suivre(reg.installing));
     }).catch(() => undefined);

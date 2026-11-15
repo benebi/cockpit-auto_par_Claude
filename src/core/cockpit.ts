@@ -430,7 +430,7 @@ export class Cockpit {
    */
   defaireReconnaissance(cibleId: string): { vehiculeId: string } {
     const etat = this.etat();
-    if (!etat.vehicules.has(cibleId)) throw new Error('Véhicule inconnu.');
+    if (!etat.vehicules.get(cibleId)?.confirme) throw new Error('Véhicule inconnu.');
     const entrees = this.journal.toutes();
     const deplaces = new Map<string, EtatLot>();
     const duRattachement = (e: EntreeJournal) => e.type === 'lot_etat' && e.deplacer === true && e.vehiculeId === cibleId;
@@ -623,6 +623,26 @@ export class Cockpit {
       assertion: { ...a, id, valeur, statut: 'confirmee', methode: 'humain', confiance: 1, remplace: a.id, enregistreeLe: this.horloge().toISOString() },
     });
     this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'corrigee', motif: `Remplacé par ${id}.` });
+    return id;
+  }
+
+  /**
+   * Le kilométrage que la facture ne portait pas, dit par l'utilisateur : il rejoint le lot du document, à la date
+   * du document, pour compter avec l'opération facturée (un relevé à part ne servirait pas au rappel).
+   */
+  completerKilometrage(documentId: string, km: number): string {
+    const etat = this.etat();
+    const lot = [...etat.lots.values()].find((l) => l.documentId === documentId && l.etat !== 'annule' && l.vehiculeId);
+    const date = lot && [...etat.assertions.values()].find((a) => a.lotId === lot.id && a.predicat === 'document.date' && a.statut !== 'retiree' && a.statut !== 'corrigee');
+    if (!lot || !date?.dateEffet) throw new Refus('Ce document n’a pas de date lue : ajoutez le kilométrage depuis « Corriger ».');
+    const id = nouvelId('as');
+    this.journal.ajouter({
+      type: 'assertion',
+      assertion: {
+        ...date, id, predicat: 'odometre.releve', valeur: { type: 'nombre', nombre: km, unite: 'km' }, nature: 'declaration_utilisateur', methode: 'humain',
+        confiance: 1, statut: 'confirmee', sensibilite: definition('odometre.releve').sensibilite, enregistreeLe: this.horloge().toISOString(),
+      },
+    });
     return id;
   }
 

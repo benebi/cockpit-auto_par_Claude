@@ -620,6 +620,7 @@ export const api = {
   noter: (texte: string, vehiculeId?: string) => post<ResultatImport>('/noter', { texte, vehiculeId }),
   creerVehicule: (corps: { marque: string; modele: string; plaque?: string; energie?: string; km?: string; miseEnCirculation?: string }) => post<{ vehiculeId: string; lotId: string; vehicule: ResumeVehicule | null }>('/vehicules', corps),
   reconnaitreVehicule: (propose: string, vehiculeId: string) => post<{ vehicule: ResumeVehicule | null }>(`/vehicules/${propose}/reconnaitre`, { vehiculeId }),
+  completerKilometrage: (documentId: string, km: string) => post<{ assertionId: string }>(`/documents/${documentId}/kilometrage`, { km }),
   defaireReconnaissance: (id: string) => post<{ vehiculeId: string }>(`/vehicules/${id}/defaire-reconnaissance`),
   identifierVehicule: (id: string, plaque: string, usage?: 'etude') => post<{ appliques: string[]; vehicule: ResumeVehicule | null }>(`/vehicules/${id}/identifier`, { plaque, usage }),
   confirmerVehicule: (id: string) => post<{ appliques: string[] }>(`/vehicules/${id}/confirmer`),

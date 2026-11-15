@@ -63,6 +63,8 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
   // Un seul document rangé : ce qui a été lu tient en une phrase à confirmer d'un geste.
   const idSeul = seul?.etat === 'range' ? seul.r!.documentId : null;
   const [lus, setLus] = useState<AssertionVue[] | null>(null);
+  // Ce qui a été déclaré à partir de cette facture (« Qu'est-ce qui a été fait ? ») part avec elle si on la retire.
+  const lotComplement = useRef<string | null>(null);
   const idLu = useRef<string | null>(null);
   useEffect(() => {
     // Même document relu après un complément (kilométrage ajouté) : l'écran ne se vide pas le temps de la relecture.
@@ -156,7 +158,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
         </ul>
       )}
 
-      {phrase && seul?.r?.type === 'facture' && seul.r.vehiculeId && lus && <ComplementFacture key={seul.r.documentId} vehiculeId={seul.r.vehiculeId} lus={lus} />}
+      {phrase && seul?.r?.type === 'facture' && seul.r.vehiculeId && lus && <ComplementFacture key={seul.r.documentId} documentId={seul.r.documentId} vehiculeId={seul.r.vehiculeId} lus={lus} surLot={(l) => { lotComplement.current = l; }} />}
       <div className="suite-doc-actions">
         <button type="button" className="bouton primaire grand" onClick={fermer} data-focus-initial>{phrase ? 'Oui, c’est ça' : 'Terminé'}</button>
         {phrase && <button type="button" className="bouton grand" onClick={() => ouvrirDocument(idSeul!)}>Corriger</button>}
@@ -164,7 +166,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
       <div className="suite-doc-liens">
         {seul?.r && seul.etat === 'range' && !phrase && <button type="button" className="lien petit second" onClick={() => ouvrirDocument(seul.r!.documentId)}>Voir ou corriger ce qui a été lu</button>}
         {seul?.r && seul.etat === 'a_voir' && <button type="button" className="lien petit second" onClick={() => { fermer(); aller('validation'); }}>Regarder maintenant</button>}
-        {seul?.r && !seul.r.doublon && seul.etat !== 'retire' && <button type="button" className="lien petit second" onClick={() => void retirer([seul.r!.documentId])}>Mauvais document ? Retirer</button>}
+        {seul?.r && !seul.r.doublon && seul.etat !== 'retire' && <button type="button" className="lien petit second" onClick={async () => { if (lotComplement.current) await api.annulerLot(lotComplement.current).catch(() => undefined); lotComplement.current = null; void retirer([seul.r!.documentId]); }}>Mauvais document ? Retirer</button>}
         {!seul && importes.length > 1 && <button type="button" className="lien petit second" onClick={() => void retirer(importes)}>Retirer tout cet import</button>}
       </div>
     </div>
@@ -175,43 +177,70 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
  * Ce que la facture ne dit pas et qui change le rappel : le kilométrage du jour, ou ce qui a été fait.
  * Une seule question, facultative, sur place ; rien n'est deviné à la place de l'utilisateur.
  */
-function ComplementFacture({ vehiculeId, lus }: { vehiculeId: string; lus: AssertionVue[] }) {
+function ComplementFacture({ documentId, vehiculeId, lus, surLot }: { documentId: string; vehiculeId: string; lus: AssertionVue[]; surLot: (lotId: string | null) => void }) {
   const { rafraichir } = useApp();
   const date = lus.find((a) => a.predicat === 'document.date')?.dateEffet ?? null;
   const aKm = lus.some((a) => a.predicat === 'odometre.releve');
   const aOperation = lus.some((a) => a.predicat === 'operation.realisee');
   const kmLu = (lus.find((a) => a.predicat === 'odometre.releve')?.valeur ?? '').replace(/\D/g, '');
   const [km, setKm] = useState('');
-  const [fait, setFait] = useState('');
+  const [fait, setFait] = useState<{ message: string; lotId?: string } | null>(null);
+  const [usure, setUsure] = useState<'plaquettes' | 'pneus' | null>(null);
   const [erreur, setErreur] = useState('');
   const [enCours, setEnCours] = useState(false);
-  const agir = async (action: () => Promise<unknown>, message: string) => {
+  // Une voiture électrique n'a pas de ligne Vidange : on ne la propose pas pour la refuser ensuite.
+  const [cles, setCles] = useState<string[] | null>(null);
+  useEffect(() => {
+    let vivant = true;
+    void api.cockpit(vehiculeId).then((c) => { if (vivant) setCles(c.essentiel?.lignes.map((l) => l.cle) ?? []); }).catch(() => { if (vivant) setCles([]); });
+    return () => { vivant = false; };
+  }, [vehiculeId]);
+  const d = new Date();
+  const aujourdhui = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const agir = async (action: () => Promise<string | undefined>, message: string) => {
     setEnCours(true);
     setErreur('');
-    try { await action(); setFait(message); rafraichir(); } catch (e) { setErreur((e as Error).message); } finally { setEnCours(false); }
+    try { const lotId = await action(); setFait({ message, ...(lotId ? { lotId } : {}) }); surLot(lotId ?? null); rafraichir(); } catch (e) { setErreur((e as Error).message); } finally { setEnCours(false); }
   };
-  if (fait) return <p className="petit second" role="status" style={{ margin: 0 }}>{fait}</p>;
-  if (!date || (aKm && aOperation)) return null;
+  if (fait) {
+    return (
+      <p className="petit second" role="status" style={{ margin: 0 }}>
+        {fait.message}
+        {fait.lotId && <> <button type="button" className="lien petit" disabled={enCours} onClick={async () => { setEnCours(true); await api.annulerLot(fait.lotId!).catch(() => undefined); surLot(null); setFait(null); setUsure(null); setEnCours(false); rafraichir(); }}>Annuler</button></>}
+      </p>
+    );
+  }
+  // Date lue dans le futur (année mal lue) : rien à compléter tant qu'elle n'est pas corrigée.
+  if (!date || date > aujourdhui || (aKm && aOperation) || cles === null) return null;
   const jour = date.split('-').reverse().join('/');
+  const declarer = (type: 'vidange' | 'plaquettes' | 'pneus', nom: string, ou?: 'avant' | 'arriere' | 'tous') =>
+    agir(async () => (await api.entretienFait(vehiculeId, { type, date, km: kmLu, ...(ou ? { ou } : {}) })).lotId, `${nom} : c’est noté au ${jour}.`);
+  const choix = ([['vidange', 'Vidange'], ['plaquettes', 'Plaquettes'], ['pneus', 'Pneus']] as const).filter(([cle]) => cles.includes(cle));
+  if (!aOperation && !choix.length) return null;
   return (
     <div className="complement-facture">
       {!aOperation ? (
-        <div role="group" aria-label="Qu’est-ce qui a été fait ?">
-          <p className="petit second" style={{ margin: '0 0 8px' }}>Qu’est-ce qui a été fait ? Je ne l’ai pas lu sur la facture.</p>
-          <div className="puces-choix" style={{ justifyContent: 'center' }}>
-            {([['vidange', 'Vidange'], ['plaquettes', 'Plaquettes'], ['pneus', 'Pneus']] as const).map(([type, nom]) => (
-              <button key={type} type="button" className="puce-choix" disabled={enCours} onClick={() => void agir(() => api.entretienFait(vehiculeId, { type, date, km: kmLu, ou: 'tous' }), `${nom} : c’est noté au ${jour}.`)}>{nom}</button>
-            ))}
+        usure ? (
+          <div role="group" aria-label="Lesquels ?">
+            <p className="petit second" style={{ margin: '0 0 8px' }}>{usure === 'pneus' ? 'Quels pneus ont été changés ?' : 'Quelles plaquettes ont été changées ?'}</p>
+            <div className="puces-choix" style={{ justifyContent: 'center' }}>
+              {([['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', usure === 'pneus' ? 'Les 4' : 'Avant et arrière']] as const).map(([ou, nom]) => (
+                <button key={ou} type="button" className="puce-choix" disabled={enCours} onClick={() => void declarer(usure, `${usure === 'pneus' ? 'Pneus' : 'Plaquettes'} (${nom.toLowerCase()})`, ou)}>{nom}</button>
+              ))}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div role="group" aria-label="Qu’est-ce qui a été fait ?">
+            <p className="petit second" style={{ margin: '0 0 8px' }}>Qu’est-ce qui a été fait ? Je ne l’ai pas lu sur la facture.</p>
+            <div className="puces-choix" style={{ justifyContent: 'center' }}>
+              {choix.map(([type, nom]) => (
+                <button key={type} type="button" className="puce-choix" disabled={enCours} onClick={() => (type === 'vidange' ? void declarer(type, nom) : setUsure(type))}>{nom}</button>
+              ))}
+            </div>
+          </div>
+        )
       ) : (
-        <form onSubmit={(e) => { e.preventDefault(); if (km) void agir(async () => {
-          const r = await api.noter(`${km} km le ${jour}`, vehiculeId);
-          if (r.etat !== 'applique' || !r.nbAppliques) {
-            if (r.lotId) await api.annulerLot(r.lotId).catch(() => undefined);
-            throw new Error(r.explication.replace(/^Mis en attente : /, '') || 'Kilométrage à vérifier.');
-          }
-        }, `Compteur noté : ${Number(km).toLocaleString('fr-FR')} km le ${jour}.`); }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (km) void agir(async () => { await api.completerKilometrage(documentId, km); return undefined; }, `Compteur noté : ${Number(km).toLocaleString('fr-FR')} km le ${jour}.`); }}>
           <label className="petit second" htmlFor="km-facture" style={{ display: 'block', marginBottom: 6 }}>Kilométrage non lu sur la facture. L’ajouter rend le rappel plus juste.</label>
           <div className="ligne" style={{ gap: 8, justifyContent: 'center' }}>
             <input id="km-facture" className="champ" style={{ maxWidth: 160 }} inputMode="numeric" placeholder="Ex. 88 120" value={km} onChange={(e) => setKm(e.target.value.replace(/\D/g, '').slice(0, 7))} />

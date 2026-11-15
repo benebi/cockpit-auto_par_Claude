@@ -1,7 +1,7 @@
 {
   "name": "Cockpit automobile",
   "short_name": "Cockpit auto",
-  "description": "Vidange, contrôle technique, plaquettes, pneus : votre voiture vous prévient à temps. Une photo suffit, tout reste sur votre téléphone.",
+  "description": "Vidange, contrôle technique, plaquettes, pneus : votre voiture vous prévient à temps. Une photo suffit, tout reste sur votre appareil.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "/#/cockpit",

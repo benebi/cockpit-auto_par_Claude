@@ -72,6 +72,31 @@ describe('voiture décrite à la main : annulation et rattachement', () => {
     expect(app.vehicules()).toHaveLength(1);
   });
 
+  it('le kilométrage ajouté à une facture qui ne le portait pas compte pour le rappel de vidange', async () => {
+    await app.importer('carte-grise.txt', readFileSync(new URL('./fixtures/carte-grise.txt', import.meta.url)));
+    const id = app.vehicules()[0]!.id;
+    app.cockpit.confirmerVehicule(id);
+    const facture = 'Garage du Centre\nFACTURE n° 2026-0031 du 20/03/2026\nImmatriculation : GH-482-KT\nVidange huile moteur et filtre à huile          89,90 €\nTotal TTC : 89,90 €\n';
+    const imp = await app.importer('facture.txt', new TextEncoder().encode(facture));
+    expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.quand).not.toMatch(/km/);
+    expect(() => app.completerKilometrage(imp.documentId, 'beaucoup')).toThrow(/Kilométrage invalide/);
+    app.completerKilometrage(imp.documentId, '88 120');
+    // Le rappel se compte maintenant aussi en kilomètres, à partir de ceux de la facture.
+    expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.quand).toMatch(/103[\s\u202f\u00a0]?100 km/);
+    // Un chiffre qui contredit ce relevé est refusé avec une phrase claire.
+    const suivante = await app.importer('facture2.txt', new TextEncoder().encode(facture.replace('20/03/2026', '20/09/2026').replace('2026-0031', '2026-0099')));
+    expect(() => app.completerKilometrage(suivante.documentId, '50 000')).toThrow(/Kilométrage à vérifier/);
+  });
+
+  it('défaire un rattachement ne s’applique qu’à une voiture du garage, jamais à un véhicule seulement proposé', async () => {
+    const r = app.creerVehicule({ marque: 'Renault', modele: 'Clio' });
+    const imp = await app.importer('carte-grise.txt', readFileSync(new URL('./fixtures/carte-grise.txt', import.meta.url)));
+    app.reconnaitreVehicule(imp.vehiculeId!, r.vehiculeId);
+    const d = app.defaireReconnaissance(r.vehiculeId);
+    expect(() => app.defaireReconnaissance(d.vehiculeId)).toThrow();
+    expect(app.vehicules()).toHaveLength(2);
+  });
+
   it('sur une voiture électrique, « vidange faite hier » reste une note au lieu d’être refusée', () => {
     const r = app.creerVehicule({ marque: 'Tesla', modele: 'Model 3', energie: 'EL' });
     const n = app.noter('vidange faite hier', r.vehiculeId);
