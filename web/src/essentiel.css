@@ -48,3 +48,4 @@
 .essentiel-rappel-autre .bouton { min-height: 44px; }
 .essentiel-prochain { margin: 0 0 8px; font-size: 14px; color: var(--texte-2); overflow-wrap: anywhere; }
 .essentiel-prochain strong { color: var(--texte); font-weight: 600; }
+.essentiel-commencer { width: 100%; margin: 2px 0 10px; min-height: 48px; }

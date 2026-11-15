@@ -141,6 +141,42 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Pneus')).toContainText('À renseigner');
   });
 
+  test('première utilisation : les questions sans réponse s’enchaînent, on peut passer ou arrêter', async ({ page }) => {
+    // En démo tout est renseigné : pas de bouton.
+    await expect(page.getByRole('button', { name: /Répondre aux \d questions/ })).toHaveCount(0);
+    const contenu = readFileSync(texte('carte-grise.txt'), 'utf8');
+    await page.evaluate((t) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([t], 'carte-grise.txt', { type: 'text/plain' }));
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, contenu);
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT', { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').getByRole('button', { name: /Fermer|Terminé|Plus tard/ }).first().click({ timeout: 2_000 }).catch(() => undefined);
+    await page.getByRole('button', { name: /Confirmer l.identité/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Confirmer|Oui|C.est bien/ }).first().click({ timeout: 2_000 }).catch(() => undefined);
+    await expect(page.locator('.essentiel-ligne.inconnu').first()).toBeVisible();
+    const inconnues = await page.locator('.essentiel-ligne.inconnu').count();
+    expect(inconnues).toBeGreaterThanOrEqual(3);
+    await page.getByRole('button', { name: `Répondre aux ${inconnues} questions` }).click();
+    // Les questions arrivent dans l'ordre de la carte ; on répond à la première, on passe la suivante, « Je ne sais pas » aux autres.
+    const noms = await page.locator('.essentiel-ligne.inconnu .essentiel-nom').allInnerTexts();
+    const feuille = (i: number) => page.getByRole('dialog', { name: noms[i]! });
+    await feuille(0).getByRole('button', { name: /^(C’est fait|Enregistrer)$/ }).click().catch(() => undefined);
+    if (noms[0] !== 'Vidange') throw new Error(`première question inattendue : ${noms[0]}`);
+    await expect(feuille(1)).toBeVisible();
+    await feuille(1).getByRole('button', { name: /^Passer/ }).click();
+    for (let i = 2; i < noms.length; i++) {
+      await expect(feuille(i)).toBeVisible();
+      await feuille(i).getByRole('button', { name: 'Je ne sais pas' }).click();
+    }
+    // Fin de la série : la feuille se ferme, la question passée attend toujours, les autres ne réclament plus.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.essentiel-ligne.inconnu')).toHaveCount(1);
+    await expect(page.locator('.essentiel-ligne.inconnu .essentiel-nom')).toHaveText(noms[1]!);
+    await expect(page.getByRole('button', { name: /Répondre aux \d questions/ })).toHaveCount(0);
+  });
+
   test('installation : proposée après le premier bénéfice sur une voiture à soi, refusable d’un geste, jamais reproposée', async ({ page }) => {
     const annoncer = () => page.evaluate(() => {
       const e = new Event('beforeinstallprompt', { cancelable: true }) as Event & { prompt?: unknown; userChoice?: unknown };
