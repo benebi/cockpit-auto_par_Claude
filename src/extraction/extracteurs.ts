@@ -426,10 +426,12 @@ function dateApresLibelle(pages: string[], libelle: RegExp, saufSi?: RegExp): Tr
   return null;
 }
 
-/** Procès-verbal qui n'est pas celui d'un contrôle périodique : visite volontaire, contrôle complémentaire pollution (annoncé dans le titre ou la nature). */
-const HORS_PERIODIQUE = /(?:visite|contr[ôo]le)\s+(?:technique\s+)?volontaire|proc[èe]s[- ]verbal\s+de\s+contr[ôo]le\s+(?:technique\s+)?compl[ée]mentaire|nature\s+du\s+contr[ôo]le\s*:[^\n]*compl[ée]mentaire|(?:^|\n)[ \t]*contr[ôo]le\s+(?:technique\s+)?compl[ée]mentaire(?![^\n]*(?:[àa]\s+effectuer|avant\s+le|\d{1,2}[/.-]\d{1,2}[/.-]\d{2}))/i;
-/** Le procès-verbal dit lui-même qu'il est périodique : l'annonce d'un contrôle complémentaire à venir n'y change rien. */
-const PERIODIQUE_DIT = /nature\s+du\s+contr[ôo]le\s*:[^\n]*p[ée]riodique|visite\s+technique\s+p[ée]riodique/i;
+/** Procès-verbal qui n'est pas celui d'un contrôle périodique : visite volontaire, contrôle complémentaire pollution, annoncé dans le titre ou la nature. Rien ne lève ce signal. */
+const HORS_PERIODIQUE = /(?:visite|contr[ôo]le)\s+(?:technique\s+)?volontaire|proc[èe]s[- ]verbal\s+de\s+contr[ôo]le\s+(?:technique\s+)?compl[ée]mentaire|nature\s+du\s+contr[ôo]le\s*:[^\n]*(?:compl[ée]mentaire|volontaire)/i;
+/** Signal plus faible : une ligne qui commence par « contrôle complémentaire », sauf l'annonce d'un contrôle à venir (« à effectuer avant le … »). */
+const HORS_PERIODIQUE_PROBABLE = /(?:^|\n)[ \t]*contr[ôo]le\s+(?:technique\s+)?compl[ée]mentaire(?![^\n]*(?:[àa]\s+effectuer|avant\s+le))/i;
+/** Le procès-verbal dit lui-même qu'il est périodique (nature, ou titre en début de ligne) : seul le signal faible est alors écarté. */
+const PERIODIQUE_DIT = /nature\s+du\s+contr[ôo]le\s*:(?![^\n]*(?:hors|non|volontaire|compl[ée]mentaire))[^\n]*p[ée]riodique|(?:^|\n)[ \t]*(?:proc[èe]s[- ]verbal\s+de\s+)?visite\s+technique\s+p[ée]riodique/i;
 
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
@@ -558,7 +560,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   }
   // Visite volontaire ou contrôle complémentaire pollution : ni l'une ni l'autre ne repousse l'échéance du contrôle
   // périodique. On garde la voiture, le compteur et l'échéance si elle est imprimée ; jamais « contrôle favorable ce jour ».
-  if (HORS_PERIODIQUE.test(pages.join('\n')) && !PERIODIQUE_DIT.test(pages.join('\n'))) {
+  const texte = pages.join('\n');
+  if (HORS_PERIODIQUE.test(texte) || (HORS_PERIODIQUE_PROBABLE.test(texte) && !PERIODIQUE_DIT.test(texte))) {
     return faits.filter((f) => !f.predicat.startsWith('ct.') || (f.predicat === 'ct.date_validite' && f.confiance >= 0.9));
   }
   return faits;

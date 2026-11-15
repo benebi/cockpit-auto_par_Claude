@@ -258,6 +258,15 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\nNature du contrôle : VISITE TECHNIQUE PERIODIQUE\n${corps}Contrôle complémentaire pollution\n`)).toEqual(['ct.date', 'ct.resultat']);
   });
 
+  it('visite volontaire ou contrôle complémentaire annoncé en titre : le mot « périodique » ou une date sur la ligne ne le font pas passer pour un contrôle périodique', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const ct = (texte: string) => extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
+    const corps = 'Date du contrôle : 12/03/2026\nImmatriculation GH-482-KT  Km 91 450\nRésultat : FAVORABLE\n';
+    expect(ct(`PROCES-VERBAL DE VISITE TECHNIQUE VOLONTAIRE\n${corps}Cette visite ne remplace pas la visite technique périodique obligatoire.\n`)).toEqual([]);
+    expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\nNature du contrôle : volontaire (hors périodique)\n${corps}`)).toEqual([]);
+    expect(ct(`CONTROLE TECHNIQUE COMPLEMENTAIRE du 12/03/2026\n${corps}`)).toEqual([]);
+  });
+
   it('carte grise lue sur une seule ligne, codes sans point : chaque valeur s’arrête au champ suivant', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const faits = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nA GH-482-KT B 12/01/2019 D.1 PEUGEOT D.2 LBHZTH D.3 308 E VF3LBHZTHKS012345 F.1 1840 J.1 VP P.3 GO I 03/02/2021 X.1 12/01/2027\n"], '2026-11-12');
