@@ -732,3 +732,5 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 /* Choix du type d'un document non reconnu : des puces qui passent à la ligne, assez grandes pour le doigt. */
 .choix-type { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 4px 0; }
 .choix-type .bouton { min-height: 40px; }
+
+.etape-question { margin: 0 0 8px; }
