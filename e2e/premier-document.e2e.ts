@@ -300,6 +300,27 @@ test.describe('Sans aucun document', () => {
     await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).not.toContainText('À renseigner');
   });
 
+  test('« C’est ma … » touché par erreur : Annuler détache le document, qui repropose son véhicule', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'Fermer' }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+    await dialogue(page).getByRole('button', { name: 'C’est ma RENAULT CLIO' }).click({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: /Ce n’est pas cette voiture/ }).click();
+    await expect(page.locator('.toast', { hasText: 'Rattachement annulé' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // La voiture décrite n'a pas gardé la plaque, et le véhicule du document est de nouveau proposé à part.
+    const choix = page.getByRole('combobox', { name: 'Véhicule' });
+    await expect(choix.locator('option')).toHaveCount(2);
+    await page.goto('/#/garage');
+    await expect(page.locator('main')).toContainText('GH-482-KT');
+  });
+
   test('depuis le garage : « Ajouter un véhicule » propose aussi de le décrire à la main', async ({ page }) => {
     await ouvrir(page);
     await page.getByRole('button', { name: /voiture de démo/i }).click();

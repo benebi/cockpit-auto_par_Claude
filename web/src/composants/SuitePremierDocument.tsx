@@ -61,6 +61,21 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
     void api.vehicules().then((r) => { if (vivant) setALaMain(r.vehicules.filter((x) => x.id !== v.id && x.confirme && x.usage !== 'etude' && !x.plaque && !x.vin && memeMarque(x.marque, v.marque)).slice(0, 3)); }).catch(() => undefined);
     return () => { vivant = false; };
   }, [v.id]);
+  // Rattachement touché par erreur : il se défait depuis l'écran « C'est prêt », tant qu'on y est.
+  const [rattachee, setRattachee] = useState<Vehicule | null>(null);
+  const detacher = async () => {
+    if (!rattachee) return;
+    setEnCours(true);
+    try {
+      await api.defaireReconnaissance(rattachee.id);
+      notifier({ type: 'info', titre: 'Rattachement annulé', texte: 'Le document propose de nouveau son propre véhicule, à confirmer dans « Mon garage ».' });
+      rafraichir();
+      fermer();
+    } catch (e) {
+      setErreur((e as Error).message);
+      setEnCours(false);
+    }
+  };
   const reconnaitre = async (cible: Vehicule) => {
     setEnCours(true);
     setErreur('');
@@ -68,6 +83,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
       const r = await api.reconnaitreVehicule(v.id, cible.id);
       window.dispatchEvent(new CustomEvent('cockpit:choisir-vehicule', { detail: cible.id }));
       setCree(r.vehicule ?? { ...v, id: cible.id, marque: cible.marque, modele: cible.modele, confirme: true });
+      setRattachee(cible);
       rafraichir();
     } catch (e) {
       setErreur((e as Error).message);
@@ -111,6 +127,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           </button>
         </div>
         <button className="lien petit" onClick={() => ouvrirDocument(resultat.documentId)}><Eye size={14} /> Voir ce qui a été lu</button>
+        {rattachee && <button className="lien petit second" disabled={enCours} onClick={() => void detacher()}>Ce n’est pas cette voiture ? Annuler</button>}
       </div>
     );
   }

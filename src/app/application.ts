@@ -680,6 +680,11 @@ export class ApplicationCommune {
     return { vehicule: this.cockpit.resumeVehicule(cibleId) };
   }
 
+  defaireReconnaissance(cibleId: string) {
+    this.verifierVehicule(cibleId);
+    return this.cockpit.defaireReconnaissance(cibleId);
+  }
+
   definirUsage(vehiculeId: string, usage: Usage) {
     this.verifierVehicule(vehiculeId);
     return this.cockpit.declarerDemarche(vehiculeId, 'vehicule.usage', usage, usage === 'etude' ? "Véhicule mis à l'étude avant achat." : 'Véhicule acheté : il rejoint votre garage.');

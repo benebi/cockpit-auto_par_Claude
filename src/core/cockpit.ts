@@ -67,6 +67,9 @@ export interface ResumeVehicule {
  * Point d'entrée du noyau : toutes les écritures passent par ici et deviennent
  * des entrées du journal. Chaque décision automatique est expliquée et annulable.
  */
+const MOTIF_RECONNU = "Identité du véhicule confirmée par l'utilisateur (voiture décrite à la main).";
+const MOTIF_REMPLACE = 'Remplacée par ce que dit le document rattaché.';
+
 /** Action refusée pour une raison à dire telle quelle à l'utilisateur. */
 export class Refus extends Error {}
 
@@ -408,17 +411,52 @@ export class Cockpit {
     const concernes = new Set(lots.map((l) => l.id));
     for (const a of etat.assertions.values()) {
       if (concernes.has(a.lotId) && a.statut === 'proposee' && a.predicat.startsWith('vehicule.')) {
-        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'confirmee', motif: "Identité du véhicule confirmée par l'utilisateur." });
+        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'confirmee', motif: MOTIF_RECONNU });
       }
     }
     const lus = new Set([...etat.assertions.values()].filter((a) => concernes.has(a.lotId) && a.statut !== 'retiree' && a.statut !== 'corrigee').map((a) => a.predicat));
     for (const a of etat.assertions.values()) {
       if (a.vehiculeId === cibleId && a.nature === 'declaration_utilisateur' && (a.predicat === 'vehicule.energie' || a.predicat === 'vehicule.date_premiere_immatriculation')
         && lus.has(a.predicat) && (a.statut === 'confirmee' || a.statut === 'proposee')) {
-        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'corrigee', motif: 'Remplacée par ce que dit le document rattaché.' });
+        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'corrigee', motif: MOTIF_REMPLACE });
       }
     }
     this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: proposeId });
+  }
+
+  /**
+   * Défait le dernier « c'est ma voiture » (mauvais toucher) : les documents rattachés quittent la voiture décrite
+   * à la main et proposent de nouveau leur propre véhicule ; ce qui avait été dit de mémoire reprend sa place.
+   */
+  defaireReconnaissance(cibleId: string): { vehiculeId: string } {
+    const etat = this.etat();
+    if (!etat.vehicules.has(cibleId)) throw new Error('Véhicule inconnu.');
+    const entrees = this.journal.toutes();
+    const deplaces = new Map<string, EtatLot>();
+    const duRattachement = (e: EntreeJournal) => e.type === 'lot_etat' && e.deplacer === true && e.vehiculeId === cibleId;
+    let debut = entrees.length - 1;
+    while (debut >= 0 && !duRattachement(entrees[debut]!)) debut--;
+    while (debut > 0 && duRattachement(entrees[debut - 1]!)) debut--;
+    for (let i = Math.max(debut, 0); i < entrees.length && debut >= 0; i++) {
+      const e = entrees[i]!;
+      if (!duRattachement(e) || e.type !== 'lot_etat') break;
+      const lot = etat.lots.get(e.lotId);
+      if (lot && lot.vehiculeId === cibleId && lot.etat !== 'annule') deplaces.set(e.lotId, 'en_attente');
+    }
+    if (!deplaces.size) throw new Refus('Rien à annuler pour cette voiture.');
+    const vehiculeId = nouvelId('veh');
+    this.journal.ajouter({ type: 'vehicule_cree', vehiculeId, confirme: false, lotId: [...deplaces.keys()][0]! });
+    for (const lotId of deplaces.keys()) {
+      this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'en_attente', vehiculeId, deplacer: true, motif: "Rattaché au véhicule proposé, en attente de la confirmation de son identité." });
+    }
+    for (const e of entrees.slice(Math.max(debut, 0))) {
+      if (e.type !== 'assertion_statut') continue;
+      const a = etat.assertions.get(e.assertionId);
+      if (!a) continue;
+      if (e.motif === MOTIF_RECONNU && deplaces.has(a.lotId) && a.statut === 'confirmee') this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'proposee', motif: 'Rattachement annulé par vous.' });
+      if (e.motif === MOTIF_REMPLACE && a.vehiculeId === cibleId && a.statut === 'corrigee') this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'confirmee', motif: 'Rattachement annulé par vous.' });
+    }
+    return { vehiculeId };
   }
 
   /** Rattache un lot en attente à un véhicule choisi par l'utilisateur (contradiction levée par un humain). */

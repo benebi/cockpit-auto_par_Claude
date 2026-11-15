@@ -57,6 +57,21 @@ describe('voiture décrite à la main : annulation et rattachement', () => {
     expect(v.energie).toBe(lu.energie);
   });
 
+  it('« c’est ma voiture » se défait : le document repropose son véhicule, la voiture décrite retrouve ce qui avait été dit', async () => {
+    const r = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'GO', miseEnCirculation: '01/01/2020' });
+    const imp = await app.importer('carte-grise.txt', readFileSync(new URL('./fixtures/carte-grise.txt', import.meta.url)));
+    app.reconnaitreVehicule(imp.vehiculeId!, r.vehiculeId);
+    expect(app.vehicules()).toHaveLength(1);
+    const d = app.defaireReconnaissance(r.vehiculeId);
+    const [decrite, proposee] = [app.vehicules().find((x) => x.id === r.vehiculeId)!, app.vehicules().find((x) => x.id === d.vehiculeId)!];
+    expect(decrite).toMatchObject({ plaque: null, energie: 'GO', premiereImmatriculation: '2020-01-01', confirme: true });
+    expect(proposee).toMatchObject({ plaque: 'GH-482-KT', confirme: false });
+    expect(() => app.defaireReconnaissance(r.vehiculeId)).toThrow(/Rien à annuler/);
+    // Et on peut la rattacher de nouveau.
+    app.reconnaitreVehicule(d.vehiculeId, r.vehiculeId);
+    expect(app.vehicules()).toHaveLength(1);
+  });
+
   it('sur une voiture électrique, « vidange faite hier » reste une note au lieu d’être refusée', () => {
     const r = app.creerVehicule({ marque: 'Tesla', modele: 'Model 3', energie: 'EL' });
     const n = app.noter('vidange faite hier', r.vehiculeId);
