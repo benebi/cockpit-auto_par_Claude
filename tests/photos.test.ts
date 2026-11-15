@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { arreterOcr, decoderImage, ocr } from '../src/extraction/ocr.js';
 import { classer } from '../src/extraction/classifier.js';
 import { extraire } from '../src/extraction/extracteurs.js';
-import { detecterFeuille, nettete, qualitePhoto, redresserPhoto, versBlancheur } from '../src/extraction/pretraitement.js';
+import { conseilsPhoto, detecterFeuille, nettete, qualitePhoto, redresserPhoto, versBlancheur } from '../src/extraction/pretraitement.js';
 
 /**
  * Vraies photos de documents fictifs, prises « au téléphone » (scripts/photos-test) : de biais, floues,
@@ -25,6 +25,50 @@ const lire = (f: string) => new Uint8Array(readFileSync(path.join(import.meta.di
 const cache = path.join(tmpdir(), 'cockpit-ocr-tests');
 
 afterAll(() => arreterOcr());
+
+describe('conseils de prise de vue', () => {
+  /** Feuille claire (avec des lignes de texte) sur une table sombre ; `clarte` multiplie toute la scène. */
+  function scene(l: number, h: number, feuille: { x: number; y: number; l: number; h: number }, clarte = 1) {
+    const pixels = new Uint8Array(l * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
+      const dx = x - feuille.x, dy = y - feuille.y;
+      const dedans = dx >= 0 && dy >= 0 && dx < feuille.l && dy < feuille.h;
+      const encre = dedans && dy % 24 < 6 && dx > feuille.l * 0.1 && dx < feuille.l * 0.9 && dy > feuille.h * 0.1 && dy < feuille.h * 0.9;
+      const v = Math.round((dedans ? (encre ? 40 : 232) : 55) * clarte);
+      const k = (y * l + x) * 4;
+      pixels[k] = pixels[k + 1] = pixels[k + 2] = v; pixels[k + 3] = 255;
+    }
+    return { largeur: l, hauteur: h, pixels };
+  }
+  const conseils = (photo: ReturnType<typeof scene>) => redresserPhoto(photo).conseils;
+
+  it('ne dit rien d’une feuille bien cadrée et bien éclairée', () => {
+    expect(conseils(scene(1800, 2400, { x: 200, y: 250, l: 1400, h: 1900 }))).toEqual([]);
+    for (const f of PHOTOS) expect(redresserPhoto(decoderImage(lire(f.fichier))!).conseils, f.fichier).toEqual([]);
+  });
+
+  it('conseille de se rapprocher quand la feuille est petite sur la photo', () => {
+    expect(conseils(scene(2250, 3000, { x: 900, y: 1200, l: 460, h: 640 }))).toEqual(['loin']);
+    // Feuille encore assez grande pour être lue en entier : pas de conseil.
+    expect(conseils(scene(2250, 3000, { x: 700, y: 900, l: 760, h: 1060 }))).toEqual([]);
+  });
+
+  it('une petite feuille bien éclairée sur une table noire n’est pas « sombre »', () => {
+    const photo = scene(2250, 3000, { x: 900, y: 1200, l: 460, h: 640 });
+    for (let i = 0; i < photo.pixels.length; i += 4) if (photo.pixels[i] === 55) photo.pixels[i] = photo.pixels[i + 1] = photo.pixels[i + 2] = 8;
+    expect(conseils(photo)).toEqual(['loin']);
+  });
+
+  it('conseille plus de lumière dans le noir, pas dans la pénombre', () => {
+    const feuille = { x: 200, y: 250, l: 1400, h: 1900 };
+    expect(conseils(scene(1800, 2400, feuille, 0.14))).toEqual(['sombre']);
+    expect(conseils(scene(1800, 2400, feuille, 0.3))).toEqual([]);
+    // Sans feuille repérée (document plein cadre), la clarté est celle de toute la photo.
+    const plein = scene(1800, 2400, { x: 0, y: 0, l: 1800, h: 2400 }, 0.14);
+    expect(conseilsPhoto(plein, null)).toEqual(['sombre']);
+    expect(conseilsPhoto(scene(1800, 2400, { x: 0, y: 0, l: 1800, h: 2400 }), null)).toEqual([]);
+  });
+});
 
 describe('prétraitement des photos', () => {
   it('trouve la feuille sur la table et remet une photo paysage à la verticale', () => {

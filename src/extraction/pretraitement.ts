@@ -167,7 +167,7 @@ function feuilleAuSeuil(lisse: Float32Array, l: number, h: number, echelle: numb
     n++;
   }
   const part = tailleMax / (l * h);
-  if (part < 0.15 || part > 0.96) return null;
+  if (part < 0.03 || part > 0.96) return null;
   // Bords touchés et contour de la zone.
   let gauche = false, droite = false, dessus = false, dessous = false;
   const contour: Point[] = [];
@@ -486,6 +486,39 @@ export type QualitePhoto = 'nette' | 'limite' | 'floue';
 /** « floue » : à reprendre ; « limite » : lisible mais à vérifier ; « nette » : rien à dire. */
 export const qualitePhoto = (n: number): QualitePhoto => (n < NETTETE_FLOUE ? 'floue' : n < NETTETE_LIMITE ? 'limite' : 'nette');
 
+/**
+ * Conseils de prise de vue, donnés avant toute lecture et seulement quand ils changent le résultat. Mesures sur 440 photos
+ * d'essai (scripts/photos-test/degrader.py, scénarios loin, tres-loin, minuscule, penombre, noir) :
+ * - « sombre » : les points les plus clairs de la feuille, ou de la photo sans feuille repérée (95e centile), sont sous 50 sur 255. Une pénombre à 64 se lit encore
+ *   à 99 %, le noir (35 et moins) à 34 % ; aucune photo de nuit ou à l'ombre des jeux de référence ne descend sous 188.
+ * - « loin » : le grand côté de la feuille fait moins de 750 px. À 1 060 px tout est lu (99 %), vers 640 px un champ sur
+ *   dix est perdu (numéros de série et plaques d'abord).
+ * Pas de conseil « reflet » : la part de points saturés d'un reflet gênant recouvre celle d'un reflet bien lu.
+ */
+export type ConseilPhoto = 'sombre' | 'loin';
+export const CLARTE_SOMBRE = 50;
+export const COTE_FEUILLE_LOIN = 750;
+
+export function conseilsPhoto(photo: ImageRgba, feuille: Quadrilatere | null): ConseilPhoto[] {
+  const conseils: ConseilPhoto[] = [];
+  // Clarté mesurée sur la feuille quand elle est repérée : une petite feuille bien éclairée sur une table noire n'est pas sombre.
+  const { image: p, echelle } = reduire(versGris(photo), 400);
+  const xs = feuille?.map((q) => q.x * echelle) ?? [0, p.largeur], ys = feuille?.map((q) => q.y * echelle) ?? [0, p.hauteur];
+  const x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(p.largeur, Math.ceil(Math.max(...xs)));
+  const y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(p.hauteur, Math.ceil(Math.max(...ys)));
+  const clartes = new Uint32Array(256);
+  let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { clartes[p.px[y * p.largeur + x]!]!++; n++; }
+  let c = 0, p95 = 255;
+  for (let i = 0; i < 256 && n; i++) { c += clartes[i]!; if (c >= 0.95 * n) { p95 = i; break; } }
+  if (p95 < CLARTE_SOMBRE) conseils.push('sombre');
+  if (feuille) {
+    const cote = Math.max(dist(feuille[0], feuille[1]), dist(feuille[1], feuille[2]), dist(feuille[2], feuille[3]), dist(feuille[3], feuille[0]));
+    if (cote < COTE_FEUILLE_LOIN) conseils.push('loin');
+  }
+  return conseils;
+}
+
 /** Côté long visé pour la page redressée : assez pour le petit texte, sans ralentir l'OCR. */
 const COTE_CIBLE = 2200;
 
@@ -497,6 +530,8 @@ export interface PhotoRedressee {
   angle: number;
   /** Netteté de la photo d'origine (voir `nettete`), pour prévenir tout de suite d'une photo floue. Absente si la photo est arrivée déjà redressée. */
   nettete?: number;
+  /** Conseils de prise de vue (voir `conseilsPhoto`), vide quand il n'y a rien à dire. Absents si la photo est arrivée déjà redressée. */
+  conseils?: ConseilPhoto[];
 }
 
 /**
@@ -541,7 +576,7 @@ export function redresserPhoto(photo: ImageRgba): PhotoRedressee {
     image = t.image;
     vers = (x, y) => { const p = t.vers(x, y); return avant(p.x, p.y); };
   }
-  return { image, versOrigine: vers, feuille, angle, nettete: nettete(versGris(photo)) };
+  return { image, versOrigine: vers, feuille, angle, nettete: nettete(versGris(photo)), conseils: conseilsPhoto(photo, feuille) };
 }
 
 /**
