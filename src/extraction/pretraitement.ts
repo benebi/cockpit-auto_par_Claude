@@ -378,9 +378,14 @@ export function estimerAngle(g: Gris, ecartMax = 20): number {
   const { largeur: l, hauteur: h } = p;
   const fond = flou(p.px, l, h, 12);
   const xs: number[] = [], ys: number[] = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
+  // Un trait d'écriture est mince : il a du papier clair de part et d'autre. La lisière d'une ombre nette ou d'un aplat sombre
+  // n'en a que d'un côté ; elle ne compte pas, sinon son long bord droit déciderait de l'angle à la place du texte.
+  const D = 5;
+  for (let y = D; y < h - D; y++) for (let x = D; x < l - D; x++) {
     const k = y * l + x;
-    if (p.px[k]! < fond[k]! * 0.75) { xs.push(x - l / 2); ys.push(y - h / 2); }
+    if (p.px[k]! >= fond[k]! * 0.75) continue;
+    const clair = p.px[k]! * 1.25 + 8;
+    if ((p.px[k - D]! > clair && p.px[k + D]! > clair) || (p.px[k - D * l]! > clair && p.px[k + D * l]! > clair)) { xs.push(x - l / 2); ys.push(y - h / 2); }
   }
   if (xs.length < 200) return 0;
   // Échantillon pour garder un calcul rapide sur téléphone.
@@ -391,8 +396,13 @@ export function estimerAngle(g: Gris, ecartMax = 20): number {
     const a = (deg * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a);
     hist.fill(0);
     for (let i = 0; i < xs.length; i += pas) hist[Math.round(-xs[i]! * s + ys[i]! * c) + diag]!++;
+    // Un long trait droit (bord d'une ombre nette, pli de la feuille, filet de tableau) remplit une seule case à ras bord et
+    // ferait passer une page droite pour une page en paysage : chaque case est plafonnée, le texte, lui, en remplit beaucoup.
+    let somme = 0, pleines = 0;
+    for (let i = 0; i < hist.length; i++) if (hist[i]!) { somme += hist[i]!; pleines++; }
+    const plafond = (4 * somme) / Math.max(1, pleines);
     let t = 0;
-    for (let i = 0; i < hist.length; i++) t += hist[i]! * hist[i]!;
+    for (let i = 0; i < hist.length; i++) { const v = Math.min(hist[i]!, plafond); t += v * v; }
     return t;
   };
   let meilleur = 0, sMax = -1;

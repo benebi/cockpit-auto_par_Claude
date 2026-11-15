@@ -153,8 +153,13 @@ SCENARIOS.update({
     'ombre-nette': dict(biais=0.04, rotation=2, eclairage=0.3, ombre=False, flou=0.7, bruit=5, cote=2200, ombre_nette=0.5),
     'perspective': dict(biais=0.13, rotation=-4, eclairage=0.3, ombre=False, flou=0.8, bruit=5, cote=2200, marge=(1.35, 1.3)),
     'compresse': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=1500, qualite=28),
+    'ombre-plein-cadre': dict(biais=0.015, rotation=1, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2400, marge=(0.94, 0.95), ombre_nette=0.5),
+    'ombre-forte': dict(biais=0.05, rotation=-3, eclairage=0.3, ombre=False, flou=0.8, bruit=6, cote=2200, ombre_nette=0.7),
+    'doigt-pli-biais': dict(biais=0.08, rotation=5, eclairage=0.35, ombre=True, flou=0.9, bruit=6, cote=2000, doigt=True, pli=True, marge=(1.15, 1.12), qualite=45),
     'tres-flou': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=2.6, bouge=5, bruit=6, cote=1800),
 })
+
+REELS = {'doigt', 'pli', 'ombre-nette', 'perspective', 'compresse', 'ombre-plein-cadre', 'ombre-forte', 'doigt-pli-biais'}
 
 if __name__ == '__main__':
     entree, sortie = sys.argv[1], sys.argv[2]
@@ -166,7 +171,8 @@ if __name__ == '__main__':
         tirage = random.Random(nom)
         # Troisième argument : un nombre (tirage de N scénarios) ou une liste de noms séparés par des virgules.
         choix = sys.argv[3] if len(sys.argv) > 3 else ''
-        noms = list(SCENARIOS) if not choix else tirage.sample(list(SCENARIOS), int(choix)) if choix.isdigit() else choix.split(',')
+        # Le tirage au hasard garde les 11 scénarios d'origine : les jeux de référence ne changent pas.
+        noms = list(SCENARIOS) if not choix else tirage.sample([n for n in SCENARIOS if n not in REELS], int(choix)) if choix.isdigit() else choix.split(',')
         for s in noms:
             params = SCENARIOS[s]
             rng = random.Random(f'{nom}-{s}')

@@ -20,6 +20,8 @@ définition, plein cadre, très flou…). Le banc lit toutes les photos en paral
 ```sh
 NODE_PATH=$(npm root -g) node scripts/photos-test/rendre-corpus.mjs /tmp/cp 6      # 6 documents par type + verite.json
 python3 scripts/photos-test/degrader.py /tmp/cp /tmp/cph 4                         # 4 scénarios tirés au hasard par document
+python3 scripts/photos-test/degrader.py /tmp/cp /tmp/cph doigt,pli,ombre-nette      # scénarios nommés : défauts courants des vraies photos
+# (doigt, pli, ombre-nette, ombre-forte, ombre-plein-cadre, perspective, compresse, doigt-pli-biais ; hors tirage au hasard à cause du 3e argument)
 npx tsx scripts/photos-test/banc.ts /tmp/cph /tmp/cp/verite.json 4                 # 4 lecteurs en parallèle
 ```
 
