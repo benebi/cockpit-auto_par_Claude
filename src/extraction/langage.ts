@@ -126,6 +126,11 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
       faits.push({ ...base, predicat: 'pneu.mesure', confiance: 0.9, valeur: { type: 'pneu', mesure: unite === 'mm' ? 'profondeur' : 'pression', position: derniere, valeur: v, unite } });
     }
   }
+  // « il reste 3 mm sur les pneus arrière » : une seule mesure, et l'endroit est dit après le nombre.
+  const mesures = faits.filter((f) => f.predicat === 'pneu.mesure');
+  if (mesures.length === 1 && mesures[0]!.valeur.type === 'pneu' && mesures[0]!.valeur.position === 'tous') {
+    mesures[0]!.valeur.position = POSITIONS.find(([r]) => r.test(t))?.[1] ?? 'tous';
+  }
   return faits;
 }
 
@@ -145,7 +150,13 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
   let element: 'plaquettes' | 'disques' | null = null;
   let ou: 'avant' | 'arriere' | 'tous' = 'tous';
   let fin = 0;
-  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*mm\b/g)) {
+  const valeurs = [...t.matchAll(/(\d+(?:[.,]\d+)?)\s*mm\b/g)];
+  // « reste 4 mm de plaquettes à l'arrière » : une seule mesure, l'élément et l'essieu sont dits après le nombre.
+  if (valeurs.length === 1 && !/liquide/.test(t)) {
+    const cites = new Set((t.match(/plaquettes?|disques?/g) ?? []).map((x) => (x.startsWith('plaquette') ? 'plaquettes' : 'disques')));
+    if (cites.size === 1) { element = [...cites][0] as 'plaquettes' | 'disques'; ou = essieu(t) ?? 'tous'; }
+  }
+  for (const m of valeurs) {
     const segment = t.slice(fin, m.index);
     fin = m.index! + m[0].length;
     const v = Number(m[1]!.replace(',', '.'));
@@ -157,7 +168,7 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
     const cite = segment.match(/plaquettes?|disques?/g)?.at(-1);
     if (cite) {
       element = cite.startsWith('plaquette') ? 'plaquettes' : 'disques';
-      ou = 'tous';
+      if (valeurs.length > 1) ou = 'tous';
     }
     ou = essieu(segment) ?? ou;
     if (!element || /liquide/.test(segment)) continue;

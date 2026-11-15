@@ -44,4 +44,15 @@ describe('phrase « c’est fait » écrite à la main', () => {
     // Une date future ou impossible n'est pas retenue : le relevé reste daté du jour.
     expect(releve('96 200 km le 25 décembre 2026')).toEqual([J]);
   });
+
+  it('une mesure dite dans le désordre est comprise : l’élément et l’endroit peuvent suivre le nombre', () => {
+    const mesure = (t: string) => extraireTexteLibre(t, J).filter((f) => /\.mesure$/.test(f.predicat)).map((f) => f.valeur);
+    expect(mesure('reste 4 mm de plaquettes')).toEqual([{ type: 'frein', element: 'plaquettes', essieu: 'tous', valeur: 4, unite: 'mm' }]);
+    expect(mesure('il reste 3 mm sur les plaquettes arrière')).toMatchObject([{ element: 'plaquettes', essieu: 'arriere', valeur: 3 }]);
+    expect(mesure('il reste 3 mm sur les pneus arrière')).toMatchObject([{ type: 'pneu', position: 'arriere', valeur: 3 }]);
+    // Ce qui marchait déjà ne change pas.
+    expect(mesure('plaquettes avant 6 mm arrière 2,8 mm')).toMatchObject([{ essieu: 'avant', valeur: 6 }, { essieu: 'arriere', valeur: 2.8 }]);
+    expect(mesure('pneus avant 4 mm')).toMatchObject([{ position: 'avant', valeur: 4 }]);
+    expect(mesure('pneus à 4 mm')).toMatchObject([{ position: 'tous', valeur: 4 }]);
+  });
 });
