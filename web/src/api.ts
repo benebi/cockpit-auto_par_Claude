@@ -70,7 +70,7 @@ export interface TableauDeBord {
   depenses: { totalCentimes: number; coutParKm: number | null; parCategorie: { categorie: string; centimes: number; libelle: string }[] };
   energie: { consommation: { unite: string; parCent: number; kmMesures: number; methode: string }[]; coutParCentKm: number | null; nbPleins: number };
   ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
-  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
+  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie?: boolean }[];
   manques: string[];
   alertes: string[];
   enAttente: number;
