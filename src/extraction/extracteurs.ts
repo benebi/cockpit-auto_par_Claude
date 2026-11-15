@@ -277,9 +277,9 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   if (d && dateDoc) faits.push(fait('document.date', { type: 'date', date: dateDoc }, d, 0.9, dateDoc));
   faits.push(...identifiants(pages, dateDoc));
   faits.push(...kilometrage(pages, dateDoc));
-  const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie)\b[^\n]{0,60})/i);
+  const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie|norauto|feu vert|midas|speedy|point s|euromaster|vulco|eurorepar|motrio|bosch car service)\b[^\n]{0,60})/i);
   if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: atelier.groupes[0].trim() }, atelier, 0.8, dateDoc));
-  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+payer|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:t\\.?t\\.?c\\.?|total|[àa]\\s+payer)|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
+  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+payer|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:t\\.?t\\.?c\\.?|total|[àa]\\s+payer)|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
   let centimes = lireMontant(total?.groupes[0]);
   // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
   const ht = lireMontant(chercher(pages, new RegExp(`(?:total|montant)[ \\t]+h\\.?t\\.?[ \\t]*[:.]?[ \\t]*${MONTANT}`, 'i'))?.groupes[0]);
@@ -301,7 +301,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
     if (acq) faits.push(fait('facture.mention_acquittee', { type: 'texte', texte: acq.extrait }, acq, 0.9, dateDoc, 'declaration_tiers'));
     faits.push(...lignesOperations(pages, 'operation.realisee', dateDoc));
-    for (const t of chercherTout(pages, /(?:^|\n)[ \t|]*((?:prochaine?s?\s+(?:r[ée]vision|vidange|entretien|visite|passage)|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|contr[ôo]le\s+technique\s+[àa]\s+(?:pr[ée]voir|effectuer|passer))\s*[:.-]?\s*[^\n]+)/i)) {
+    for (const t of chercherTout(pages, /(?:^|\n)[ \t|]*((?:prochaine?s?\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|contr[ôo]le\s+technique\s+[àa]\s+(?:pr[ée]voir|effectuer|passer))\s*[:.-]?\s*[^\n]+)/i)) {
       faits.push(fait('recommandation.atelier', { type: 'operation', libelle: (t.groupes[0] ?? '').trim() }, t, 0.75, dateDoc, 'declaration_tiers'));
     }
   } else {

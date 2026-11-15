@@ -60,6 +60,37 @@ TOTAL T.T.C.  302,04
 Acompte versé  100,00
 RESTE A PAYER  202,04 €
 `,
+garage: `GARAGE MARTIN SARL
+12 rue de la Gare 38000 GRENOBLE - SIRET 123 456 789 00012
+FACTURE
+Numéro : F2503-118
+Le 27 mars 2025
+Mme LEROY Sophie
+Véhicule DACIA SANDERO  Immat FT-615-ZB  Kilométrage 45 870
+N° série UU15SDA3552148796
+Travaux effectués :
+- Révision annuelle avec vidange moteur et remplacement filtre à huile
+- Remplacement filtre d'habitacle
+- Remplacement des 2 pneus avant 185/65 R15 88T
+- Géométrie
+Pièces 214,60   Main d'oeuvre 138,00
+Net à payer TTC : 423,12 €
+Prochaine révision à 60 000 km ou mars 2026
+`,
+midas: `MIDAS
+FACTURE - TICKET N° 004587        15/01/2025 14:32
+M BERNARD   TEL 06 00 00 00 00
+VW GOLF VII 2.0 TDI    GD-044-LS    KM: 112540
+FORFAIT REVISION CONSTRUCTEUR             199,00
+HUILE 5W30 LONGLIFE 5L                     incl.
+FILTRE HUILE / AIR / GASOIL                incl.
+LIQ. FREIN - PURGE                         59,00
+BALAIS ESSUIE-GLACE AV X2                  29,90
+TOTAL TTC EUR                             287,90
+DONT TVA 20%                               47,98
+CB                                        287,90
+PROCHAIN CT : 08/2025
+`,
 };
 
 const lire = (nom: string) => {
@@ -109,5 +140,29 @@ describe('factures aux mises en page courantes', () => {
     expect(f.un('vehicule.vin')).toBe('VF1RJA00268123457');
     expect(f.operations.some((o) => /r[ée]vision/i.test(o))).toBe(true);
     expect(f.operations.some((o) => /liquide de frein/i.test(o))).toBe(true);
+  });
+
+  it('garage indépendant : plaque après « Immat » sans deux-points, total « net à payer »', () => {
+    const t = docs.garage!;
+    const faits = extraire(classer([t]).type, [t]);
+    const un = (p: string) => faits.find((f) => f.predicat === p);
+    expect(classer([t]).type).toBe('facture');
+    expect(un('vehicule.plaque')?.valeur).toMatchObject({ texte: 'FT-615-ZB' });
+    expect(un('vehicule.vin')?.valeur).toMatchObject({ texte: 'UU15SDA3552148796' });
+    expect(un('document.date')?.valeur).toMatchObject({ date: '2025-03-27' });
+    expect(un('odometre.releve')?.valeur).toMatchObject({ nombre: 45870 });
+    expect(un('cout.facture')?.valeur).toMatchObject({ centimes: 42312 });
+  });
+
+  it('ticket de centre auto : enseigne, « TOTAL TTC EUR », prochain contrôle technique', () => {
+    const t = docs.midas!;
+    const faits = extraire(classer([t]).type, [t]);
+    const un = (p: string) => faits.find((f) => f.predicat === p);
+    expect(un('atelier.nom')?.valeur).toMatchObject({ texte: 'MIDAS' });
+    expect(un('document.date')?.valeur).toMatchObject({ date: '2025-01-15' });
+    expect(un('cout.facture')?.valeur).toMatchObject({ centimes: 28790 });
+    expect(un('odometre.releve')?.valeur).toMatchObject({ nombre: 112540 });
+    const reco = faits.filter((f) => f.predicat === 'recommandation.atelier').map((f) => (f.valeur as { libelle: string }).libelle);
+    expect(reco).toContain('PROCHAIN CT : 08/2025');
   });
 });
