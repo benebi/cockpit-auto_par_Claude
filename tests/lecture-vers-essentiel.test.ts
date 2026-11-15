@@ -177,4 +177,16 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(classer(["MAIF\nDEVIS D'ASSURANCE AUTO\nVéhicule : PEUGEOT 308 GH-482-KT\nFormule Tous Risques : 612,00 € / an\nDevis valable 30 jours\n"]).type).not.toBe('devis');
     expect(classer(["CONSTAT AMIABLE D'ACCIDENT AUTOMOBILE\nDate de l'accident 10/09/2026\nVéhicule A  GH-482-KT  Société d'assurance MAIF  N° de contrat 1234567\nAttestation d'assurance valable du 01/01/2026 au 31/12/2026\n"]).type).not.toBe('attestation_assurance');
   });
+  it('lettres lues à la place de chiffres (« 1O/09/2026 », « 91 2OO km ») : date et compteur retrouvés, jamais « 91 km »', async () => {
+    const e = await essentielApres('GARAGE DU LAC\nFACTURE N° 30 du 1O/09/2026\nImmatriculation : GH-482-KT  Kilométrage : 91 2OO km\nVidange moteur 89,00\nTotal TTC : 89,00 €\n');
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const coupe = extraire('facture', ['GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nKilométrage : 9 1 200 km\nVidange moteur 89,00\n']);
+    expect(coupe.find((f) => f.predicat === 'odometre.releve')).toBeUndefined();
+  });
+  it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
+    expect(faits.find((f) => f.predicat === 'odometre.releve')?.valeur).not.toMatchObject({ nombre: 208500 });
+  });
 });

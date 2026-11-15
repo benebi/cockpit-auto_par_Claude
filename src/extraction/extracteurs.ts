@@ -60,6 +60,9 @@ const ETIQUETTE_KM = String.raw`(?:kilom[ée]trage|\bkms?\b|\bcompteur\b)(?:[ \t
 /** Lignes qui citent un kilométrage à venir ou une règle, pas le compteur du jour. */
 const KM_A_VENIR = /prochain|pr[ée]voir|garanti|tous les|[ée]ch[ée]ance|\bou\b/i;
 
+/** « 208 500 km ou 06/10/2027 » : un kilométrage suivi d'une date, c'est une échéance, même quand son libellé est illisible. */
+const KM_OU_DATE = /\d\s*kms?\s*\S{0,3}\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/i;
+
 /**
  * Kilométrage au compteur. Deux présentations : « Km : 84 512 km » sur une ligne, ou un tableau dont une case
  * d'en-tête dit « Kilométrage » et la valeur se trouve sur la ligne du dessous, parmi la plaque et les dates.
@@ -103,7 +106,7 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     }
   }
   // Libellé illisible : un nombre suivi de « km », s'il est le seul du document, est proposé comme relevé (à confirmer).
-  const nus = chercherTout(pages, new RegExp(`(?<![\\d,.A-Za-z])(\\d{1,3}(?:[ \\u00a0\\u202f.]\\d{3})+|\\d{4,7})[ \\t]*kms?\\b`, 'i')).filter((t) => !KM_A_VENIR.test(contexte(pages, t).ligne) && !/[àa]\s*$/i.test(contexte(pages, t).avant));
+  const nus = chercherTout(pages, new RegExp(`(?<![\\d,.A-Za-z])(?<!\\d[ \\u00a0\\u202f])(\\d{1,3}(?:[ \\u00a0\\u202f.]\\d{3})+|\\d{4,7})[ \\t]*kms?\\b`, 'i')).filter((t) => !KM_A_VENIR.test(contexte(pages, t).ligne) && !/[àa]\s*$/i.test(contexte(pages, t).avant) && !KM_OU_DATE.test(contexte(pages, t).ligne));
   if (nus.length && new Set(nus.map((t) => lireEntier(t.groupes[0]))).size === 1) return releve(nus[0]!, 0.8);
   return [];
 }
@@ -668,7 +671,22 @@ const DATES_DU_DOCUMENT = new Set(['document.date', 'ct.date']);
  * Faits d'un document. Avec la date du jour, une date de document située dans l'avenir est écartée : c'est un
  * chiffre mal lu (« 2025 » lu « 2028 »). Les travaux restent, sans date, plutôt que datés d'un jour qui n'a pas eu lieu.
  */
-export function extraire(type: TypeDocument, pages: string[], aujourdhui?: string): FaitExtrait[] {
+const enChiffres = (s: string) => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
+
+/**
+ * Lettres lues à la place de chiffres sur une photo (« 1O/09/2026 », « 91 2OO km », « 9l 200 ») : remises en chiffres
+ * là où seul un chiffre a du sens, dans une date et sur la ligne du compteur. Même longueur : les preuves restent en place.
+ */
+export function chiffresRepares(page: string): string {
+  const dates = page.replace(/(?<![\w/.-])[\dOoIl]{1,2}([/.-])[\dOoIl]{1,2}\1[\dOoIl]{4}(?![\w/-])/g, (d) => ((d.match(/\d/g) ?? []).length >= 4 ? enChiffres(d) : d));
+  return dates
+    .split('\n')
+    .map((ligne) => (new RegExp(ETIQUETTE_KM, 'i').test(ligne) ? ligne.replace(/(?<![A-Za-zÀ-ÿ\d])(?=[\dOoIl]*\d)[\dOoIl]{2,3}(?![A-Za-zÀ-ÿ\d])/g, enChiffres) : ligne))
+    .join('\n');
+}
+
+export function extraire(type: TypeDocument, pagesLues: string[], aujourdhui?: string): FaitExtrait[] {
+  const pages = pagesLues.map(chiffresRepares);
   const faits = extraireSelonType(type, pages);
   if (!aujourdhui) return faits;
   if (type === 'carte_grise') {
