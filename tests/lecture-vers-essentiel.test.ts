@@ -194,4 +194,25 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
     expect(faits.find((f) => f.predicat === 'odometre.releve')?.valeur).not.toMatchObject({ nombre: 208500 });
   });
+  it('plaque lue à un caractère près (photo floue) : rattaché à la voiture connue, à confirmer, sans créer une seconde voiture ni changer sa plaque', async () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-lecture-'));
+    dossiers.push(dossier);
+    const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+    await app.importer('carte-grise.txt', new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', 'carte-grise.txt'))));
+    const id = app.vehicules()[0]!.id;
+    app.cockpit.confirmerVehicule(id);
+    const facture = (plaque: string) => new TextEncoder().encode(`GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nImmatriculation : ${plaque}  Kilométrage : 91 200 km\nVidange moteur 89,00\nTotal TTC : 89,00 €\n`);
+    const proche = await app.importer('facture.txt', facture('GH-482-KY'));
+    expect(proche).toMatchObject({ vehiculeId: id, etat: 'en_attente' });
+    expect(proche.explication).toMatch(/diffère d'un caractère/);
+    expect(app.vehicules()).toHaveLength(1);
+    expect(app.vehicules()[0]!.plaque).toBe('GH-482-KT');
+    // Confirmé d'un geste : la vidange compte, la plaque de la voiture ne bouge pas.
+    app.cockpit.rattacherLot(proche.lotId, id);
+    expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.statut).toBe('ok');
+    expect(app.vehicules()[0]!.plaque).toBe('GH-482-KT');
+    // Deux caractères d'écart : une autre voiture, proposée à part comme avant.
+    const autre = await app.importer('facture-2.txt', facture('GM-482-KY'));
+    expect(autre.vehiculeId).not.toBe(id);
+  });
 });
