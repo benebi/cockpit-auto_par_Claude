@@ -149,7 +149,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(titreEcheance({ libelle: 'Validité du contrôle technique', date: '2027-03-01' }, 'CLIO')).toBe('Validité du contrôle technique · CLIO · jusqu’au 1er mars 2027');
     expect(titreEcheance({ libelle: 'Note : rendez-vous garage', date: '2027-03-02' }, 'CLIO')).toBe('Note : rendez-vous garage · CLIO · le 2 mars 2027');
     expect(titreEcheance({ libelle: 'Contrôle pollution complémentaire (à partir du 01/02/2027)', date: '2027-02-01' }, 'CLIO')).toBe('Contrôle pollution complémentaire (à partir du 01/02/2027) · CLIO');
-    expect(titreEcheance({ libelle: 'Vidange (repère courant)', date: '2027-10-01' }, 'CLIO')).toBe('Vidange (repère courant) · CLIO · avant le 1er octobre 2027');
+    expect(titreEcheance({ libelle: 'Vidange (repère courant)', date: '2027-10-01' }, 'CLIO')).toBe('Vidange · CLIO · avant le 1er octobre 2027');
   });
 
   it('retour après 3 mois, 6 mois et 1 an : compteur vieilli, échéances passées, deux voitures', () => {

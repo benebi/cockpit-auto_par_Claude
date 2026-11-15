@@ -116,7 +116,7 @@ export function regimeCt(p: ProfilCt, R: ReglesCtPeriodique): RegimeCt {
   let explication = L
     ? `Deux-roues, tricycle ou quadricycle à moteur : 1er contrôle avant le ${L.premierCtAns}e anniversaire, puis tous les ${L.periodiciteAns} ans.`
     : `${p.famille === 'utilitaire' ? 'Utilitaire léger' : 'Voiture'} : 1er contrôle avant le ${R.premierCtAns}e anniversaire, puis tous les ${R.periodiciteAns} ans.`;
-  if (p.categorieInconnue) explication += ' Règle des voitures appliquée faute de catégorie lue (champs J et J.1 de la carte grise).';
+  if (p.categorieInconnue) explication += ' Règle des voitures appliquée (catégorie non lue sur la carte grise).';
   let dispense: string | null = null;
   if (p.collection && R.collection) {
     source = R.collection.source;

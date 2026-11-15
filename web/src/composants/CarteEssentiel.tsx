@@ -92,7 +92,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
 
 /** Date d’il y a n mois, au jour près : pour répondre « il y a environ un an » sans chercher dans un calendrier. */
 const ilYA = (mois: number) => { const d = new Date(); const j = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - mois); d.setDate(Math.min(j, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const QUAND: [number, string][] = [[0, 'Aujourd’hui'], [6, 'Il y a 6 mois'], [12, 'Il y a 1 an'], [24, 'Il y a 2 ans']];
+const QUAND: [number, string][] = [[0, 'Aujourd’hui'], [3, 'Il y a 3 mois'], [6, 'Il y a 6 mois'], [12, 'Il y a 1 an'], [24, 'Il y a 2 ans']];
 
 const KM_VIDANGE = [10_000, 15_000, 20_000, 30_000];
 const MOIS_VIDANGE = [12, 24];
