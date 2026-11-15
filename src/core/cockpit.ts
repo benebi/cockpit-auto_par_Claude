@@ -161,6 +161,31 @@ export class Cockpit {
     return nouveauVehicule && r.vehiculeId ? { ...r, vehicule: this.resumeVehicule(r.vehiculeId, true) } : r;
   }
 
+  /**
+   * « C'est une autre voiture » : un document rapproché d'une voiture connue parce que sa plaque en diffère d'un caractère
+   * appartient en fait à un véhicule encore inconnu. Le rapprochement est annulé et un nouveau véhicule est proposé avec
+   * la plaque lue, à confirmer une fois. Annulable : annuler le nouveau lot puis rétablir ceux de `lotsAnnules`.
+   */
+  autreVoiture(lotId: string): ResultatImport & { lotsAnnules: string[] } {
+    const etat = this.etat();
+    const lot = etat.lots.get(lotId);
+    if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
+    const doc = etat.documents.get(lot.documentId);
+    if (!doc || doc.efface) throw new Error(`Document inconnu : ${lot.documentId}`);
+    let faits = extraire(doc.type, doc.pages, this.aujourdhui());
+    if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule(doc.pages)];
+    if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) throw new Error('Aucune plaque ni numéro de série lu sur ce document : impossible de proposer un autre véhicule.');
+    const ocr = doc.confianceOcr !== undefined;
+    if (ocr) {
+      const facteur = Math.min(1, doc.confianceOcr! / 0.95) * 0.97;
+      faits = faits.map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
+    }
+    const lots = [...etat.lots.values()].filter((l) => l.documentId === doc.id && l.etat !== 'annule');
+    for (const l of lots) this.journal.ajouter({ type: 'lot_etat', lotId: l.id, etat: 'annule', motif: "Ce n'est pas cette voiture : un autre véhicule est proposé." });
+    const r = this.appliquer(doc, faits, ocr ? 'ocr' : 'texte_pdf', undefined, undefined, true);
+    return { ...r, ...(r.vehiculeId ? { vehicule: this.resumeVehicule(r.vehiculeId, true) } : {}), lotsAnnules: lots.map((l) => l.id) };
+  }
+
   /** Saisie en langage naturel (« 87 452 km », « vibration au freinage »). */
   noter(texte: string, vehiculeId?: string): ResultatImport {
     const etat = this.etat();
@@ -181,7 +206,7 @@ export class Cockpit {
     return r;
   }
 
-  private appliquer(document: DocumentRecu, faits: FaitExtrait[], methode: Methode, vehiculeImpose?: string, vehiculeSuggere?: string): ResultatImport {
+  private appliquer(document: DocumentRecu, faits: FaitExtrait[], methode: Methode, vehiculeImpose?: string, vehiculeSuggere?: string, autreVoiture = false): ResultatImport {
     const etat = this.etat();
     const lotId = nouvelId('lot');
     const base = { documentId: document.id, lotId, doublon: false, type: document.type, nbAppliques: 0, nbProposes: 0 };
@@ -203,7 +228,10 @@ export class Cockpit {
     let creerVehicule = false;
     let plaqueApprochee = false;
 
-    if (!vehiculeId) {
+    if (autreVoiture) {
+      // L'utilisateur l'a dit : ce n'est aucune des voitures connues.
+      creerVehicule = true;
+    } else if (!vehiculeId) {
       const candidats = [...etat.vehicules.values()].filter((v) => {
         const id = identite(etat, v.id, true);
         return (id['vehicule.plaque'] && plaques.includes(id['vehicule.plaque'].valeur)) || (id['vehicule.vin'] && vins.includes(id['vehicule.vin'].valeur));

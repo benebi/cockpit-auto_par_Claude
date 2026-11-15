@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Check, CheckCheck, EyeOff, FileText, Inbox, Link2, ShieldCheck } from 'lucide-react';
+import { CarFront, Check, CheckCheck, EyeOff, FileText, Inbox, Link2, ShieldCheck } from 'lucide-react';
 import { api, type Attente, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
 import { ChoixTypeDocument } from '../composants/ChoixTypeDocument';
 import { lisible } from '../composants/dates';
+
+/** Plaque lue quand le document a été rapproché d'une voiture connue à un caractère près (sinon null). */
+const plaqueVoisine = (contradictions: string[]) => contradictions.map((c) => /plaque lue sur le document \(([^)]+)\) diffère d'un caractère/u.exec(c)?.[1]).find(Boolean) ?? null;
 
 export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
   const { version, rafraichir, notifier, ouvrirDocument } = useApp();
@@ -18,6 +21,19 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
   const nom = (id: string | null) => {
     const v = vehicules.find((x) => x.id === id);
     return v ? [v.marque, v.modele, v.plaque].filter(Boolean).join(' ') : 'véhicule inconnu';
+  };
+  // Plaque à un caractère d'une voiture connue : si c'est vraiment un autre véhicule, il est proposé avec la plaque lue. Annulable.
+  const autreVoiture = async (lotId: string, plaque: string) => {
+    try {
+      const r = await api.autreVoiture(lotId);
+      notifier({
+        type: 'ok', titre: `Nouveau véhicule proposé : ${plaque}`, texte: 'Confirmez-le une fois, ses documents seront rangés avec lui.',
+        action: { libelle: 'Rétablir', faire: async () => { if (r.lotId) await api.annulerLot(r.lotId); for (const id of r.lotsAnnules) await api.retablirLot(id); rafraichir(); } },
+      });
+      rafraichir();
+    } catch (e) {
+      notifier({ type: 'danger', titre: 'Action impossible', texte: (e as Error).message });
+    }
   };
   const faire = async (f: () => Promise<unknown>, titre: string) => {
     try {
@@ -86,6 +102,9 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
             {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.filter((v) => v.confirme).map((v) => (
               <button key={v.id} className="bouton" onClick={() => faire(() => api.rattacherLot(l.id, v.id), 'Document rattaché')}><Link2 size={15} /> {nom(v.id)}</button>
             ))}
+            {plaqueVoisine(l.contradictions) && (
+              <button className="bouton" onClick={() => void autreVoiture(l.id, plaqueVoisine(l.contradictions)!)}><CarFront size={15} /> C’est une autre voiture ({plaqueVoisine(l.contradictions)})</button>
+            )}
             <button className="bouton discret" onClick={() => faire(() => api.annulerLot(l.id), 'Document ignoré')}><EyeOff size={15} /> Ignorer</button>
           </div>
         </div>
