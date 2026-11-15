@@ -13,7 +13,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
   useEffect(() => {
     api.attente().then(setA).catch(() => setA(null));
   }, [version]);
-  if (!a) return <div className="vide">Chargement…</div>;
+  if (!a) return <div className="vide chargement" role="status">Chargement…</div>;
   if (!a.total) return <Vide icone={<Inbox size={28} />} titre="Rien à valider" texte="Ce que l’appli lit avec certitude est rangé tout seul. Les lectures incertaines arriveront ici, sans jamais rien bloquer." />;
   const nom = (id: string | null) => {
     const v = vehicules.find((x) => x.id === id);

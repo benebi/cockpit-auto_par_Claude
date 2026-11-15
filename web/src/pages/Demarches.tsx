@@ -98,7 +98,7 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
     api.demarches(vehiculeId).then(setListe).catch(() => setListe([]));
     api.dossier(vehiculeId).then((d) => setDocuments(d.filter((x) => x.etat !== 'annule' && x.type !== 'texte_libre'))).catch(() => setDocuments([]));
   }, [vehiculeId, version]);
-  if (!liste) return <div className="vide">Chargement…</div>;
+  if (!liste) return <div className="vide chargement" role="status">Chargement…</div>;
 
   const ouvertes = liste.filter((d) => d.ouverte);
   const autres = liste.filter((d) => !d.ouverte);

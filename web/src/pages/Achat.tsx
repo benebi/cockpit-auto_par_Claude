@@ -77,7 +77,7 @@ export function PageAchat({ vehiculeId, choisir, importer }: { vehiculeId: strin
     api.achat(vehiculeId).then(setA).catch(() => setA(null));
     api.achats().then(setCandidats).catch(() => setCandidats([]));
   }, [vehiculeId, version]);
-  if (!a) return <div className="vide">Chargement…</div>;
+  if (!a) return <div className="vide chargement" role="status">Chargement…</div>;
 
   const themes = [...new Set(a.questions.map((q) => q.theme))];
   const copier = async () => {

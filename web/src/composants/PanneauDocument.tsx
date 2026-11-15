@@ -133,7 +133,7 @@ export function PanneauDocument() {
             <ChoixTypeDocument documentId={doc.id} choisi={(r) => { if (r) notifier({ type: r.etat === 'applique' ? 'ok' : 'info', titre: `Relu comme ${libelleType(r.type).toLowerCase()}`, texte: r.explication }); }} />
           </div>
         )}
-        {!doc ? <div className="vide">Chargement…</div> : (
+        {!doc ? <div className="vide chargement" role="status">Chargement…</div> : (
           <div className="panneau-corps">
             <div>
               <div className="ligne-espacee" style={{ marginBottom: 8 }}>

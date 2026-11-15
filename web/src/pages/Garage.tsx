@@ -17,7 +17,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
   useEffect(() => {
     api.garage().then(setListe).catch(() => setListe([]));
   }, [version]);
-  if (!liste) return <div className="vide">Chargement…</div>;
+  if (!liste) return <div className="vide chargement" role="status">Chargement…</div>;
 
   const ordre = { securite: 0, legal: 1, financier: 2, donnees: 3, confort: 4 } as const;
   const tries = [...liste].sort((a, b) => (a.prioritaire ? ordre[a.prioritaire.gravite] : 9) - (b.prioritaire ? ordre[b.prioritaire.gravite] : 9));

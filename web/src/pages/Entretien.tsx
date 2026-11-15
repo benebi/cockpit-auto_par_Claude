@@ -148,7 +148,7 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
   useEffect(() => {
     api.entretien(vehiculeId).then(setE).catch(() => setE(null));
   }, [vehiculeId, version]);
-  if (!e) return <div className="vide">Chargement…</div>;
+  if (!e) return <div className="vide chargement" role="status">Chargement…</div>;
 
   const ordreFamille = Object.keys(FAMILLES);
   const trier = (l: Composant[]) => [...l].sort((a, b) => ordreFamille.indexOf(a.famille) - ordreFamille.indexOf(b.famille));

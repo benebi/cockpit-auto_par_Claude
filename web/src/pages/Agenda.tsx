@@ -32,7 +32,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
     return v?.plaque ?? [v?.marque, v?.modele].filter(Boolean).join(' ') ?? '';
   };
 
-  if (!rappels) return <div className="vide">Chargement…</div>;
+  if (!rappels) return <div className="vide chargement" role="status">Chargement…</div>;
   if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Les échéances apparaissent avec la carte grise, le contrôle technique, l'attestation d'assurance, vos rappels et vos notes datées." />;
 
   const courant = mois ?? aujourdhui.slice(0, 7);

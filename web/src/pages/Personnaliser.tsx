@@ -47,7 +47,7 @@ export function PagePersonnaliser() {
         </div>
       ))}
       </details>
-      <p className="petit muet" style={{ margin: 0 }}>Garage, cockpit, agenda, ajout de documents et sauvegarde sont toujours là.</p>
+      <p className="petit muet" style={{ margin: '12px 4px 0' }}>Garage, cockpit, agenda, ajout de documents et sauvegarde sont toujours là.</p>
     </div>
   );
 }
