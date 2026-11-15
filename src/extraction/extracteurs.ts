@@ -38,6 +38,10 @@ const champ = (code: string) =>
   // la valeur s'arrête au code suivant.
   new RegExp(`(?:^|\\n|[ \\t])${code.replace('.', '\\.')}[.:,]?[ \\t]+([^\\n]+?)(?=[ \\t]+(?:[A-Z]\\.\\d|[A-Z][.:])[ \\t]|[ \\t]*(?:\\n|$))`);
 
+/** Certificat provisoire, duplicata en PDF : le libellé du champ est écrit entre le code et la valeur (« D.1  Marque  TOYOTA »). */
+const sansLibelle = (valeur: string) =>
+  valeur.trim().replace(/^(?:marque|d[ée]nomination commerciale|type de carburant(?: ou source d.[ée]nergie)?|source d.[ée]nergie|[ée]nergie|nom,? pr[ée]noms?(?: ou raison sociale)?|raison sociale)\s*:?\s+/i, '').trim();
+
 /** Toutes les dates du document, dans l'ordre. */
 function toutesDates(pages: string[]): { date: string; t: Trouvaille }[] {
   return chercherTout(pages, /(?<!\d)(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\d)/).flatMap((t) => {
@@ -151,11 +155,11 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   for (const f of detecterVehicule(pages, dateDoc)) if (!faits.some((x) => x.predicat === f.predicat)) faits.push(f);
   if (b && dateB) faits.push(fait('vehicule.date_premiere_immatriculation', { type: 'date', date: dateB }, b, 0.95, dateB));
   const d1 = chercher(pages, champ('D.1'));
-  if (d1?.groupes[0]) faits.push(fait('vehicule.marque', { type: 'texte', texte: d1.groupes[0].trim() }, d1, 0.9, dateDoc));
+  if (d1?.groupes[0]) faits.push(fait('vehicule.marque', { type: 'texte', texte: sansLibelle(d1.groupes[0]) }, d1, 0.9, dateDoc));
   const d3 = chercher(pages, champ('D.3'));
-  if (d3?.groupes[0]) faits.push(fait('vehicule.modele', { type: 'texte', texte: d3.groupes[0].trim() }, d3, 0.9, dateDoc));
+  if (d3?.groupes[0]) faits.push(fait('vehicule.modele', { type: 'texte', texte: sansLibelle(d3.groupes[0]) }, d3, 0.9, dateDoc));
   const p3 = chercher(pages, champ('P.3'));
-  if (p3?.groupes[0]) faits.push(fait('vehicule.energie', { type: 'texte', texte: p3.groupes[0].trim() }, p3, 0.9, dateDoc));
+  if (p3?.groupes[0]) faits.push(fait('vehicule.energie', { type: 'texte', texte: sansLibelle(p3.groupes[0]) }, p3, 0.9, dateDoc));
   // Catégorie européenne (J) et genre national (J.1) : un deux-roues ou un utilitaire n'a pas les règles d'une voiture.
   const j = chercher(pages, champ('J'));
   const categorie = j?.groupes[0]?.trim().split(/\s+/)[0]?.toUpperCase();
@@ -170,7 +174,7 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   const euro = v9?.groupes[0] ? normeEuroV9(v9.groupes[0], /^L/.test(categorie ?? '')) : null;
   if (v9 && euro) faits.push(fait('vehicule.norme_euro', { type: 'nombre', nombre: euro.norme, unite: 'euro' }, v9, euro.confiance, dateDoc));
   const c1 = chercher(pages, champ('C.1'));
-  if (c1?.groupes[0]) faits.push(fait('titulaire.nom', { type: 'texte', texte: c1.groupes[0].trim() }, c1, 0.9, dateDoc));
+  if (c1?.groupes[0]) faits.push(fait('titulaire.nom', { type: 'texte', texte: sansLibelle(c1.groupes[0]) }, c1, 0.9, dateDoc));
   return faits;
 }
 
@@ -184,8 +188,9 @@ const MOTS_OPERATIONS =
 
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
 const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|garantie|r[èe]glement/i;
-const BIENTOT = '[àa] (?:remplacer|pr[ée]voir|surveiller|changer|contr[ôo]ler) (?:prochainement|rapidement|bient[ôo]t|sous peu)';
-const A_VENIR = new RegExp(`^\\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|observations?|remarques?)\\b|\\b${BIENTOT}`, 'i');
+/** Ce qui est constaté sans être fait : « à remplacer prochainement », « plaquettes AV à 40 %, à surveiller ». */
+const BIENTOT = '[àa] (?:surveiller|(?:remplacer|pr[ée]voir|changer|contr[ôo]ler)(?: (?:prochainement|rapidement|bient[ôo]t|sous peu)|(?=\\s*[.!]?\\s*(?:\\n|$))))';
+const A_VENIR = new RegExp(`^\\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|observations?|remarques?)\\b|(?:^|[\\s,;:(])${BIENTOT}`, 'i');
 
 /** Libellé d'une ligne de facture, débarrassé de la référence, des quantités, des prix et des traits de tableau. */
 /** Un nom s'arrête au grand blanc qui le sépare de la colonne voisine (« AUTO BILAN LYON  N° PV : 2510 »). */
@@ -305,7 +310,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
     if (acq) faits.push(fait('facture.mention_acquittee', { type: 'texte', texte: acq.extrait }, acq, 0.9, dateDoc, 'declaration_tiers'));
     faits.push(...lignesOperations(pages, 'operation.realisee', dateDoc));
-    for (const t of chercherTout(pages, new RegExp(`(?:^|\\n)[ \\t|]*((?:prochaine?s?\\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseils?\\b(?!\\s+client)|pr[ée]conisation|(?:observations?|remarques?)\\s*:|contr[ôo]le\\s+technique\\s+[àa]\\s+(?:pr[ée]voir|effectuer|passer))\\s*[:.-]?\\s*[^\\n]+|[^\\n]*\\b${BIENTOT}[^\\n]*)`, 'i'))) {
+    for (const t of chercherTout(pages, new RegExp(`(?:^|\\n)[ \\t|]*((?:prochaine?s?\\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseils?\\b(?!\\s+client)|pr[ée]conisation|(?:observations?|remarques?)\\s*:|contr[ôo]le\\s+technique\\s+[àa]\\s+(?:pr[ée]voir|effectuer|passer))\\s*[:.-]?\\s*[^\\n]+|[^\\n]*(?:^|[\\s,;:(])${BIENTOT}[^\\n]*)`, 'i'))) {
       // La ligne voisine d'un pavé de totaux (« Prochain entretien : 78 000 km  Total HT 307,56 ») s'arrête au grand blanc.
       const libelle = avantColonne(t.groupes[0] ?? '');
       // « Prochaine révision à 2 150 km » sur une voiture qui en a 185 000 : chiffres perdus à la lecture, mieux vaut ne rien dire.
@@ -372,7 +377,7 @@ function dateApresLibelle(pages: string[], libelle: RegExp, saufSi?: RegExp): Tr
 
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  let d = chercher(pages, /date\s+(?:du\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  let d = chercher(pages, /date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
   // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
   d ??= chercher(pages, /(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
   let confianceDate = 0.95;

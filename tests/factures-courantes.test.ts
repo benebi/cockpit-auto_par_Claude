@@ -165,4 +165,11 @@ describe('factures aux mises en page courantes', () => {
     const reco = faits.filter((f) => f.predicat === 'recommandation.atelier').map((f) => (f.valeur as { libelle: string }).libelle);
     expect(reco).toContain('PROCHAIN CT : 08/2025');
   });
+
+  it('un point de contrôle « à surveiller » n’est pas un travail fait', () => {
+    const facture = ['FEU VERT - CENTRE AUTO DE BRON\nFACTURE N° 2025/118834  du 24/05/2025\nRENAULT MEGANE IV - GB-771-ZD - 102 455 kms\nForfait freinage AR : disques + plaquettes arrière   249,00\nContrôle gratuit 35 points : plaquettes AV à 40 %, à surveiller\nBalais essuie-glace AV   32,90\nTOTAL TTC   341,80 EUR\n'];
+    const libelles = (p: string) => extraire('facture', facture).filter((f) => f.predicat === p).map((f) => (f.valeur as { libelle: string }).libelle);
+    expect(libelles('operation.realisee')).toEqual(['Forfait freinage AR : disques + plaquettes arrière', 'Balais essuie-glace AV']);
+    expect(libelles('recommandation.atelier')).toEqual(['Contrôle gratuit 35 points : plaquettes AV à 40 %, à surveiller']);
+  });
 });
