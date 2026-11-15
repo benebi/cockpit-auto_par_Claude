@@ -37,7 +37,7 @@ function sansAnnee(aujourdhui: string, j: number, m: number): string | null {
   return null;
 }
 
-function lireDate(t: string, aujourdhui: string): string | null | 'invalide' {
+function lireDate(t: string, aujourdhui: string, courte = true): string | null | 'invalide' {
   let m: RegExpMatchArray | null;
   if ((m = t.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/))) {
     const a = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
@@ -53,7 +53,7 @@ function lireDate(t: string, aujourdhui: string): string | null | 'invalide' {
     }
     return sansAnnee(aujourdhui, j, mois) ?? 'invalide';
   }
-  if ((m = t.match(/\b(\d{1,2})\/(\d{1,2})\b/))) return sansAnnee(aujourdhui, Number(m[1]), Number(m[2])) ?? 'invalide';
+  if (courte && (m = t.match(/\b(\d{1,2})\/(\d{1,2})\b/))) return sansAnnee(aujourdhui, Number(m[1]), Number(m[2])) ?? 'invalide';
   if (/\bavant[- ]hier\b/.test(t)) return jour(aujourdhui, 2);
   if (/\bhier\b/.test(t)) return jour(aujourdhui, 1);
   if (/\b(aujourd ?hui|ce matin|cet apres[- ]midi|ce midi|tout a l heure|a l instant)\b/.test(t)) return aujourdhui;
@@ -66,8 +66,19 @@ function lireDate(t: string, aujourdhui: string): string | null | 'invalide' {
   return null;
 }
 
+const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2019']/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Date dite en toutes lettres dans une note (« le 3 novembre », « il y a 2 jours », « hier ») ; null si la phrase
+ * n'en donne pas, ou si elle est impossible ou future. « 3/11 » sans année n'est pas lu ici : ce peut être autre chose qu'une date.
+ */
+export function dateDite(texte: string, aujourdhui: string): string | null {
+  const d = lireDate(aplatir(texte), aujourdhui, false);
+  return d === 'invalide' || d === null || d > aujourdhui ? null : d;
+}
+
 export function lirePhraseEntretien(texte: string, aujourdhui: string): PhraseEntretien | null {
-  const t = texte.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
+  const t = aplatir(texte);
   if (t.length > 120) return null;
   // Tout ce qui n'est pas un simple « c'est fait » reste une note : question, projet, négation, devis, mesure, montant.
   if (/\?|\b(a faire|a prevoir|prevoir|prevue?s?|bientot|faut|faudra|faudrait|devis|rdv|rendez|pas|jamais|prochaine?s?|penser|rappel|demain|dans \d+|doi[ts]|devrai[ts]?|vais|va|usee?s?|bruit|voyant|contre[- ]visite|defavorable|refuse?|hiver|pneus? (?:d )?ete|permut|\d+(?:[.,]\d+)? ?(?:mm|€|eur|euros?|bar|l))\b/.test(t)) return null;

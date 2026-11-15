@@ -1,4 +1,5 @@
 import type { CategorieCout, PositionPneu } from '../core/types.js';
+import { dateDite } from '../core/phraseEntretien.js';
 import { lireDate, lireEntier, normaliser, type FaitExtrait } from './outils.js';
 
 /**
@@ -32,6 +33,9 @@ const nombre = (s: string | undefined) => (s ? Number(s.replace(/\s/g, '').repla
 function dateDe(t: string, aujourdhui: string): string {
   const explicite = lireDate(t.match(/\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/)?.[0]);
   if (explicite) return explicite;
+  // « le 3 novembre », « il y a 2 jours » : un relevé ancien ne doit pas être daté d'aujourd'hui.
+  const dite = dateDite(t, aujourdhui);
+  if (dite) return dite;
   const d = new Date(`${aujourdhui}T12:00:00Z`);
   if (/avant[- ]hier/.test(t)) d.setUTCDate(d.getUTCDate() - 2);
   else if (/\bhier\b/.test(t)) d.setUTCDate(d.getUTCDate() - 1);

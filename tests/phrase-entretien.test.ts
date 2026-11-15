@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lirePhraseEntretien } from '../src/core/phraseEntretien.js';
+import { extraireTexteLibre } from '../src/extraction/extracteurs.js';
 
 const J = '2026-11-12';
 const lire = (t: string) => lirePhraseEntretien(t, J);
@@ -31,5 +32,16 @@ describe('phrase « c’est fait » écrite à la main', () => {
       'vidange faite et plaquettes changées hier', 'disques et plaquettes changés hier', 'contre-visite passée hier', 'ct refusé hier',
       'vidange faite le 31/02/2026', 'vidange faite le 25/12/2026', '91 200 km', 'plein 42 L 76,50 € à 88 500 km', 'vidange',
     ]) expect(lire(t), t).toBeNull();
+  });
+
+  it('un kilométrage noté avec une date en toutes lettres est daté de ce jour-là, pas d’aujourd’hui', () => {
+    const releve = (t: string) => extraireTexteLibre(t, J).filter((f) => f.predicat === 'odometre.releve').map((f) => f.dateEffet);
+    expect(releve('96 200 km le 3 novembre')).toEqual(['2026-11-03']);
+    expect(releve('96 200 km il y a 2 jours')).toEqual(['2026-11-10']);
+    expect(releve('96 200 km le 03/11/2026')).toEqual(['2026-11-03']);
+    expect(releve('96 200 km hier')).toEqual(['2026-11-11']);
+    expect(releve('96 200 km')).toEqual([J]);
+    // Une date future ou impossible n'est pas retenue : le relevé reste daté du jour.
+    expect(releve('96 200 km le 25 décembre 2026')).toEqual([J]);
   });
 });
