@@ -7,6 +7,7 @@ import { useApp } from '../contexte';
 import { BadgeGravite, Delai } from '../composants/communs';
 import { PastilleCritair } from '../composants/Critair';
 import { CarteRappels } from '../composants/Rappels';
+import { useModules } from '../modules';
 
 /** Tous les véhicules d'un coup d'œil, triés par urgence de leur action prioritaire. */
 export function PageGarage({ choisir, importer, photographier }: { choisir: (id: string) => void; importer: () => void; photographier: () => void }) {
@@ -14,6 +15,8 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
   const { profil } = useModules();
   // Mode simple : un papier qui manque n'est pas « la » chose à faire sur une voiture ; la ligne d'échéance suffit.
   const discret = (v: VehiculeGarage) => profil === 'simple' && LOCAL && v.prioritaire?.gravite === 'donnees' && /^Ajouter /.test(v.prioritaire.titre);
+  // Mode Essentiel : une carte dit la voiture, son compteur et la prochaine chose à faire. L'argent et la consommation sont en Avancé.
+  const { actif } = useModules();
   const [liste, setListe] = useState<VehiculeGarage[] | null>(null);
   const [ajout, setAjout] = useState(false);
   const [aSupprimer, setASupprimer] = useState<{ id: string; nom: string } | null>(null);
@@ -22,6 +25,12 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
     api.garage().then(setListe).catch(() => setListe([]));
   }, [version]);
   if (!liste) return <div className="vide">Chargement…</div>;
+  // La prochaine échéance n'est pas répétée quand c'est déjà la chose à faire affichée au-dessus (même jour).
+  const memeJour = (v: VehiculeGarage) => {
+    if (!v.prochaine || !v.prioritaire || v.prioritaire.joursRestants === null) return false;
+    const ecart = Math.round((new Date(v.prochaine.date).getTime() - Date.now()) / 86_400_000);
+    return Math.abs(ecart - v.prioritaire.joursRestants) <= 1;
+  };
 
   const ordre = { securite: 0, legal: 1, financier: 2, donnees: 3, confort: 4 } as const;
   const tries = [...liste].sort((a, b) => (a.prioritaire ? ordre[a.prioritaire.gravite] : 9) - (b.prioritaire ? ordre[b.prioritaire.gravite] : 9));
@@ -40,7 +49,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
                   <h2 style={{ margin: 0 }}>{[v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule'}</h2>
                   <div className="ligne" style={{ gap: 6 }}>
                     <div className="plaque">{v.plaque ?? 'plaque inconnue'}</div>
-                    {v.critair && <PastilleCritair classe={v.critair.classe} nonClasse={v.critair.nonClasse} taille={20} />}
+                    {v.critair && actif('critair') && <PastilleCritair classe={v.critair.classe} nonClasse={v.critair.nonClasse} taille={20} />}
                   </div>
                 </div>
               </div>
@@ -56,9 +65,9 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
             ) : <div className="prioritaire-garage muet">Rien à faire d'après les documents connus.</div>}
             <div className="faits-garage petit">
               {v.kilometrage && <span><Gauge size={13} /> {kmFr(v.kilometrage.km)}</span>}
-              {v.prochaine && <span><CalendarClock size={13} /> {v.prochaine.libelle} · {dateFr(v.prochaine.date)}</span>}
-              {v.depenses12Mois > 0 && <span><Wallet size={13} /> {euros(v.depenses12Mois, 0)} sur 12 mois</span>}
-              {v.consommation && <span><Fuel size={13} /> {v.consommation.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} {v.consommation.unite}/100 km</span>}
+              {v.prochaine && !memeJour(v) && <span><CalendarClock size={13} /> {v.prochaine.libelle} · {dateFr(v.prochaine.date)}</span>}
+              {actif('couts') && v.depenses12Mois > 0 && <span><Wallet size={13} /> {euros(v.depenses12Mois, 0)} sur 12 mois</span>}
+              {actif('energie') && v.consommation && <span><Fuel size={13} /> {v.consommation.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} {v.consommation.unite}/100 km</span>}
             </div>
           </button>
           <button className="bouton discret supprimer-vehicule" onClick={() => setASupprimer({ id: v.id, nom: nom(v) })} aria-label={`Supprimer ${nom(v)}`} title="Supprimer ce véhicule"><Trash2 size={17} /></button>
@@ -71,7 +80,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
         </button>
       </div>
       <CarteRappels choisir={choisir} />
-      {liste.length > 1 && (
+      {liste.length > 1 && actif('couts') && (
         <details className="repli">
           <summary><span>Chiffres du garage</span><ChevronDown size={18} aria-hidden="true" /></summary>
         <div className="grille g4" style={{ marginTop: 4 }}>
