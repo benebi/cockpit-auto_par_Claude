@@ -20,14 +20,14 @@ function TexteAvecPreuve({ texte, debut, fin, defiler }: { texte: string; debut?
 }
 
 /** Image (photo ou page scannée) avec un cadre sur les mots qui forment la preuve. */
-function ImageAvecPreuve({ src, mots, debut, fin }: { src: string; mots: DocumentDetail['mots'] extends (infer T)[] | null ? T : never; debut?: number; fin?: number }) {
+function ImageAvecPreuve({ src, mots, debut, fin, defiler }: { src: string; mots: DocumentDetail['mots'] extends (infer T)[] | null ? T : never; debut?: number; fin?: number; defiler?: boolean }) {
   const [taille, setTaille] = useState<{ l: number; h: number } | null>(null);
   const cadres = debut === undefined || fin === undefined ? [] : mots.filter((m) => m.fin > debut && m.debut < fin);
   return (
     <div className="image-preuve">
       <img src={src} alt="Original du document" onLoad={(e) => setTaille({ l: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
       {taille && cadres.map((m, i) => (
-        <div key={i} className="cadre-preuve" style={{ left: `${(m.x0 / taille.l) * 100}%`, top: `${(m.y0 / taille.h) * 100}%`, width: `${((m.x1 - m.x0) / taille.l) * 100}%`, height: `${((m.y1 - m.y0) / taille.h) * 100}%` }} />
+        <div key={i} className="cadre-preuve" ref={i === 0 && defiler ? (el) => { el?.scrollIntoView({ block: 'center' }); } : undefined} style={{ left: `${(m.x0 / taille.l) * 100}%`, top: `${(m.y0 / taille.h) * 100}%`, width: `${((m.x1 - m.x0) / taille.l) * 100}%`, height: `${((m.y1 - m.y0) / taille.h) * 100}%` }} />
       ))}
     </div>
   );
@@ -48,10 +48,10 @@ function LigneInformation({ a, choisie, choisir, apresAction }: { a: AssertionVu
     }
   };
   return (
-    <li className={`ligne-lue ${choisie ? 'choisie' : ''}`} onClick={choisir}>
+    <li className={`ligne-lue ${choisie ? 'choisie' : ''} ${a.statut === 'corrigee' ? 'remplacee' : ''}`} onClick={choisir}>
       <div className="ligne-espacee">
         <span className="muet petit">{a.libelle}</span>
-        <span className={a.statut === 'proposee' ? '' : 'detail-technique'}><BadgeStatut statut={a.statut} active={a.active} /></span>
+        <span className={a.active && (a.statut === 'auto_appliquee' || a.statut === 'confirmee') ? 'detail-technique' : ''}><BadgeStatut statut={a.statut} active={a.active} /></span>
       </div>
       {edition ? (
         <div className="ligne ligne-lue-edition" style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
@@ -68,7 +68,7 @@ function LigneInformation({ a, choisie, choisir, apresAction }: { a: AssertionVu
                 <Check size={14} /> Confirmer
               </button>
             )}
-            {a.type !== 'defaut_ct' && a.type !== 'operation' && a.type !== 'plein' && (
+            {a.statut !== 'corrigee' && a.type !== 'defaut_ct' && a.type !== 'operation' && a.type !== 'plein' && (
               <button className="bouton discret petit" aria-label={`Corriger : ${a.libelle}`} onClick={() => { setValeur(''); setEdition(true); }}><Pencil size={14} aria-hidden="true" /> <span className="libelle-corriger" aria-hidden="true">Corriger</span></button>
             )}
           </span>
@@ -147,7 +147,7 @@ export function PanneauDocument() {
               <div id="vue-document" role="tabpanel" aria-labelledby={vue === 'original' ? 'onglet-original' : 'onglet-partage'}>
               {vue === 'original' ? (
                 image && doc.mots ? (
-                  <ImageAvecPreuve src={`/api/coffre/${image}`} mots={doc.mots[page - 1] ?? []} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
+                  <ImageAvecPreuve src={`/api/coffre/${image}`} mots={doc.mots[page - 1] ?? []} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} defiler={!!choix} />
                 ) : (
                   <TexteAvecPreuve texte={doc.pages[page - 1] ?? ''} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} defiler={!!choix} />
                 )
@@ -171,7 +171,7 @@ export function PanneauDocument() {
             </div>
             <div className="panneau-lu">
               {doc.lot && (
-                <div className="carte carte-decision" style={{ padding: 12, marginBottom: 12, background: 'var(--surface-2)', boxShadow: 'none' }}>
+                <div className={`carte carte-decision ${doc.lot.etat !== 'applique' || doc.lot.contradictions.length ? 'a-voir' : ''}`} style={{ padding: 12, marginBottom: 12, background: 'var(--surface-2)', boxShadow: 'none' }}>
                   <div className={`petit ${doc.lot.etat === 'applique' && !doc.lot.contradictions.length ? 'detail-technique' : ''}`}><strong className="detail-technique">Décision : </strong>{datesEnClair(doc.lot.explication)}</div>
                   {doc.lot.contradictions.map((c) => <div key={c} className="petit" style={{ color: 'var(--danger)', marginTop: 4 }}>{datesEnClair(c)}</div>)}
                   {/* Loin du bouton Fermer, nommé par son effet, et confirmé en deux temps. */}
@@ -197,7 +197,7 @@ export function PanneauDocument() {
                 </div>
               )}
               <h3 style={{ marginBottom: 8 }}>Ce qui a été lu</h3>
-              <p className="muet petit" style={{ marginTop: 0 }}>Tout est déjà rangé. Corrigez seulement ce qui est faux ; touchez une ligne pour voir où c’était écrit.</p>
+              <p className="muet petit" style={{ marginTop: 0 }}>{doc.lot?.etat === 'applique' && !doc.lot.contradictions.length ? 'Tout est déjà rangé. Corrigez seulement ce qui est faux ; touchez une ligne pour voir où c’était écrit.' : 'Corrigez ce qui est faux ; touchez une ligne pour voir où c’était écrit.'}</p>
               <ul className="liste" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {doc.assertions.map((a) => (
                   <LigneInformation key={a.id} a={a} choisie={!!choix && choisie?.id === a.id} choisir={() => setChoix(a.id)} apresAction={rafraichir} />

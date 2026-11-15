@@ -35,5 +35,10 @@ test('écran d’un document sur téléphone : valeurs lues en premier, correcti
   await champ.fill('88 210');
   await panneau.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(panneau.locator('.ligne-lue strong', { hasText: /88.210 km/ })).toBeVisible();
+  // L'ancienne valeur reste pour mémoire, marquée « Corrigé », et ne se corrige plus : un seul bouton pour le kilométrage.
+  const ancienne = panneau.locator('.ligne-lue.remplacee');
+  await expect(ancienne).toHaveCount(1);
+  await expect(ancienne.getByText('Corrigé')).toBeVisible();
+  await expect(panneau.getByRole('button', { name: 'Corriger : Kilométrage' })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(361);
 });
