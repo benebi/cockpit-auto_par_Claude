@@ -1,0 +1,170 @@
+/*
+ * Thème « sobre » (15/11/2026). Chargé en dernier : il redéfinit les couleurs de base et, sur téléphone,
+ * la forme des éléments communs. Principes :
+ * - une seule couleur d'accent, réservée à ce qui se touche ; les états (à prévoir, en retard) se lisent
+ *   par la couleur du texte, pas par des pastilles pleines ;
+ * - des surfaces plates : ni ombre ni bordure autour des cartes, un seul niveau de fond gris sous les blocs blancs ;
+ * - une hiérarchie de texte courte : titre de page, titre de bloc, texte, texte secondaire ;
+ * - la barre du haut et la barre du bas ont la couleur du fond et respectent les zones du système (heure, encoche, geste).
+ */
+:root {
+  --fond: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f4f5f7;
+  --bord: #e7e9ee;
+  --bord-fort: #cdd2db;
+  --texte: #10141a;
+  --texte-2: #48515f;
+  --texte-3: #5d6675;
+  --accent: #1d4ac4;
+  --accent-doux: #e9eefb;
+  --accent-texte: #1a43b3;
+  --neutre-doux: #eceef2;
+  --ombre: none;
+  --rayon: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --fond: #0c0e12;
+    --surface: #161a20;
+    --surface-2: #1d222a;
+    --bord: #262c36;
+    --bord-fort: #394150;
+    --texte: #eef0f4;
+    --texte-2: #b4bcc9;
+    --texte-3: #98a2b3;
+    --neutre-doux: #232933;
+    --ombre: none;
+  }
+}
+:root[data-theme='dark'] {
+  --fond: #0c0e12;
+  --surface: #161a20;
+  --surface-2: #1d222a;
+  --bord: #262c36;
+  --bord-fort: #394150;
+  --texte: #eef0f4;
+  --texte-2: #b4bcc9;
+  --texte-3: #98a2b3;
+  --neutre-doux: #232933;
+  --ombre: none;
+}
+
+body { font-feature-settings: 'tnum' 1, 'cv11' 1; letter-spacing: -0.003em; }
+h1, h2, h3 { letter-spacing: -0.015em; }
+h1 { font-weight: 700; }
+h2 { font-weight: 650; }
+
+/* Étiquettes : un mot coloré, sans pastille. Le fond plein est gardé pour ce qui est en retard. */
+.badge { padding: 0; border-radius: 0; background: none; font-size: 13px; font-weight: 600; color: var(--texte-2); }
+.badge.ok, .badge.attention, .badge.accent, .badge-etude { background: none; }
+.badge.danger { padding: 2px 8px; border-radius: 6px; background: var(--danger-doux); }
+
+/* Boutons : coins de 10 px, un bouton secondaire gris sans bordure, un bouton principal plein. */
+.bouton { border-radius: 10px; border-color: transparent; background: var(--neutre-doux); font-weight: 600; }
+.bouton:hover { background: color-mix(in srgb, var(--neutre-doux) 80%, var(--texte) 6%); }
+.bouton.primaire { background: var(--accent); border-color: var(--accent); }
+.bouton.discret { background: transparent; }
+.bouton.bouton-ajout { border: 0; background: var(--neutre-doux); }
+.bouton.danger-plein { background: var(--danger); }
+.champ { border-radius: 10px; }
+
+/* Cartes : plates. */
+.carte { border-color: transparent; box-shadow: none; }
+.action-principale { border-left-width: 0; }
+.action-principale, .action-principale.securite, .action-principale.legal { padding: 18px; }
+
+@media (max-width: 820px) {
+  body { font-size: 15px; }
+  .petit { font-size: 13px; }
+  .contenu { padding: 8px 16px 16px; }
+  .pile > * + * { margin-top: 12px; }
+  .grille { gap: 12px; }
+  .carte { padding: 16px; }
+  .carte-titre { margin-bottom: 8px; }
+  h1 { font-size: 26px; }
+  h2 { font-size: 17px; }
+  .titre-page { margin-bottom: 12px !important; }
+
+  /* Barre du haut : le nom de la voiture en titre, sans cadre ; elle laisse la place de l'heure et de l'encoche. */
+  .entete { gap: 4px; padding: calc(6px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px)) 2px calc(14px + env(safe-area-inset-left, 0px)); border-bottom: 0; background: var(--fond); flex-wrap: nowrap; }
+  .entete > .ligne { flex: 1 1 auto; gap: 8px; }
+  .entete > .ligne > svg { display: none; }
+  .entete select.champ { flex: 0 1 auto; width: auto; max-width: 100% !important; min-height: 44px; padding: 0 26px 0 0; border: 0; border-radius: 8px; background-color: transparent; font-size: 17px; font-weight: 700 !important; letter-spacing: -0.01em; text-overflow: ellipsis; }
+  .entete .bouton-recherche { flex: none; width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--texte-2); }
+  .entete .bouton-recherche svg { width: 20px; height: 20px; }
+
+  /* Bandeau de démonstration : une ligne discrète. */
+  .bandeau-demo { margin-bottom: 10px; padding: 0 4px 0 12px; border: 0; border-radius: 10px; font-size: 13px; }
+  .bandeau-demo .bouton { background: transparent; }
+
+  /* Carte de la voiture : plus de dégradé. Le nom, la plaque, puis deux chiffres séparés d'un filet. */
+  :root .carte-voiture.carte-voiture, :root:not([data-theme='light']) .carte-voiture.carte-voiture, :root[data-theme='dark'] .carte-voiture.carte-voiture { gap: 12px; padding: 16px; border-radius: var(--rayon); color: var(--texte); background: var(--surface); box-shadow: none; }
+  .carte-voiture-icone { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-doux); color: var(--accent-texte); }
+  .carte-voiture-nom { font-size: 20px; letter-spacing: -0.015em; margin-bottom: 2px; }
+  .carte-voiture .plaque { border-width: 1px; }
+  .carte-voiture-chiffres { gap: 0; border-top: 1px solid var(--bord); padding-top: 4px; }
+  .carte-voiture-chiffres > div, .carte-voiture-chiffres > .tuile-compteur { padding: 8px 12px 4px 0; border-radius: 8px; background: none; }
+  .carte-voiture-chiffres > * + * { padding-left: 12px !important; border-left: 1px solid var(--bord); border-radius: 0 !important; }
+  .carte-voiture-chiffres .petit { color: var(--texte-2); }
+  .carte-voiture-chiffres strong { font-size: 20px; font-weight: 700; letter-spacing: -0.015em; }
+  .carte-voiture-chiffres strong.chiffre-texte { font-size: 15px; }
+  .carte-voiture-chiffres > .tuile-compteur:focus-visible { outline-color: var(--accent); }
+  .carte-voiture a, .carte-voiture .lien { color: var(--accent-texte); }
+
+  /* L'essentiel : icônes plus petites, neutres tant que tout va bien. */
+  .essentiel-ligne { grid-template-columns: 32px minmax(0, 1fr) auto 16px; column-gap: 12px; min-height: 60px; padding: 8px 0; }
+  .essentiel-icone { width: 32px; height: 32px; border-radius: 10px; background: var(--neutre-doux); color: var(--texte-2); }
+  .essentiel-icone svg { width: 17px; height: 17px; }
+  .essentiel-quand { font-size: 16px; letter-spacing: -0.01em; }
+  .essentiel-resume { border-radius: 12px; }
+
+  /* Listes : lignes plus serrées. */
+  .ligne-liste { min-height: 52px; padding: 8px 0; }
+  .ligne-liste-icone { background: var(--neutre-doux); color: var(--texte-2); }
+  .titre-mois { font-size: 12px; letter-spacing: 0.06em; }
+
+  /* Barre du bas : plate, le bouton d'ajout ne dépasse plus. */
+  .barre-mobile { padding-top: 4px; border-top: 1px solid var(--bord); background: var(--surface); }
+  .barre-mobile button { gap: 3px; color: var(--texte-3); font-weight: 500; }
+  .barre-mobile button.actif { color: var(--texte); font-weight: 650; }
+  .barre-mobile button.actif svg { color: var(--accent); }
+  .barre-mobile button.ajouter { color: var(--texte-3); font-weight: 500; }
+  .barre-mobile button.ajouter .rond { width: 44px; height: 30px; margin-top: 0; border-radius: 10px; box-shadow: none; }
+  .barre-mobile button.ajouter .rond svg { width: 20px; height: 20px; }
+
+  /* Menu plein écran. */
+  .barre-laterale.ouverte { background: var(--fond); padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
+  .nav-lien.actif { background: var(--surface); color: var(--texte); }
+
+  /* Sur le cockpit, la barre du haut nomme déjà la voiture : la carte ne garde que ses chiffres. */
+  .carte-voiture-haut { display: none; }
+  .carte-voiture-chiffres { border-top: 0; padding-top: 0; }
+  :root .carte-voiture.carte-voiture, :root:not([data-theme='light']) .carte-voiture.carte-voiture, :root[data-theme='dark'] .carte-voiture.carte-voiture { padding: 10px 16px 12px; }
+
+  /* Recherche et filtres : champs pleins sans cadre, puces basses. */
+  .champ.champ-recherche { border-color: transparent; background: var(--surface); }
+  .puces button { min-height: 36px; border-color: transparent; background: var(--surface); }
+  .puces button[aria-pressed='true'] { background: var(--texte); color: var(--fond); }
+
+  /* Accueil : liens sans soulignement, promesse de confidentialité discrète. */
+  .accueil-liens { flex-direction: column; align-items: center; gap: 0; }
+  .accueil-liens .bouton, .accueil-liens .lien { text-decoration: none; font-weight: 600; font-size: 15px; }
+  .accueil-confiance { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; font-size: 13px; font-weight: 500; color: var(--texte-2); }
+
+  /* Accueil : tuiles sans ombre ni liseré bleu. */
+  .accueil-tuile { border-color: transparent; box-shadow: none; border-radius: var(--rayon); }
+  .accueil-carte { box-shadow: none; }
+}
+/* En appli installée, c'est la barre du haut qui porte la marge du système, pas la page : rien ne défile sous l'heure. */
+@media (display-mode: standalone) and (max-width: 820px) { body { padding-top: 0; } }
+
+@media (max-width: 720px) {
+  /* Fiche d'un document : pas de vide entre les blocs, pas de boîte grise autour d'un seul bouton. */
+  .panneau-corps { align-content: start; grid-auto-rows: max-content; }
+  .panneau-lu > .carte-decision:not(.a-voir) { padding: 0 !important; background: none !important; }
+  .panneau-entete { border-bottom: 0; }
+  .zone-danger { border-color: var(--bord); }
+  /* Agenda : grille du mois sans quadrillage appuyé. */
+  .calendrier th, .calendrier td, .mois-grille > * { border-color: var(--bord); }
+}

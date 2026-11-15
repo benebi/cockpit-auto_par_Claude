@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { noterAvecRetour } from './noter';
 import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
-import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { Lock, SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
 import { EcranSecours } from './composants/Secours';
 import { SuitePremierDocument } from './composants/SuitePremierDocument';
@@ -398,7 +398,7 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
       <h1>Votre voiture,<br />sans la paperasse</h1>
       <p className="accueil-accroche">L’appli vous prévient à temps : vidange, contrôle technique, plaquettes, pneus.</p>
       {/* L'indépendance est l'argument principal : dite en tête, en une phrase, à la place de la ligne du bas. */}
-      <p className="accueil-confiance"><span aria-hidden="true">🔒</span> Sans compte, sans publicité, rien à vendre. Tout reste sur {APPAREIL}.</p>
+      <p className="accueil-confiance"><Lock size={15} aria-hidden="true" /> Sans compte, sans publicité, rien à vendre. Tout reste sur {APPAREIL}.</p>
       <div className="accueil-tuiles">
         {appareilPhoto ? (
           <button className="accueil-tuile" onClick={photographier}>
