@@ -66,13 +66,13 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               {vehicule?.plaque && <span className="plaque">{vehicule.plaque}</span>}
             </div>
           </div>
-          <div className="carte-voiture-chiffres">
+          <div className={`carte-voiture-chiffres${actif('couts') ? '' : ' deux'}`}>
             <button type="button" className={`tuile-compteur${!enRetard && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => setCompteur(true)}>
               <span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{k.dernier ? 'km · ' : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
             </button>
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
-              : (prochaine || actif('couts')) && <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle}</span>}</div>}
+              : (prochaine || actif('couts')) && <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>

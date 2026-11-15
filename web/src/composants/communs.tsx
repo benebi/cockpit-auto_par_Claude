@@ -47,6 +47,7 @@ export function BadgeStatut({ statut, active }: { statut: string; active: boolea
 
 export function Delai({ jours }: { jours: number }) {
   if (jours < 0) return <span className="badge danger">dépassé de {-jours} j</span>;
+  if (jours === 0) return <span className="badge attention">aujourd’hui</span>;
   if (jours <= 30) return <span className="badge attention">dans {jours} j</span>;
   if (jours < 120) return <span className="badge">dans {jours} j</span>;
   const mois = Math.round(jours / 30.4);

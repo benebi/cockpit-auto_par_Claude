@@ -72,3 +72,12 @@
 .questions-sauvegarde p, .questions-sauvegarde ol { margin: 0; color: var(--texte-2); font-size: 14px; line-height: 1.5; }
 .questions-sauvegarde ol { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .carte-voiture-chiffres > .tuile-pleine { grid-column: 1 / -1; }
+
+/* Mode simple : deux tuiles (compteur, prochaine échéance) se partagent toute la largeur de la carte. */
+.carte-voiture-chiffres.deux { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.carte-voiture-chiffres.deux > .tuile-large { grid-column: auto; }
+/* Thème sombre : la carte de la voiture reste profonde, texte blanc, au lieu d'un bleu clair délavé. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .carte-voiture { color: #fff; background: linear-gradient(135deg, #2b52c8, #162a6e); box-shadow: 0 10px 26px rgb(0 0 0 / .45); }
+}
+:root[data-theme='dark'] .carte-voiture { color: #fff; background: linear-gradient(135deg, #2b52c8, #162a6e); box-shadow: 0 10px 26px rgb(0 0 0 / .45); }
