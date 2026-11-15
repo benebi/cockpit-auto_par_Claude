@@ -61,7 +61,7 @@ describe("l'essentiel de l'entretien", () => {
     const avant = ligne('vidange')!.quand;
     // Sans date : simple note, le rappel ne bouge pas, et on dit comment faire.
     const sans = app.noter('vidange faite', id);
-    expect(sans.explication).toMatch(/dites quand/);
+    expect(sans.explication).toMatch(/Mettre à jour vos rappels : vidange faite aujourd’hui \?/);
     expect(ligne('vidange')!.quand).toBe(avant);
     // Avec date et kilométrage : le rappel repart de là (15 000 km ou 1 an).
     const r = app.noter('Vidange faite hier à 96 500 km', id);
