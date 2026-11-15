@@ -473,6 +473,9 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     const lire = (brut: string): string | null => {
       if (/d[ée]fav[o0]rable[^\n]*critique/.test(brut)) return 'defavorable_critique';
       if (/d[ée]fav[o0]rable/.test(brut)) return 'defavorable_majeure';
+      // « DE FAV0RABLE », « DÉ-FAVORABLE » : le mot coupé par la lecture reste défavorable ; « non favorable », « pas favorable » : on s'abstient.
+      if (/\bd[ée][\s.-]{1,3}fav[o0]rable/.test(brut)) return 'defavorable_majeure';
+      if (/\b(?:non|pas|in)[\s.-]{0,3}fav[o0]rable/.test(brut)) return null;
       // « FAV0RABLE » : un O lu zéro.
       if (/\bfav[o0]rable/.test(brut)) return 'favorable';
       // Anciens procès-verbaux : « ACCEPTE (A) ».

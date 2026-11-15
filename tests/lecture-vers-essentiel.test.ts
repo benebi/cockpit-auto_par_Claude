@@ -258,6 +258,18 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\nNature du contrôle : VISITE TECHNIQUE PERIODIQUE\n${corps}Contrôle complémentaire pollution\n`)).toEqual(['ct.date', 'ct.resultat']);
   });
 
+  it('résultat coupé ou nié par la lecture : « DE FAV0RABLE » reste défavorable, « non favorable » n’est jamais favorable', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const resultat = (ligne: string) => {
+      const f = extraire('pv_ct', [`PROCES-VERBAL DE CONTROLE TECHNIQUE\nImmatriculation GH-482-KT\nDate du contrôle : 12/03/2026\nKilométrage : 92000 km\n${ligne}\n`], '2026-11-12').find((x) => x.predicat === 'ct.resultat');
+      return f && f.valeur.type === 'texte' ? f.valeur.texte : null;
+    };
+    expect(resultat('Résultat : DE FAV0RABLE')).toBe('defavorable_majeure');
+    expect(resultat('Résultat : DÉ-FAVORABLE')).toBe('defavorable_majeure');
+    expect(resultat('Résultat : non favorable')).toBeNull();
+    expect(resultat('Résultat : FAV0RABLE')).toBe('favorable');
+  });
+
   it('visite volontaire ou contrôle complémentaire annoncé en titre : le mot « périodique » ou une date sur la ligne ne le font pas passer pour un contrôle périodique', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const ct = (texte: string) => extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
