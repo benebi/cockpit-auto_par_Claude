@@ -239,6 +239,8 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 .liste > .ligne-lue { border-radius: 8px; padding: 8px 10px; cursor: pointer; }
 .ligne-lue.choisie { background: var(--accent-doux); }
 .ligne-lue strong { overflow-wrap: anywhere; }
+/* Ancienne valeur remplacée par une correction : gardée pour mémoire, barrée, sans bouton. */
+.ligne-lue.remplacee strong { text-decoration: line-through; color: var(--texte-3); font-weight: 500; }
 .libelle-corriger, .panneau-titre-document { display: none; }
 @media (max-width: 720px) {
   .panneau-corps { padding: 14px 16px; gap: 18px; }
@@ -251,6 +253,8 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
   .panneau-lu > * { order: 2; }
   .panneau-lu > h3, .panneau-lu > h3 + p, .panneau-lu > .liste, .panneau-lu > .vide { order: 1; }
   .panneau-lu > .carte-decision { margin: 14px 0 0 !important; }
+  /* Document en attente, retiré ou contradictoire : l'explication passe avant la liste. */
+  .panneau-lu > .carte-decision.a-voir { order: 0; margin: 0 0 12px !important; }
   .panneau-lu > .carte-decision .bouton-retirer-lu { margin-top: 0 !important; }
   .panneau-lu > .liste { gap: 0 !important; }
   .liste > .ligne-lue { padding: 10px 2px; border-bottom: 1px solid var(--bord); border-top: 0; border-radius: 0; }
