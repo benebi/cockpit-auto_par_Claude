@@ -183,7 +183,7 @@ function FeuilleProteger({ fermer, fait }: { fermer: () => void; fait: () => voi
   return (
     <Feuille titre="Protéger par un mot de passe" fermer={fermer}>
       <form className="feuille-formulaire" onSubmit={(e) => void valider(e)}>
-        <p className="second feuille-aide">Le fichier sera chiffré sur {APPAREIL} : sans le mot de passe, personne ne peut lire vos documents, même si le fichier circule par e-mail ou sur un drive.</p>
+        <p className="second feuille-aide">Le fichier est verrouillé sur {APPAREIL} : sans le mot de passe, personne ne peut lire vos documents, même si le fichier voyage par e-mail ou est rangé en ligne.</p>
         <ChampMotDePasse id="mdp-nouveau" libelle={`Mot de passe (${LONGUEUR_MIN_MOT_DE_PASSE} caractères minimum)`} valeur={mdp} changer={setMdp} nouveau autoFocus />
         <ChampMotDePasse id="mdp-confirmation" libelle="Le même, encore une fois" valeur={confirmation} changer={setConfirmation} nouveau />
         {tente && probleme && <p className="erreur-champ" role="alert">{probleme}</p>}
@@ -243,8 +243,8 @@ export function CarteSauvegarde() {
       <button className="bouton bouton-large" style={{ marginTop: 8 }} onClick={() => setProteger(true)}><KeyRound size={18} /> Avec un mot de passe</button>
       <p className="petit second" style={{ margin: '10px 0 0' }}>
         {LOCAL
-          ? 'Un seul fichier avec tous vos documents, à ranger hors du téléphone : Fichiers, drive ou e-mail. Avec un mot de passe, personne d’autre ne peut le lire.'
-          : 'Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, un drive ou envoyez-le-vous par e-mail : il se restaure sur un autre appareil, après vérification de chaque fichier. Sans mot de passe, il contient vos documents en clair ; avec, il est chiffré et illisible sans lui.'}
+          ? 'Un seul fichier avec tous vos documents, à ranger hors du téléphone : dans Fichiers, en ligne ou par e-mail. Avec un mot de passe, personne d’autre ne peut le lire.'
+          : 'Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, en ligne, ou envoyez-le-vous par e-mail : il se restaure sur un autre appareil, après vérification de chaque fichier. Sans mot de passe, toute personne qui ouvre le fichier peut lire vos documents ; avec, il est illisible sans lui.'}
       </p>
       <div className="ligne" style={{ justifyContent: 'center', marginTop: 8 }}><BoutonRestaurer /></div>
       {proteger && <FeuilleProteger fermer={() => setProteger(false)} fait={noter} />}
