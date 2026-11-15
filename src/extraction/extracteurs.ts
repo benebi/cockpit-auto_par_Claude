@@ -36,8 +36,8 @@ const fait = (
 /** Ligne étiquetée façon carte grise : « D.1 RENAULT ». */
 const champ = (code: string) =>
   // En début de ligne ou au milieu (carte grise lue sur deux colonnes : « A. GH-482-KT B. 15/03/2017 ») ;
-  // la valeur s'arrête au code suivant.
-  new RegExp(`(?:^|\\n|[ \\t])${code.replace('.', '\\.')}[.:,]?[ \\t]+([^\\n]+?)(?=[ \\t]+(?:[A-Z]\\.\\d|[A-Z][.:])[ \\t]|[ \\t]*(?:\\n|$))`);
+  // la valeur s'arrête au code suivant, même écrit sans point quand sa valeur le trahit (« E » et un numéro de série, « B » ou « I » et une date).
+  new RegExp(`(?:^|\\n|[ \\t])${code.replace('.', '\\.')}[.:,]?[ \\t]+([^\\n]+?)(?=[ \\t]+(?:[A-Z]\\.\\d|[A-Z][.:])[ \\t]|[ \\t]+(?:E[ \\t]+[A-HJ-NPR-Z0-9]{17}\\b|[BI][ \\t]+\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})|[ \\t]*(?:\\n|$))`);
 
 /** Certificat provisoire, duplicata en PDF : le libellé du champ est écrit entre le code et la valeur (« D.1  Marque  TOYOTA »). */
 const sansLibelle = (valeur: string) =>
@@ -426,9 +426,16 @@ function dateApresLibelle(pages: string[], libelle: RegExp, saufSi?: RegExp): Tr
   return null;
 }
 
+/** Procès-verbal qui n'est pas celui d'un contrôle périodique : visite volontaire, contrôle complémentaire pollution, annoncé dans le titre ou la nature. Rien ne lève ce signal. */
+const HORS_PERIODIQUE = /(?:visite|contr[ôo]le)\s+(?:technique\s+)?volontaire|proc[èe]s[- ]verbal\s+de\s+contr[ôo]le\s+(?:technique\s+)?compl[ée]mentaire|nature\s+du\s+contr[ôo]le\s*:[^\n]*(?:compl[ée]mentaire|volontaire)/i;
+/** Signal plus faible : une ligne qui commence par « contrôle complémentaire », sauf l'annonce d'un contrôle à venir (« à effectuer avant le … »). */
+const HORS_PERIODIQUE_PROBABLE = /(?:^|\n)[ \t]*contr[ôo]le\s+(?:technique\s+)?compl[ée]mentaire(?![^\n]*(?:[àa]\s+effectuer|avant\s+le))/i;
+/** Le procès-verbal dit lui-même qu'il est périodique (nature, ou titre en début de ligne) : seul le signal faible est alors écarté. */
+const PERIODIQUE_DIT = /nature\s+du\s+contr[ôo]le\s*:(?![^\n]*(?:hors|non|volontaire|compl[ée]mentaire))[^\n]*p[ée]riodique|(?:^|\n)[ \t]*(?:proc[èe]s[- ]verbal\s+de\s+)?visite\s+technique\s+p[ée]riodique/i;
+
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
+  let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo6]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
   // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
   d ??= chercher(pages, new RegExp(String.raw`(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(${DATE_LONGUE})`, 'i'));
   let confianceDate = 0.95;
@@ -459,13 +466,18 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (res?.groupes[0]) {
     const [brute = '', ...dessous] = res.groupes[0].split('\n');
     // Libellé abîmé par la lecture (« Résultat du cor vre : A ») : on repart après les deux-points.
-    const surLaLigne = brute.replace(/^[^:|\n]{0,24}:/, '');
+    // Sauf quand la ligne commence déjà par le résultat : « A  Limite de validité : 11/03/2028 » porte un autre libellé plus loin.
+    const surLaLigne = /^\s*(?:\(?[ASR]\)?(?:\s|$)|d[ée]fav|fav|accept)/i.test(brute) ? brute : brute.replace(/^[^:|\n]{0,24}:/, '');
     // Code du procès-verbal : A = favorable, S = défavorable (défaillance majeure, contre-visite), R = défavorable (défaillance critique).
     const code = surLaLigne.replace(/^\s*À/, 'A').match(/^\s*\(?([ASR])\)?(?=\s*$|\s*[-–—:(|]|\s+(?:date|limite|prochain|contre|validit|nature)\b)/i)?.[1]?.toUpperCase();
     const lire = (brut: string): string | null => {
-      if (/d[ée]favorable[^\n]*critique/.test(brut)) return 'defavorable_critique';
-      if (/d[ée]favorable/.test(brut)) return 'defavorable_majeure';
-      if (/\bfavorable/.test(brut)) return 'favorable';
+      if (/d[ée]fav[o0]rable[^\n]*critique/.test(brut)) return 'defavorable_critique';
+      if (/d[ée]fav[o0]rable/.test(brut)) return 'defavorable_majeure';
+      // « DE FAV0RABLE », « DÉ-FAVORABLE » : le mot coupé par la lecture reste défavorable ; « non favorable », « pas favorable » : on s'abstient.
+      if (/\bd[ée][\s.-]{1,3}fav[o0]rable/.test(brut)) return 'defavorable_majeure';
+      if (/\b(?:non|pas|in)[\s.-]{0,3}fav[o0]rable/.test(brut)) return null;
+      // « FAV0RABLE » : un O lu zéro.
+      if (/\bfav[o0]rable/.test(brut)) return 'favorable';
       // Anciens procès-verbaux : « ACCEPTE (A) ».
       if (/\baccept[ée]/.test(brut)) return 'favorable';
       return null;
@@ -533,7 +545,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (limite && dateLimite && (!dateCt || (jours(dateCt, dateLimite) > 0 && jours(dateCt, dateLimite) <= 100))) {
     faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, 0.9, dateCt));
   }
-  const validite = dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|limite\s+de\s+validit[ée]|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
+  const validite = dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
   const dateValidite = lireDate(validite?.groupes[0]);
   // Validité : entre six mois et cinq ans après le contrôle (un an pour un utilitaire, deux pour une voiture, cinq pour une collection).
   if (validite && dateValidite && (!dateCt || (jours(dateCt, dateValidite) > 150 && jours(dateCt, dateValidite) <= 5 * 366))) {
@@ -545,10 +557,17 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   const resultatEffectif = resultatRetenu?.type === 'texte' ? resultatRetenu.texte : null;
   if (dateCt && resultatEffectif && !faits.some((f) => f.predicat === 'ct.date_validite' || f.predicat === 'ct.date_limite_contre_visite')) {
     const favorable = resultatEffectif === 'favorable';
-    const candidates = toutesDates(pages).filter(({ date }) => { const j = jours(dateCt, date); return favorable ? j > 150 && j <= 5 * 366 : j > 0 && j <= 100; });
+    // La date du prochain contrôle complémentaire pollution (utilitaires) n'est pas l'échéance du contrôle périodique.
+    const candidates = toutesDates(pages).filter(({ date, t }) => { const j = jours(dateCt, date); return !/compl[ée]mentaire/i.test(contexte(pages, t).ligne) && (favorable ? j > 150 && j <= 5 * 366 : j > 0 && j <= 100); });
     if (candidates.length && new Set(candidates.map((c) => c.date)).size === 1) {
       faits.push(fait(favorable ? 'ct.date_validite' : 'ct.date_limite_contre_visite', { type: 'date', date: candidates[0]!.date }, candidates[0]!.t, 0.8, dateCt));
     }
+  }
+  // Visite volontaire ou contrôle complémentaire pollution : ni l'une ni l'autre ne repousse l'échéance du contrôle
+  // périodique. On garde la voiture, le compteur et l'échéance si elle est imprimée ; jamais « contrôle favorable ce jour ».
+  const texte = pages.join('\n');
+  if (HORS_PERIODIQUE.test(texte) || (HORS_PERIODIQUE_PROBABLE.test(texte) && !PERIODIQUE_DIT.test(texte))) {
+    return faits.filter((f) => !f.predicat.startsWith('ct.') || (f.predicat === 'ct.date_validite' && f.confiance >= 0.9));
   }
   return faits;
 }

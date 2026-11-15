@@ -172,6 +172,13 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const e = await essentielApres("GARAGE DU LAC\nFACTURE D'ACOMPTE N° 30 du 10/09/2026\nImmatriculation : GH-482-KT\nAcompte sur commande de 4 pneus neufs 100,00\nTotal TTC : 100,00 €\n");
     expect(e('pneus').statut).toBe('inconnu');
   });
+  it('rappel de facture impayée ou mise en demeure : une lettre qui cite une facture n’en est pas une', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    expect(classer(['PEUGEOT GRENOBLE\nRAPPEL DE FACTURE IMPAYEE\nFacture n° 88 du 20/10/2026 : 208,00 €\nMerci de régulariser sous 8 jours\n']).type).not.toBe('facture');
+    expect(classer(['PEUGEOT GRENOBLE\nMise en demeure\nNotre facture n° 88 du 20/10/2026 de 208,00 € TTC reste impayée.\n']).type).not.toBe('facture');
+    // Une vraie facture qui parle de relance dans ses conditions reste une facture.
+    expect(classer(['GARAGE DU LAC\nFACTURE N° 88 du 20/10/2026\nVidange 89,00\nTotal TTC 89,00 €\nEn cas de retard, frais de relance de 40 €.\n']).type).toBe('facture');
+  });
   it('devis d’assurance et constat amiable : ni devis de garage, ni attestation d’assurance', async () => {
     const { classer } = await import('../src/extraction/classifier.js');
     expect(classer(["MAIF\nDEVIS D'ASSURANCE AUTO\nVéhicule : PEUGEOT 308 GH-482-KT\nFormule Tous Risques : 612,00 € / an\nDevis valable 30 jours\n"]).type).not.toBe('devis');
@@ -227,6 +234,71 @@ describe('du document lu aux rappels de l’essentiel', () => {
       const f = extraire('facture', [`GARAGE MARTIN\nFacture n° 17 du 03/10/2026\nvidange 95 €\n${ligne}\n`], '2026-11-12');
       expect(f.find((x) => x.predicat === 'cout.facture'), ligne).toBeUndefined();
     }
+  });
+
+  it('visite technique volontaire ou contrôle complémentaire pollution : l’échéance du contrôle n’est pas repoussée de deux ans', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const pv = (nature: string, fin = '') => extraire('pv_ct', [`PROCES-VERBAL DE CONTROLE TECHNIQUE\n${nature}\nDate du contrôle : 12/03/2026\nImmatriculation GH-482-KT  Km 91 450\nRésultat : FAVORABLE\n${fin}`], '2026-11-12');
+    const ct = (faits: ReturnType<typeof extraire>) => faits.filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
+    expect(ct(pv('Nature du contrôle : VISITE TECHNIQUE VOLONTAIRE'))).toEqual([]);
+    expect(ct(pv('Contrôle complémentaire pollution'))).toEqual([]);
+    // L'échéance imprimée, elle, reste lue ; le compteur aussi.
+    const complementaire = pv('Contrôle complémentaire pollution', 'Prochain contrôle technique périodique avant le 11/03/2027\n');
+    expect(ct(complementaire)).toEqual(['ct.date_validite']);
+    expect(complementaire.find((x) => x.predicat === 'odometre.releve')).toMatchObject({ valeur: { nombre: 91450 } });
+    // Le contrôle périodique n'est pas touché, même s'il annonce le prochain contrôle complémentaire.
+    expect(ct(pv('Nature du contrôle : VISITE TECHNIQUE PERIODIQUE', 'Prochain contrôle complémentaire pollution avant le 11/03/2027\n'))).toEqual(['ct.date', 'ct.resultat']);
+  });
+
+  it('procès-verbal périodique d’utilitaire qui annonce « Contrôle complémentaire pollution à effectuer avant le … » : reste un contrôle périodique', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const ct = (texte: string) => extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
+    const corps = 'Date du contrôle : 12/03/2026\nImmatriculation GH-482-KT  Km 91 450\nRésultat : FAVORABLE\n';
+    expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\n${corps}Contrôle complémentaire pollution à effectuer avant le 11/03/2027\n`)).toEqual(['ct.date', 'ct.resultat']);
+    expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\nNature du contrôle : VISITE TECHNIQUE PERIODIQUE\n${corps}Contrôle complémentaire pollution\n`)).toEqual(['ct.date', 'ct.resultat']);
+  });
+
+  it('résultat coupé ou nié par la lecture : « DE FAV0RABLE » reste défavorable, « non favorable » n’est jamais favorable', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const resultat = (ligne: string) => {
+      const f = extraire('pv_ct', [`PROCES-VERBAL DE CONTROLE TECHNIQUE\nImmatriculation GH-482-KT\nDate du contrôle : 12/03/2026\nKilométrage : 92000 km\n${ligne}\n`], '2026-11-12').find((x) => x.predicat === 'ct.resultat');
+      return f && f.valeur.type === 'texte' ? f.valeur.texte : null;
+    };
+    expect(resultat('Résultat : DE FAV0RABLE')).toBe('defavorable_majeure');
+    expect(resultat('Résultat : DÉ-FAVORABLE')).toBe('defavorable_majeure');
+    expect(resultat('Résultat : non favorable')).toBeNull();
+    expect(resultat('Résultat : FAV0RABLE')).toBe('favorable');
+  });
+
+  it('visite volontaire ou contrôle complémentaire annoncé en titre : le mot « périodique » ou une date sur la ligne ne le font pas passer pour un contrôle périodique', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const ct = (texte: string) => extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
+    const corps = 'Date du contrôle : 12/03/2026\nImmatriculation GH-482-KT  Km 91 450\nRésultat : FAVORABLE\n';
+    expect(ct(`PROCES-VERBAL DE VISITE TECHNIQUE VOLONTAIRE\n${corps}Cette visite ne remplace pas la visite technique périodique obligatoire.\n`)).toEqual([]);
+    expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\nNature du contrôle : volontaire (hors périodique)\n${corps}`)).toEqual([]);
+    expect(ct(`CONTROLE TECHNIQUE COMPLEMENTAIRE du 12/03/2026\n${corps}`)).toEqual([]);
+  });
+
+  it('carte grise lue sur une seule ligne, codes sans point : chaque valeur s’arrête au champ suivant', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nA GH-482-KT B 12/01/2019 D.1 PEUGEOT D.2 LBHZTH D.3 308 E VF3LBHZTHKS012345 F.1 1840 J.1 VP P.3 GO I 03/02/2021 X.1 12/01/2027\n"], '2026-11-12');
+    const texte = (p: string) => (faits.find((x) => x.predicat === p)?.valeur as { texte?: string } | undefined)?.texte;
+    expect(texte('vehicule.modele')).toBe('308');
+    expect(texte('vehicule.energie')).toBe('GO');
+    expect(texte('vehicule.marque')).toBe('PEUGEOT');
+  });
+
+  it('procès-verbal mal lu (« contr6le », « RésuItat », « FAV0RABLE », « Lirnite ») ou résultat et validité sur une même ligne : tout est retrouvé', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const lu = (texte: string) => Object.fromEntries(extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => [x.predicat, (x.valeur as { date?: string; texte?: string }).date ?? (x.valeur as { texte?: string }).texte]));
+    const attendu = { 'ct.date': '2026-03-12', 'ct.resultat': 'favorable', 'ct.date_validite': '2028-03-11' };
+    expect(lu('PROCES-VERBAL DE CONTROLE TECHNlQUE\nDate du contr6le : 12/03/2026\nlmmatriculation GH-482-KT  Kilornétrage 91 450 km\nRésuItat : FAVORABLE\nLirnite de validité : 11/03/2028\n')).toEqual(attendu);
+    expect(lu('PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate du contrôle: 12/03/2026\nImmatriculation: GH-482-KT\nRésultat: FAV0RABLE\nValidité: 11/03/2028\n')).toEqual(attendu);
+    expect(lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026  Résultat : A  Limite de validité : 11/03/2028\nGH-482-KT  91 450 km\n')).toEqual(attendu);
+    // Le sens dangereux : « DEFAV0RABLE » ne devient jamais favorable, et « Validité : » ne prend pas la date de contre-visite.
+    const refuse = lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026\nGH-482-KT\nRésultat : S  DEFAV0RABLE\nValidité : limitée\nContre-visite avant le 12/05/2026\n');
+    expect(refuse['ct.resultat']).toBe('defavorable_majeure');
+    expect(refuse['ct.date_validite']).toBeUndefined();
   });
 
   it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
