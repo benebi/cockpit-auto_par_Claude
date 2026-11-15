@@ -148,6 +148,7 @@ export const texteValeur = (a: Assertion): string => {
     case 'texte':
       return v.texte;
     case 'nombre':
+      if (v.unite === 'points') return `${v.nombre} point${v.nombre > 1 ? 's' : ''}`;
       return v.unite === 'euro' ? `Euro ${v.nombre}` : `${v.nombre.toLocaleString('fr-FR')} ${v.unite}`;
     case 'montant':
       return `${v.categorie && a.predicat === 'cout.depense' ? `${LIBELLES_CATEGORIES[v.categorie]} · ` : ''}${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} ${v.devise === 'EUR' ? '€' : v.devise}`;
