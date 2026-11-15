@@ -297,3 +297,9 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
   /* Sauvegarde : l'encadré de protection informe sans alarmer (plus de cadre orange dans la carte). */
   .carte-sauvegarde .protection-donnees.alerte { border-color: var(--bord); background: var(--surface-2); }
 }
+/* « C'est prêt ! » : la première échéance apprise du document est montrée tout de suite. */
+.suite-doc-connu { width: 100%; max-width: 360px; display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); text-align: left; }
+.suite-doc-connu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.suite-doc-connu li { display: grid; gap: 1px; }
+.suite-doc-connu strong { font-size: 17px; }
+.suite-doc-connu li.depasse strong { color: var(--danger); }

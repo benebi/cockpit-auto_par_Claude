@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BellRing, Camera, Car, CheckCircle2, Eye, Home, Loader2 } from 'lucide-react';
 import { demanderQuestionsEssentiel } from '../essentielSuite';
-import { api, type ResultatImport, type ResumeVehicule, type Vehicule } from '../api';
+import { api, type LigneEssentiel, type ResultatImport, type ResumeVehicule, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 
 /** Types de document au nom féminin : « Carte grise rangée », « Facture rangée »… */
@@ -31,6 +31,14 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
   const [etude, setEtude] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [cree, setCree] = useState<ResumeVehicule | null>(null);
+  // Premier bénéfice tout de suite : ce que le document a déjà appris à l'appli (une échéance lue, jamais devinée).
+  const [connues, setConnues] = useState<LigneEssentiel[] | null>(null);
+  useEffect(() => {
+    if (!cree) return;
+    let vivant = true;
+    void api.cockpit(cree.id).then((t) => { if (vivant) setConnues((t.essentiel?.lignes ?? []).filter((l) => l.statut !== 'inconnu')); }).catch(() => { if (vivant) setConnues([]); });
+    return () => { vivant = false; };
+  }, [cree]);
   const [erreur, setErreur] = useState('');
   // Type du document : celui lu, ou celui que l'utilisateur a choisi quand la lecture ne l'a pas reconnu.
   const [type, setType] = useState(resultat.type);
@@ -117,8 +125,18 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
         </p>
         <p className="petit second">
           {type === 'inconnu' ? 'Document' : libelleType(type)} {type !== 'inconnu' && FEMININS.has(type) ? 'rangée' : 'rangé'}{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
-          {' '}{etude ? 'Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.' : 'Encore une minute : dites quand ont été faits la vidange, le contrôle technique, les plaquettes et les pneus, et l’appli vous préviendra.'}
+          {' '}{etude ? 'Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.'
+            : connues?.length ? '' : 'Encore une minute : dites quand ont été faits la vidange, le contrôle technique, les plaquettes et les pneus, et l’appli vous préviendra.'}
         </p>
+        {!etude && !!connues?.length && (
+          <div className="suite-doc-connu">
+            <span className="petit second">Déjà noté grâce à ce document</span>
+            <ul>
+              {connues.map((l) => <li key={l.cle} className={l.statut}><span className="second">{l.libelle}</span><strong>{l.quand}</strong>{l.restant && <span className="petit second">{l.restant}</span>}</li>)}
+            </ul>
+            {connues.length < 4 && <span className="petit second">Pour le reste, répondez quand vous voulez : l’appli vous préviendra.</span>}
+          </div>
+        )}
         <div className="suite-doc-actions">
           {!etude && (
             <button className="bouton primaire grand" onClick={() => { fermer(); accueil(); demanderQuestionsEssentiel(); }} autoFocus>
