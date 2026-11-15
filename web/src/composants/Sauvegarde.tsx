@@ -31,19 +31,25 @@ export function EtatProtectionDonnees() {
     <div className={`protection-donnees ${protege ? 'ok' : 'alerte'}`} role="status" data-persiste={String(etat.persiste)}>
       <strong className="ligne" style={{ gap: 6 }}>
         {protege ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}
-        {protege ? 'Données protégées sur cet appareil' : 'Données non protégées contre l’effacement'}
+        {protege ? 'Données protégées sur cet appareil' : ios7jours ? 'Ajoutez l’application à l’écran d’accueil' : 'Une sauvegarde est votre vraie protection'}
       </strong>
-      {etat.persiste === true && <p>Le navigateur s’est engagé à ne pas les effacer pour faire de la place.</p>}
-      {etat.persiste === false && <p>Le navigateur peut les effacer s’il manque de place sur l’appareil. Il accorde en général la protection une fois l’application installée.</p>}
-      {etat.persiste === null && <p>Ce navigateur ne dit pas s’il peut les effacer pour faire de la place.</p>}
       {ios7jours && <p><strong>Sur iPhone et iPad, dans Safari :</strong> tout est effacé après 7 jours sans ouvrir l’application. Ajoutez-la à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil ») et ouvrez-la depuis son icône.</p>}
       {etat.espaceReduit && <p>Très peu d’espace disponible : c’est sans doute une fenêtre de navigation privée, dont tout disparaît à la fermeture.</p>}
-      {etat.usage !== null && etat.quota !== null && <p className="petit second">{mo(etat.usage)} utilisés sur {mo(etat.quota)} disponibles pour l’application.</p>}
-      {etat.persiste === false && (
-        <button className="bouton petit" disabled={demande} onClick={() => { setDemande(true); setRefus(false); void demanderProtection().then((ok) => setRefus(!ok)).finally(() => setDemande(false)); }}>Demander la protection</button>
-      )}
-      {refus && <p className="petit" role="status">Le navigateur n’a pas accordé la protection pour l’instant. Il l’accorde en général une fois l’application installée ou ouverte régulièrement.</p>}
-      {!protege && <p className="petit second">Dans tous les cas, une sauvegarde rangée ailleurs reste la seule protection contre la perte du téléphone.</p>}
+      {!protege && !ios7jours && !etat.espaceReduit && <p>Le navigateur peut effacer les données de l’application s’il manque de place sur l’appareil.</p>}
+      <details className="pourquoi-action">
+        <summary>{protege ? 'Détails' : 'Pourquoi ?'} <ChevronDown size={14} aria-hidden="true" /></summary>
+        <div className="protection-details">
+          {etat.persiste === true && <p>Le navigateur s’est engagé à ne pas les effacer pour faire de la place.</p>}
+          {etat.persiste === false && <p>Le navigateur accorde en général la protection contre l’effacement une fois l’application installée.</p>}
+          {etat.persiste === null && <p>Ce navigateur ne dit pas s’il peut les effacer pour faire de la place.</p>}
+          {etat.usage !== null && etat.quota !== null && <p className="petit second">{mo(etat.usage)} utilisés sur {mo(etat.quota)} disponibles pour l’application.</p>}
+          {etat.persiste === false && (
+            <button className="bouton petit" disabled={demande} onClick={() => { setDemande(true); setRefus(false); void demanderProtection().then((ok) => setRefus(!ok)).finally(() => setDemande(false)); }}>Demander la protection</button>
+          )}
+          {refus && <p className="petit" role="status">Le navigateur n’a pas accordé la protection pour l’instant. Il l’accorde en général une fois l’application installée ou ouverte régulièrement.</p>}
+          {!protege && <p className="petit second">Dans tous les cas, une sauvegarde rangée ailleurs reste la seule protection contre la perte du téléphone.</p>}
+        </div>
+      </details>
     </div>
   );
 }
@@ -202,7 +208,9 @@ const CLE_DERNIERE = 'derniere-sauvegarde';
 const lireDerniere = () => { try { return localStorage.getItem(CLE_DERNIERE); } catch { return null; } };
 
 function etatSauvegarde(iso: string | null): { texte: string; alerte: boolean } {
-  if (!iso) return { texte: `Aucune sauvegarde faite depuis ${APPAREIL}. Si ${LOCAL ? 'le téléphone' : 'l’ordinateur'} est perdu, tout est perdu.`, alerte: true };
+  if (!iso) return LOCAL
+    ? { texte: 'Aucune sauvegarde pour l’instant. Elle vous rend tout si vous perdez ou changez de téléphone.', alerte: false }
+    : { texte: `Aucune sauvegarde faite depuis ${APPAREIL}. Si l’ordinateur est perdu, tout est perdu.`, alerte: true };
   const jours = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
   const quand = jours <= 0 ? 'aujourd’hui' : jours === 1 ? 'hier' : `il y a ${jours} jours`;
   return { texte: `Dernière sauvegarde ${quand} (${dateFr(iso)}).`, alerte: jours > 30 };
@@ -234,7 +242,9 @@ export function CarteSauvegarde() {
       <a className="bouton primaire bouton-large" href="/api/sauvegarde" onClick={LOCAL ? undefined : noter}><Download size={18} /> Enregistrer une sauvegarde</a>
       <button className="bouton bouton-large" style={{ marginTop: 8 }} onClick={() => setProteger(true)}><KeyRound size={18} /> Avec un mot de passe</button>
       <p className="petit second" style={{ margin: '10px 0 0' }}>
-        Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, un drive ou envoyez-le-vous par e-mail : il se restaure sur un autre {LOCAL ? 'téléphone' : 'appareil'}, après vérification de chaque fichier. Sans mot de passe, il contient vos documents en clair ; avec, il est chiffré et illisible sans lui.
+        {LOCAL
+          ? 'Un seul fichier avec tous vos documents, à ranger hors du téléphone : Fichiers, drive ou e-mail. Avec un mot de passe, personne d’autre ne peut le lire.'
+          : 'Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, un drive ou envoyez-le-vous par e-mail : il se restaure sur un autre appareil, après vérification de chaque fichier. Sans mot de passe, il contient vos documents en clair ; avec, il est chiffré et illisible sans lui.'}
       </p>
       <div className="ligne" style={{ justifyContent: 'center', marginTop: 8 }}><BoutonRestaurer /></div>
       {proteger && <FeuilleProteger fermer={() => setProteger(false)} fait={noter} />}

@@ -267,7 +267,7 @@ test.describe('Clavier virtuel et partage', () => {
   test('sauvegarde : téléchargée sur Android, date notée seulement une fois le fichier produit', async ({ page }) => {
     await entrerDemo(page);
     await page.goto('/#/journal');
-    await expect(page.getByText(/Aucune sauvegarde faite/)).toBeVisible();
+    await expect(page.getByText(/Aucune sauvegarde pour l’instant/)).toBeVisible();
     const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Enregistrer une sauvegarde/ }).click()]);
     expect(fichier.suggestedFilename()).toMatch(/^cockpit-sauvegarde-\d{4}-\d{2}-\d{2}\.zip$/);
     await expect(page.getByText(/Dernière sauvegarde aujourd’hui/)).toBeVisible();

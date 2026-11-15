@@ -347,11 +347,11 @@ function BasculeTheme() {
     appliquerTheme(t);
     try { localStorage.setItem('cockpit-theme', t); } catch { /* stockage indisponible : le choix vaut pour la session */ }
   };
-  const options: [Theme, typeof Sun, string][] = [['light', Sun, 'Clair'], ['auto', Monitor, 'Comme le système'], ['dark', Moon, 'Sombre']];
+  const options: [Theme, typeof Sun, string, string][] = [['light', Sun, 'Clair', 'Clair'], ['auto', Monitor, 'Comme le système', 'Auto'], ['dark', Moon, 'Sombre', 'Sombre']];
   return (
     <div className="bascule-theme" role="radiogroup" aria-label="Thème">
-      {options.map(([t, Icone, libelle]) => (
-        <button key={t} role="radio" aria-checked={theme === t} title={libelle} className={theme === t ? 'actif' : ''} onClick={() => choisir(t)}><Icone size={14} /></button>
+      {options.map(([t, Icone, libelle, courtLibelle]) => (
+        <button key={t} role="radio" aria-checked={theme === t} title={libelle} aria-label={libelle} className={theme === t ? 'actif' : ''} onClick={() => choisir(t)}><Icone size={14} aria-hidden="true" /><span className="bascule-libelle">{courtLibelle}</span></button>
       ))}
     </div>
   );
