@@ -32,7 +32,7 @@ test.describe('Partager un document vers l’application', () => {
     await expect(dialogue.getByLabel('Plaque d’immatriculation')).toHaveValue('GH-482-KT');
     // L'adresse est nettoyée et la file d'attente vidée : recharger ne relit rien.
     expect(new URL(recue.url()).search).toBe('');
-    expect(await recue.evaluate(async () => (await (await caches.open('cockpit-recus')).keys()).length)).toBe(0);
+    await expect.poll(() => recue.evaluate(() => caches.has('cockpit-recus'))).toBe(false);
   });
 
   test('un partage sans fichier lisible ouvre simplement l’application', async ({ page }) => {

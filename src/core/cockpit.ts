@@ -73,6 +73,20 @@ const MOTIF_REMPLACE = 'Remplacée par ce que dit le document rattaché.';
 /** Action refusée pour une raison à dire telle quelle à l'utilisateur. */
 export class Refus extends Error {}
 
+/** Voitures dont la plaque connue ne diffère que d'un caractère d'une plaque lue, quand aucun numéro de série lu ne les contredit. */
+function presqueLaPlaque(etat: Etat, plaques: string[], vins: string[]): string[] {
+  const unCaractere = (a: string, b: string) => a.length === b.length && [...a].filter((c, i) => c !== b[i]).length === 1;
+  return [...etat.vehicules.values()]
+    .filter((v) => {
+      const id = identite(etat, v.id, true);
+      const connue = id['vehicule.plaque']?.valeur;
+      const vinConnu = id['vehicule.vin']?.valeur;
+      if (!connue || (vins.length && vinConnu && !vins.includes(vinConnu))) return false;
+      return plaques.some((p) => unCaractere(p, connue));
+    })
+    .map((v) => v.id);
+}
+
 export class Cockpit {
   constructor(
     readonly journal: Journal,
@@ -187,6 +201,7 @@ export class Cockpit {
     let etatLot: EtatLot = 'en_attente';
     let explication = '';
     let creerVehicule = false;
+    let plaqueApprochee = false;
 
     if (!vehiculeId) {
       const candidats = [...etat.vehicules.values()].filter((v) => {
@@ -197,6 +212,11 @@ export class Cockpit {
         vehiculeId = candidats[0]!.id;
       } else if (candidats.length > 1) {
         explication = `${candidats.length} véhicules correspondent : choisissez celui auquel rattacher ce document.`;
+      } else if (presqueLaPlaque(etat, plaques, vins).length === 1) {
+        // Plaque lue à un caractère près de celle d'une voiture connue, sans numéro de série qui dise le contraire :
+        // une lettre mal lue sur la photo, pas une autre voiture. Rattaché à elle, à confirmer.
+        vehiculeId = presqueLaPlaque(etat, plaques, vins)[0]!;
+        plaqueApprochee = true;
       } else if (plaques.length || vins.length || etat.vehicules.size === 0) {
         creerVehicule = true;
       } else if (vehiculeSuggere && etat.vehicules.has(vehiculeSuggere)) {
@@ -219,7 +239,9 @@ export class Cockpit {
         contradictions.push(`Le numéro de série du document (case E de la carte grise) ne correspond pas à celui de votre voiture, pour la même plaque.`);
       }
       const plaqueConnue = id['vehicule.plaque']?.valeur;
-      if (plaqueConnue && plaques.length && !plaques.includes(plaqueConnue) && vinConnu && vins.includes(vinConnu)) {
+      if (plaqueApprochee && plaqueConnue) {
+        contradictions.push(`La plaque lue sur le document (${plaques[0]}) diffère d'un caractère de celle de votre voiture (${plaqueConnue}) : sans doute une lettre mal lue. Vérifiez que c'est bien elle.`);
+      } else if (plaqueConnue && plaques.length && !plaques.includes(plaqueConnue) && vinConnu && vins.includes(vinConnu)) {
         contradictions.push(`La plaque du document (${plaques[0]}) diffère de la plaque connue (${plaqueConnue}) : changement d'immatriculation ?`);
       }
       const km = vueKilometrage(etat, vehiculeId, this.aujourdhui());
@@ -255,6 +277,8 @@ export class Cockpit {
     this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: etatLot, explication, contradictions } });
 
     // 2. Écriture des assertions. Le statut dépend de la règle propre à chaque prédicat.
+    // Une plaque mal lue d'un caractère ne doit jamais remplacer la vraie : elle n'est pas proposée.
+    if (plaqueApprochee) faits = faits.filter((f) => f.predicat !== 'vehicule.plaque');
     const connue = vehiculeId && etat.vehicules.get(vehiculeId)?.confirme ? identite(etat, vehiculeId, true) : null;
     const identifiantsConnus = new Set([connue?.['vehicule.plaque']?.valeur, connue?.['vehicule.vin']?.valeur].filter((x): x is string => !!x));
     let nbAppliques = 0;

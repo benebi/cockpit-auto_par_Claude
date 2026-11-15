@@ -115,4 +115,144 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Travaux effectués :\n- vidange moteur et remplacement filtre à huile\n- montage de 2 pneus neufs à l'avant\nRemplacement plaquettes AV sous garantie 0,00\nForfait 420,00\nTotal TTC : 420,00 €\n`);
     for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut).toBe('ok');
   });
+  it('procès-verbal où le jour du contrôle est écrit « Date : … » : le dernier contrôle est bien celui du document', async () => {
+    const e = await essentielApres('AUTOSUR\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nNature du contrôle : Visite technique périodique\nDate : 12/03/2026\nImmatriculation : GH-482-KT  Kilométrage : 80 480 km\nRésultat A\nProchain contrôle au plus tard le 12/03/2028\n');
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 12 mars 2028', detail: 'Dernier contrôle le 12 mars 2026.' });
+  });
+  it('ticket de centre auto : « 60% d’usure » n’est pas un remplacement, « AV 5 MM  AR 3 MM » donne bien la plus faible', async () => {
+    const e = await essentielApres("FEU VERT\nTICKET FACTURE N° 004512\nLe 10/09/2026 à 16:42\nGH482KT  PEUGEOT 308  91200 KM\nFORFAIT VIDANGE CONFORT 5W30      79,90\nPLAQUETTES AV : 60% D'USURE\nPNEUS AV 5 MM  AR 3 MM\nTOTAL TTC                         79,90\n");
+    expect(e('vidange').statut).toBe('ok');
+    expect(e('plaquettes').statut).toBe('inconnu');
+    expect(e('pneus').detail).toMatch(/^3 mm au plus bas/);
+  });
+
+  it('« Nous vous conseillons : remplacement des 2 pneus arrière sous 3 mois » : un conseil, pas un changement', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Révision avec vidange 139,00\nNous vous conseillons : remplacement des 2 pneus arrière sous 3 mois\nTotal TTC : 139,00 €\n`);
+    expect(e('vidange').statut).toBe('ok');
+    expect(e('pneus').statut).toBe('inconnu');
+  });
+  it('facture de concession en codes : « CARTOUCHE FILTRE HUILE », « HUILE TOTAL QUARTZ INEO FIRST 0W30 » valent une vidange', async () => {
+    const e = await essentielApres('PEUGEOT - SOCIETE AUTOMOBILE DU RHONE\nFACTURE ATELIER N° 104512\nDate : 10/09/2026   OR n° 55120\nImmatriculation : GH-482-KT   Km : 91200\n1109CK   CARTOUCHE FILTRE HUILE              1    12,40\n9735K0   HUILE TOTAL QUARTZ INEO FIRST 0W30  4,25 76,50\nOP 4520  PLAQUETTES FREIN AV - REMPLACEMENT  T 0,80   68,00\nTOTAL TTC 388,56 EUR\n');
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+    expect(e('plaquettes').statut).toBe('ok');
+  });
+
+  it('huile de boîte ou de pont, même avec sa viscosité : pas une vidange moteur', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Huile de boîte TOTAL 75W80 2 L 38,00\nHuile pont arrière 80W90 24,00\nTotal TTC : 62,00 €\n`);
+    expect(e('vidange').statut).toBe('inconnu');
+  });
+  it('carte grise : « X.1 VISITE AVANT LE … » encore à venir donne l’échéance du contrôle ; passée, la question reste posée', async () => {
+    const carte = (x1: string) => `RÉPUBLIQUE FRANÇAISE\nCERTIFICAT D'IMMATRICULATION\nA. GH-482-KT\nB. 15/03/2017\nD.1 RENAULT\nD.3 CLIO\nE. VF1RH000123456789\nI. 02/09/2021\nP.3 ES\nX.1 VISITE AVANT LE ${x1}\n`;
+    const ct = async (x1: string) => {
+      const dossier = mkdtempSync(join(tmpdir(), 'cockpit-lecture-'));
+      dossiers.push(dossier);
+      const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+      await app.importer('carte-grise.txt', new TextEncoder().encode(carte(x1)));
+      const id = app.vehicules()[0]!.id;
+      app.cockpit.confirmerVehicule(id);
+      return app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'ct')!;
+    };
+    expect((await ct('14/03/2027')).quand.replace(/[\u00a0\u202f]/g, ' ')).toBe('Avant le 14 mars 2027');
+    expect((await ct('14/03/2025')).statut).toBe('inconnu');
+  });
+
+  it('carte grise barrée « Vendu le … à 14H30 » : la plaque reste celle du champ A', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nVENDU LE 12/10/2026 A 14H30\nA GH-482-KT\nB 15/06/2018\nD.1 PEUGEOT\nD.3 308\nE VF3LBHZTHJS123456\n"]);
+    expect(faits.find((f) => f.predicat === 'vehicule.plaque')?.valeur).toMatchObject({ texte: 'GH-482-KT' });
+  });
+  it('relevé de compte et contrat de location : ils citent des factures sans en être, rien n’est affirmé', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    const releve = 'GARAGE DU LAC\nRELEVÉ DE COMPTE CLIENT au 30/09/2026\nFacture n° 30 du 10/09/2026   89,00\nFacture n° 31 du 20/09/2026  120,00\nSolde dû : 209,00 €\n';
+    const location = 'EUROPCAR\nCONTRAT DE LOCATION N° 77\nVéhicule GH-482-KT  Km départ 12 400\nFacture de location à suivre\n';
+    for (const t of [releve, location]) expect(classer([t]).type).not.toBe('facture');
+  });
+
+  it('facture d’acompte sur une commande de pneus : rien n’est encore monté', async () => {
+    const e = await essentielApres("GARAGE DU LAC\nFACTURE D'ACOMPTE N° 30 du 10/09/2026\nImmatriculation : GH-482-KT\nAcompte sur commande de 4 pneus neufs 100,00\nTotal TTC : 100,00 €\n");
+    expect(e('pneus').statut).toBe('inconnu');
+  });
+  it('devis d’assurance et constat amiable : ni devis de garage, ni attestation d’assurance', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    expect(classer(["MAIF\nDEVIS D'ASSURANCE AUTO\nVéhicule : PEUGEOT 308 GH-482-KT\nFormule Tous Risques : 612,00 € / an\nDevis valable 30 jours\n"]).type).not.toBe('devis');
+    expect(classer(["CONSTAT AMIABLE D'ACCIDENT AUTOMOBILE\nDate de l'accident 10/09/2026\nVéhicule A  GH-482-KT  Société d'assurance MAIF  N° de contrat 1234567\nAttestation d'assurance valable du 01/01/2026 au 31/12/2026\n"]).type).not.toBe('attestation_assurance');
+  });
+  it('lettres lues à la place de chiffres (« 1O/09/2026 », « 91 2OO km ») : valeurs retrouvées mais à confirmer, jamais « 91 km »', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('facture', ['GARAGE DU LAC\nFACTURE N° 30 du 1O/09/2026\nImmatriculation : GH-482-KT  Kilométrage : 91 2OO km\nVidange moteur 89,00\nTotal TTC : 89,00 €\n'], '2026-11-12');
+    const f = (p: string) => faits.find((x) => x.predicat === p)!;
+    expect(f('document.date')).toMatchObject({ valeur: { date: '2026-09-10' }, confiance: 0.55 });
+    expect(f('odometre.releve')).toMatchObject({ valeur: { nombre: 91200 }, confiance: 0.55 });
+    // Ce qui a été lu net garde sa confiance.
+    expect(f('vehicule.plaque').confiance).toBeGreaterThan(0.6);
+    const coupe = extraire('facture', ['GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nKilométrage : 9 1 200 km\nVidange moteur 89,00\n']);
+    expect(coupe.find((x) => x.predicat === 'odometre.releve')).toBeUndefined();
+  });
+
+  it('« 91,200 km » ou « 91’200 km » : 91 200 proposé à confirmer, jamais « 91 km » ; date « 10 / 09 / 2026 » ou « 10 sept. 2026 » lue', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    for (const [date, km] of [['10 / 09 / 2026', '91,200'], ['10 sept. 2026', "91'200"]]) {
+      const faits = extraire('facture', [`GARAGE DU LAC\nFACTURE N° 30 du ${date}\nImmatriculation : GH-482-KT  Kilométrage : ${km} km\nVidange moteur 89,00\nTotal TTC : 89,00 €\n`], '2026-11-12');
+      expect(faits.find((x) => x.predicat === 'document.date')).toMatchObject({ valeur: { date: '2026-09-10' } });
+      expect(faits.find((x) => x.predicat === 'odometre.releve')).toMatchObject({ valeur: { nombre: 91200 }, confiance: 0.55 });
+    }
+    // Compteur imprimé avec des décimales : « 91 200,00 km » est 91 200, pas 91.
+    const decimales = extraire('facture', ['GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nKilométrage: 91 200,00 km\nVidange moteur 89,00\n']);
+    expect(decimales.find((x) => x.predicat === 'odometre.releve')).toMatchObject({ valeur: { nombre: 91200 } });
+  });
+
+  it('procès-verbal de contrôle technique daté « 12 / 03 / 2026 » ou « 12 mars 2026 » : contrôle, validité et limite de contre-visite lus', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const date = (faits: ReturnType<typeof extraire>, p: string) => (faits.find((x) => x.predicat === p)?.valeur as { date?: string } | undefined)?.date;
+    const favorable = extraire('pv_ct', ['DEKRA\nPROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12 / 03 / 2026   N° PV : 26012345\nImmatriculation : GH-482-KT   Kilométrage relevé : 91 450\nRésultat : FAVORABLE\nLimite de validité du visa : 11 / 03 / 2028\n'], '2026-11-12');
+    expect(date(favorable, 'ct.date')).toBe('2026-03-12');
+    expect(date(favorable, 'ct.date_validite')).toBe('2028-03-11');
+    const defavorable = extraire('pv_ct', ['SECURITEST\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nVisite technique périodique du 12 mars 2026\nImmatriculation GH-482-KT  Kilométrage 91 450 km\nRésultat : S - DÉFAVORABLE pour défaillances majeures\nContre-visite à effectuer avant le 12 mai 2026\n'], '2026-11-12');
+    expect(date(defavorable, 'ct.date')).toBe('2026-03-12');
+    expect(date(defavorable, 'ct.date_limite_contre_visite')).toBe('2026-05-12');
+  });
+
+  it('carte grise : champ X.1 écrit « 12 / 01 / 2027 » lu ; facture manuscrite « Total 175 € » : montant proposé', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const carte = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nA GH-482-KT\nB 12/01/2019\nD.1 PEUGEOT\nD.3 308\nX.1 12 / 01 / 2027\n"], '2026-11-12');
+    expect(carte.find((x) => x.predicat === 'ct.date_validite')).toMatchObject({ valeur: { date: '2027-01-12' } });
+    const facture = extraire('facture', ['GARAGE MARTIN\nFacture n° 17\nle 3 oct 2026\nGH 482 KT   92000 kms\nvidange + filtres   95 €\nplaquettes AR   80 €\nTotal   175 €\nPayé espèces\n'], '2026-11-12');
+    expect(facture.find((x) => x.predicat === 'cout.facture')).toMatchObject({ valeur: { centimes: 17500 }, confiance: 0.7 });
+    expect(facture.find((x) => x.predicat === 'document.date')).toMatchObject({ valeur: { date: '2026-10-03' } });
+    // « Total HT 175 € » seul n'est pas un total à payer.
+    const ht = extraire('facture', ['GARAGE MARTIN\nFacture n° 17 du 03/10/2026\nvidange 95 €\nTotal HT 175 €\n'], '2026-11-12');
+    expect(ht.find((x) => x.predicat === 'cout.facture')).toBeUndefined();
+    // Un mot après le montant change son sens : on s'abstient.
+    for (const ligne of ['Total 175 € HT', 'Total 175 euros hors taxes', 'Total 30 € de remise']) {
+      const f = extraire('facture', [`GARAGE MARTIN\nFacture n° 17 du 03/10/2026\nvidange 95 €\n${ligne}\n`], '2026-11-12');
+      expect(f.find((x) => x.predicat === 'cout.facture'), ligne).toBeUndefined();
+    }
+  });
+
+  it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
+    expect(faits.find((f) => f.predicat === 'odometre.releve')?.valeur).not.toMatchObject({ nombre: 208500 });
+  });
+  it('plaque lue à un caractère près (photo floue) : rattaché à la voiture connue, à confirmer, sans créer une seconde voiture ni changer sa plaque', async () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-lecture-'));
+    dossiers.push(dossier);
+    const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+    await app.importer('carte-grise.txt', new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', 'carte-grise.txt'))));
+    const id = app.vehicules()[0]!.id;
+    app.cockpit.confirmerVehicule(id);
+    const facture = (plaque: string) => new TextEncoder().encode(`GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nImmatriculation : ${plaque}  Kilométrage : 91 200 km\nVidange moteur 89,00\nTotal TTC : 89,00 €\n`);
+    const proche = await app.importer('facture.txt', facture('GH-482-KY'));
+    expect(proche).toMatchObject({ vehiculeId: id, etat: 'en_attente' });
+    expect(proche.explication).toMatch(/diffère d'un caractère/);
+    expect(app.vehicules()).toHaveLength(1);
+    expect(app.vehicules()[0]!.plaque).toBe('GH-482-KT');
+    // Confirmé d'un geste : la vidange compte, la plaque de la voiture ne bouge pas.
+    app.cockpit.rattacherLot(proche.lotId!, id);
+    expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.statut).toBe('ok');
+    expect(app.vehicules()[0]!.plaque).toBe('GH-482-KT');
+    // Deux caractères d'écart : une autre voiture, proposée à part comme avant.
+    const autre = await app.importer('facture-2.txt', facture('GM-482-KY'));
+    expect(autre.vehiculeId).not.toBe(id);
+  });
 });

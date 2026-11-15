@@ -20,6 +20,15 @@ describe('lecture des valeurs', () => {
     expect(lireDate('31/02/2024')).toBeNull();
   });
 
+  it('lit les dates écrites avec des espaces ou un mois abrégé', () => {
+    expect(lireDate('10 / 09 / 2026')).toBe('2026-09-10');
+    expect(lireDate('10 sept. 2026')).toBe('2026-09-10');
+    expect(lireDate('3 févr. 2026')).toBe('2026-02-03');
+    expect(lireDate('1er janv 2026')).toBe('2026-01-01');
+    // « jui » peut être juin ou juillet : pas de date plutôt qu'une date au hasard.
+    expect(lireDate('3 jui 2026')).toBeNull();
+  });
+
   it('lit les montants et les kilométrages au format français', () => {
     expect(lireMontant('1 234,56')).toBe(123456);
     expect(lireMontant('310,60')).toBe(31060);

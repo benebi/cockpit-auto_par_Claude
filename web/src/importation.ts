@@ -139,7 +139,8 @@ export async function importerFichiers(fichiers: File[], vehiculeId: string | un
  */
 export async function fichiersPartages(): Promise<File[]> {
   try {
-    if (typeof caches === 'undefined') return [];
+    // La file d'attente n'existe que le temps d'un partage : ne pas la créer pour regarder, et la retirer une fois vide.
+    if (typeof caches === 'undefined' || !(await caches.has('cockpit-recus'))) return [];
     const cache = await caches.open('cockpit-recus');
     const cles = await cache.keys();
     const recus: { rang: string; fichier: File }[] = [];
@@ -153,6 +154,7 @@ export async function fichiersPartages(): Promise<File[]> {
       try { nom = decodeURIComponent(reponse.headers.get('X-Nom') ?? ''); } catch { /* nom illisible : on s'en passe */ }
       recus.push({ rang: new URL(cle.url).pathname, fichier: new File([contenu], nom || 'document partagé', { type }) });
     }
+    if (!(await cache.keys()).length) await caches.delete('cockpit-recus');
     return recus.sort((a, b) => a.rang.localeCompare(b.rang, 'fr', { numeric: true })).map((r) => r.fichier);
   } catch {
     return [];

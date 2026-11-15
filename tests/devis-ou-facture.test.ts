@@ -147,7 +147,7 @@ Prochain contrôle technique avant le 12/04/2027
     expect(classer([concession]).type).toBe('facture');
     const faits = extraire('facture', [concession]);
     const libelles = (p: string) => faits.filter((f) => f.predicat === p).map((f) => (f.valeur as { libelle: string }).libelle);
-    expect(libelles('operation.realisee')).toEqual(['REVISION 60000 KM / 4 ANS', 'FILTRE A HUILE', 'FILTRE HABITACLE', 'REMPLACEMENT LIQUIDE DE FREIN']);
+    expect(libelles('operation.realisee')).toEqual(['REVISION 60000 KM / 4 ANS', 'HUILE CASTROL 5W30 RN17', 'FILTRE A HUILE', 'FILTRE HABITACLE', 'REMPLACEMENT LIQUIDE DE FREIN']);
     expect(libelles('recommandation.atelier')).toEqual(['Prochain entretien : 80 000 km ou 06/2026', 'Prochain contrôle technique avant le 12/04/2027']);
     const un = (p: string) => faits.find((f) => f.predicat === p)?.valeur;
     expect(un('document.date')).toMatchObject({ date: '2025-06-18' });
