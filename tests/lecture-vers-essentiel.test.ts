@@ -208,7 +208,7 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(app.vehicules()).toHaveLength(1);
     expect(app.vehicules()[0]!.plaque).toBe('GH-482-KT');
     // Confirmé d'un geste : la vidange compte, la plaque de la voiture ne bouge pas.
-    app.cockpit.rattacherLot(proche.lotId, id);
+    app.cockpit.rattacherLot(proche.lotId!, id);
     expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.statut).toBe('ok');
     expect(app.vehicules()[0]!.plaque).toBe('GH-482-KT');
     // Deux caractères d'écart : une autre voiture, proposée à part comme avant.
