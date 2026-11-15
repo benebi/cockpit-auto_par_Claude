@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Camera, Car, CheckCircle2, Eye, Home, Loader2 } from 'lucide-react';
+import { BellRing, Camera, Car, CheckCircle2, Eye, Home, Loader2 } from 'lucide-react';
+import { demanderQuestionsEssentiel } from '../essentielSuite';
 import { api, type ResultatImport, type ResumeVehicule } from '../api';
 import { useApp } from '../contexte';
 
@@ -69,10 +70,15 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
         </p>
         <p className="petit second">
           {type === 'inconnu' ? 'Document' : libelleType(type)} {type !== 'inconnu' && FEMININS.has(type) ? 'rangée' : 'rangé'}{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
-          {' '}Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.
+          {' '}{etude ? 'Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.' : 'Encore une minute : dites quand ont été faits la vidange, le contrôle technique, les plaquettes et les pneus, et l’appli vous préviendra.'}
         </p>
         <div className="suite-doc-actions">
-          <button className="bouton primaire grand" onClick={() => { fermer(); ajouter(); }} autoFocus>
+          {!etude && (
+            <button className="bouton primaire grand" onClick={() => { fermer(); accueil(); demanderQuestionsEssentiel(); }} autoFocus>
+              <BellRing size={18} /> Régler mes rappels
+            </button>
+          )}
+          <button className={`bouton ${etude ? 'primaire ' : ''}grand`} onClick={() => { fermer(); ajouter(); }} autoFocus={etude}>
             <Camera size={18} /> Ajouter un autre document
           </button>
           <button className="bouton grand" onClick={() => { fermer(); accueil(); }}>

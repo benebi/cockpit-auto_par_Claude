@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
 import { api, type Essentiel, type LigneEssentiel } from '../api';
 import { useApp } from '../contexte';
 import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
+import { ecouterQuestionsEssentiel } from '../essentielSuite';
 import '../essentiel.css';
 
 /**
@@ -27,6 +28,10 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
   const inconnues = essentiel.lignes.filter((l) => l.statut === 'inconnu').map((l) => l.cle);
   const commencer = () => { setFile(inconnues.slice(1)); setOuverte(inconnues[0] ?? null); };
   const fermer = () => { setFile(null); setOuverte(null); };
+  // Juste après la création du véhicule, l'écran « C'est prêt » peut demander la série de questions.
+  const lancer = useRef(commencer);
+  lancer.current = commencer;
+  useEffect(() => ecouterQuestionsEssentiel(() => lancer.current()), []);
   const suivante = file ? () => { setOuverte(file[0] ?? null); setFile(file.length > 1 ? file.slice(1) : null); } : undefined;
   const aFaire = essentiel.lignes.filter((l) => l.statut === 'depasse' || l.statut === 'bientot').length;
   return (

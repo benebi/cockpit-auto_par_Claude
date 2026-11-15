@@ -147,7 +147,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             pointsEstimes={k.estimationAujourdhui && k.dernier && k.dernier.ageJours > 7 ? [{ x: Date.now(), y: k.estimationAujourdhui, etiquette: `Estimation du jour ≈ ${kmFr(k.estimationAujourdhui)} (non enregistrée)` }] : []} />
           {k.incoherences.length > 0 && <div className="petit" style={{ color: 'var(--danger)' }}>Incohérence : {k.incoherences.join(' ; ')}</div>}
         </div>
-        <div className="carte">
+        {/* Rien d'autre à surveiller : pas de carte vide sous « L'essentiel », la carte d'action dit déjà quoi ajouter. */}
+        <div className={`carte${essentielAffiche && !echeances.length && !ctAMontrer && !d.assurance && !actif('entretien') ? ' cache-barre' : ''}`}>
           <div className="carte-titre"><h2><CalendarClock size={16} /> {essentielAffiche ? 'Autres échéances' : 'Échéances'}</h2>{(d.echeances.length > 0) && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter à l'agenda du téléphone toutes les échéances"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
           <ul className="liste">
             {echeances.slice(0, 4).map((e) => (

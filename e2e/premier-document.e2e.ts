@@ -41,6 +41,29 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
   });
 
+  test('« Régler mes rappels » après la création enchaîne les questions de l’essentiel jusqu’au premier rappel', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await expect(dialogue(page).getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+    await dialogue(page).getByRole('button', { name: 'Régler mes rappels' }).click();
+    // La première question s'ouvre toute seule, sur le cockpit du véhicule créé.
+    const vidange = page.getByRole('dialog', { name: 'Vidange' });
+    await expect(vidange).toBeVisible();
+    await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
+    await vidange.getByRole('button', { name: 'C’est fait' }).click();
+    // La question suivante arrive ; on arrête là : le premier rappel est déjà affiché.
+    const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
+    await expect(ct).toBeVisible();
+    await ct.getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans \d+ mois/);
+    // Revenir sur le cockpit ne rouvre rien.
+    await page.reload();
+    await expect(page.locator('.essentiel-ligne').first()).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('« Aller à l’accueil » après la création mène au cockpit du véhicule', async ({ page }) => {
     await ouvrir(page);
     await chargerDepuisAccueil(page, texte('carte-grise.txt'));
