@@ -51,7 +51,7 @@ Le workflow « Application Android d'essai » (`.github/workflows/apk-essai.yml`
 2. iPhone : pas de service worker dans la vue web embarquée. Les images du coffre (`/api/coffre/…`) et les pages
    ouvertes dans un nouvel onglet (original, carnet, bilan) passent aujourd'hui par lui : leur donner un chemin direct
    (adresse `blob:`). Sur Android, le service worker fonctionne dans la vue web.
-3. Sous-titre de « Me prévenir » (parle de calendrier) à adapter dans l'application installée.
+3. Fait : « Me prévenir » et la carte de l'agenda disent « notification sur ce téléphone » dans l'application installée.
 4. Icône et écran de lancement (`@capacitor/assets`), réception « Partager vers Cockpit » (intention Android, extension
    de partage iOS), ne plus recopier le moteur de lecture dans le cache du service worker.
 5. Politique de sécurité du contenu : les en-têtes de `web/public/_headers` ne s'appliquent pas dans la vue web ;
@@ -60,3 +60,72 @@ Le workflow « Application Android d'essai » (`.github/workflows/apk-essai.yml`
 
 Ce qui dépend du propriétaire du projet (comptes, signature, fiches) et ce que les stores exigent :
 voir le document « Cockpit auto : passage sur les stores » du projet.
+
+## Fiche store : brouillon
+
+Textes à valider par le propriétaire du projet. Le nom public n'est pas choisi : « Cockpit auto » est le nom de travail.
+
+| Champ | Limite | Proposition |
+| --- | --- | --- |
+| Nom | 30 caractères (les deux stores) | Cockpit auto |
+| Sous-titre (Apple) | 30 caractères | L'entretien, prévenu à temps |
+| Description courte (Google) | 80 caractères | Vidange, contrôle technique, plaquettes, pneus : prévenu à temps. Sans compte. |
+| Catégorie | | Google : Auto et véhicules. Apple : Utilitaires (ou Style de vie) |
+| Mots-clés (Apple) | 100 caractères | entretien,voiture,vidange,contrôle technique,carnet,pneus,plaquettes,rappel,facture |
+
+Description longue (les deux stores) :
+
+> Votre voiture vous prévient à temps.
+>
+> Vidange, contrôle technique, plaquettes, pneus : Cockpit auto vous dit quand s'en occuper, et vous le rappelle
+> 4 semaines puis 2 semaines avant.
+>
+> Photographiez une facture ou un contrôle technique : l'application lit le document sur votre téléphone et en tire
+> les dates et le kilométrage. Pas de photo ? Répondez à quatre questions simples.
+>
+> Sans compte, sans publicité, rien à vendre. Vos documents et vos données restent sur votre téléphone :
+> rien n'est envoyé, l'application fonctionne sans réseau.
+>
+> Cockpit auto ne fait pas de diagnostic et ne remplace pas un professionnel : il garde la mémoire de votre voiture.
+
+Captures à produire (mêmes écrans sur les deux stores, issus des tests e2e, sans plaque réelle) : l'essentiel
+(quatre réponses), photo d'une facture lue, « C'est fait » en un geste, notification reçue, thème sombre.
+Formats : Google, au moins 2 captures téléphone, icône 512 × 512, bannière 1024 × 500 ; Apple, captures iPhone
+grand format (6,9 pouces), icône 1024 × 1024 sans transparence.
+
+Réponses aux questionnaires (à confirmer au dépôt) :
+
+- Données collectées : aucune. Données partagées : aucune. Pas de suivi, pas de publicité, pas d'achat intégré.
+- Public : tout public, sans contenu sensible. Pas d'application destinée aux enfants.
+- Compte : aucun, donc pas d'identifiants de démonstration à fournir à la revue.
+- Note pour la revue Apple (règle 4.2) : lecture de documents sur l'appareil, appareil photo, notifications
+  locales, fonctionnement hors ligne ; l'application n'affiche aucun site distant.
+
+## Liste de contrôle avant dépôt
+
+Règles connues à la date du prototype, non revérifiées en ligne : à confirmer sur les pages officielles.
+
+Les deux stores
+- [ ] Nom public et `appId` définitifs (irréversible après publication)
+- [ ] Politique de confidentialité à une adresse publique
+- [ ] Icône et écran de lancement de l'application (ceux de Capacitor sont encore en place)
+- [ ] Numéro de version et numéro de construction incrémentés
+- [ ] Essai sur de vrais téléphones (voir « Reste à faire », point 1)
+- [ ] Statut au sens du règlement européen DSA (professionnel ou non) déclaré
+
+Google Play
+- [ ] Compte développeur (25 $ une fois), identité vérifiée
+- [ ] Paquet `.aab` signé ; clé d'envoi conservée par le propriétaire, signature par Google Play activée
+- [ ] Niveau d'API visé conforme à l'exigence de l'année (le projet vise 36)
+- [ ] Formulaire « Sécurité des données », classification du contenu, public cible
+- [ ] Compte personnel récent : test fermé, 12 testeurs inscrits 14 jours d'affilée, puis demande de production
+- [ ] `POST_NOTIFICATIONS` demandé sur un geste seulement (fait) ; pas d'autorisation « alarme exacte » (fait)
+
+App Store
+- [ ] Compte Apple Developer (99 $ par an)
+- [ ] Mac avec Xcode, ou compilation en ligne ; certificat et profil de distribution
+- [ ] Étiquette de confidentialité « aucune donnée collectée » ; manifeste de confidentialité vérifié dans l'archive
+- [ ] Phrases d'usage de l'appareil photo et de la photothèque (faites dans `Info.plist`)
+- [ ] Question sur le chiffrement : l'application chiffre des sauvegardes (`src/chiffrement.ts`), réponse à donner par le propriétaire
+- [ ] Images du coffre et pages imprimables servies sans service worker (voir « Reste à faire », point 2)
+- [ ] L'application reste utilisable notifications refusées (fait : le calendrier et l'affichage restent)

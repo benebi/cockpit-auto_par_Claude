@@ -55,6 +55,9 @@ test.describe('application installée : notifications du téléphone', () => {
   test('« Me prévenir » demande l’autorisation puis programme les alertes, 4 puis 2 semaines avant, à 9 h, sans plaque', async ({ page }) => {
     await installerTelephone(page);
     await entrerDemo(page);
+    // Le lien dit ce qu'il fait ici : une notification du téléphone, pas un fichier de calendrier.
+    await expect(page.locator('.essentiel-prevenir')).toContainText('Une notification sur ce téléphone');
+    await expect(page.locator('.essentiel-prevenir')).not.toContainText('calendrier');
     await page.locator('.essentiel-prevenir').click();
     await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
     const tel = await telephone(page);

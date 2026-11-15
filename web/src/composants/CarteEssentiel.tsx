@@ -1,3 +1,4 @@
+import { estNatif } from '../natif/pont';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
 import { api, type Essentiel, type LigneEssentiel } from '../api';
@@ -61,7 +62,7 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
         ))}
       </ul>
       {essentiel.lignes.some((l) => (l.cle === 'vidange' || l.cle === 'ct') && l.statut !== 'inconnu' && l.quand !== 'Dispensé') && (
-        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Ces dates dans mon calendrier, avec une alerte 4 semaines puis 2 semaines avant.</span></span></a>
+        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> {estNatif() ? 'Une notification sur ce téléphone, 4 semaines puis 2 semaines avant.' : 'Ces dates dans mon calendrier, avec une alerte 4 semaines puis 2 semaines avant.'}</span></span></a>
       )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} />}
     </section>
