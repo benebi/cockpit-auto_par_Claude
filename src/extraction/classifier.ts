@@ -80,7 +80,7 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
 const PAS_UN_DEVIS_DE_GARAGE = /devis d.assurance|devis assurance|formule tous risques|cotisation annuelle/;
 /** Constat amiable : il cite l'assurance et ses dates sans prouver que la voiture est assurée aujourd'hui. */
 const PAS_UNE_ATTESTATION = /constat amiable/;
-const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit|(?:^|\n)\s*(?:releve de (?:compte|factures)|contrat de location|lettre de relance)/;
+const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit|(?:^|\n)\s*(?:releve de (?:compte|factures)|contrat de location|lettre de relance|rappel de (?:facture|paiement)|(?:premiere |deuxieme |derniere )?relance\b|mise en demeure)/;
 /** « Pro forma » seul ne compte que dans l'en-tête : les conditions générales d'une vraie facture peuvent le citer. */
 const PRO_FORMA = /pro[- ]?forma/;
 

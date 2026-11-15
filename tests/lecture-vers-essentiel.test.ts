@@ -172,6 +172,13 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const e = await essentielApres("GARAGE DU LAC\nFACTURE D'ACOMPTE N° 30 du 10/09/2026\nImmatriculation : GH-482-KT\nAcompte sur commande de 4 pneus neufs 100,00\nTotal TTC : 100,00 €\n");
     expect(e('pneus').statut).toBe('inconnu');
   });
+  it('rappel de facture impayée ou mise en demeure : une lettre qui cite une facture n’en est pas une', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    expect(classer(['PEUGEOT GRENOBLE\nRAPPEL DE FACTURE IMPAYEE\nFacture n° 88 du 20/10/2026 : 208,00 €\nMerci de régulariser sous 8 jours\n']).type).not.toBe('facture');
+    expect(classer(['PEUGEOT GRENOBLE\nMise en demeure\nNotre facture n° 88 du 20/10/2026 de 208,00 € TTC reste impayée.\n']).type).not.toBe('facture');
+    // Une vraie facture qui parle de relance dans ses conditions reste une facture.
+    expect(classer(['GARAGE DU LAC\nFACTURE N° 88 du 20/10/2026\nVidange 89,00\nTotal TTC 89,00 €\nEn cas de retard, frais de relance de 40 €.\n']).type).toBe('facture');
+  });
   it('devis d’assurance et constat amiable : ni devis de garage, ni attestation d’assurance', async () => {
     const { classer } = await import('../src/extraction/classifier.js');
     expect(classer(["MAIF\nDEVIS D'ASSURANCE AUTO\nVéhicule : PEUGEOT 308 GH-482-KT\nFormule Tous Risques : 612,00 € / an\nDevis valable 30 jours\n"]).type).not.toBe('devis');
