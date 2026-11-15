@@ -39,10 +39,22 @@ describe('contrôle technique : date limite indiquée sans procès-verbal', () =
     expect(ct().statut).toBe('inconnu');
   });
 
+  it('une date limite lue sur un document n’est pas attribuée à l’utilisateur', () => {
+    // Même fait que celui lu dans le champ X.1 de la carte grise : relevé sur un document, pas déclaré.
+    const lot = (app.cockpit as unknown as { declarer: (...a: unknown[]) => string }).declarer(id, 'entretien', 'VISITE AVANT LE 14/03/2027', 'Lu sur la carte grise.', [
+      { predicat: 'ct.date_validite', valeur: { type: 'date', date: '2027-03-14' }, nature: 'releve', dateEffet: '2026-11-12' },
+    ]);
+    expect(ct()).toMatchObject({ statut: 'ok', quand: 'Avant le 14 mars 2027' });
+    expect(ct().detail).toMatch(/lue sur votre carte grise/);
+    expect(ct().detail).not.toMatch(/par vous/);
+    app.cockpit.annulerLot(lot);
+  });
+
   it('une date limite passée le dit sans détour ; un vrai contrôle déclaré ensuite l’emporte', () => {
     app.declarerEntretien(id, { type: 'ct-validite', date: '2026-10-01' });
     expect(ct().statut).toBe('depasse');
     app.declarerEntretien(id, { type: 'ct', date: '2026-11-10' });
     expect(ct()).toMatchObject({ statut: 'ok', quand: 'Avant le 9 nov. 2028' });
   });
+
 });

@@ -137,6 +137,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // « Valable jusqu'au … » indiqué par l'utilisateur sans procès-verbal (dernière réponse donnée).
   const validiteSeule = ct ? null : assertionsDe(etat, vehiculeId, 'ct.date_validite').sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe)).at(-1);
   const validiteDeclaree = validiteSeule?.valeur.type === 'date' ? validiteSeule.valeur.date : null;
+  // Lue sur un document (champ X.1 de la carte grise) plutôt que dite par l'utilisateur : on ne lui attribue pas ce qu'il n'a pas dit.
+  const validiteLue = !!validiteSeule && validiteSeule.nature !== 'declaration_utilisateur';
   if (regime.dispense) {
     // Collection d'avant 1960 : dispensé, aucune échéance ni action de contrôle technique.
   } else if (ct) {
@@ -211,7 +213,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     if (restants <= R.ct_periodique.rappelJoursAvant) {
       actions.push({
         id: 'ct-periodique', titre: `Faire le contrôle technique au plus tard le ${dateFr(validiteDeclaree)}`,
-        pourquoi: `Date limite de validité indiquée par vous (timbre de la carte grise ou procès-verbal). ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
+        pourquoi: `${validiteLue ? 'Date limite de validité lue sur votre carte grise.' : 'Date limite de validité indiquée par vous (timbre de la carte grise ou procès-verbal).'} ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
         fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
         source: regime.source, echeance: validiteDeclaree, joursRestants: restants, effort: 3,
       });
@@ -506,7 +508,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     entretien, km,
     pneus: R.pneus ? vuePneus(etat, vehiculeId, aujourdhui, R.pneus) : null,
     freins: R.freins ? vueFreins(etat, vehiculeId, R.freins) : null,
-    ct: { echeance: echeanceCt, dispense: !!regime.dispense, manquant: manques.includes('Dernier procès-verbal de contrôle technique'), dernier: ct?.dateControlePeriodique ?? null, declare: !!validiteDeclaree },
+    ct: { echeance: echeanceCt, dispense: !!regime.dispense, manquant: manques.includes('Dernier procès-verbal de contrôle technique'), dernier: ct?.dateControlePeriodique ?? null, declare: !!validiteDeclaree, lu: !!validiteDeclaree && validiteLue },
     deuxRoues: profil.famille === 'deux_roues',
   }) : null;
 
