@@ -70,7 +70,11 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     return km === null || km > 2_000_000 || km < 10 ? [] : [fait('odometre.releve', { type: 'nombre', nombre: km, unite: 'km' }, t, confiance, dateDoc)];
   };
   for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:.]?[ \\t]*(${NOMBRE_KM})(?![\\d/,-])[ \\t]*(?:kms?)?`, 'i'))) {
-    if (KM_A_VENIR.test(contexte(pages, t).ligne)) continue;
+    // Le mot qui annonce un kilométrage à venir est dans la même case que lui : « Kilométrage : 91 200 km   Prochaine
+    // vidange à 106 200 km » porte les deux, séparés par un grand blanc.
+    const { ligne, avant } = contexte(pages, t);
+    const caseDuNombre = (avant.split(/\s{2,}|\t|\|/).at(-1) ?? '') + ligne.slice(avant.length).split(/\s{2,}|\t|\|/)[0];
+    if (KM_A_VENIR.test(caseDuNombre)) continue;
     const f = releve(t, 0.92);
     if (f.length) return f;
   }
@@ -184,7 +188,7 @@ const DIMENSION_PNEU = /\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b/i;
 const ABREVIATIONS: [RegExp, string][] = [[/\bplaq\b\.?/i, 'Plaquettes'], [/\bdisq\b\.?/i, 'Disques'], [/\bvid\b\.?/i, 'Vidange'], [/\bfilt\b\.?/i, 'Filtre']];
 
 const MOTS_OPERATIONS =
-  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
+  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|huile\s+\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
 
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
 const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|garantie|r[èe]glement/i;
@@ -637,7 +641,24 @@ function extraireAvisFps(pages: string[]): FaitExtrait[] {
   return faits;
 }
 
-export function extraire(type: TypeDocument, pages: string[]): FaitExtrait[] {
+/** Prédicats qui portent la date du document lui-même : elle ne peut pas être dans l'avenir. */
+const DATES_DU_DOCUMENT = new Set(['document.date', 'ct.date']);
+
+/**
+ * Faits d'un document. Avec la date du jour, une date de document située dans l'avenir est écartée : c'est un
+ * chiffre mal lu (« 2025 » lu « 2028 »). Les travaux restent, sans date, plutôt que datés d'un jour qui n'a pas eu lieu.
+ */
+export function extraire(type: TypeDocument, pages: string[], aujourdhui?: string): FaitExtrait[] {
+  const faits = extraireSelonType(type, pages);
+  if (!aujourdhui) return faits;
+  const fausses = new Set(faits.filter((f) => DATES_DU_DOCUMENT.has(f.predicat) && f.valeur.type === 'date' && f.valeur.date > aujourdhui).map((f) => (f.valeur as { date: string }).date));
+  if (fausses.size === 0) return faits;
+  return faits
+    .filter((f) => !(DATES_DU_DOCUMENT.has(f.predicat) && f.valeur.type === 'date' && fausses.has(f.valeur.date)))
+    .map((f) => (f.dateEffet && fausses.has(f.dateEffet) ? { ...f, dateEffet: null } : f));
+}
+
+function extraireSelonType(type: TypeDocument, pages: string[]): FaitExtrait[] {
   switch (type) {
     case 'carte_grise':
       return extraireCarteGrise(pages);

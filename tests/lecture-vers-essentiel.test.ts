@@ -72,4 +72,21 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const e = await essentielApres(defavorable, 'NORISKO AUTO\nPROCES-VERBAL DE CONTRE-VISITE\nContre-visite du 02/11/2026 suite au contrôle du 20/10/2026\nImmatriculation : GH-482-KT   Kilométrage : 92 410 km\nRESULTAT DE LA CONTRE-VISITE : A - FAVORABLE\nProchain contrôle technique à effectuer avant le 20/10/2028\n');
     expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 20 oct. 2028' });
   });
+
+  it('vidange facturée sans le mot : « Forfait entretien », « Huile 5W30 4,5 L »', async () => {
+    const e = await essentielApres('RENAULT MINUTE\nFACTURE N° 77 du 10/09/2026\nImmat GH-482-KT  Km 91 200\nForfait entretien Renault 2 ans / 30 000 km 219,00\nHuile 5W30 RN17 4,5 L 58,00\nTotal TTC 277,00 €\n');
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+  });
+
+  it('compteur et prochaine vidange sur la même ligne : le compteur du jour est gardé', async () => {
+    const e = await essentielApres('GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nImmatriculation : GH-482-KT\nKilométrage : 91 200 km   Prochaine vidange à 106 200 km\nVidange moteur 89,00\nTotal TTC : 89,00 €\n');
+    expect(e('vidange').detail).toMatch(/à 91 200 km/);
+  });
+
+  it('facture datée dans l’avenir (année mal lue) : la vidange est gardée sans date, jamais datée d’un jour à venir', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2028', '91 200')}Vidange moteur 89,00\nTotal TTC : 89,00 €\n`);
+    expect(e('vidange').detail).toMatch(/à 91 200 km/);
+    expect(e('vidange').detail).not.toMatch(/2028/);
+    expect(e('vidange').quand).not.toMatch(/2029/);
+  });
 });
