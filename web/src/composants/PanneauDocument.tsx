@@ -89,6 +89,15 @@ export function PanneauDocument() {
   const [cav, setCav] = useState<Awaited<ReturnType<typeof api.documentCaviarde>> | null>(null);
   const [confirmerEffacement, setConfirmerEffacement] = useState(false);
   const [confirmerRetrait, setConfirmerRetrait] = useState(false);
+  // Écran étroit (téléphone) : même seuil que la feuille de style.
+  const [etroit, setEtroit] = useState(() => typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia('(max-width: 720px)');
+    const suivre = () => setEtroit(m.matches);
+    m.addEventListener('change', suivre);
+    return () => m.removeEventListener('change', suivre);
+  }, []);
 
   useEffect(() => {
     if (!ouvert) return;
@@ -111,30 +120,7 @@ export function PanneauDocument() {
   const page = choisie?.preuve?.page ?? 1;
   const image = doc?.images?.[page - 1];
 
-  return (
-    <div className="voile" onClick={fermerDocument}>
-      <div ref={boite} className="panneau" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Document et preuves" tabIndex={-1}>
-        <div className="panneau-entete">
-          <div className="ligne" style={{ minWidth: 0 }}>
-            <FileText size={18} />
-            <div style={{ minWidth: 0 }}>
-              <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc ? libelleType(doc.type) : 'Document'}</h2>
-              {doc && <div className="muet petit">{doc.nom} · reçu le {dateFr(doc.recuLe)}{doc.confianceOcr !== null ? <span className="detail-technique"> · lecture optique {Math.round(doc.confianceOcr * 100)} %</span> : null}</div>}
-            </div>
-          </div>
-          <div className="ligne panneau-actions">
-            {doc?.original && <a className="bouton petit" href={`/api/coffre/${doc.original}`} target="_blank" rel="noreferrer">Ouvrir l'original</a>}
-            <button className="bouton discret panneau-fermer" onClick={fermerDocument} aria-label="Fermer"><X size={18} aria-hidden="true" /></button>
-          </div>
-        </div>
-        {doc?.type === 'inconnu' && (
-          <div className="reclasser-document">
-            <div className="petit second">L’appli n’a pas reconnu ce document. Qu’est-ce que c’est ? Il sera relu comme tel.</div>
-            <ChoixTypeDocument documentId={doc.id} choisi={(r) => { if (r) notifier({ type: r.etat === 'applique' ? 'ok' : 'info', titre: `Relu comme ${libelleType(r.type).toLowerCase()}`, texte: r.explication }); }} />
-          </div>
-        )}
-        {!doc ? <div className="vide">Chargement…</div> : (
-          <div className="panneau-corps">
+  const blocDocument = () => !doc ? null : (
             <div className="panneau-document">
               <h3 className="panneau-titre-document">Le document</h3>
               <div className="ligne-espacee" style={{ marginBottom: 8 }}>
@@ -169,8 +155,9 @@ export function PanneauDocument() {
               )}
               </div>
             </div>
-            <div className="panneau-lu">
-              {doc.lot && (
+  );
+  const carteDecision = () => !doc ? null : (
+    doc.lot && (
                 <div className={`carte carte-decision ${doc.lot.etat !== 'applique' || doc.lot.contradictions.length ? 'a-voir' : ''}`} style={{ padding: 12, marginBottom: 12, background: 'var(--surface-2)', boxShadow: 'none' }}>
                   <div className={`petit ${doc.lot.etat === 'applique' && !doc.lot.contradictions.length ? 'detail-technique' : ''}`}><strong className="detail-technique">Décision : </strong>{datesEnClair(doc.lot.explication)}</div>
                   {doc.lot.contradictions.map((c) => <div key={c} className="petit" style={{ color: 'var(--danger)', marginTop: 4 }}>{datesEnClair(c)}</div>)}
@@ -195,7 +182,10 @@ export function PanneauDocument() {
                     <button className="bouton petit bouton-retirer-lu" style={{ marginTop: 10 }} onClick={() => setConfirmerRetrait(true)}><Undo2 size={14} aria-hidden="true" /> Retirer ce que ce document a ajouté</button>
                   ))}
                 </div>
-              )}
+              )
+  );
+  const blocLu = () => !doc ? null : (
+<>
               <h3 style={{ marginBottom: 8 }}>Ce qui a été lu</h3>
               <p className="muet petit" style={{ marginTop: 0 }}>{doc.lot?.etat === 'applique' && !doc.lot.contradictions.length ? 'Tout est déjà rangé. Corrigez seulement ce qui est faux ; touchez une ligne pour voir où c’était écrit.' : 'Corrigez ce qui est faux ; touchez une ligne pour voir où c’était écrit.'}</p>
               <ul className="liste" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -204,6 +194,9 @@ export function PanneauDocument() {
                 ))}
               </ul>
               {!doc.assertions.length && <div className="vide">Aucune information n'a été extraite : le document reste dans le coffre.</div>}
+</>
+  );
+  const zoneDanger = () => !doc ? null : (
               <div className="zone-danger">
                 <div className="petit"><strong>Effacer définitivement</strong></div>
                 <div className="petit second">L'original, son texte et les informations qu'il a apportées sont supprimés de {APPAREIL}. Contrairement au retrait des informations, c'est irréversible. Les exports déjà téléchargés ne sont pas concernés.</div>
@@ -225,7 +218,42 @@ export function PanneauDocument() {
                   <button className="bouton petit danger" style={{ marginTop: 8 }} onClick={() => setConfirmerEffacement(true)}><Trash2 size={14} /> Effacer définitivement</button>
                 )}
               </div>
+  );
+  const aVoir = !!doc?.lot && (doc.lot.etat !== 'applique' || doc.lot.contradictions.length > 0);
+  return (
+    <div className="voile" onClick={fermerDocument}>
+      <div ref={boite} className="panneau" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Document et preuves" tabIndex={-1}>
+        <div className="panneau-entete">
+          <div className="ligne" style={{ minWidth: 0 }}>
+            <FileText size={18} />
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc ? libelleType(doc.type) : 'Document'}</h2>
+              {doc && <div className="muet petit">{doc.nom} · reçu le {dateFr(doc.recuLe)}{doc.confianceOcr !== null ? <span className="detail-technique"> · lecture optique {Math.round(doc.confianceOcr * 100)} %</span> : null}</div>}
             </div>
+          </div>
+          <div className="ligne panneau-actions">
+            {doc?.original && <a className="bouton petit" href={`/api/coffre/${doc.original}`} target="_blank" rel="noreferrer">Ouvrir l'original</a>}
+            <button className="bouton discret panneau-fermer" onClick={fermerDocument} aria-label="Fermer"><X size={18} aria-hidden="true" /></button>
+          </div>
+        </div>
+        {doc?.type === 'inconnu' && (
+          <div className="reclasser-document">
+            <div className="petit second">L’appli n’a pas reconnu ce document. Qu’est-ce que c’est ? Il sera relu comme tel.</div>
+            <ChoixTypeDocument documentId={doc.id} choisi={(r) => { if (r) notifier({ type: r.etat === 'applique' ? 'ok' : 'info', titre: `Relu comme ${libelleType(r.type).toLowerCase()}`, texte: r.explication }); }} />
+          </div>
+        )}
+        {!doc ? <div className="vide">Chargement…</div> : (
+          <div className="panneau-corps">
+            {/* Sur téléphone, ce qui a été lu passe avant l'image : l'ordre du code suit l'ordre affiché,
+                pour qu'un lecteur d'écran lise dans le même ordre que l'œil. */}
+            {!etroit && blocDocument()}
+            <div className="panneau-lu">
+              {(!etroit || aVoir) && carteDecision()}
+              {blocLu()}
+              {etroit && !aVoir && carteDecision()}
+              {zoneDanger()}
+            </div>
+            {etroit && blocDocument()}
           </div>
         )}
       </div>
