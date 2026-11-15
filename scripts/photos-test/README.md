@@ -66,3 +66,8 @@ Photos très floues : le moteur mesure la « lisibilité » de la page (part des
 Sous 0,3 (`photoIllisible`, `src/extraction/ocrCommun.ts`), l'import porte `photoIllisible: true` pour que l'interface propose
 de reprendre la photo. Sur les 256 photos du banc : aucune photo nette, sombre, de nuit, froissée ou simplement floue n'est
 sous 0,35 ; 15 des 31 photos très floues sont sous 0,3.
+
+Netteté dès la prise de vue : `nettete()` (`src/extraction/pretraitement.ts`) mesure la photo avant toute lecture
+(`qualitePhoto` : nette, limite, floue ; côté téléphone `qualiteDeLaPhoto(fichier)` dans `web/src/photo.ts`). Sur 416 photos
+(les 256 du banc et 160 de documents jamais vus) : 41 des 45 photos très floues sont dites « floue », aucune autre ne l'est ;
+30 des 32 photos floues sont dites « limite », aucune photo nette, sombre ou de nuit.
