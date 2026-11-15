@@ -12,7 +12,7 @@ import { CONNUS } from './tailles-connus.js';
  */
 const PAGES = ['garage', 'cockpit', 'agenda', 'historique', 'entretien', 'couts', 'energie', 'dossier', 'demarches', 'achat', 'comparer', 'ateliers', 'validation', 'journal', 'personnaliser', 'decouvrir'];
 
-/** Les écrans du mode Essentiel, vérifiés aussi avec tous leurs replis ouverts et en thème sombre. */
+/** Les écrans du mode Essentiel, vérifiés aussi avec tous leurs replis ouverts (les couleurs du thème sombre sont contrôlées par accessibilite.e2e.ts). */
 const ESSENTIEL = ['garage', 'cockpit', 'agenda', 'historique', 'journal', 'personnaliser', 'validation'];
 
 const TAILLES: { nom: string; largeur: number; hauteur: number; texte?: number }[] = [
@@ -129,21 +129,35 @@ for (const t of TAILLES) {
       }
     });
 
-    test('mode Essentiel, tout déplié, en clair puis en sombre : rien ne dépasse', async ({ page }) => {
+    test('mode Essentiel, tout déplié : rien ne dépasse', async ({ page }) => {
       test.setTimeout(240_000);
       await entrerDemo(page);
-      for (const theme of ['light', 'dark'] as const) {
-        await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
-        for (const cle of ESSENTIEL) {
-          await page.goto(`/#/${cle}`);
-          await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
-          await page.waitForTimeout(350);
-          // Ce qui est replié fait partie de l'écran : on l'ouvre (les 6 premiers replis suffisent pour les longues listes).
-          await page.evaluate(() => { [...document.querySelectorAll<HTMLDetailsElement>('#contenu-principal details')].slice(0, 6).forEach((d) => { d.open = true; }); });
-          await page.waitForTimeout(250);
-          expect.soft(trier(await defauts(page), cle), `page ${cle} dépliée, thème ${theme} (${t.nom})`).toEqual([]);
-        }
+      for (const cle of ESSENTIEL) {
+        await page.goto(`/#/${cle}`);
+        await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+        await page.waitForTimeout(350);
+        // Ce qui est replié fait partie de l'écran : on l'ouvre (les 6 premiers replis suffisent pour les longues listes).
+        await page.evaluate(() => { [...document.querySelectorAll<HTMLDetailsElement>('#contenu-principal details')].slice(0, 6).forEach((d) => { d.open = true; }); });
+        // Certains replis chargent leur contenu à l'ouverture.
+        await expect(page.locator('#contenu-principal details[open]', { hasText: 'Chargement…' })).toHaveCount(0);
+        await page.waitForTimeout(250);
+        expect.soft(trier(await defauts(page), cle), `page ${cle} dépliée (${t.nom})`).toEqual([]);
       }
+    });
+
+    test('feuille ouverte sur écran bas : un avertissement reste visible, il ne passe pas sous la feuille', async ({ page }) => {
+      test.skip(t.hauteur > 620, 'ne concerne que les écrans bas');
+      await entrerDemo(page);
+      const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
+      await barre.getByRole('button', { name: 'Ajouter' }).click();
+      await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+      // Note vide : l'appli le dit, et ce message doit se voir au-dessus de la feuille.
+      await page.getByRole('dialog').last().getByRole('button', { name: 'Noter', exact: true }).click();
+      const toast = page.locator('.toast.attention').first();
+      await expect(toast).toBeVisible();
+      // Le corps d'une notification laisse passer les touchers : on vise son bouton de fermeture.
+      const dessus = await toast.locator('.fermer-toast').evaluate((e) => { const r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (e === h || e.contains(h)); });
+      expect(dessus, 'avertissement au-dessus de la feuille').toBe(true);
     });
 
     test('menu, feuilles et fenêtres : tout tient dans l’écran', async ({ page }) => {
