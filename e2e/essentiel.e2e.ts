@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, entrerDemo, texte } from './outils.js';
+import { test, expect, entrerDemo, texte, valider } from './outils.js';
 
 /**
  * L'essentiel : en haut du cockpit, quatre réponses (vidange, contrôle technique, plaquettes, pneus).
@@ -29,7 +29,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await ligne(page, 'Vidange').click();
     const feuille = page.getByRole('dialog', { name: 'Vidange' });
     await expect(feuille.locator('input[type=date]')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-    await feuille.getByRole('button', { name: 'C’est fait' }).click();
+    await valider(feuille);
     await expect(feuille).toHaveCount(0);
     const toast = page.locator('.toast', { hasText: 'Vidange : c’est noté' });
     await expect(toast).toBeVisible();
@@ -62,7 +62,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await ligne(page, 'Vidange').click();
     const feuille = page.getByRole('dialog', { name: 'Vidange' });
     await feuille.getByLabel('Compteur (km)').fill('1200');
-    await feuille.getByRole('button', { name: 'C’est fait' }).click();
+    await valider(feuille);
     await expect(feuille.getByRole('alert')).toContainText('Kilométrage à vérifier');
     await expect(feuille).toBeVisible();
   });
@@ -71,7 +71,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await ligne(page, 'Pneus').click();
     const feuille = page.getByRole('dialog', { name: 'Pneus' });
     await expect(feuille.getByRole('radio', { name: 'Les 4' })).toHaveAttribute('aria-checked', 'true');
-    await feuille.getByRole('button', { name: 'C’est fait' }).click();
+    await valider(feuille);
     await expect(ligne(page, 'Pneus')).toContainText(/Contrôle/);
     await expect(ligne(page, 'Pneus')).not.toContainText('À changer');
   });
@@ -80,11 +80,11 @@ test.describe("l'essentiel de l'entretien", () => {
     // Démo : plaquettes et pneus sont à changer bientôt, donc pas de phrase.
     await expect(page.locator('.essentiel-prochain')).toHaveCount(0);
     await ligne(page, 'Pneus').click();
-    await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'C’est fait' }).click();
+    await valider(page.getByRole('dialog', { name: 'Pneus' }));
     await ligne(page, 'Plaquettes').click();
     const feuille = page.getByRole('dialog', { name: 'Plaquettes de frein' });
     await feuille.getByRole('radio', { name: 'Avant et arrière' }).click();
-    await feuille.getByRole('button', { name: 'C’est fait' }).click();
+    await valider(feuille);
     await expect(page.locator('.essentiel-prochain')).toHaveText(/^Prochain rendez-vous : (vidange|contrôle technique), dans .+\.$/);
     await expect(page.locator('.carte-essentiel .badge.attention, .carte-essentiel .badge.danger')).toHaveCount(0);
   });
@@ -113,8 +113,30 @@ test.describe("l'essentiel de l'entretien", () => {
 
   test('l’échéance s’ajoute au calendrier du téléphone', async ({ page }) => {
     await ligne(page, 'Contrôle technique').click();
-    const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Ajouter à mon calendrier' }).click()]);
+    const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Me prévenir dans mon calendrier' }).click()]);
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
+  });
+
+  test('« Me prévenir » dit ce qui vient de se passer et ce que le fichier contient', async ({ page }) => {
+    const [fichier] = await Promise.all([page.waitForEvent('download'), page.locator('.essentiel-prevenir').click()]);
+    expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
+    const message = page.locator('.toast', { hasText: 'Fichier de rappels téléchargé' });
+    await expect(message).toContainText('Ouvrez-le pour l’ajouter à votre calendrier');
+    await expect(message).toContainText('contrôle technique');
+  });
+
+  test('la carte « Notes » du cockpit comprend un entretien comme partout ailleurs, et garde le reste en pense-bête', async ({ page }) => {
+    const notes = page.locator('.carte-notes');
+    await notes.getByRole('button', { name: /Ajouter une note/ }).click();
+    await notes.getByLabel('Votre note').fill('vidange faite hier');
+    await notes.getByLabel('Votre note').press('Enter');
+    await expect(page.locator('.toast', { hasText: /Vidange : c’est noté/ })).toBeVisible();
+    await expect(ligne(page, 'Vidange')).toContainText(/dans 12 mois|dans 1 an/);
+    await notes.getByRole('button', { name: /Ajouter une note/ }).click();
+    await notes.getByLabel('Votre note').fill('racheter du lave-glace');
+    await notes.getByLabel('Votre note').press('Enter');
+    await expect(page.locator('.toast', { hasText: 'Note ajoutée' })).toBeVisible();
+    await expect(notes).toContainText('racheter du lave-glace');
   });
 
   test('le cockpit ne répète pas ce que la carte dit déjà', async ({ page }) => {
@@ -169,7 +191,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const noms = await page.locator('.essentiel-ligne.inconnu .essentiel-nom').allInnerTexts();
     const feuille = (i: number) => page.getByRole('dialog', { name: noms[i]! });
     await expect(feuille(0)).toContainText(`Question 1 sur ${inconnues}`);
-    await feuille(0).getByRole('button', { name: /^(C’est fait|Enregistrer)$/ }).click().catch(() => undefined);
+    await valider(feuille(0)).catch(() => undefined);
     if (noms[0] !== 'Vidange') throw new Error(`première question inattendue : ${noms[0]}`);
     await expect(feuille(1)).toBeVisible();
     await expect(feuille(1)).toContainText(`Question 2 sur ${inconnues}`);
@@ -282,7 +304,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(invite).toHaveCount(0);
     // Première réponse obtenue (la vidange est datée) : l'invitation apparaît, discrète.
     await ligne(page, 'Vidange').click();
-    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'C’est fait' }).click();
+    await valider(page.getByRole('dialog', { name: 'Vidange' }));
     await expect(invite).toBeVisible();
     // Android : le bouton du navigateur. iPhone : Safari n'en a pas, on dit seulement où toucher.
     await expect(invite.getByRole('button', { name: /^(Installer|Comment faire)$/ })).toBeVisible();
@@ -324,7 +346,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const feuille = page.getByRole('dialog', { name: 'Contrôle technique' });
     await expect(feuille.getByRole('heading', { name: 'Jusqu’à quand est-il valable ?' })).toBeVisible();
     await expect(feuille.getByRole('radio', { name: 'Valable jusqu’au' })).toHaveAttribute('aria-checked', 'true');
-    await expect(feuille).toContainText('timbre de contrôle collé sur votre carte grise');
+    await expect(feuille).toContainText('vignette du contrôle technique');
     // Une date dans huit mois, quelle que soit la date du jour.
     const d = new Date(); d.setMonth(d.getMonth() + 8); d.setDate(14);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-14`;

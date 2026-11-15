@@ -40,7 +40,7 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
 }
 
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-const delai = (jours: number) => (jours % 7 === 0 && jours >= 14 ? `dans ${jours / 7} semaines` : jours === 0 ? "aujourd'hui" : jours === 1 ? 'demain' : `dans ${jours} jours`);
+const delai = (jours: number) => (jours % 7 === 0 && jours >= 14 ? `dans ${jours / 7} semaines` : jours === 0 ? 'aujourd’hui' : jours === 1 ? 'demain' : `dans ${jours} jours`);
 
 /**
  * Alertes à programmer pour une voiture, dans l'ordre des dates.

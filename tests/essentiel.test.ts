@@ -5,8 +5,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { Application } from '../src/serveur/application.js';
 import { chargerDemo } from '../src/app/demo.js';
 
-/** L'essentiel : vidange, contrôle technique, plaquettes, pneus. Une réponse par ligne, et « c'est fait » en deux champs. */
-describe("l'essentiel de l'entretien", () => {
+/** L’essentiel : vidange, contrôle technique, plaquettes, pneus. Une réponse par ligne, et « c’est fait » en deux champs. */
+describe("l’essentiel de l’entretien", () => {
   const dossiers: string[] = [];
   let app: Application;
   let id: string;
@@ -36,13 +36,13 @@ describe("l'essentiel de l'entretien", () => {
     expect(ligne('ct')!.quand).toMatch(/^Avant le \d+ \S+ 2027$/);
     // Plaquettes arrière mesurées à 2,8 mm (repère 3 mm) ; pneu arrière gauche à 2,6 mm (repère 3 mm, minimum 1,6 mm).
     expect(ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
-    expect(ligne('plaquettes')!.detail).toContain("2,8 mm à l'arrière");
+    expect(ligne('plaquettes')!.detail).toContain("2,8 mm à l’arrière");
     expect(ligne('pneus')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
-    expect(ligne('pneus')!.detail).toContain("2,6 mm à l'arrière gauche");
+    expect(ligne('pneus')!.detail).toContain("2,6 mm à l’arrière gauche");
   });
 
   it('dit le prochain rendez-vous seulement quand rien n’est à prévoir, et choisit ce qui arrive en premier', () => {
-    // Démo : plaquettes et pneus sont à changer bientôt, la carte n'annonce donc pas de « prochain rendez-vous ».
+    // Démo : plaquettes et pneus sont à changer bientôt, la carte n’annonce donc pas de « prochain rendez-vous ».
     expect(app.tableauDeBord(id).essentiel!.prochain).toBeNull();
     app.declarerEntretien(id, { type: 'plaquettes', date: '2026-11-12', km: '', ou: 'tous' });
     app.declarerEntretien(id, { type: 'pneus', date: '2026-11-12', km: '', ou: 'tous' });
@@ -52,7 +52,7 @@ describe("l'essentiel de l'entretien", () => {
     expect(e.prochain).toEqual({ cle: attendu.cle, libelle: attendu.libelle, restant: attendu.restant });
     // La vidange (mai 2027 au plus tard) passe avant le contrôle des plaquettes et des pneus tout juste changés.
     expect(e.prochain!.cle === 'vidange' || e.prochain!.cle === 'ct').toBe(true);
-    // Une vidange dépassée : plus de « prochain », la ligne à faire parle d'elle-même.
+    // Une vidange dépassée : plus de « prochain », la ligne à faire parle d’elle-même.
     app.definirIntervalle(id, 'vidange', '5', '');
     expect(app.tableauDeBord(id).essentiel!.prochain).toBeNull();
   });
@@ -90,13 +90,13 @@ describe("l'essentiel de l'entretien", () => {
       const lotId = app.declarerEntretien(v, { type: `${cle}-inconnu` });
       const l = ligne(cle, v)!;
       expect(l.statut).toBe('bientot');
-      expect(l.quand).toBe(cle === 'vidange' ? 'À prévoir par prudence' : 'À faire contrôler');
+      expect(l.quand).toBe(cle === 'vidange' ? 'Au prochain passage au garage' : 'À faire contrôler');
       expect(l.restant).toBeNull();
       expect(l.detail).toMatch(/inconnu/);
       app.cockpit.annulerLot(lotId);
       expect(ligne(cle, v)!.statut).toBe('inconnu');
     }
-    // Une vraie réponse ensuite l'emporte sur « je ne sais pas ».
+    // Une vraie réponse ensuite l’emporte sur « je ne sais pas ».
     const { v, cle } = tous[0]!;
     app.declarerEntretien(v, { type: `${cle}-inconnu` });
     app.declarerEntretien(v, { type: cle, date: '2026-06-01', km: '' });
@@ -134,7 +134,7 @@ describe("l'essentiel de l'entretien", () => {
   it('refuse un kilométrage qui contredit les relevés connus, une date future, une mesure absurde', () => {
     expect(() => app.declarerEntretien(id, { type: 'vidange', date: '2026-11-12', km: '50000' })).toThrow(/Kilométrage à vérifier/);
     expect(() => app.declarerEntretien(id, { type: 'vidange', date: '2027-01-01', km: '' })).toThrow(/futur/);
-    // Juste après minuit, le téléphone a un jour d'avance sur l'horloge UTC : le lendemain est accepté.
+    // Juste après minuit, le téléphone a un jour d’avance sur l’horloge UTC : le lendemain est accepté.
     expect(() => app.declarerEntretien(id, { type: 'ct', date: '2026-11-14', km: '' })).toThrow(/futur/);
     expect(app.declarerEntretien(id, { type: 'ct', date: '2026-11-13', km: '' })).toBeTruthy();
     expect(() => app.declarerEntretien(id, { type: 'pneus-mesure', date: '2026-11-12', km: '', mm: '45' })).toThrow(/millimètres/);
@@ -145,7 +145,7 @@ describe("l'essentiel de l'entretien", () => {
     app.declarerEntretien(id, { type: 'plaquettes', ou: 'arriere', date: '2026-11-12', km: '97000' });
     const l = ligne('plaquettes')!;
     expect(l.statut).toBe('ok');
-    expect(l.quand).toMatch(/^Contrôle /); // reste la mesure de l'avant (6 mm) : simple rappel de contrôle
+    expect(l.quand).toMatch(/^Contrôle /); // reste la mesure de l’avant (6 mm) : simple rappel de contrôle
   });
 
   it('plaquettes mesurées sous 2 mm : à changer maintenant', () => {
@@ -163,7 +163,7 @@ describe("l'essentiel de l'entretien", () => {
 
   it('contrôle technique déclaré : l’échéance repart pour 2 ans', () => {
     app.declarerEntretien(id, { type: 'ct', date: '2026-11-10', km: '' });
-    expect(ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 nov. 2028' }); // veille de l'anniversaire, comme pour un procès-verbal lu
+    expect(ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 nov. 2028' }); // veille de l’anniversaire, comme pour un procès-verbal lu
     expect(ligne('ct')!.detail).toContain('10 nov. 2026');
   });
 });

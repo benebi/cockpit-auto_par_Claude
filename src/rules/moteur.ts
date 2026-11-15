@@ -360,7 +360,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     manques.push('Carte grise (date de 1re immatriculation)');
     actions.push({
       id: 'ajouter-carte-grise', titre: 'Ajouter la carte grise',
-      pourquoi: 'Sans date de 1re immatriculation, les échéances de contrôle technique ne peuvent pas être calculées.',
+      pourquoi: echeances.some((e) => /contrôle technique/i.test(e.libelle)) ? 'La carte grise donne la date de mise en circulation et l’énergie de la voiture : vos rappels en seront plus justes.' : 'Sans la date de mise en circulation, écrite sur la carte grise, le premier contrôle technique ne peut pas être calculé.',
       fermeture: 'Une carte grise lisible.', gravite: 'donnees', nature: 'donnees', effort: 1,
     });
   }

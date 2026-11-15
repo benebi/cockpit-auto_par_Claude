@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix } from './outils.js';
+import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix, valider } from './outils.js';
 
 /**
  * Accessibilité du mode simple, sur le parcours d'un nouvel utilisateur (les pages de la démo en profil complet
@@ -89,7 +89,7 @@ async function parcours(page: Page, controle: Controle) {
   await expect(vidange).toBeVisible();
   await controle(page, 'question vidange');
   await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-  await vidange.getByRole('button', { name: 'C’est fait' }).click();
+  await valider(vidange);
   await expect(page.getByRole('dialog', { name: 'Contrôle technique' })).toBeVisible();
   await controle(page, 'question contrôle technique');
   await fenetre.getByRole('button', { name: /Passer/ }).click();
@@ -182,7 +182,7 @@ for (const schema of ['light', 'dark'] as const) {
     // Vidange il y a six mois, réglage du rappel ouvert.
     const vidange = page.getByRole('dialog', { name: 'Vidange' });
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-    await vidange.getByRole('button', { name: 'C’est fait' }).click();
+    await valider(vidange);
     await expect(page.getByRole('dialog', { name: 'Contrôle technique' })).toBeVisible();
     await fenetre.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
     await controle('contrôle technique, date saisie');
@@ -192,7 +192,7 @@ for (const schema of ['light', 'dark'] as const) {
     await plaquettes.getByLabel(/Épaisseur/).fill('2,5');
     await controle('plaquettes, mesure');
     await plaquettes.getByRole('button', { name: 'Enregistrer la mesure' }).click();
-    await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'C’est fait' }).click();
+    await valider(page.getByRole('dialog', { name: 'Pneus' }));
     await expect(fenetre).toHaveCount(0);
     await controle('cockpit, quatre réponses données');
     // Ce que lit un lecteur d'écran sur chaque ligne : le sujet, l'échéance, puis le délai ou l'état.

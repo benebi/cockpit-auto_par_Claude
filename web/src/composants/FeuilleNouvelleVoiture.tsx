@@ -8,8 +8,8 @@ import { marqueConnue, modelesDe, NOMS_MARQUES, proposer, proposerVoitures, tout
 const ENERGIES: [string, string][] = [['ES', 'Essence'], ['GO', 'Diesel'], ['EH', 'Hybride'], ['EL', 'Électrique']];
 
 /**
- * Décrire sa voiture sans aucun document : la marque et le modèle se touchent plus qu'ils ne se tapent,
- * tout le reste est facultatif. Rien de ce qui n'est pas indiqué n'est supposé.
+ * Décrire sa voiture sans aucun document : la marque et le modèle se touchent plus qu’ils ne se tapent,
+ * tout le reste est facultatif. Rien de ce qui n’est pas indiqué n’est supposé.
  */
 export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; creee: (vehiculeId: string) => void }) {
   const { rafraichir, notifier } = useApp();
@@ -23,7 +23,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   const [erreur, setErreur] = useState('');
 
   const connue = marqueConnue(marque);
-  // Un modèle qui n'existe qu'en électrique : l'énergie est connue sans la demander, et reste modifiable d'un toucher.
+  // Un modèle qui n’existe qu’en électrique : l’énergie est connue sans la demander, et reste modifiable d’un toucher.
   const energie = energieChoisie ?? (toutElectrique(marque, modele) ? 'EL' : '');
   // Le modèle tapé à la place de la marque (« clio ») ou avec elle (« renault clio ») : la voiture entière est proposée.
   const voitures = modele.trim() ? [] : proposerVoitures(marque, 6);
@@ -42,7 +42,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
     try {
       const r = await api.creerVehicule({ marque: connue ?? marque, modele, plaque, energie, km, miseEnCirculation: date });
       // Même série que les réponses aux quatre questions : la première réponse remplace ce message, et son « Annuler » ne traîne pas.
-      notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', texte: 'Il reste à dire où en est son entretien : quatre questions rapides.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
+      notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', texte: 'Il reste à dire où en est son entretien : quelques questions rapides.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
       creee(r.vehiculeId);
     } catch (err) {
       setErreur((err as Error).message);

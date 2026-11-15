@@ -482,6 +482,8 @@ export class ApplicationCommune {
       return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
     }
     const r = this.cockpit.noter(texte, vehiculeId);
+    // Dit en clair plutôt que de laisser croire à un rappel mis à jour.
+    if (lue && !phrases) return { ...r, explication: 'Ajouté à vos notes. Une voiture électrique n’a pas de vidange : aucun rappel n’est modifié.' };
     if (phrases && cible && r.etat === 'applique') {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       const dire = (e: PhraseEntretien) => {
@@ -574,10 +576,11 @@ export class ApplicationCommune {
         break;
       case 'vidange-inconnu':
       case 'plaquettes-inconnu':
+      case 'ct-inconnu':
       case 'pneus-inconnu': {
         // « Je ne sais pas » : aucune date ni kilométrage, seulement la réponse elle-même.
         const cle = String(corps.type).split('-')[0]!;
-        const nomCle = { vidange: 'dernière vidange', plaquettes: 'dernier changement des plaquettes', pneus: 'dernier changement des pneus' }[cle]!;
+        const nomCle = { vidange: 'dernière vidange', plaquettes: 'dernier changement des plaquettes', pneus: 'dernier changement des pneus', ct: 'date limite du contrôle technique' }[cle]!;
         return this.cockpit.declarerEntretien(vehiculeId, `Historique inconnu : ${nomCle}`, aujourdhui, null, [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte', texte: cle } }]);
       }
       default:
@@ -898,7 +901,7 @@ export class ApplicationCommune {
         const uid = sha256Hex(`${id}|${e.libelle}|${e.date}`).slice(0, 24);
         return [
           'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
-          `SUMMARY:${echapper(titreEcheance(e, vue.resume))}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
+          `SUMMARY:${echapper(titreEcheance(e, vue.resume))}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
           // Deux alertes : quatre semaines avant (le temps de prendre rendez-vous), puis deux semaines avant.
           // Seulement celles qui peuvent encore sonner ; à 9 h du matin (l'événement dure la journée, qui commence à minuit).
           ...alertesEcheances(id, vue.resume, [e], aujourdhui).flatMap((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']),

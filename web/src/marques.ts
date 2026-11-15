@@ -191,6 +191,8 @@ const TOUT_ELECTRIQUE: Record<string, string[] | true> = {
 };
 export function toutElectrique(marque: string, modele: string): boolean {
   const connue = marqueConnue(marque);
+  // « e-208 », « ë-C4 », « e-Golf » : le préfixe dit l’électrique (sauf e-Power, E-Tech et e-Hybrid, qui gardent un moteur thermique).
+  if (/^[eë]-(?!power|tech|hybrid)[\p{L}\p{N}]/iu.test(modele.trim())) return true;
   const liste = connue ? TOUT_ELECTRIQUE[connue] : undefined;
   if (!liste) return false;
   return liste === true || liste.some((m) => cle(m) === cle(modele));

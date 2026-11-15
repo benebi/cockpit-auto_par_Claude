@@ -159,7 +159,7 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat.startsWith('demarche.'))) titre = 'Démarche';
     else if (as.some((a) => a.predicat === 'vehicule.usage')) titre = 'Statut du véhicule';
     else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d'entretien";
-    else if (as.some((a) => a.predicat === 'entretien.historique_inconnu')) titre = 'Historique inconnu';
+    else if (as.some((a) => a.predicat === 'entretien.historique_inconnu')) titre = 'Réponse « Je ne sais pas »';
     else if (as.some((a) => a.predicat === 'pense_bete.note')) titre = 'Note';
     // Ce qui a été dit à la main porte son nom, pas « Note » : la création de la voiture, un entretien, un contrôle.
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'vehicule.marque')) titre = 'Voiture décrite à la main';

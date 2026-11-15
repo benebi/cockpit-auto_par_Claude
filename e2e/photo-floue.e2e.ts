@@ -50,3 +50,31 @@ test('photo floue dès la prise de vue : reprendre tout de suite, ou lire quand 
   await expect(question).toHaveCount(0);
   await expect(page.getByRole('dialog').getByRole('heading').first()).toBeVisible({ timeout: 180_000 });
 });
+
+/** Photo prise dans le noir : le conseil vient avant la lecture (« Allumez la lumière »), et l'on peut toujours lire quand même. */
+test('photo très sombre dès la prise de vue : le conseil est donné, sans bloquer', async ({ page }) => {
+  test.setTimeout(240_000);
+  await entrerDemo(page);
+  // Une feuille à peine visible dans le noir, dessinée dans la page puis donnée comme une photo de l'appareil.
+  const b64 = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1500; c.height = 2000;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgb(6,6,6)'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = 'rgb(30,30,30)'; g.fillRect(150, 200, 1200, 1600);
+    g.fillStyle = 'rgb(8,8,8)'; g.font = '48px sans-serif';
+    for (let y = 320; y < 1700; y += 90) g.fillText('Facture vidange 82 000 km plaquettes avant', 220, y);
+    return c.toDataURL('image/jpeg', 0.9).split(',')[1]!;
+  });
+  const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), (async () => {
+    await page.getByRole('navigation').getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Scanner avec l’appareil photo/ }).click();
+  })()]);
+  await selecteur.setFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
+  const question = page.getByRole('dialog', { name: /Photo floue|Photo à reprendre \?/ });
+  await expect(question).toBeVisible({ timeout: 60_000 });
+  await expect(question).toContainText('La photo est très sombre');
+  await expect(question.getByRole('button', { name: 'Reprendre la photo' })).toBeVisible();
+  await question.getByRole('button', { name: 'Lire quand même' }).click();
+  await expect(question).toHaveCount(0);
+});

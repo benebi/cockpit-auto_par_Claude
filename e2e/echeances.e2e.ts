@@ -1,4 +1,4 @@
-import { test, expect, ouvrir } from './outils.js';
+import { test, expect, ouvrir, valider } from './outils.js';
 
 /** Ce que voit l'utilisateur à l'ouverture quand quelque chose est en retard, et après « C'est fait ». */
 test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l’ordre après « C’est fait »', async ({ page }) => {
@@ -12,7 +12,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
 
   // Vidange il y a deux ans : la première réponse remplace le message « Voiture créée » et son bouton « Annuler ».
   await feuille.getByRole('button', { name: 'Il y a 2 ans' }).click();
-  await feuille.getByRole('button', { name: /C’est fait/ }).click();
+  await valider(feuille);
   await expect(page.getByText('Voiture créée')).toHaveCount(0);
   // Contrôle technique : date limite dans dix jours.
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique' })).toBeVisible();
@@ -46,7 +46,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
 
   // Vidange faite : plus rien « en retard », la prochaine est dans un an.
   await essentiel.getByRole('button', { name: /Vidange/ }).click();
-  await feuille.getByRole('button', { name: /C’est fait/ }).click();
+  await valider(feuille);
   await expect(feuille).toHaveCount(0);
   await expect(tuile).not.toContainText('En retard');
   await expect(essentiel.getByRole('button', { name: /Vidange/ })).toContainText(/dans 12 mois/);
@@ -63,7 +63,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   // Vidange il y a six mois à 90 000 km, contrôle technique valable encore quarante jours, compteur du jour 97 000 km.
   await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
   await feuille.getByLabel(/Compteur/).fill('90000');
-  await feuille.getByRole('button', { name: /C’est fait/ }).click();
+  await valider(feuille);
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
   await feuille.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
   await feuille.getByRole('button', { name: 'Enregistrer' }).click();
