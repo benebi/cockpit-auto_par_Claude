@@ -22,13 +22,19 @@ export interface DefinitionComposant {
   thermiqueSeulement?: boolean;
 }
 
+/**
+ * Vidange du moteur. Une vidange de boîte de vitesses, de pont ou de liquide de refroidissement n'en est pas une ; un
+ * appoint ou un contrôle de niveau d'huile non plus : ils ne doivent pas repousser le rappel de vidange.
+ */
+const VIDANGE = /^(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile)).*(?:vidange(?!\s+(?:de\s+(?:la\s+|l.)?|du\s+|des\s+)?(?:bo[îi]te|bv[am]?\b|pont|liquide|circuit|refroidissement|clim|freins?))|huile moteur|filtre [àa] huile|r[ée]vision)/i;
+
 export const COMPOSANTS: DefinitionComposant[] = [
-  { id: 'vidange', libelle: 'Vidange et filtre à huile', famille: 'moteur', motifs: /vidange|huile moteur|filtre [àa] huile|r[ée]vision/i, thermiqueSeulement: true },
+  { id: 'vidange', libelle: 'Vidange et filtre à huile', famille: 'moteur', motifs: VIDANGE, thermiqueSeulement: true },
   { id: 'filtre_air', libelle: 'Filtre à air', famille: 'moteur', motifs: /filtre [àa] air|filtres? (huile, )?air/i, thermiqueSeulement: true },
   { id: 'filtre_habitacle', libelle: "Filtre d'habitacle", famille: 'confort', motifs: /habitacle|pollen/i },
   { id: 'distribution', libelle: 'Distribution', famille: 'moteur', motifs: /distribution|courroie crant/i, thermiqueSeulement: true },
-  { id: 'freins_avant', libelle: 'Freins avant', famille: 'freinage', motifs: /(disques?|plaquettes?|freins?)[^;]*avant|avant[^;]*(disques?|plaquettes?)/i },
-  { id: 'freins_arriere', libelle: 'Freins arrière', famille: 'freinage', motifs: /(disques?|plaquettes?|tambours?|m[âa]choires?|freins?)[^;]*arri[èe]re/i },
+  { id: 'freins_avant', libelle: 'Freins avant', famille: 'freinage', motifs: /(disques?|plaquettes?|freins?)[^;]*(?:avant|\bav\b)|avant[^;]*(disques?|plaquettes?)/i },
+  { id: 'freins_arriere', libelle: 'Freins arrière', famille: 'freinage', motifs: /(disques?|plaquettes?|tambours?|m[âa]choires?|freins?)[^;]*(?:arri[èe]re|\bar\b)/i },
   { id: 'liquide_frein', libelle: 'Liquide de frein', famille: 'freinage', motifs: /liquide de frein|purge/i },
   { id: 'pneus_avant', libelle: 'Pneus avant', famille: 'liaison_sol', motifs: /pneu[^;]*avant|\d\s*pneus? av/i },
   { id: 'pneus_arriere', libelle: 'Pneus arrière', famille: 'liaison_sol', motifs: /pneu[^;]*arri[èe]re|\d\s*pneus? ar/i },
