@@ -24,7 +24,7 @@ function sauvegarde(entrees: unknown[], fichiers: Record<string, Uint8Array> = {
 }
 
 async function restaurer(page: Page, chemin: string) {
-  await choisirFichier(page, page.getByRole('button', { name: /Restaurer une sauvegarde/ }).first(), chemin);
+  await choisirFichier(page, page.getByRole('button', { name: /Restaurer (une|ma) sauvegarde/ }).first(), chemin);
 }
 
 /** Le service worker contrôle la page : les liens /api/ (originaux, exports) passent par son relais. */
@@ -65,7 +65,7 @@ test.describe('Sauvegardes piégées et relais du service worker', () => {
     writeFileSync(chemin, zip);
     await ouvrir(page);
     await restaurer(page, chemin);
-    await expect(page.getByText('Sauvegarde restaurée')).toBeVisible();
+    await expect(page.getByText('Tout est revenu')).toBeVisible();
     await relaisActif(page);
     const r = await lienRelaye(page, `/api/coffre/${h}.txt`);
     expect(r.statut).toBe(200);
@@ -85,7 +85,7 @@ test.describe('Sauvegardes piégées et relais du service worker', () => {
     await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible({ timeout: 30_000 });
     test.skip(!existsSync(`${REVUE}/demo.zip`), 'fichier de la revue absent');
     await restaurer(page, `${REVUE}/demo.zip`);
-    await expect(page.getByText('Sauvegarde restaurée')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toBeVisible();
   });
 

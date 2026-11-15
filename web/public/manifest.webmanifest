@@ -88,6 +88,7 @@
             "image/heif",
             "text/plain",
             "text/csv",
+            "application/zip",
             ".pdf",
             ".jpg",
             ".jpeg",
@@ -96,7 +97,9 @@
             ".heic",
             ".heif",
             ".txt",
-            ".csv"
+            ".csv",
+            ".zip",
+            ".cockpit"
           ]
         }
       ]

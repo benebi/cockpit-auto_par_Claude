@@ -3,7 +3,7 @@ import { test, expect, ouvrir, texte } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /** Ce que fait Android quand on choisit « Partager → Cockpit » : un formulaire envoyé à l'adresse déclarée dans le manifeste. */
-async function partager(page: Page, fichiers: { nom: string; type: string; contenu: string }[]) {
+async function partager(page: Page, fichiers: { nom: string; type: string; contenu: string | Buffer }[]) {
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) await ouvrir(page);
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
@@ -60,5 +60,13 @@ test.describe('Partager un document vers l’application', () => {
     await expect(dialogue.getByLabel('Plaque d’immatriculation')).toHaveValue('GH-482-KT');
     await expect(page.getByText('ancien.txt')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => caches.has('cockpit-recus'))).toBe(false);
+  });
+
+  test('une sauvegarde reçue par courriel et partagée vers l’application se restaure', async ({ page }) => {
+    await ouvrir(page);
+    const recue = await partager(page, [{ nom: 'cockpit-sauvegarde-2026-11-12.zip', type: 'application/zip', contenu: readFileSync(texte('securite/demo.zip')) }]);
+    await expect(recue.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
+    await expect(recue.getByRole('combobox', { name: 'Véhicule' }).locator('option')).toHaveCount(3);
+    await expect.poll(() => recue.evaluate(() => caches.has('cockpit-recus'))).toBe(false);
   });
 });

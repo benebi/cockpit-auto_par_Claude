@@ -23,7 +23,7 @@ import { PageDossier } from './pages/Dossier';
 import { PageDemarches } from './pages/Demarches';
 import { PageGarage } from './pages/Garage';
 import { useNotificationsRappels } from './composants/Rappels';
-import { BoutonRestaurer } from './composants/Sauvegarde';
+import { BoutonRestaurer, demanderRestauration, estFichierSauvegarde, Restauration } from './composants/Sauvegarde';
 import { PaletteRecherche, useRaccourciRecherche } from './composants/Recherche';
 import { PageAchat } from './pages/Achat';
 import { PageValidation } from './pages/Validation';
@@ -411,7 +411,7 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
         <button className="lien" onClick={() => void essayer()} disabled={demo}>
           {demo ? <Loader2 size={15} className="tourne" /> : <Car size={15} />} Essayer avec une voiture de démo
         </button>
-        <BoutonRestaurer />
+        <BoutonRestaurer libelle={LOCAL ? 'Nouveau téléphone ? Restaurer ma sauvegarde' : 'Restaurer une sauvegarde'} />
       </div>
     </main>
   );
@@ -546,7 +546,11 @@ export function App() {
 
   // Photo prise à l'instant et mesurée floue : la question est posée avant la lecture.
   const [photoFloue, setPhotoFloue] = useState<{ repondre: (lire: boolean) => void } | null>(null);
-  const lancerImport = useCallback(async (tous: File[], depuisAppareil = false) => {
+  const lancerImport = useCallback(async (recus: File[], depuisAppareil = false) => {
+    // Un fichier de sauvegarde choisi ou partagé comme un document : c'est une restauration qui est voulue.
+    const sauvegarde = recus.find((f) => !formatDe(f) && estFichierSauvegarde(f));
+    if (sauvegarde) demanderRestauration(sauvegarde);
+    const tous = recus.filter((f) => f !== sauvegarde);
     if (!tous.length) return;
     // La carte grise d'abord quand son nom la trahit : le véhicule est proposé avant que les factures n'arrivent.
     const carteGrise = (f: File) => (/carte|grise|certificat|immatriculation|\bcg\b/i.test(f.name) ? 0 : 1);
@@ -754,6 +758,7 @@ export function App() {
       )}
       {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
       {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
+      <Restauration />
       {nouvelleVoiture && <FeuilleNouvelleVoiture fermer={() => setNouvelleVoiture(false)} creee={(id) => { setNouvelleVoiture(false); setVehiculeId(id); aller('cockpit'); rafraichir(); demanderQuestionsEssentiel(); }} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
