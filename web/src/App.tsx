@@ -357,12 +357,6 @@ function BasculeTheme() {
   );
 }
 
-const ETAPES_ACCUEIL = [
-  { icone: Camera, titre: 'Une photo' },
-  { icone: Sparkles, titre: 'L’appli range tout' },
-  { icone: CalendarDays, titre: 'Elle vous prévient' },
-] as const;
-
 function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { photographier: () => void; importer: () => void; importerDossier: () => void; appareilPhoto: boolean }) {
   const { rafraichir, notifier } = useApp();
   const [demo, setDemo] = useState(false);
@@ -386,7 +380,7 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
         <span className="accueil-voiture"><Car size={34} /></span>
       </div>
       <h1>Votre voiture,<br />sans la paperasse</h1>
-      <p className="accueil-accroche">Prenez vos papiers en photo. L’appli s’occupe du reste.</p>
+      <p className="accueil-accroche">L’appli vous prévient à temps : vidange, contrôle technique, plaquettes, pneus.</p>
       <div className="accueil-tuiles">
         {appareilPhoto ? (
           <button className="accueil-tuile" onClick={photographier}>
@@ -407,15 +401,7 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
           <span className="petit">depuis la galerie ou les fichiers</span>
         </button>
       </div>
-      <p className="accueil-indice">Carte grise, facture d’entretien, contrôle technique, ticket de carburant… L’appli reconnaît le document toute seule.</p>
-      <ol className="accueil-etapes">
-        {ETAPES_ACCUEIL.map(({ icone: Icone, titre }, i) => (
-          <li key={titre} style={{ animationDelay: `${120 + i * 120}ms` }}>
-            <span className="accueil-pastille"><Icone size={18} /></span>
-            <span className="petit">{titre}</span>
-          </li>
-        ))}
-      </ol>
+      <p className="accueil-indice">Carte grise, facture, contrôle technique : l’appli reconnaît le document toute seule.</p>
       <div className="accueil-liens">
         <button className="lien" onClick={() => window.dispatchEvent(new Event('cockpit:decrire-voiture'))}>
           <PenLine size={15} /> Pas de papier sous la main ? Décrire ma voiture

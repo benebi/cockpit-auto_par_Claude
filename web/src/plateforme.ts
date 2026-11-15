@@ -2,7 +2,11 @@
  * Intégration au téléphone : service worker et mises à jour, clavier virtuel, modules périmés après un déploiement.
  */
 
-/** Une nouvelle version est installée et attend : la page l'annonce (bandeau) au lieu de basculer en silence. */
+/**
+ * Une nouvelle version est installée et attend. Elle est prise sans rien demander aux deux moments où cela ne dérange
+ * personne : à l'ouverture de l'application (avant tout geste), et quand l'application passe à l'arrière-plan sans
+ * rien en cours. Sinon la page l'annonce (bandeau) : jamais de bascule sous les doigts de l'utilisateur.
+ */
 export const EVENEMENT_MISE_A_JOUR = 'cockpit:mise-a-jour';
 let enAttente: ServiceWorker | null = null;
 export const versionEnAttente = () => enAttente;
@@ -10,6 +14,21 @@ export const versionEnAttente = () => enAttente;
 function annoncer(sw: ServiceWorker) {
   enAttente = sw;
   window.dispatchEvent(new CustomEvent(EVENEMENT_MISE_A_JOUR));
+}
+
+/** Rien d'ouvert ni en cours de saisie : recharger ne fait rien perdre. */
+const tranquille = () => !document.querySelector('[role="dialog"], [aria-busy="true"]')
+  && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+
+const CLE_SILENCE = 'cockpit-maj-silencieuse';
+/** Une seule bascule silencieuse par ouverture : si elle ne prend pas, le bandeau reste le recours (jamais de boucle). */
+function basculerEnSilence(): boolean {
+  try {
+    if (sessionStorage.getItem(CLE_SILENCE) === '1') return false;
+    sessionStorage.setItem(CLE_SILENCE, '1');
+  } catch { return false; }
+  appliquerMiseAJour();
+  return true;
 }
 
 let rechargerAuChangement = false;
@@ -34,7 +53,14 @@ export function enregistrerServiceWorker(url: string) {
         sw.addEventListener('statechange', verifier);
         verifier();
       };
-      if (reg.waiting && reg.active && navigator.serviceWorker.controller) annoncer(reg.waiting);
+      // Version déjà prête à l'ouverture : on la prend tout de suite, l'utilisateur n'a encore rien touché.
+      if (reg.waiting && reg.active && navigator.serviceWorker.controller) {
+        enAttente = reg.waiting;
+        if (!basculerEnSilence()) annoncer(reg.waiting);
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && enAttente && tranquille()) basculerEnSilence();
+      });
       suivre(reg.installing);
       reg.addEventListener('updatefound', () => suivre(reg.installing));
     }).catch(() => undefined);
