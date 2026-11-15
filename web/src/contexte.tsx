@@ -68,6 +68,21 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     // Réponses à la suite (les questions de l'essentiel) : une seule confirmation de la série reste à l'écran.
     setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie)).slice(-1), { ...t, id }]);
   }, []);
+  // Hauteur occupée par les notifications : une feuille ouverte s'arrête dessous, son bouton Fermer n'est jamais recouvert
+  // (texte agrandi dans les réglages du téléphone, où une notification prend trois ou quatre lignes).
+  const pile = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const racine = window.document.documentElement;
+    const mesurer = () => {
+      const r = pile.current?.getBoundingClientRect();
+      racine.style.setProperty('--toasts-haut', r && r.height > 0 ? `${Math.ceil(r.height) + 8}px` : '0px');
+    };
+    mesurer();
+    if (!pile.current || typeof ResizeObserver === 'undefined') return;
+    const observateur = new ResizeObserver(mesurer);
+    observateur.observe(pile.current);
+    return () => observateur.disconnect();
+  }, [toasts.length]);
   // Messages venus hors de React (téléchargements préparés dans la page, voir telechargement.ts).
   useEffect(() => {
     const surMessage = (e: Event) => notifier((e as CustomEvent<Omit<Toast, 'id'>>).detail);
@@ -78,7 +93,7 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{ version, rafraichir, notifier, document, ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }), fermerDocument: () => setDocument(null) }}>
       {children}
       {/* Deux zones toujours présentes : les erreurs sont annoncées tout de suite (role=alert), le reste poliment. */}
-      <div className="toasts">
+      <div className="toasts" ref={pile}>
         <div className="toasts-zone" aria-live="polite">
           {toasts.filter((t) => t.type !== 'danger').map((t) => <ToastVue key={t.id} t={t} retirer={retirer} />)}
         </div>
