@@ -8,12 +8,12 @@ import { BadgeStatut, LIBELLES_METHODE, LIBELLES_NATURE, useDialogue } from './c
 import { datesEnClair } from '../contexte';
 
 /** Surligne l'extrait de preuve dans le texte de la page. */
-function TexteAvecPreuve({ texte, debut, fin }: { texte: string; debut?: number; fin?: number }) {
+function TexteAvecPreuve({ texte, debut, fin, defiler }: { texte: string; debut?: number; fin?: number; defiler: boolean }) {
   if (debut === undefined || fin === undefined) return <pre className="page-texte">{texte}</pre>;
   return (
     <pre className="page-texte">
       {texte.slice(0, debut)}
-      <mark className="preuve" ref={(el) => el?.scrollIntoView({ block: 'center' })}>{texte.slice(debut, fin)}</mark>
+      <mark className="preuve" ref={(el) => { if (defiler) el?.scrollIntoView({ block: 'center' }); }}>{texte.slice(debut, fin)}</mark>
       {texte.slice(fin)}
     </pre>
   );
@@ -48,13 +48,13 @@ function LigneInformation({ a, choisie, choisir, apresAction }: { a: AssertionVu
     }
   };
   return (
-    <li style={{ background: choisie ? 'var(--accent-doux)' : undefined, borderRadius: 8, padding: '8px 10px', cursor: 'pointer' }} onClick={choisir}>
+    <li className={`ligne-lue ${choisie ? 'choisie' : ''}`} onClick={choisir}>
       <div className="ligne-espacee">
         <span className="muet petit">{a.libelle}</span>
-        <BadgeStatut statut={a.statut} active={a.active} />
+        <span className={a.statut === 'proposee' ? '' : 'detail-technique'}><BadgeStatut statut={a.statut} active={a.active} /></span>
       </div>
       {edition ? (
-        <div className="ligne" style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ligne ligne-lue-edition" style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
           <input className="champ" autoFocus aria-label={`Nouvelle valeur : ${a.libelle}`} value={valeur} onChange={(e) => setValeur(e.target.value)} placeholder={a.valeur} onKeyDown={(e) => e.key === 'Enter' && corriger()} />
           <button className="bouton primaire petit" onClick={corriger}>Enregistrer</button>
           <button className="bouton discret petit" onClick={() => setEdition(false)}>Annuler</button>
@@ -69,12 +69,12 @@ function LigneInformation({ a, choisie, choisir, apresAction }: { a: AssertionVu
               </button>
             )}
             {a.type !== 'defaut_ct' && a.type !== 'operation' && a.type !== 'plein' && (
-              <button className="bouton discret petit" aria-label={`Corriger : ${a.libelle}`} onClick={() => { setValeur(''); setEdition(true); }}><Pencil size={14} aria-hidden="true" /></button>
+              <button className="bouton discret petit" aria-label={`Corriger : ${a.libelle}`} onClick={() => { setValeur(''); setEdition(true); }}><Pencil size={14} aria-hidden="true" /> <span className="libelle-corriger" aria-hidden="true">Corriger</span></button>
             )}
           </span>
         </div>
       )}
-      <div className="muet petit" style={{ marginTop: 2 }}>
+      <div className="muet petit detail-technique" style={{ marginTop: 2 }}>
         {LIBELLES_NATURE[a.nature] ?? a.nature} · {LIBELLES_METHODE[a.methode] ?? a.methode} · confiance {Math.round(a.confiance * 100)} %{a.dateEffet ? ` · ${dateFr(a.dateEffet)}` : ''}
       </div>
     </li>
@@ -119,7 +119,7 @@ export function PanneauDocument() {
             <FileText size={18} />
             <div style={{ minWidth: 0 }}>
               <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc ? libelleType(doc.type) : 'Document'}</h2>
-              {doc && <div className="muet petit">{doc.nom} · reçu le {dateFr(doc.recuLe)}{doc.confianceOcr !== null ? ` · lecture optique ${Math.round(doc.confianceOcr * 100)} %` : ''}</div>}
+              {doc && <div className="muet petit">{doc.nom} · reçu le {dateFr(doc.recuLe)}{doc.confianceOcr !== null ? <span className="detail-technique"> · lecture optique {Math.round(doc.confianceOcr * 100)} %</span> : null}</div>}
             </div>
           </div>
           <div className="ligne panneau-actions">
@@ -135,7 +135,8 @@ export function PanneauDocument() {
         )}
         {!doc ? <div className="vide">Chargement…</div> : (
           <div className="panneau-corps">
-            <div>
+            <div className="panneau-document">
+              <h3 className="panneau-titre-document">Le document</h3>
               <div className="ligne-espacee" style={{ marginBottom: 8 }}>
                 <div className="segments" role="tablist" aria-label="Version affichée">
                   <button role="tab" id="onglet-original" aria-controls="vue-document" aria-selected={vue === 'original'} tabIndex={vue === 'original' ? 0 : -1} className={vue === 'original' ? 'actif' : ''} onClick={() => setVue('original')}>Original</button>
@@ -148,7 +149,7 @@ export function PanneauDocument() {
                 image && doc.mots ? (
                   <ImageAvecPreuve src={`/api/coffre/${image}`} mots={doc.mots[page - 1] ?? []} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
                 ) : (
-                  <TexteAvecPreuve texte={doc.pages[page - 1] ?? ''} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} />
+                  <TexteAvecPreuve texte={doc.pages[page - 1] ?? ''} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} defiler={!!choix} />
                 )
               ) : !cav ? (
                 <div className="vide">Préparation de la version caviardée…</div>
@@ -168,10 +169,10 @@ export function PanneauDocument() {
               )}
               </div>
             </div>
-            <div>
+            <div className="panneau-lu">
               {doc.lot && (
-                <div className="carte" style={{ padding: 12, marginBottom: 12, background: 'var(--surface-2)', boxShadow: 'none' }}>
-                  <div className="petit"><strong>Décision :</strong> {datesEnClair(doc.lot.explication)}</div>
+                <div className="carte carte-decision" style={{ padding: 12, marginBottom: 12, background: 'var(--surface-2)', boxShadow: 'none' }}>
+                  <div className={`petit ${doc.lot.etat === 'applique' && !doc.lot.contradictions.length ? 'detail-technique' : ''}`}><strong className="detail-technique">Décision : </strong>{datesEnClair(doc.lot.explication)}</div>
                   {doc.lot.contradictions.map((c) => <div key={c} className="petit" style={{ color: 'var(--danger)', marginTop: 4 }}>{datesEnClair(c)}</div>)}
                   {/* Loin du bouton Fermer, nommé par son effet, et confirmé en deux temps. */}
                   {doc.lot.etat !== 'annule' && (confirmerRetrait ? (
@@ -191,15 +192,15 @@ export function PanneauDocument() {
                       <button className="bouton petit" onClick={() => setConfirmerRetrait(false)}>Garder les informations</button>
                     </div>
                   ) : (
-                    <button className="bouton petit" style={{ marginTop: 10 }} onClick={() => setConfirmerRetrait(true)}><Undo2 size={14} aria-hidden="true" /> Retirer ce que ce document a ajouté</button>
+                    <button className="bouton petit bouton-retirer-lu" style={{ marginTop: 10 }} onClick={() => setConfirmerRetrait(true)}><Undo2 size={14} aria-hidden="true" /> Retirer ce que ce document a ajouté</button>
                   ))}
                 </div>
               )}
-              <h3 style={{ marginBottom: 8 }}>Informations extraites ({doc.assertions.length})</h3>
-              <p className="muet petit" style={{ marginTop: 0 }}>Touchez une information pour voir sa preuve surlignée dans le document.</p>
+              <h3 style={{ marginBottom: 8 }}>Ce qui a été lu</h3>
+              <p className="muet petit" style={{ marginTop: 0 }}>Tout est déjà rangé. Corrigez seulement ce qui est faux ; touchez une ligne pour voir où c’était écrit.</p>
               <ul className="liste" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {doc.assertions.map((a) => (
-                  <LigneInformation key={a.id} a={a} choisie={choisie?.id === a.id} choisir={() => setChoix(a.id)} apresAction={rafraichir} />
+                  <LigneInformation key={a.id} a={a} choisie={!!choix && choisie?.id === a.id} choisir={() => setChoix(a.id)} apresAction={rafraichir} />
                 ))}
               </ul>
               {!doc.assertions.length && <div className="vide">Aucune information n'a été extraite : le document reste dans le coffre.</div>}

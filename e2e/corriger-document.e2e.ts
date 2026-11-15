@@ -1,0 +1,39 @@
+import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix } from './outils.js';
+
+// « Corriger » après un scan : ce qui a été lu d'abord, une correction en un geste, sans vocabulaire technique.
+test('écran d’un document sur téléphone : valeurs lues en premier, correction d’un geste, jargon absent', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await ouvrir(page);
+  const tuile = page.getByRole('button', { name: /Charger un document/ });
+  const selecteur = await selecteurOuChoix(page, tuile);
+  if (selecteur) await selecteur.setFiles(texte('carte-grise.txt'));
+  else await choisirFichier(page, page.getByRole('dialog').getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
+  await page.getByRole('dialog').getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+  await page.getByRole('dialog').getByRole('button', { name: /Ajouter un autre document/ }).click();
+  const feuille = page.getByRole('dialog', { name: 'Ajouter' });
+  await choisirFichier(page, feuille.getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+  await page.getByRole('dialog').getByRole('button', { name: 'Corriger' }).click({ timeout: 60_000 });
+
+  const panneau = page.getByRole('dialog', { name: 'Document et preuves' });
+  await expect(panneau.getByRole('heading', { name: 'Ce qui a été lu' })).toBeVisible();
+  // Premier écran : la liste des valeurs, avant le document lui-même ; l'écran ne saute pas vers la preuve.
+  const lu = await panneau.getByRole('heading', { name: 'Ce qui a été lu' }).boundingBox();
+  const leDocument = await panneau.getByRole('heading', { name: 'Le document' }).boundingBox();
+  expect(lu!.y).toBeLessThan(400);
+  expect(leDocument!.y).toBeGreaterThan(lu!.y);
+  // Pas de vocabulaire technique sur téléphone.
+  for (const jargon of [/confiance \d+ %/, /Décision/, /Automatique/, /lecture optique/, /candidat/]) await expect(panneau.getByText(jargon).filter({ visible: true })).toHaveCount(0);
+
+  // Corriger le kilométrage : un geste, champ et boutons assez grands, rien ne déborde.
+  await panneau.getByRole('button', { name: 'Corriger : Kilométrage' }).click();
+  const champ = panneau.getByRole('textbox', { name: 'Nouvelle valeur : Kilométrage' });
+  for (const cible of [champ, panneau.getByRole('button', { name: 'Enregistrer' })]) {
+    const b = (await cible.boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(b.x + b.width).toBeLessThanOrEqual(360);
+  }
+  await champ.fill('88 210');
+  await panneau.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(panneau.locator('.ligne-lue strong', { hasText: /88.210 km/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(361);
+});
