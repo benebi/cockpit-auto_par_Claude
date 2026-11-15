@@ -41,7 +41,7 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
         <span className="petit muet">{aFaire ? `${aFaire} à prévoir` : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
       {essentiel.prochain && <p className="essentiel-prochain">Prochain rendez-vous : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
-      {inconnues.length >= 2 && (
+      {inconnues.length >= 3 && (
         <button type="button" className="bouton primaire essentiel-commencer" onClick={commencer}>Répondre aux {inconnues.length} questions</button>
       )}
       <ul className="essentiel-lignes">
@@ -60,6 +60,9 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
           </li>
         ))}
       </ul>
+      {essentiel.lignes.some((l) => (l.cle === 'vidange' || l.cle === 'ct') && l.statut !== 'inconnu' && l.quand !== 'Dispensé') && (
+        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`}><CalendarPlus size={16} aria-hidden="true" /><span>Être prévenu à temps : ajouter ces dates à mon calendrier</span></a>
+      )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} />}
     </section>
   );
