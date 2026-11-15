@@ -7,8 +7,8 @@ test.describe('Sauvegarde et menu en mode Essentiel', () => {
     await expect(page.getByText(/Aucune sauvegarde pour l’instant/)).toBeVisible();
     await expect(page.getByText(/tout est perdu/)).toHaveCount(0);
     await expect(page.getByRole('link', { name: /Enregistrer une sauvegarde/ })).toBeVisible();
-    // Le journal technique n'est pas montré en Essentiel.
-    await expect(page.getByText('Journal des modifications')).toHaveCount(0);
+    // Le journal reste accessible (d'autres écrans y renvoient), replié en bas de page.
+    await expect(page.getByText('Journal des modifications')).toBeVisible();
     const protection = page.locator('.protection-donnees');
     await expect(protection).toBeVisible();
     if (await protection.getByRole('button', { name: 'Demander la protection' }).count()) {
@@ -16,14 +16,6 @@ test.describe('Sauvegarde et menu en mode Essentiel', () => {
       await protection.getByText('Pourquoi ?').click();
       await expect(protection.getByRole('button', { name: 'Demander la protection' })).toBeVisible();
     }
-  });
-
-  test('mode Avancé : le journal des modifications reste accessible', async ({ page }) => {
-    await entrerDemo(page);
-    await allerPage(page, /Plus de fonctions/);
-    await page.getByRole('radio', { name: /Avancé/ }).click();
-    await allerPage(page, /Sauvegarde/);
-    await expect(page.getByText('Journal des modifications')).toBeVisible();
   });
 
   test('menu : le choix du thème est écrit en toutes lettres', async ({ page }) => {
