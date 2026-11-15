@@ -67,3 +67,4 @@
 .nouvelle-voiture-plus { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 0; padding: 12px; border: 1px solid var(--bord); border-radius: 12px; min-width: 0; }
 .nouvelle-voiture-plus legend { padding: 0 6px; font-size: 13px; color: var(--texte-2); }
 .nouvelle-voiture-plus .champ-etiquete { display: flex; flex-direction: column; gap: 6px; }
+.suite-doc-deja { display: flex; flex-direction: column; gap: 8px; width: 100%; }

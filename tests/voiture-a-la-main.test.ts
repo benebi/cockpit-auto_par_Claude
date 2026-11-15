@@ -66,6 +66,32 @@ describe('voiture décrite à la main', () => {
     expect(imp.vehiculeId).toBe(r.vehiculeId);
     expect(app.vehicules()).toHaveLength(1);
   });
+
+  const FACTURE = 'FACTURE\nGarage du Centre\nImmatriculation : GH-482-KT\nDate : 20/03/2026\nKilométrage : 88 120 km\nVidange moteur\nTotal TTC : 89,90 €\n';
+
+  it('décrite sans plaque : un document à plaque propose un véhicule, « c’est ma voiture » le fond dans la voiture décrite', async () => {
+    const r = app.creerVehicule({ marque: 'Renault', modele: 'Clio' });
+    const imp = await app.importer('facture.txt', new TextEncoder().encode(FACTURE));
+    // Rien n'est supposé : le document propose d'abord un véhicule à part.
+    expect(imp.vehiculeId).not.toBe(r.vehiculeId);
+    expect(app.vehicules()).toHaveLength(2);
+    const resume = app.reconnaitreVehicule(imp.vehiculeId!, r.vehiculeId);
+    expect(resume.vehicule).toMatchObject({ id: r.vehiculeId, plaque: 'GH-482-KT', marque: 'RENAULT', modele: 'CLIO', confirme: true });
+    expect(app.vehicules()).toHaveLength(1);
+    // La vidange de la facture compte maintenant pour la voiture décrite à la main.
+    const vidange = app.tableauDeBord(r.vehiculeId).essentiel!.lignes.find((l) => l.cle === 'vidange')!;
+    expect(vidange.statut).not.toBe('inconnu');
+    // Le document suivant, à la même plaque, la retrouve tout seul.
+    const suivant = await app.importer('autre.txt', new TextEncoder().encode(FACTURE.replace('20/03/2026', '21/09/2026').replace('88 120', '95 300')));
+    expect(suivant.vehiculeId).toBe(r.vehiculeId);
+  });
+
+  it('« c’est ma voiture » est refusé pour une voiture qui a déjà une plaque, et rien ne change', async () => {
+    const r = app.creerVehicule({ marque: 'Renault', modele: 'Clio', plaque: 'AB-123-CD' });
+    const imp = await app.importer('facture.txt', new TextEncoder().encode(FACTURE));
+    expect(() => app.reconnaitreVehicule(imp.vehiculeId!, r.vehiculeId)).toThrow(/déjà une plaque/);
+    expect(app.vehicules()).toHaveLength(2);
+  });
 });
 
 describe('dates et kilométrages tapés à la main', () => {

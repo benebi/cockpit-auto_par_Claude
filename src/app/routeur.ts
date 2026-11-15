@@ -205,6 +205,10 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       return json(200, app.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
     }
     if (p[0] === 'vehicules' && !p[1]) return json(200, app.creerVehicule(await corpsJson()));
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'reconnaitre') {
+      const corps = await corpsJson();
+      return json(200, app.reconnaitreVehicule(p[1], String(corps.vehiculeId ?? '')));
+    }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'identifier') {
       const corps = await corpsJson();
       const usage = corps.usage === 'etude' ? 'etude' : undefined;

@@ -250,6 +250,29 @@ test.describe('Sans aucun document', () => {
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('TRABANT 601');
   });
 
+  test('voiture décrite sans plaque, puis une facture : « C’est ma … » évite le doublon et lui donne sa plaque', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'Fermer' }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+    // La facture porte une plaque inconnue : un véhicule est proposé, et la voiture décrite à la main aussi.
+    await expect(dialogue(page).getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: 'C’est ma RENAULT CLIO' }).click();
+    await expect(dialogue(page).getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+    await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Oui, c’est ça|Terminé|Fermer/ }).first().click({ timeout: 3_000 }).catch(() => undefined);
+    // Une seule voiture, avec sa plaque, et la vidange de la facture dans l'essentiel.
+    const choix = page.getByRole('combobox', { name: 'Véhicule' });
+    await expect(choix.locator('option')).toHaveCount(1);
+    await expect(choix).toContainText('GH-482-KT');
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).not.toContainText('À renseigner');
+  });
+
   test('depuis le garage : « Ajouter un véhicule » propose aussi de le décrire à la main', async ({ page }) => {
     await ouvrir(page);
     await page.getByRole('button', { name: /voiture de démo/i }).click();

@@ -481,10 +481,12 @@ export function App() {
     // Une carte peut demander l'appareil photo (« photographier le procès-verbal ») sans connaître les champs fichier.
     const photo = () => entreePhoto.current?.click();
     const decrire = () => setNouvelleVoiture(true);
+    const choisirVehicule = (e: Event) => setVehiculeId((e as CustomEvent<string>).detail);
+    window.addEventListener('cockpit:choisir-vehicule', choisirVehicule);
     window.addEventListener('cockpit:choisir', ouvrir);
     window.addEventListener('cockpit:photographier', photo);
     window.addEventListener('cockpit:decrire-voiture', decrire);
-    return () => { window.removeEventListener('cockpit:choisir', ouvrir); window.removeEventListener('cockpit:photographier', photo); window.removeEventListener('cockpit:decrire-voiture', decrire); };
+    return () => { window.removeEventListener('cockpit:choisir', ouvrir); window.removeEventListener('cockpit:photographier', photo); window.removeEventListener('cockpit:decrire-voiture', decrire); window.removeEventListener('cockpit:choisir-vehicule', choisirVehicule); };
   }, []);
   // Bouton appareil photo : version téléphone, ou écran tactile.
   const appareilPhoto = LOCAL || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);

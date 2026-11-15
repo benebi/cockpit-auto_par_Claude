@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BellRing, Camera, Car, CheckCircle2, Eye, Home, Loader2 } from 'lucide-react';
 import { demanderQuestionsEssentiel } from '../essentielSuite';
-import { api, type ResultatImport, type ResumeVehicule } from '../api';
+import { api, type ResultatImport, type ResumeVehicule, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 
 /** Types de document au nom féminin : « Carte grise rangée », « Facture rangée »… */
@@ -43,6 +43,29 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
     try {
       const r = await api.identifierVehicule(v.id, plaque, etude ? 'etude' : undefined);
       setCree(r.vehicule ?? { ...v, plaque: plaque || null, confirme: true });
+      rafraichir();
+    } catch (e) {
+      setErreur((e as Error).message);
+    } finally {
+      setEnCours(false);
+    }
+  };
+
+  // Voitures décrites à la main, sans plaque ni numéro de série : ce document est peut-être le leur. On le demande,
+  // on ne le suppose jamais.
+  const [aLaMain, setALaMain] = useState<Vehicule[]>([]);
+  useEffect(() => {
+    let vivant = true;
+    void api.vehicules().then((r) => { if (vivant) setALaMain(r.vehicules.filter((x) => x.id !== v.id && x.confirme && !x.plaque && !x.vin).slice(0, 3)); }).catch(() => undefined);
+    return () => { vivant = false; };
+  }, [v.id]);
+  const reconnaitre = async (cible: Vehicule) => {
+    setEnCours(true);
+    setErreur('');
+    try {
+      const r = await api.reconnaitreVehicule(v.id, cible.id);
+      window.dispatchEvent(new CustomEvent('cockpit:choisir-vehicule', { detail: cible.id }));
+      setCree(r.vehicule ?? { ...v, id: cible.id, marque: cible.marque, modele: cible.modele, confirme: true });
       rafraichir();
     } catch (e) {
       setErreur((e as Error).message);
@@ -133,6 +156,16 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           {enCours ? <Loader2 size={18} className="tourne" /> : <CheckCircle2 size={18} />} Créer mon véhicule
         </button>
       </div>
+      {aLaMain.length > 0 && (
+        <div className="suite-doc-deja">
+          <p className="petit second" style={{ margin: 0 }}>Ou bien, c’est une voiture déjà dans votre garage :</p>
+          {aLaMain.map((x) => (
+            <button key={x.id} type="button" className="bouton grand" disabled={enCours} onClick={() => void reconnaitre(x)}>
+              <Car size={18} /> C’est ma {nom(x) || 'voiture'}
+            </button>
+          ))}
+        </div>
+      )}
       <label className="suite-doc-option petit">
         <input type="checkbox" checked={etude} onChange={(e) => setEtude(e.target.checked)} />
         Je l’étudie avant de l’acheter (achat d’occasion)

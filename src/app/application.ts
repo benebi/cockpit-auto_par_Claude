@@ -666,6 +666,18 @@ export class ApplicationCommune {
     return { ...r, vehicule: this.cockpit.resumeVehicule(r.vehiculeId, true) };
   }
 
+  /** « C'est ma voiture » : le véhicule proposé par un document rejoint une voiture décrite à la main (sans plaque ni VIN). */
+  reconnaitreVehicule(proposeId: string, cibleId: string) {
+    this.verifierVehicule(proposeId);
+    this.verifierVehicule(cibleId);
+    try {
+      this.cockpit.reconnaitreVehicule(proposeId, cibleId);
+    } catch (e) {
+      throw new ErreurUtilisateur((e as Error).message);
+    }
+    return { vehicule: this.cockpit.resumeVehicule(cibleId) };
+  }
+
   definirUsage(vehiculeId: string, usage: Usage) {
     this.verifierVehicule(vehiculeId);
     return this.cockpit.declarerDemarche(vehiculeId, 'vehicule.usage', usage, usage === 'etude' ? "Véhicule mis à l'étude avant achat." : 'Véhicule acheté : il rejoint votre garage.');

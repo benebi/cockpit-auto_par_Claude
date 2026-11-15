@@ -46,7 +46,7 @@ export function entreeValide(e: unknown): boolean {
       return objet(l) && chaine(l.id, 200) && chaine(l.documentId, 200) && (l.vehiculeId === null || chaine(l.vehiculeId, 200)) && ETATS_LOT.includes(l.etat as string)
         && chaine(l.explication) && Array.isArray(l.contradictions) && l.contradictions.every((c) => chaine(c));
     }
-    case 'lot_etat': return chaine(e.lotId, 200) && ETATS_LOT.includes(e.etat as string) && chaine(e.motif) && (e.vehiculeId === undefined || chaine(e.vehiculeId, 200));
+    case 'lot_etat': return chaine(e.lotId, 200) && ETATS_LOT.includes(e.etat as string) && chaine(e.motif) && (e.vehiculeId === undefined || chaine(e.vehiculeId, 200)) && (e.deplacer === undefined || typeof e.deplacer === 'boolean');
     case 'assertion': {
       const a = e.assertion;
       if (!objet(a) || !chaine(a.id, 200) || !chaine(a.lotId, 200) || !(a.vehiculeId === null || a.vehiculeId === undefined || chaine(a.vehiculeId, 200))) return false;

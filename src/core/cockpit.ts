@@ -384,6 +384,32 @@ export class Cockpit {
     return appliques;
   }
 
+  /**
+   * Le véhicule proposé par un document est en réalité une voiture que l'utilisateur avait décrite à la main,
+   * sans plaque ni numéro de série : ses documents la rejoignent, elle prend la plaque lue, et la proposition disparaît.
+   * Réservé à une voiture sans plaque ni VIN : rien de connu ne peut donc être contredit.
+   */
+  reconnaitreVehicule(proposeId: string, cibleId: string): void {
+    const etat = this.etat();
+    const propose = etat.vehicules.get(proposeId);
+    const cible = etat.vehicules.get(cibleId);
+    if (!propose || !cible || proposeId === cibleId) throw new Error('Véhicule inconnu.');
+    if (propose.confirme) throw new Error('Ce véhicule est déjà dans votre garage.');
+    const id = identite(etat, cibleId, true);
+    if (!cible.confirme || id['vehicule.plaque'] || id['vehicule.vin']) throw new Error('Cette voiture a déjà une plaque : le document ne peut pas lui être rattaché ainsi.');
+    const lots = [...etat.lots.values()].filter((l) => l.vehiculeId === proposeId && l.etat !== 'annule');
+    for (const lot of lots) {
+      this.journal.ajouter({ type: 'lot_etat', lotId: lot.id, etat: lot.contradictions.length ? lot.etat : 'applique', vehiculeId: cibleId, deplacer: true, motif: 'Rattaché par vous à votre voiture décrite à la main.' });
+    }
+    const concernes = new Set(lots.map((l) => l.id));
+    for (const a of etat.assertions.values()) {
+      if (concernes.has(a.lotId) && a.statut === 'proposee' && a.predicat.startsWith('vehicule.')) {
+        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'confirmee', motif: "Identité du véhicule confirmée par l'utilisateur." });
+      }
+    }
+    this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: proposeId });
+  }
+
   /** Rattache un lot en attente à un véhicule choisi par l'utilisateur (contradiction levée par un humain). */
   rattacherLot(lotId: string, vehiculeId: string): void {
     const etat = this.etat();
