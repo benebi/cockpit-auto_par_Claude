@@ -270,3 +270,10 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
   .bascule-theme button { display: flex; align-items: center; justify-content: center; gap: 6px; }
   .bascule-libelle { display: inline; font-size: 13px; }
 }
+
+/* Passe d'affichage (très petit écran et texte agrandi). */
+/* Recherche : un titre long revient à la ligne au lieu d'être coupé par « … ». */
+@media (max-width: 720px) { .palette-titre { white-space: normal; overflow-wrap: anywhere; } }
+/* Écran bas : la feuille monte jusqu'en haut, une notification d'information y couvrirait son bouton « Fermer ».
+   Elle attend sous le voile que la feuille se referme ; une erreur, elle, reste toujours au-dessus. */
+@media (max-height: 620px) { body:has(.voile-feuille) .toasts:not(:has(.toast.danger)) { z-index: 29; } }

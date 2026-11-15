@@ -12,11 +12,15 @@ import { CONNUS } from './tailles-connus.js';
  */
 const PAGES = ['garage', 'cockpit', 'agenda', 'historique', 'entretien', 'couts', 'energie', 'dossier', 'demarches', 'achat', 'comparer', 'ateliers', 'validation', 'journal', 'personnaliser', 'decouvrir'];
 
+/** Les écrans du mode Essentiel, vérifiés aussi avec tous leurs replis ouverts et en thème sombre. */
+const ESSENTIEL = ['garage', 'cockpit', 'agenda', 'historique', 'journal', 'personnaliser', 'validation'];
+
 const TAILLES: { nom: string; largeur: number; hauteur: number; texte?: number }[] = [
   { nom: 'très petit (320×568)', largeur: 320, hauteur: 568 },
   { nom: 'petit Android (360×640)', largeur: 360, hauteur: 640 },
   { nom: 'iPhone SE (375×667)', largeur: 375, hauteur: 667 },
   { nom: 'grand écran (430×932)', largeur: 430, hauteur: 932 },
+  { nom: 'très petit et texte agrandi 150 % (320×568)', largeur: 320, hauteur: 568, texte: 150 },
   { nom: 'texte agrandi 130 % (360×740)', largeur: 360, hauteur: 740, texte: 130 },
   { nom: 'texte agrandi 150 % (412×915)', largeur: 412, hauteur: 915, texte: 150 },
   { nom: 'paysage (667×375)', largeur: 667, hauteur: 375 },
@@ -122,6 +126,23 @@ for (const t of TAILLES) {
         await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
         await page.waitForTimeout(350);
         expect.soft(trier(await defauts(page), cle), `page ${cle} (${t.nom})`).toEqual([]);
+      }
+    });
+
+    test('mode Essentiel, tout déplié, en clair puis en sombre : rien ne dépasse', async ({ page }) => {
+      test.setTimeout(240_000);
+      await entrerDemo(page);
+      for (const theme of ['light', 'dark'] as const) {
+        await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+        for (const cle of ESSENTIEL) {
+          await page.goto(`/#/${cle}`);
+          await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+          await page.waitForTimeout(350);
+          // Ce qui est replié fait partie de l'écran : on l'ouvre (les 6 premiers replis suffisent pour les longues listes).
+          await page.evaluate(() => { [...document.querySelectorAll<HTMLDetailsElement>('#contenu-principal details')].slice(0, 6).forEach((d) => { d.open = true; }); });
+          await page.waitForTimeout(250);
+          expect.soft(trier(await defauts(page), cle), `page ${cle} dépliée, thème ${theme} (${t.nom})`).toEqual([]);
+        }
       }
     });
 
