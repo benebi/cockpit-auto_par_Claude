@@ -10,6 +10,8 @@ const capacitor = () => (globalThis as { Capacitor?: CapacitorGlobal }).Capacito
 
 /** Vrai dans l'application installée (Android ou iPhone), faux dans un navigateur. */
 export const estNatif = () => capacitor()?.isNativePlatform?.() === true;
+/** « android » ou « ios » dans l'application installée, null dans un navigateur. */
+export const plateformeNative = (): 'android' | 'ios' | null => (estNatif() ? (capacitor()?.getPlatform?.() === 'ios' ? 'ios' : 'android') : null);
 
 // Le module natif est un objet « magique » (toute propriété y est un appel au téléphone, `then` compris) : il ne doit
 // jamais être la valeur d'une promesse. On rend donc le module JavaScript qui le contient.

@@ -38,6 +38,15 @@ npx cap open ios           # ouvre le projet dans Xcode (Mac)
 
 Le workflow « Application Android d'essai » (`.github/workflows/apk-essai.yml`, lancement manuel) fabrique le même APK.
 
+Fabrication locale vérifiée le 15/11/2026 : SDK Android (plateforme 36, outils 36.0.0 et 35.0.0) sous `ANDROID_HOME`,
+puis `gradle assembleDebug` dans `android/` (APK de 27 Mo, moteur de lecture compris). L'APK n'a pas été lancé :
+pas d'émulateur dans l'environnement de fabrication.
+
+Piège Android : la fabrication décompresse les fichiers `.gz` du dossier embarqué et leur retire ce suffixe
+(`ocr/fra.traineddata.gz` devient `ocr/fra.traineddata`). Le lecteur tesseract le sait (`gzip` désactivé sur Android,
+`web/src/local/lecteur.ts`). Dans l'application installée, le moteur de lecture n'est ni préchargé ni recopié dans le
+cache du service worker : il est déjà dans le paquet.
+
 ## Tests
 
 - `tests/notifications-natives.test.ts` : le plan (dates, heure, plaque, annulation, plafond).
@@ -50,10 +59,10 @@ Le workflow « Application Android d'essai » (`.github/workflows/apk-essai.yml`
    photo, vitesse de lecture, clavier, bords d'écran).
 2. iPhone : pas de service worker dans la vue web embarquée. Les images du coffre (`/api/coffre/…`) et les pages
    ouvertes dans un nouvel onglet (original, carnet, bilan) passent aujourd'hui par lui : leur donner un chemin direct
-   (adresse `blob:`). Sur Android, le service worker fonctionne dans la vue web.
+   (adresse `blob:`). Sur Android, le service worker fonctionne dans la vue web (à confirmer sur un vrai téléphone).
 3. Fait : « Me prévenir » et la carte de l'agenda disent « notification sur ce téléphone » dans l'application installée.
 4. Icône et écran de lancement (`@capacitor/assets`), réception « Partager vers Cockpit » (intention Android, extension
-   de partage iOS), ne plus recopier le moteur de lecture dans le cache du service worker.
+   de partage iOS).
 5. Politique de sécurité du contenu : les en-têtes de `web/public/_headers` ne s'appliquent pas dans la vue web ;
    la reporter dans une balise `<meta>` de la version installée.
 6. Sauvegarde du système : `allowBackup="false"` côté Android (rien ne part vers le compte Google) ; à décider pour iCloud.

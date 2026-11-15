@@ -1,3 +1,4 @@
+import { plateformeNative } from '../natif/pont';
 import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { lirePhoto, type LecteurDePage } from '../../../src/extraction/lectureOptique.js';
 import { dictionnairePaddle, lirePagePaddle, type MoteurPaddle } from '../../../src/extraction/paddle.js';
@@ -93,7 +94,8 @@ function ocrPret(): Promise<Travailleur> {
       workerPath: '/ocr/worker.min.js',
       corePath: '/ocr/',
       langPath: '/ocr/',
-      gzip: true,
+      // Le paquet Android décompresse les fichiers .gz à la fabrication : le modèle y est embarqué sans ce suffixe.
+      gzip: plateformeNative() !== 'android',
       workerBlobURL: false,
       // Modèle gardé par le navigateur (IndexedDB) après le premier chargement.
       cacheMethod: 'write',
