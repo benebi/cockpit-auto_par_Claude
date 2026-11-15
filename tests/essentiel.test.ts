@@ -78,7 +78,7 @@ describe("l'essentiel de l'entretien", () => {
     app.noter('4 pneus neufs aujourd’hui', id);
     expect(ligne('pneus')!.quand).toMatch(/^Contrôle/);
     app.noter('ct passé le 02/11/2026', id);
-    expect(ligne('ct')!.quand).toBe('Avant le 1 nov. 2028');
+    expect(ligne('ct')!.quand).toBe('Avant le 1er nov. 2028');
     // Une remarque reste une remarque.
     expect(app.noter('bruit à l’avant en freinant', id).explication).toMatch(/Ajouté à vos notes/);
   });

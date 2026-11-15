@@ -336,7 +336,8 @@
       "plaquettes": {
         "controleKm": 20000,
         "controleMois": 24,
-        "minimumMm": 2
+        "minimumMm": 2,
+        "margeMm": 1
       },
       "pneus": {
         "controleKm": 20000,

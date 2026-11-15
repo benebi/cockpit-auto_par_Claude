@@ -449,6 +449,22 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   if (R.pneus) {
     const pn = vuePneus(etat, vehiculeId, aujourdhui, R.pneus);
     const nom = (r: string) => r.replace('_', ' ').replace('arriere', 'arrière');
+    // « Les 4 pneus », « Pneus avant » : on ne récite pas chaque roue quand elles sont toutes dans le même cas.
+    const lesquels = (roues: { roue: string }[]) => {
+      const r = new Set(roues.map((x) => x.roue));
+      const tous = (...noms: string[]) => noms.every((n) => r.has(n)) && r.size === noms.length;
+      if (tous('avant_gauche', 'avant_droit', 'arriere_gauche', 'arriere_droit')) return 'Les 4 pneus';
+      if (tous('avant_gauche', 'avant_droit')) return 'Pneus avant';
+      if (tous('arriere_gauche', 'arriere_droit')) return 'Pneus arrière';
+      return `Pneu${roues.length > 1 ? 's' : ''} ${roues.map((x) => nom(x.roue)).join(', ')}`;
+    };
+    // Une même mesure, prise le même jour sur plusieurs roues, se dit une seule fois.
+    const mesuresDites = (roues: { roue: string; profondeur?: { mm: number; date?: string | null } | null }[], avecDate: boolean) => {
+      const mm = (x: (typeof roues)[number]) => `${x.profondeur!.mm.toLocaleString('fr-FR')} mm`;
+      const memes = roues.every((x) => x.profondeur!.mm === roues[0]!.profondeur!.mm && x.profondeur!.date === roues[0]!.profondeur!.date);
+      if (memes && roues.length > 1) return `${mm(roues[0]!)}${avecDate && roues[0]!.profondeur!.date ? ` (${dateFr(roues[0]!.profondeur!.date)})` : ''}`;
+      return roues.map((x) => (avecDate ? `${mm(x)} (${nom(x.roue)}, ${dateFr(x.profondeur!.date ?? '')})` : mm(x))).join(avecDate ? ' ; ' : ', ');
+    };
     // Deux-roues : l'arrêté du 24/10/1994 ne fixe aucun minimum chiffré ; une mesure basse est un conseil, pas une infraction.
     const deuxRoues = profil.famille === 'deux_roues';
     const sous = deuxRoues ? [] : pn.roues.filter((r) => r.statut === 'sous_minimum');
@@ -461,14 +477,14 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       });
     } else if (sous.length) {
       actions.push({
-        id: 'pneus-minimum', titre: `Pneu${sous.length > 1 ? 's' : ''} ${sous.map((r) => nom(r.roue)).join(', ')} sous le minimum légal`,
-        pourquoi: `Votre mesure : ${sous.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm (${nom(r.roue)}, ${dateFr(r.profondeur!.date ?? '')})`).join(' ; ')}. Le minimum est de ${R.pneus.minimumLegalMm.toLocaleString('fr-FR')} mm.`,
+        id: 'pneus-minimum', titre: `${lesquels(sous)} sous le minimum légal`,
+        pourquoi: `Votre mesure : ${mesuresDites(sous, true)}. Le minimum est de ${R.pneus.minimumLegalMm.toLocaleString('fr-FR')} mm.`,
         fermeture: 'Une facture de remplacement ou une nouvelle mesure.', gravite: 'securite', nature: 'regle_officielle', source: R.pneus.sourceMinimum, effort: 3,
       });
     } else if (proches.length) {
       actions.push({
-        id: 'pneus-surveiller', titre: `Pneu${proches.length > 1 ? 's' : ''} ${proches.map((r) => nom(r.roue)).join(', ')} à faire vérifier`,
-        pourquoi: `Votre mesure : ${proches.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm`).join(', ')}, sous le repère de ${R.pneus.conseilMm} mm (le minimum légal est de ${R.pneus.minimumLegalMm.toLocaleString('fr-FR')} mm).`,
+        id: 'pneus-surveiller', titre: `${lesquels(proches)} à faire vérifier`,
+        pourquoi: `Votre mesure : ${mesuresDites(proches, false)}, sous le repère de ${R.pneus.conseilMm} mm (le minimum légal est de ${R.pneus.minimumLegalMm.toLocaleString('fr-FR')} mm).`,
         fermeture: 'Une facture de remplacement ou une nouvelle mesure.', gravite: 'confort', nature: 'conseil_preventif', source: R.pneus.sourceConseil, effort: 2,
       });
     }

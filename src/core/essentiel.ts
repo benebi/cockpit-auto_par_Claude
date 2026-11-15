@@ -15,7 +15,7 @@ export interface ReglesEssentiel {
   source: string;
   bientotJours: number;
   bientotKm: number;
-  plaquettes: { controleKm: number; controleMois: number; minimumMm: number };
+  plaquettes: { controleKm: number; controleMois: number; minimumMm: number; /** Au-dessus du repère de remplacement, marge où l'on conseille un contrôle au prochain passage plutôt qu'une échéance lointaine. */ margeMm?: number };
   pneus: { controleKm: number; controleMois: number };
 }
 
@@ -54,7 +54,8 @@ export interface EcheanceCt { libelle: string; date: string; joursRestants: numb
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-const jourFr = (iso: string) => `${Number(iso.slice(8, 10))} ${COURTS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+/** « 1er mars 2026 », pas « 1 mars 2026 ». */
+const jourFr = (iso: string) => `${Number(iso.slice(8, 10)) === 1 ? '1er' : Number(iso.slice(8, 10))} ${COURTS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const moisFr = (iso: string) => `${MOIS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const kmFr = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} km`;
 /** Une échéance en kilomètres est un ordre de grandeur : arrondie à la centaine. */
@@ -91,7 +92,8 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   // Ce qui arrive en premier : les kilomètres sont convertis en jours d'après le rythme observé, quand il est connu.
   const kmEnJours = km !== null && rythme ? km / rythme : null;
   const kmDabord = km !== null && (jours === null || km < 0 || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
-  const restant = kmDabord ? (km! < 0 ? `dépassé de ${kmRond(-km!)}` : `dans ${kmRond(km!)}`) : jours !== null ? (jours < 0 ? `dépassé ${dureeFr(jours)}` : dureeFr(jours)) : null;
+  // Échéance atteinte au kilomètre près : « maintenant », jamais « dans 0 km ».
+  const restant = kmDabord ? (km! < 0 ? `dépassé de ${kmRond(-km!)}` : km! === 0 ? 'maintenant' : `dans ${kmRond(km!)}`) : jours !== null ? (jours < 0 ? `dépassé ${dureeFr(jours)}` : dureeFr(jours)) : null;
   const joursEstimes = kmEnJours !== null && (jours === null || kmEnJours < jours) ? Math.round(kmEnJours) : jours;
   return { statut, ou, restant, joursEstimes };
 }
@@ -190,6 +192,12 @@ export function vueEssentiel(
       lignes.push({
         ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer bientôt', restant: null,
         detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}. Repère : à changer sous ${mmFr(conseil)}.`.replace(/ ,/, ','),
+      });
+    } else if (pire && pire.valeur < conseil + (R.plaquettes.margeMm ?? 0)) {
+      // Juste au-dessus du repère : pas d'alarme, mais pas non plus deux ans de tranquillité annoncés.
+      lignes.push({
+        ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null,
+        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : proche du repère de ${mmFr(conseil)}. Faites mesurer au prochain passage au garage.`.replace(/ ,/, ','),
       });
     } else if (pire) {
       const texte = mesures.map((m) => `${mmFr(m.valeur)} ${position(m.essieu)}`.trim()).join(', ');

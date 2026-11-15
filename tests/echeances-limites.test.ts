@@ -1,0 +1,103 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { Application } from '../src/serveur/application.js';
+
+/** Ce que dit l'appli quand une échéance approche, tombe aujourd'hui ou est dépassée : ni faux, ni flou, ni rassurant à tort. */
+describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait »', () => {
+  const dossiers: string[] = [];
+  afterAll(() => dossiers.forEach((d) => rmSync(d, { recursive: true, force: true })));
+  const J = '2026-11-15';
+  function voiture(creer: Record<string, unknown> = {}, jour = J) {
+    const horloge = { jour };
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-echeances-'));
+    dossiers.push(dossier);
+    const app = new Application(dossier, () => new Date(`${horloge.jour}T10:00:00Z`));
+    const id = (app.creerVehicule({ marque: 'Renault', modele: 'Clio', ...creer }) as { vehiculeId: string }).vehiculeId;
+    const propre = (s: string | null) => (s ?? '').replace(/[  ]/g, ' ');
+    const ligne = (cle: string) => {
+      const l = app.tableauDeBord(id).essentiel!.lignes.find((x) => x.cle === cle)!;
+      return { statut: l.statut, quand: propre(l.quand), restant: propre(l.restant), detail: propre(l.detail) };
+    };
+    const actions = () => { const t = app.tableauDeBord(id); return [t.prioritaire, ...t.suivantes, ...t.autres].filter((a) => !!a); };
+    return { app, id, horloge, ligne, actions, fait: (corps: Record<string, unknown>) => app.declarerEntretien(id, corps) };
+  }
+
+  it('vidange au kilomètre près : « maintenant », jamais « dans 0 km »', () => {
+    const v = voiture({ km: '95 000' });
+    v.fait({ type: 'vidange', date: '2026-03-01', km: '80 000' });
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'bientot', quand: 'Vers 95 000 km ou mars 2027', restant: 'maintenant' });
+    // Le premier du mois s'écrit « 1er ».
+    expect(v.ligne('vidange').detail).toContain('le 1er mars 2026 à 80 000 km');
+  });
+
+  it('vidange : bientôt à 1 000 km, dépassée 2 000 km plus loin, à jour après « c’est fait »', () => {
+    const proche = voiture({ km: '94 000' });
+    proche.fait({ type: 'vidange', date: '2026-03-01', km: '80 000' });
+    expect(proche.ligne('vidange')).toMatchObject({ statut: 'bientot', restant: 'dans 1 000 km' });
+    const tard = voiture({ km: '97 000' });
+    tard.fait({ type: 'vidange', date: '2026-03-01', km: '80 000' });
+    expect(tard.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'dépassé de 2 000 km' });
+    tard.fait({ type: 'vidange', date: J, km: '97 000' });
+    expect(tard.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km ou novembre 2027' });
+  });
+
+  it('vidange sans aucun compteur : la date seule suffit, y compris le jour anniversaire et après le nouvel an', () => {
+    const v = voiture();
+    v.fait({ type: 'vidange', date: '2025-11-15' });
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'bientot', quand: 'En novembre 2026', restant: "aujourd'hui" });
+    v.horloge.jour = '2026-11-16';
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'depasse', restant: 'dépassé depuis 1 jour' });
+    const hiver = voiture({}, '2026-12-20');
+    hiver.fait({ type: 'vidange', date: '2026-12-20' });
+    hiver.horloge.jour = '2027-01-02';
+    expect(hiver.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'En décembre 2027', restant: 'dans 12 mois' });
+  });
+
+  it('contrôle technique : voiture de moins de 4 ans calculée, la veille, le jour même et le lendemain de la date limite', () => {
+    expect(voiture({ miseEnCirculation: '10/03/2024' }).ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 mars 2028' });
+    expect(voiture({ miseEnCirculation: '05/12/2022' }).ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Avant le 4 déc. 2026', restant: 'dans 19 jours' });
+    // Quatre ans passés sans procès-verbal connu : une question, pas une date inventée ni une alarme.
+    expect(voiture({ miseEnCirculation: '14/11/2022' }).ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'À renseigner' });
+    const v = voiture({ miseEnCirculation: '10/03/2015' }, '2026-12-20');
+    v.fait({ type: 'ct-validite', date: '2027-01-05' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Avant le 5 janv. 2027', restant: 'dans 16 jours' });
+    v.horloge.jour = '2027-01-05';
+    expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', restant: "aujourd'hui" });
+    v.horloge.jour = '2027-01-06';
+    expect(v.ligne('ct')).toMatchObject({ statut: 'depasse', quand: 'À refaire maintenant', restant: 'dépassé depuis 1 jour' });
+    v.fait({ type: 'ct', date: '2027-01-06' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 5 janv. 2029' });
+  });
+
+  it('plaquettes mesurées juste au-dessus du repère : un contrôle au prochain passage, pas deux ans de tranquillité', () => {
+    const v = voiture();
+    v.fait({ type: 'plaquettes-mesure', ou: 'avant', mm: '3' });
+    expect(v.ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler', restant: '' });
+    expect(v.ligne('plaquettes').detail).toMatch(/^3 mm à l'avant, mesuré le 15 nov\. 2026 : proche du repère de 3 mm/);
+    const large = voiture();
+    large.fait({ type: 'plaquettes-mesure', ou: 'avant', mm: '6' });
+    expect(large.ligne('plaquettes')).toMatchObject({ statut: 'ok', quand: 'Contrôle en novembre 2028' });
+    const usees = voiture();
+    usees.fait({ type: 'plaquettes-mesure', ou: 'avant', mm: '1,5' });
+    expect(usees.ligne('plaquettes')).toMatchObject({ statut: 'depasse', quand: 'À changer maintenant' });
+    usees.fait({ type: 'plaquettes', ou: 'avant', date: J });
+    expect(usees.ligne('plaquettes')).toMatchObject({ statut: 'ok' });
+  });
+
+  it('pneus sous le minimum légal : dit une fois pour les quatre, puis réglé par « changés »', () => {
+    const v = voiture();
+    v.fait({ type: 'pneus-mesure', mm: '1,5', date: '2026-11-01' });
+    expect(v.ligne('pneus')).toMatchObject({ statut: 'depasse', quand: 'À changer maintenant' });
+    const alerte = v.actions().find((a) => a.id === 'pneus-minimum')!;
+    expect(alerte.titre).toBe('Les 4 pneus sous le minimum légal');
+    expect(alerte.pourquoi.replace(/[  ]/g, ' ')).toMatch(/^Votre mesure : 1,5 mm \(01\/11\/2026\)\. Le minimum est de 1,6 mm\./);
+    v.fait({ type: 'pneus', date: J });
+    expect(v.ligne('pneus')).toMatchObject({ statut: 'ok', quand: 'Contrôle en novembre 2027' });
+    expect(v.actions().some((a) => a.id === 'pneus-minimum')).toBe(false);
+    const avant = voiture();
+    avant.fait({ type: 'pneus-mesure', ou: 'avant', mm: '1,2' });
+    expect(avant.actions().find((a) => a.id === 'pneus-minimum')!.titre).toBe('Pneus avant sous le minimum légal');
+  });
+});

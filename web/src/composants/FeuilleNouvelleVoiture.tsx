@@ -37,7 +37,8 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
     setErreur('');
     try {
       const r = await api.creerVehicule({ marque: connue ?? marque, modele, plaque, energie, km, miseEnCirculation: date });
-      notifier({ type: 'ok', titre: 'Voiture créée', texte: 'Il reste à dire où en est son entretien : quatre questions rapides.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
+      // Même série que les réponses aux quatre questions : la première réponse remplace ce message, et son « Annuler » ne traîne pas.
+      notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', texte: 'Il reste à dire où en est son entretien : quatre questions rapides.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
       creee(r.vehiculeId);
     } catch (err) {
       setErreur((err as Error).message);

@@ -38,7 +38,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   // sauf ce qui touche à la sécurité ou dont la date est dépassée : cela mérite d'être dit deux fois.
   const essentielAffiche = d.confirme && !!d.essentiel && d.usage !== 'etude';
   // Un entretien essentiel en retard passe avant la prochaine date à venir : la tuile ne doit pas rassurer à tort.
-  const enRetard = essentielAffiche ? d.essentiel!.lignes.find((l) => l.statut === 'depasse') : undefined;
+  // S'il y en a plusieurs, la sécurité d'abord (pneus, freins), puis l'obligation (contrôle technique), puis la vidange : le même ordre que « À faire en premier ».
+  const ordreRetard = ['pneus', 'plaquettes', 'ct', 'vidange'];
+  const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => ordreRetard.indexOf(a.cle) - ordreRetard.indexOf(b.cle))[0] : undefined;
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
