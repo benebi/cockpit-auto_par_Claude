@@ -62,6 +62,17 @@ def photographier(propre, rng, scenario):
     marge = scenario.get('marge', (1.25, 1.2))
     W, H = int(dw * marge[0]), int(dh * marge[1])
     fond = Image.fromarray(table(W, H, rng, scenario.get('table_claire', False)).astype(np.uint8))
+    if scenario.get('fond_charge'):
+        # Bureau encombré : une autre feuille dépasse sous le document, une enveloppe et un objet sombre traînent à côté.
+        d = ImageDraw.Draw(fond)
+        x0, y0 = rng.uniform(-0.05, 0.1) * W, rng.uniform(0.05, 0.5) * H
+        t = rng.uniform(-0.15, 0.15)
+        coin = lambda u, v: (x0 + u * np.cos(t) - v * np.sin(t), y0 + u * np.sin(t) + v * np.cos(t))
+        d.polygon([coin(0, 0), coin(0.75 * W, 0), coin(0.75 * W, 0.5 * H), coin(0, 0.5 * H)], fill=(236, 234, 226))
+        for k in range(12):
+            d.line([coin(0.04 * W, (0.05 + 0.035 * k) * H), coin(0.7 * W, (0.05 + 0.035 * k) * H)], fill=(120, 120, 120), width=3)
+        d.rectangle([W * 0.86, H * 0.7, W * 1.05, H * 0.93], fill=(206, 190, 150))
+        d.rounded_rectangle([W * 0.88, H * 0.05, W * 0.99, H * 0.3], radius=18, fill=(22, 22, 26))
     # Coins du document dans la photo : perspective plus ou moins forte.
     biais = scenario['biais']
     ox, oy = (W - dw) / 2, (H - dh) / 2
@@ -160,10 +171,12 @@ SCENARIOS.update({
     'doigt-pli-biais': dict(biais=0.08, rotation=5, eclairage=0.35, ombre=True, flou=0.9, bruit=6, cote=2000, doigt=True, pli=True, marge=(1.15, 1.12), qualite=45),
     'table-claire': dict(biais=0.04, rotation=3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, table_claire=True),
     'coupe': dict(biais=0.03, rotation=4, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, marge=(1.02, 1.0)),
+    'fond-charge': dict(biais=0.04, rotation=3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, fond_charge=True),
+    'reflet-ombre': dict(biais=0.05, rotation=-3, eclairage=0.3, ombre=False, flou=0.7, bruit=5, cote=2200, reflet=True, ombre_nette=0.45),
     'tres-flou': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=2.6, bouge=5, bruit=6, cote=1800),
 })
 
-REELS = {'doigt', 'pli', 'ombre-nette', 'perspective', 'compresse', 'ombre-plein-cadre', 'ombre-forte', 'doigt-pli-biais', 'table-claire', 'coupe'}
+REELS = {'doigt', 'pli', 'ombre-nette', 'perspective', 'compresse', 'ombre-plein-cadre', 'ombre-forte', 'doigt-pli-biais', 'table-claire', 'coupe', 'fond-charge', 'reflet-ombre'}
 
 if __name__ == '__main__':
     entree, sortie = sys.argv[1], sys.argv[2]

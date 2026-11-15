@@ -120,6 +120,24 @@ export function detecterFeuille(g: Gris): Quadrilatere | null {
   return seuilOmbre < seuil - 8 ? feuilleAuSeuil(lisse, l, h, echelle, seuilOmbre) : null;
 }
 
+/** Part de chaque côté du quadrilatère (le pire, et le tour entier) qui longe le contour de la zone claire, à 2 px près. */
+function suiviDuContour(q: Point[], contour: Point[], l: number, h: number): { pire: number; tour: number } {
+  const bord = new Uint8Array(l * h);
+  for (const c of contour) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const x = c.x + dx, y = c.y + dy;
+    if (x >= 0 && y >= 0 && x < l && y < h) bord[y * l + x] = 1;
+  }
+  let suivis = 0, total = 0, pire = 1;
+  for (let i = 0; i < 4; i++) {
+    const a = q[i]!, b = q[(i + 1) % 4]!, n = Math.max(1, Math.round(dist(a, b)));
+    let suivi = 0;
+    for (let k = 0; k <= n; k++) suivi += bord[Math.round(a.y + ((b.y - a.y) * k) / n) * l + Math.round(a.x + ((b.x - a.x) * k) / n)]!;
+    pire = Math.min(pire, suivi / (n + 1));
+    suivis += suivi; total += n + 1;
+  }
+  return { pire, tour: suivis / total };
+}
+
 function feuilleAuSeuil(lisse: Float32Array, l: number, h: number, echelle: number, seuil: number): Quadrilatere | null {
   // Le papier doit nettement se détacher du fond.
   let clair = 0, sombre = 0, nClair = 0;
@@ -192,21 +210,8 @@ function feuilleAuSeuil(lisse: Float32Array, l: number, h: number, echelle: numb
   if (rapport > 1.25) {
     // Zone claire entamée par une ombre nette (le téléphone, le bras) : les quatre coins sont encore au soleil.
     // C'est bien une feuille si le contour de la zone suit presque tout le tour du quadrilatère.
-    const bord = new Uint8Array(l * h);
-    for (const c of contour) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-      const x = c.x + dx, y = c.y + dy;
-      if (x >= 0 && y >= 0 && x < l && y < h) bord[y * l + x] = 1;
-    }
-    const q = [tl!, tr!, br!, bl!];
-    let suivis = 0, total = 0;
-    for (let i = 0; i < 4; i++) {
-      const a = q[i]!, b = q[(i + 1) % 4]!, n = Math.max(1, Math.round(dist(a, b)));
-      let suivi = 0;
-      for (let k = 0; k <= n; k++) suivi += bord[Math.round(a.y + ((b.y - a.y) * k) / n) * l + Math.round(a.x + ((b.x - a.x) * k) / n)]!;
-      if (suivi < n * 0.25) return null;
-      suivis += suivi; total += n + 1;
-    }
-    return suivis >= total * 0.7 ? quad : null;
+    const s = suiviDuContour([tl!, tr!, br!, bl!], contour, l, h);
+    return s.pire >= 0.25 && s.tour >= 0.7 ? quad : null;
   }
   // Un coin de la feuille dans l'ombre (photo de nuit, lampe d'un seul côté) sort de la zone claire : le coin trouvé est alors
   // celui de l'ombre, et le bord droit ou bas du texte serait coupé. Les bords droits encore visibles donnent le vrai coin.
