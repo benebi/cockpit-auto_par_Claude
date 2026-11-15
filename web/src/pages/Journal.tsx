@@ -3,15 +3,12 @@ import { ChevronDown, ScrollText } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../contexte';
 import { CarteSauvegarde, Instantanes, QuestionsSauvegarde } from '../composants/Sauvegarde';
-import { useModules } from '../modules';
 
 /** Page « Sauvegarde » : un gros bouton d'abord ; les copies automatiques et le journal technique sont repliés. */
 export function PageJournal() {
   const { version } = useApp();
   const [j, setJ] = useState<Awaited<ReturnType<typeof api.journal>> | null>(null);
   const [ouvert, setOuvert] = useState(false);
-  // Le journal technique n'intéresse que le mode Avancé : en Essentiel, la page ne parle que de sauvegarde.
-  const { profil } = useModules();
   useEffect(() => {
     if (ouvert) api.journal().then(setJ).catch(() => setJ([]));
   }, [version, ouvert]);
@@ -20,7 +17,7 @@ export function PageJournal() {
       <CarteSauvegarde />
       <QuestionsSauvegarde />
       <Instantanes />
-      {profil !== 'simple' && <details className="carte repli" onToggle={(e) => setOuvert((e.target as HTMLDetailsElement).open)}>
+      <details className="carte repli" onToggle={(e) => setOuvert((e.target as HTMLDetailsElement).open)}>
         <summary>
           <span className="ligne" style={{ gap: 8 }}><ScrollText size={17} /> Journal des modifications</span>
           <ChevronDown size={18} aria-hidden="true" />
@@ -36,7 +33,7 @@ export function PageJournal() {
             ))}
           </ul>
         )}
-      </details>}
+      </details>
     </div>
   );
 }

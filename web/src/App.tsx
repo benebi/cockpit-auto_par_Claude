@@ -347,7 +347,7 @@ function BasculeTheme() {
     appliquerTheme(t);
     try { localStorage.setItem('cockpit-theme', t); } catch { /* stockage indisponible : le choix vaut pour la session */ }
   };
-  const options: [Theme, typeof Sun, string, string][] = [['light', Sun, 'Clair', 'Clair'], ['auto', Monitor, 'Comme le système', 'Auto'], ['dark', Moon, 'Sombre', 'Sombre']];
+  const options: [Theme, typeof Sun, string, string][] = [['light', Sun, 'Clair', 'Clair'], ['auto', Monitor, 'Auto, comme le système', 'Auto'], ['dark', Moon, 'Sombre', 'Sombre']];
   return (
     <div className="bascule-theme" role="radiogroup" aria-label="Thème">
       {options.map(([t, Icone, libelle, courtLibelle]) => (
