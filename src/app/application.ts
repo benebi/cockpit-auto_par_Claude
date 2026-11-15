@@ -978,14 +978,17 @@ export class ApplicationCommune {
     const d = etat.documents.get(documentId);
     if (!d || d.efface || !d.empreinte) return null;
     const fichiers = this.coffre.noms().filter((f) => f.startsWith(d.empreinte));
-    const lot = [...etat.lots.values()].find((l) => l.documentId === documentId);
+    // Un document reclassé ou attribué à une autre voiture a plusieurs lots : on montre le dernier encore valable, pas le premier annulé.
+    const lots = [...etat.lots.values()].filter((l) => l.documentId === documentId);
+    const lot = lots.filter((l) => l.etat !== 'annule').at(-1) ?? lots.at(-1);
+    const lotsAnnules = new Set(lots.filter((l) => l.etat === 'annule' && l.id !== lot?.id).map((l) => l.id));
     return {
       id: d.id, nom: d.nomOriginal, type: d.type, typeMime: d.typeMime, recuLe: d.recuLe, confianceType: d.confianceType,
       confianceOcr: d.confianceOcr ?? null, pages: d.pages, mots: d.mots ?? null,
       images: d.mots ? d.pages.map((_, i) => fichiers.find((f) => f.endsWith(`.page${i + 1}.png`)) ?? (i === 0 ? fichiers.find((f) => /\.(jpe?g|png|webp)$/i.test(f)) : undefined) ?? null) : null,
       original: fichiers.find((f) => !f.includes('.page')) ?? null,
       lot: lot && { id: lot.id, etat: lot.etat, explication: lot.explication, contradictions: lot.contradictions, vehiculeId: lot.vehiculeId },
-      assertions: [...etat.assertions.values()].filter((a) => a.preuve?.documentId === documentId && a.statut !== 'retiree').map((a) => ({ ...this.assertionVue(a), preuve: a.preuve })),
+      assertions: [...etat.assertions.values()].filter((a) => a.preuve?.documentId === documentId && a.statut !== 'retiree' && !lotsAnnules.has(a.lotId)).map((a) => ({ ...this.assertionVue(a), preuve: a.preuve })),
     };
   }
 
