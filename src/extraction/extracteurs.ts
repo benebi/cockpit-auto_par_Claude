@@ -301,7 +301,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
     if (acq) faits.push(fait('facture.mention_acquittee', { type: 'texte', texte: acq.extrait }, acq, 0.9, dateDoc, 'declaration_tiers'));
     faits.push(...lignesOperations(pages, 'operation.realisee', dateDoc));
-    for (const t of chercherTout(pages, /(?:^|\n)[ \t|]*((?:prochaine?s?\s+(?:r[ée]vision|vidange|entretien|visite|passage)|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation)\s*[:.-]?\s*[^\n]+)/i)) {
+    for (const t of chercherTout(pages, /(?:^|\n)[ \t|]*((?:prochaine?s?\s+(?:r[ée]vision|vidange|entretien|visite|passage)|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|contr[ôo]le\s+technique\s+[àa]\s+(?:pr[ée]voir|effectuer|passer))\s*[:.-]?\s*[^\n]+)/i)) {
       faits.push(fait('recommandation.atelier', { type: 'operation', libelle: (t.groupes[0] ?? '').trim() }, t, 0.75, dateDoc, 'declaration_tiers'));
     }
   } else {

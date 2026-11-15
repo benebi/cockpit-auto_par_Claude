@@ -82,6 +82,13 @@ describe('factures aux mises en page courantes', () => {
     expect(f.operations).toContain('Plaquettes FREIN AV BOSCH');
   });
 
+  it('contrôle technique à prévoir : gardé comme recommandation, sans toucher à la date de la facture', () => {
+    const t = docs.norauto!;
+    const faits = extraire(classer([t]).type, [t]);
+    const reco = faits.filter((f) => f.predicat === 'recommandation.atelier').map((f) => (f.valeur as { libelle: string }).libelle);
+    expect(reco.some((l) => /contr.le technique . pr.voir avant le 15\/06\/2026/i.test(l))).toBe(true);
+  });
+
   it('pneus désignés par leur dimension : reconnus comme pneus neufs', () => {
     const f = lire('feuvert');
     expect(f.type).toBe('facture');

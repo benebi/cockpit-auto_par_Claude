@@ -32,6 +32,20 @@ const VERS_CHIFFRE: Record<string, string> = { 'O': '0', 'D': '0', 'Q': '0', 'I'
 const ETIQUETTE_PLAQUE = /(immat\w*|plaque|n°\s*d.immatriculation|v[ée]hicule|(?:^|\n)\s*a[.:]|(?:^|\n)[ \t]*a[ \t]+$)[^\n]{0,40}$/i;
 const ETIQUETTE_VIN = /(\bvin\b|n°\s*(?:de\s*)?s[ée]rie|num[ée]ro\s*(?:de\s*)?s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification|(?:^|\n)\s*e[.:,]?)[^\n]{0,25}$/i;
 
+/**
+ * Mise en page en tableau : l'étiquette est dans la ligne d'en-tête, juste au-dessus de la valeur
+ * (« Immatriculation   Date 1ère mise en circulation » puis « EK-209-PD   15/06/2016 »).
+ * La ligne d'en-tête ne porte elle-même aucune valeur (pas de suite de trois chiffres).
+ */
+function etiquetteAuDessus(texte: string, debut: number, etiquette: RegExp): boolean {
+  const finLigne = texte.lastIndexOf('\n', debut - 1);
+  if (finLigne < 0) return false;
+  const ligne = texte.slice(texte.lastIndexOf('\n', finLigne - 1) + 1, finLigne);
+  return etiquette.test(ligne) && !/\d{3}/.test(ligne);
+}
+const ENTETE_PLAQUE = /immat\w*|\bplaque\b/i;
+const ENTETE_VIN = /\bvin\b|n°\s*(?:de\s*|dans\s*la\s*)?s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification/i;
+
 function corriger(brut: string, attendu: 'lettre' | 'chiffre'): { texte: string; corrections: number } | null {
   let texte = '';
   let corrections = 0;
@@ -73,7 +87,7 @@ export function repererPlaques(pages: string[]): Candidat[] {
       if (!tirets && !majuscules) continue;
       if (!tirets && !s1 !== !s2 && !/[-–—]/.test((s1 ?? "") + (s2 ?? ""))) continue;
       const debut = m.index ?? 0;
-      const etiquete = ETIQUETTE_PLAQUE.test(texte.slice(Math.max(0, debut - 60), debut));
+      const etiquete = ETIQUETTE_PLAQUE.test(texte.slice(Math.max(0, debut - 60), debut)) || etiquetteAuDessus(texte, debut, ENTETE_PLAQUE);
       let confiance = tirets ? 0.86 : s1 ? 0.74 : 0.68;
       if (etiquete) confiance += 0.11;
       confiance -= corrections * 0.12;
@@ -148,7 +162,7 @@ export function repererVins(pages: string[]): Candidat[] {
       const chiffres = (vin.match(/\d/g) ?? []).length;
       if (chiffres < 4 || chiffres === 17 || !/[A-Z]/.test(vin) || corrections > 2) continue;
       const debut = m.index ?? 0;
-      const etiquete = ETIQUETTE_VIN.test(texte.slice(Math.max(0, debut - 40), debut));
+      const etiquete = ETIQUETTE_VIN.test(texte.slice(Math.max(0, debut - 40), debut)) || etiquetteAuDessus(texte, debut, ENTETE_VIN);
       // Les 4 derniers caractères sont des chiffres chez la plupart des constructeurs.
       const finNumerique = /\d{4}$/.test(vin);
       if (!etiquete && !finNumerique) continue;
