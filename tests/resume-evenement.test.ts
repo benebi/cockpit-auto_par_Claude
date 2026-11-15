@@ -35,6 +35,13 @@ describe("historique : une ligne se lit sans l'ouvrir", () => {
     expect(resumeEvenement('texte_libre', [f('revente.estimation', '11 500,00 €', 'Valeur de revente estimée')])).toBe('Valeur de revente estimée : 11 500,00 €');
     expect(resumeEvenement('texte_libre', [f('pneu.mesure', 'Pression avant : 2,4 bar'), f('odometre.releve', '90 000 km', 'Kilométrage')])).toBe('Pression avant : 2,4 bar · 90 000 km');
   });
+  it('une valeur seulement proposée reste marquée « à vérifier »', () => {
+    expect(resumeEvenement('facture', [{ ...f('operation.realisee', 'Vidange'), active: true }, { ...f('cout.facture', '89,00 €'), active: false }])).toBe('Vidange · 89,00 € (à vérifier)');
+  });
+  it('un long texte sans espace est coupé net, sans perdre de caractère avant la coupe', () => {
+    const r = resumeEvenement('texte_libre', [f('observation.symptome', 'A'.repeat(80))]);
+    expect(r).toBe(`${'A'.repeat(64)}…`);
+  });
   it('pas de redite du titre', () => {
     expect(resumeEvenement('texte_libre', [f('paiement.confirme', '189,90 €', 'Paiement confirmé')], 'Paiement confirmé')).toBe('189,90 €');
   });

@@ -13,6 +13,8 @@ const ICONES: Record<string, ReactNode> = {
   ticket_energie: <Fuel size={17} />, releve_csv: <Fuel size={17} />, texte_libre: <MessageSquareText size={17} />, inconnu: <FileText size={17} />,
 };
 
+const faitsVisibles = (e: EvenementHistorique) => e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
+
 const FILTRES: { cle: string; libelle: string; types: string[] }[] = [
   { cle: 'tout', libelle: 'Tout', types: [] },
   { cle: 'entretien', libelle: 'Entretien et réparations', types: ['facture', 'devis'] },
@@ -35,7 +37,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
   const visibles = useMemo(() => {
     const f = FILTRES.find((x) => x.cle === filtre)!;
     const q = recherche.trim().toLowerCase();
-    return (evts ?? []).filter((e) => (!f.types.length || f.types.includes(e.type)) && (!q || JSON.stringify(e.assertions.map((a) => a.valeur)).toLowerCase().includes(q) || titreEvenement(e.titre, e.assertions).toLowerCase().includes(q)));
+    return (evts ?? []).filter((e) => (!f.types.length || f.types.includes(e.type)) && (!q || JSON.stringify(e.assertions.map((a) => a.valeur)).toLowerCase().includes(q) || titreEvenement(e.titre, faitsVisibles(e)).toLowerCase().includes(q)));
   }, [evts, filtre, recherche]);
 
   if (!evts) return <div className="vide">Chargement…</div>;
@@ -53,7 +55,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
             const annee = (e.date ?? '').slice(0, 4) || 'Sans date';
             const entete = annee !== anneeCourante ? <h3 className="titre-mois">{annee}</h3> : null;
             anneeCourante = annee;
-            const visiblesFaits = e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
+            const visiblesFaits = faitsVisibles(e);
             const titre = titreEvenement(e.titre, visiblesFaits);
             const resume = resumeEvenement(e.type, visiblesFaits, titre) || (e.type === 'carte_grise' ? 'Identité du véhicule' : '');
             const limite = ouverts.has(e.lotId) ? visiblesFaits.length : 12;
