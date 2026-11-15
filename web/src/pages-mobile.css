@@ -260,6 +260,7 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
   .ligne-lue-edition { flex-wrap: wrap; }
   .ligne-lue-edition .champ { flex: 1 1 100%; min-height: 44px; }
   .ligne-lue-edition .bouton { flex: 1; min-height: 44px; }
+}
 
 /* Sauvegarde : l'explication technique de la protection du navigateur reste derrière « Pourquoi ? ». */
 .protection-donnees .pourquoi-action { margin-top: 0; }
