@@ -657,7 +657,7 @@ export const api = {
    * Mode secours (téléphone) : remplace une base illisible par une sauvegarde. La sauvegarde est d'abord
    * entièrement vérifiée ; la base n'est effacée qu'ensuite, puis la sauvegarde est restaurée.
    */
-  remplacerParSauvegarde: async (fichier: File) => {
+  remplacerParSauvegarde: async (fichier: Blob) => {
     const [{ lireSauvegardeAsync }, m] = await Promise.all([import('../../src/sauvegarde.js'), import('./local/moteur')]);
     try {
       await lireSauvegardeAsync(new Uint8Array(await fichier.arrayBuffer()));
@@ -665,6 +665,8 @@ export const api = {
       throw new ErreurApi((e as Error).message);
     }
     await m.effacerToutLocal();
+    retenirDemo(null);
+    try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ }
     return api.restaurer(fichier);
   },
   /**

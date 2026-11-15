@@ -332,6 +332,51 @@ test.describe('Sans aucun document', () => {
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('TRABANT 601');
   });
 
+  test('le modèle tapé à la place de la marque, une faute de frappe : la voiture entière est proposée', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    const marque = feuille.getByRole('textbox', { name: 'Marque' });
+    await marque.fill('peugot');
+    await expect(feuille.getByRole('group', { name: 'Marques proposées' }).getByRole('button')).toHaveText(['Peugeot']);
+    await marque.fill('megan');
+    await expect(feuille.getByRole('group', { name: 'Voitures proposées' }).getByRole('button')).toHaveText(['Renault Mégane', 'Renault Mégane E-Tech']);
+    await marque.fill('clio');
+    await feuille.getByRole('group', { name: 'Voitures proposées' }).getByRole('button', { name: 'Renault Clio' }).click();
+    await expect(marque).toHaveValue('Renault');
+    await expect(feuille.getByRole('textbox', { name: 'Modèle' })).toHaveValue('Clio');
+    await expect(feuille.getByRole('group', { name: 'Voitures proposées' })).toHaveCount(0);
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('RENAULT CLIO');
+    await expect(page.getByRole('dialog', { name: 'Vidange' })).toBeVisible();
+  });
+
+  test('voiture électrique : l’énergie est connue d’après le modèle, aucune question sur la vidange', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('textbox', { name: 'Marque' }).fill('zoe');
+    await feuille.getByRole('group', { name: 'Voitures proposées' }).getByRole('button', { name: 'Renault Zoe' }).click();
+    const electrique = feuille.getByRole('group', { name: 'Énergie' }).getByRole('button', { name: 'Électrique' });
+    await expect(electrique).toHaveAttribute('aria-pressed', 'true');
+    await expect(feuille.getByText('Électrique : pas de vidange à suivre.')).toBeVisible();
+    // Le choix reste à la main de l'utilisateur, et un modèle qui existe aussi en thermique ne suppose rien.
+    await electrique.click();
+    await expect(electrique).toHaveAttribute('aria-pressed', 'false');
+    await electrique.click();
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Clio');
+    await expect(electrique).toHaveAttribute('aria-pressed', 'true');
+    await feuille.getByRole('textbox', { name: 'Marque' }).fill('Tesla');
+    await feuille.getByRole('button', { name: 'Model Y' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('TESLA MODEL Y');
+    // Les questions commencent au contrôle technique : pas de vidange sur une électrique.
+    await expect(page.getByRole('dialog', { name: 'Contrôle technique' })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.locator('.essentiel-ligne')).toHaveCount(3);
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toHaveCount(0);
+  });
+
   test('voiture décrite sans plaque, puis une facture : « C’est ma … » évite le doublon et lui donne sa plaque', async ({ page }) => {
     await ouvrir(page);
     await page.getByRole('button', { name: /Décrire ma voiture/ }).click();

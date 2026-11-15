@@ -1,5 +1,7 @@
 import { test, expect, ouvrir, choisirFichier, texte } from './outils.js';
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 /**
  * La confiance dans les données : tout vit sur le téléphone, donc la sauvegarde doit vraiment tout rendre.
@@ -39,8 +41,8 @@ test('changement de téléphone : la sauvegarde de l’ancien rend tout sur le n
   const nouveau = await browser.newContext({ ...info.project.use });
   const p2 = await nouveau.newPage();
   await ouvrir(p2);
-  await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer une sauvegarde/ }).first(), chemin);
-  await expect(p2.getByText('Sauvegarde restaurée')).toBeVisible({ timeout: 30_000 });
+  await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer (une|ma) sauvegarde/ }).first(), chemin);
+  await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
   await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
   expect((await p2.locator('.essentiel-ligne', { hasText: 'Vidange' }).innerText()).replace(/\s+/g, ' ')).toBe(vidangeAvant);
   // Le document original est revenu lui aussi.
@@ -114,4 +116,202 @@ test('stockage persistant : redemandé au navigateur à chaque ouverture tant qu
   await expect(page.locator('.essentiel-ligne').first()).toBeVisible();
   await expect.poll(demandes).toBeGreaterThanOrEqual(1);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+/** Ce qu'une voiture montre : sa carte de l'essentiel, sans les espaces. */
+const essentielDe = async (p: Page) => (await p.locator('.carte-essentiel').innerText()).replace(/\s+/g, ' ').trim();
+
+test('changement de téléphone, parcours complet : deux voitures, réglage de vidange, réponses, note, facture et mot de passe', async ({ page, browser }, info) => {
+  test.skip(info.project.name === 'iphone', 'Sur iPhone la sauvegarde passe par la feuille de partage (testée dans plateformes) : pas de fichier téléchargé ici.');
+  test.setTimeout(180_000);
+  await creerMaVoiture(page);
+  const ligne = (p: Page, nom: string) => p.locator('.essentiel-ligne', { hasText: nom });
+  // Le rappel de vidange réglé à la main, une mesure de plaquettes, un « Je ne sais pas » pour les pneus.
+  await ligne(page, 'Vidange').click();
+  const vidange = page.getByRole('dialog', { name: 'Vidange' });
+  await vidange.locator('.essentiel-rappel summary').click();
+  await vidange.getByRole('radio', { name: /30.000 km/ }).click();
+  await vidange.getByRole('button', { name: 'Fermer' }).click();
+  await ligne(page, 'Plaquettes').click();
+  const plaquettes = page.getByRole('dialog', { name: 'Plaquettes de frein' });
+  await plaquettes.getByRole('radio', { name: 'Mesurées' }).click();
+  await plaquettes.getByLabel(/Épaisseur/).fill('2,5');
+  await plaquettes.getByRole('button', { name: 'Enregistrer la mesure' }).click();
+  await ligne(page, 'Pneus').click();
+  await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'Je ne sais pas' }).click();
+  // Une note libre et une facture.
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+  await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+  const note = page.getByRole('dialog', { name: 'Écrire une note' });
+  await note.getByRole('textbox').fill('Bruit de roulement à l’arrière droit');
+  await note.getByRole('textbox').press('Enter');
+  await expect(note).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+  await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+  await page.getByRole('dialog').getByRole('button', { name: 'Oui, c’est ça' }).click({ timeout: 60_000 });
+  // Une seconde voiture, électrique, décrite à la main.
+  await page.goto('/#/garage');
+  await page.getByRole('button', { name: /Ajouter un véhicule/ }).click();
+  await page.getByRole('dialog', { name: 'Ajouter un véhicule' }).getByRole('button', { name: /Décrire la voiture à la main/ }).click();
+  const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+  await feuille.getByRole('button', { name: 'Peugeot' }).click();
+  await feuille.getByRole('button', { name: '208', exact: true }).click();
+  await feuille.getByLabel('Plaque d’immatriculation').fill('FR-208-ZE');
+  await feuille.getByLabel('Kilométrage au compteur').fill('42000');
+  await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const choix = (p: Page) => p.getByRole('combobox', { name: 'Véhicule' });
+  const releve = async (p: Page) => {
+    const vues: Record<string, string> = {};
+    const options = await choix(p).locator('option').evaluateAll((l) => l.map((o) => [(o as HTMLOptionElement).value, o.textContent ?? ''] as [string, string]));
+    for (const [valeur, nom] of options) {
+      await p.goto('/#/cockpit');
+      await choix(p).selectOption(valeur);
+      await expect(p.locator('.carte-essentiel')).toBeVisible();
+      await p.waitForTimeout(300);
+      vues[nom] = await essentielDe(p);
+      await p.goto('/#/historique');
+      await p.waitForTimeout(500);
+      vues[`${nom} : historique`] = (await p.locator('main').innerText()).replace(/\s+/g, ' ').trim();
+    }
+    await p.goto('/#/garage');
+    await p.waitForTimeout(500);
+    vues.garage = (await p.locator('main').innerText()).replace(/\s+/g, ' ').trim();
+    return vues;
+  };
+  await page.goto('/#/cockpit');
+  const avant = await releve(page);
+  expect(Object.keys(avant)).toHaveLength(5);
+  expect(JSON.stringify(avant)).toContain('Bruit de roulement');
+
+  // Sauvegarde protégée par un mot de passe.
+  await page.goto('/#/journal');
+  await page.getByRole('button', { name: 'Avec un mot de passe' }).click();
+  const proteger = page.getByRole('dialog', { name: 'Protéger par un mot de passe' });
+  await proteger.getByLabel(/^Mot de passe/).fill('garage-clio-2026');
+  await proteger.getByLabel('Le même, encore une fois').fill('garage-clio-2026');
+  await proteger.getByRole('checkbox').check();
+  const [fichier] = await Promise.all([page.waitForEvent('download'), proteger.getByRole('button', { name: /Enregistrer la sauvegarde protégée/ }).click()]);
+  const chemin = info.outputPath(fichier.suggestedFilename());
+  await fichier.saveAs(chemin);
+
+  // Le nouveau téléphone.
+  const nouveau = await browser.newContext({ ...info.project.use });
+  const p2 = await nouveau.newPage();
+  await ouvrir(p2);
+  await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer (une|ma) sauvegarde/ }).first(), chemin);
+  const ouvrirFeuille = p2.getByRole('dialog', { name: 'Sauvegarde protégée' });
+  await ouvrirFeuille.locator('#mdp-ouvrir').fill('mauvais-mot-de-passe');
+  await ouvrirFeuille.getByRole('button', { name: 'Ouvrir et restaurer' }).click();
+  await expect(ouvrirFeuille.getByRole('alert')).toBeVisible();
+  await ouvrirFeuille.locator('#mdp-ouvrir').fill('garage-clio-2026');
+  await ouvrirFeuille.getByRole('button', { name: 'Ouvrir et restaurer' }).click();
+  await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
+  await expect(choix(p2).locator('option')).toHaveCount(2);
+  await expect(p2.getByRole('dialog')).toHaveCount(0);
+  const apres = await releve(p2);
+  expect(apres).toEqual(avant);
+  // Le réglage de vidange est revenu, dit comme « Votre réglage ».
+  await p2.goto('/#/cockpit');
+  await choix(p2).selectOption({ label: Object.keys(avant).find((n) => n.includes('GH-482-KT'))! });
+  await ligne(p2, 'Vidange').click();
+  await expect(p2.getByRole('dialog', { name: 'Vidange' }).locator('.essentiel-rappel summary')).toContainText(/30.000 km/);
+  await expect(p2.getByRole('dialog', { name: 'Vidange' }).locator('.essentiel-rappel summary')).toContainText('Votre réglage');
+  await p2.screenshot({ path: info.outputPath('apres-restauration.png') });
+  await nouveau.close();
+});
+
+/** Chemin sans apostrophe ni accent : Chromium ne lit pas un fichier choisi dans le dossier d'un test au titre accentué. */
+const cheminSimple = (info: TestInfo, nom: string) => path.join(tmpdir(), `cockpit-${info.testId}-${info.retry}-${nom}`);
+
+/** Une sauvegarde d'un téléphone qui a une Clio (GH-482-KT), enregistrée sur le disque. */
+async function sauvegardeClio(page: Page, chemin: string) {
+  await creerMaVoiture(page);
+  await page.goto('/#/journal');
+  const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Enregistrer une sauvegarde/ }).click()]);
+  await fichier.saveAs(chemin);
+}
+
+test.describe('restaurer sur un téléphone qui n’est plus tout à fait neuf', () => {
+  test.beforeEach(({}, info) => { test.skip(info.project.name === 'iphone', 'La sauvegarde se télécharge sur Android seulement.'); });
+
+  test('démo essayée, ou voiture créée puis annulée : la sauvegarde s’installe sans question', async ({ page, browser }, info) => {
+    const chemin = cheminSimple(info, 'sauvegarde.zip');
+    await sauvegardeClio(page, chemin);
+    // Nouveau téléphone, où l'on a d'abord essayé la démo.
+    const demo = await browser.newContext({ ...info.project.use });
+    const p2 = await demo.newPage();
+    await ouvrir(p2);
+    await p2.getByRole('button', { name: /voiture de démo/i }).click();
+    await expect(p2.locator('.essentiel-ligne').first()).toBeVisible({ timeout: 30_000 });
+    await p2.goto('/#/journal');
+    await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer (une|ma) sauvegarde/ }).first(), chemin);
+    await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
+    await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+    await expect(p2.getByRole('combobox', { name: 'Véhicule' }).locator('option')).toHaveCount(1);
+    await expect(p2.getByText('Démo', { exact: true })).toHaveCount(0);
+    await demo.close();
+    // Nouveau téléphone, où l'on a décrit une voiture avant de l'annuler : l'accueil est vide, le journal ne l'est plus.
+    const annule = await browser.newContext({ ...info.project.use });
+    const p3 = await annule.newPage();
+    await ouvrir(p3);
+    await p3.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = p3.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Peugeot' }).click();
+    await feuille.getByRole('button', { name: '208', exact: true }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await p3.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+    await p3.locator('.toast', { hasText: 'Voiture créée' }).getByRole('button', { name: 'Annuler' }).click();
+    const restaurer = p3.getByRole('button', { name: /Restaurer ma sauvegarde/ });
+    await expect(restaurer).toBeVisible();
+    await choisirFichier(p3, restaurer, chemin);
+    await expect(p3.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
+    await expect(p3.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+    // La page Sauvegarde ne prétend pas qu'aucune sauvegarde n'existe : celle qui vient de servir compte.
+    await p3.goto('/#/journal');
+    await expect(p3.getByText(/Dernière sauvegarde aujourd’hui/)).toBeVisible();
+    await annule.close();
+  });
+
+  test('une voiture à soi déjà là : rien n’est remplacé sans accord, et l’accord remplace tout', async ({ page, browser }, info) => {
+    const chemin = cheminSimple(info, 'sauvegarde.zip');
+    await sauvegardeClio(page, chemin);
+    const autre = await browser.newContext({ ...info.project.use });
+    const p2 = await autre.newPage();
+    await ouvrir(p2);
+    await p2.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = p2.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Peugeot' }).click();
+    await feuille.getByRole('button', { name: '208', exact: true }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await p2.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+    await p2.goto('/#/journal');
+    await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer (une|ma) sauvegarde/ }).first(), chemin);
+    const question = p2.getByRole('dialog', { name: 'Remplacer ce qui est sur ce téléphone ?' });
+    await expect(question).toContainText('PEUGEOT 208');
+    await question.getByRole('button', { name: 'Garder ce qui est là' }).click();
+    await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('208');
+    await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer (une|ma) sauvegarde/ }).first(), chemin);
+    await question.getByRole('button', { name: 'Remplacer par la sauvegarde' }).click();
+    await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
+    await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+    await expect(p2.getByRole('combobox', { name: 'Véhicule' }).locator('option')).toHaveCount(1);
+    await expect(p2.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans 6 mois/);
+    await autre.close();
+  });
+
+  test('la sauvegarde choisie par « Charger un document » est comprise comme une restauration', async ({ page, browser }, info) => {
+    const chemin = cheminSimple(info, 'cockpit-sauvegarde-2026-11-15.zip');
+    await sauvegardeClio(page, chemin);
+    const neuf = await browser.newContext({ ...info.project.use });
+    const p2 = await neuf.newPage();
+    await ouvrir(p2);
+    await p2.getByRole('button', { name: /Charger un document/ }).click();
+    await choisirFichier(p2, p2.getByRole('dialog').getByRole('button', { name: /Choisir/ }).first(), chemin);
+    await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
+    await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+    await neuf.close();
+  });
 });

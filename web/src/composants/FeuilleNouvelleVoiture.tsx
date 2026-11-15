@@ -3,7 +3,7 @@ import { Check, Loader2 } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../contexte';
 import { Feuille } from './Feuilles';
-import { marqueConnue, modelesDe, NOMS_MARQUES, proposer } from '../marques';
+import { marqueConnue, modelesDe, NOMS_MARQUES, proposer, proposerVoitures, toutElectrique } from '../marques';
 
 const ENERGIES: [string, string][] = [['ES', 'Essence'], ['GO', 'Diesel'], ['EH', 'Hybride'], ['EL', 'Électrique']];
 
@@ -17,12 +17,16 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   const [modele, setModele] = useState('');
   const [plaque, setPlaque] = useState('');
   const [km, setKm] = useState('');
-  const [energie, setEnergie] = useState('');
+  const [energieChoisie, setEnergie] = useState<string | null>(null);
   const [date, setDate] = useState('');
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
 
   const connue = marqueConnue(marque);
+  // Un modèle qui n'existe qu'en électrique : l'énergie est connue sans la demander, et reste modifiable d'un toucher.
+  const energie = energieChoisie ?? (toutElectrique(marque, modele) ? 'EL' : '');
+  // Le modèle tapé à la place de la marque (« clio ») ou avec elle (« renault clio ») : la voiture entière est proposée.
+  const voitures = modele.trim() ? [] : proposerVoitures(marque, 6);
   // Marque reconnue telle quelle : plus rien à proposer. Sinon, ce qui ressemble à la saisie.
   const marques = connue && connue.toLowerCase() === marque.trim().toLowerCase() ? [] : proposer(NOMS_MARQUES, marque, 8);
   const modeles = modelesDe(marque);
@@ -58,6 +62,11 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
             {marques.map((m) => <button key={m} type="button" className="puce-choix" onClick={() => { setMarque(m); setModele(''); }}>{m}</button>)}
           </div>
         )}
+        {voitures.length > 0 && (
+          <div className="puces-choix" role="group" aria-label="Voitures proposées">
+            {voitures.map((v) => <button key={`${v.marque} ${v.modele}`} type="button" className="puce-choix" onClick={() => { setMarque(v.marque); setModele(v.modele); }}>{v.modele.toLowerCase().startsWith(v.marque.toLowerCase()) ? v.modele : `${v.marque} ${v.modele}`}</button>)}
+          </div>
+        )}
         {marque.trim() && (
           <>
             <label className="champ-etiquete">Modèle
@@ -83,6 +92,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
               <div className="puces-choix">
                 {ENERGIES.map(([code, nom]) => <button key={code} type="button" className="puce-choix" aria-pressed={energie === code} onClick={() => setEnergie(energie === code ? '' : code)}>{nom}</button>)}
               </div>
+              {energie === 'EL' && <span className="petit second">Électrique : pas de vidange à suivre.</span>}
             </div>
             <label className="champ-etiquete">Date de 1re mise en circulation
               <input className="champ" type="date" lang="fr" max={jour} value={date} onChange={(e) => setDate(e.target.value)} />

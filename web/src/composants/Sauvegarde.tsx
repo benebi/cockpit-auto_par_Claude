@@ -54,7 +54,10 @@ export function EtatProtectionDonnees() {
   );
 }
 
-type Restauration = { nbEntrees: number; nbFichiers: number; creeLe: string };
+const CLE_DERNIERE = 'derniere-sauvegarde';
+const lireDerniere = () => { try { return localStorage.getItem(CLE_DERNIERE); } catch { return null; } };
+
+type ResultatRestauration = { nbEntrees: number; nbFichiers: number; creeLe: string };
 
 /** Champ mot de passe avec bouton « afficher » (taper sans voir est pénible sur un téléphone). */
 function ChampMotDePasse({ libelle, valeur, changer, nouveau, autoFocus, id }: { libelle: string; valeur: string; changer: (v: string) => void; nouveau?: boolean; autoFocus?: boolean; id: string }) {
@@ -62,7 +65,7 @@ function ChampMotDePasse({ libelle, valeur, changer, nouveau, autoFocus, id }: {
   return (
     <label className="champ-etiquete champ-mdp" htmlFor={id}>{libelle}
       <span className="champ-mdp-ligne">
-        <input id={id} className="champ" type={visible ? 'text' : 'password'} autoComplete={nouveau ? 'new-password' : 'current-password'} autoCapitalize="off" autoCorrect="off" spellCheck={false}
+        <input id={id} aria-label={libelle} className="champ" type={visible ? 'text' : 'password'} autoComplete={nouveau ? 'new-password' : 'current-password'} autoCapitalize="off" autoCorrect="off" spellCheck={false}
           autoFocus={autoFocus} value={valeur} onChange={(e) => changer(e.target.value)} />
         <button type="button" className="bouton discret" onClick={() => setVisible(!visible)} aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} aria-pressed={visible}>
           {visible ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -73,7 +76,7 @@ function ChampMotDePasse({ libelle, valeur, changer, nouveau, autoFocus, id }: {
 }
 
 /** Feuille qui demande le mot de passe d'une sauvegarde protégée, puis la restaure. */
-function FeuilleOuvrir({ octets, fermer, reussi }: { octets: Uint8Array; fermer: () => void; reussi: (r: Restauration) => void }) {
+function FeuilleOuvrir({ octets, fermer, installer }: { octets: Uint8Array; fermer: () => void; installer: (zip: Blob) => Promise<void> }) {
   const { notifier } = useApp();
   const [mdp, setMdp] = useState('');
   const [erreur, setErreur] = useState<string | null>(null);
@@ -92,7 +95,7 @@ function FeuilleOuvrir({ octets, fermer, reussi }: { octets: Uint8Array; fermer:
       return;
     }
     try {
-      reussi(await api.restaurer(new Blob([zip as BlobPart], { type: 'application/zip' })));
+      await installer(new Blob([zip as BlobPart], { type: 'application/zip' }));
     } catch (err) {
       notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as Error).message });
     }
@@ -113,39 +116,102 @@ function FeuilleOuvrir({ octets, fermer, reussi }: { octets: Uint8Array; fermer:
   );
 }
 
-/** Bouton de restauration d'une sauvegarde complète (espace vide uniquement), protégée ou non. */
-export function BoutonRestaurer() {
+const EVENEMENT_RESTAURER = 'cockpit:restaurer';
+/** Un fichier de sauvegarde se reconnaît à son nom : « .zip » ou, protégé par mot de passe, « .cockpit ». */
+export const estFichierSauvegarde = (f: { name: string }) => /\.zip$/i.test(f.name) || f.name.toLowerCase().endsWith(EXTENSION_CHIFFREE);
+/** Demande la restauration d'un fichier, d'où qu'il vienne (bouton, « Charger un document », partage depuis une autre appli). */
+export const demanderRestauration = (f: File) => { window.dispatchEvent(new CustomEvent(EVENEMENT_RESTAURER, { detail: f })); };
+
+/**
+ * La restauration, présente une seule fois dans l'application. Sur un téléphone où il n'y a aucune voiture à soi
+ * (appli neuve, démo, voiture créée puis annulée), la sauvegarde s'installe sans question. S'il y a déjà une voiture,
+ * rien n'est remplacé sans un accord explicite, et seulement après vérification complète de la sauvegarde.
+ */
+export function Restauration() {
   const { rafraichir, notifier } = useApp();
-  const entree = useRef<HTMLInputElement>(null);
   const [protegee, setProtegee] = useState<Uint8Array | null>(null);
-  const reussi = (r: Restauration) => {
-    notifier({ type: 'ok', titre: 'Sauvegarde restaurée', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées du journal et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });
+  const [remplacer, setRemplacer] = useState<{ zip: Blob; voitures: string[] } | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const reussi = async (r: ResultatRestauration) => {
+    // Le fichier qui vient de servir est une sauvegarde valable, rangée hors de ce téléphone : sa date vaut ici aussi.
+    try {
+      const connue = lireDerniere();
+      if (!connue || connue.slice(0, 10) < r.creeLe.slice(0, 10)) localStorage.setItem(CLE_DERNIERE, new Date(`${r.creeLe.slice(0, 10)}T12:00:00`).toISOString());
+    } catch { /* stockage indisponible */ }
+    let voitures = 0;
+    try { voitures = (await api.vehicules()).vehicules.length; } catch { /* le message se passe du compte */ }
+    notifier({ type: 'ok', titre: 'Tout est revenu', texte: `${voitures > 1 ? `Vos ${voitures} voitures, leurs` : 'Votre voiture, ses'} échéances et ${voitures > 1 ? 'leurs' : 'ses'} documents sont là, tels qu’à la sauvegarde du ${dateFr(r.creeLe)}. Chaque fichier a été vérifié.` });
     rafraichir();
+    if (LOCAL) window.location.hash = '/cockpit';
   };
+  const refuser = (err: unknown) => notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as Error).message });
+  const installer = async (zip: Blob) => {
+    try {
+      await reussi(await api.restaurer(zip));
+    } catch (err) {
+      // « Espace vide » : le moteur refuse d'écrire par-dessus quoi que ce soit (voir Application.restaurer).
+      if (!LOCAL || !/espace vide/.test((err as Error).message)) throw err;
+      const { vehicules } = await api.vehicules();
+      const siennes = vehicules.filter((v) => !v.demo);
+      if (siennes.length) {
+        setRemplacer({ zip, voitures: siennes.map((v) => [v.marque, v.modele, v.plaque].filter(Boolean).join(' ') || 'Voiture sans nom') });
+        return;
+      }
+      await reussi(await api.remplacerParSauvegarde(zip));
+    }
+  };
+  useEffect(() => {
+    const surDemande = (e: Event) => {
+      const f = (e as CustomEvent<File>).detail;
+      void (async () => {
+        // Taille contrôlée avant toute lecture du fichier en mémoire.
+        if (f.size > 1024 * 1024 * 1024) throw new Error('Sauvegarde trop volumineuse (1 Go maximum).');
+        const debut = new Uint8Array(await f.slice(0, 32).arrayBuffer());
+        if (estChiffree(debut)) setProtegee(new Uint8Array(await f.arrayBuffer()));
+        else await installer(f);
+      })().catch(refuser);
+    };
+    window.addEventListener(EVENEMENT_RESTAURER, surDemande);
+    return () => window.removeEventListener(EVENEMENT_RESTAURER, surDemande);
+  });
   return (
     <>
-      <input ref={entree} type="file" hidden accept={`.zip,${EXTENSION_CHIFFREE},application/zip,application/x-zip-compressed,application/octet-stream`} onChange={async (e) => {
+      {protegee && <FeuilleOuvrir octets={protegee} fermer={() => setProtegee(null)} installer={installer} />}
+      {remplacer && (
+        <Feuille titre="Remplacer ce qui est sur ce téléphone ?" fermer={() => { if (!enCours) setRemplacer(null); }}>
+          <div className="feuille-formulaire">
+            <p className="second feuille-aide">
+              {APPAREIL.charAt(0).toUpperCase() + APPAREIL.slice(1)} contient déjà {remplacer.voitures.length > 1 ? `${remplacer.voitures.length} voitures` : 'une voiture'} : <strong>{remplacer.voitures.join(', ')}</strong>. Une sauvegarde ne se mélange pas avec ce qui existe : elle le remplace.
+            </p>
+            <div className="encart-attention"><TriangleAlert size={18} aria-hidden="true" />
+              <span><strong>Ce qui est sur {APPAREIL} sera effacé</strong>, puis remplacé par le contenu de la sauvegarde. La sauvegarde est vérifiée entièrement avant : si elle est abîmée, rien n’est effacé.</span>
+            </div>
+            <button type="button" className="bouton danger-plein feuille-bouton" disabled={enCours} onClick={() => {
+              setEnCours(true);
+              void api.remplacerParSauvegarde(remplacer.zip).then(reussi, (err) => notifier({ type: 'danger', titre: 'Restauration refusée', texte: `${(err as Error).message} Rien n’a été effacé.` }))
+                .finally(() => { setEnCours(false); setRemplacer(null); });
+            }}>
+              {enCours ? <><Loader2 size={18} className="tourne" /> Remplacement…</> : <><ArchiveRestore size={18} /> Remplacer par la sauvegarde</>}
+            </button>
+            <button type="button" className="bouton feuille-bouton" disabled={enCours} onClick={() => setRemplacer(null)}>Garder ce qui est là</button>
+          </div>
+        </Feuille>
+      )}
+    </>
+  );
+}
+
+/** Bouton de restauration d'une sauvegarde complète, protégée ou non. */
+export function BoutonRestaurer({ libelle = 'Restaurer une sauvegarde' }: { libelle?: string }) {
+  const entree = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input ref={entree} type="file" hidden accept={`.zip,${EXTENSION_CHIFFREE},application/zip,application/x-zip-compressed,application/octet-stream`} onChange={(e) => {
         const f = e.target.files?.[0];
         e.target.value = '';
-        if (!f) return;
-        // Taille contrôlée avant toute lecture du fichier en mémoire.
-        if (f.size > 1024 * 1024 * 1024) {
-          notifier({ type: 'danger', titre: 'Restauration refusée', texte: 'Sauvegarde trop volumineuse (1 Go maximum).' });
-          return;
-        }
-        try {
-          const debut = new Uint8Array(await f.slice(0, 32).arrayBuffer());
-          if (estChiffree(debut)) {
-            setProtegee(new Uint8Array(await f.arrayBuffer()));
-            return;
-          }
-          reussi(await api.restaurer(f));
-        } catch (err) {
-          notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as Error).message });
-        }
+        if (f) demanderRestauration(f);
       }} />
-      <button className="bouton discret" onClick={() => entree.current?.click()}><ArchiveRestore size={15} /> Restaurer une sauvegarde</button>
-      {protegee && <FeuilleOuvrir octets={protegee} fermer={() => setProtegee(null)} reussi={reussi} />}
+      <button className="bouton discret" onClick={() => entree.current?.click()}><ArchiveRestore size={15} /> {libelle}</button>
     </>
   );
 }
@@ -204,8 +270,6 @@ function FeuilleProteger({ fermer, fait }: { fermer: () => void; fait: () => voi
   );
 }
 
-const CLE_DERNIERE = 'derniere-sauvegarde';
-const lireDerniere = () => { try { return localStorage.getItem(CLE_DERNIERE); } catch { return null; } };
 
 function etatSauvegarde(iso: string | null): { texte: string; alerte: boolean } {
   if (!iso) return LOCAL
@@ -218,7 +282,10 @@ function etatSauvegarde(iso: string | null): { texte: string; alerte: boolean } 
 
 /** Sauvegarde complète en un geste, avec la date de la dernière (mémorisée sur cet appareil). */
 export function CarteSauvegarde() {
+  const { version } = useApp();
   const [derniere, setDerniere] = useState(lireDerniere);
+  // Une restauration note la date de la sauvegarde qui vient de servir.
+  useEffect(() => setDerniere(lireDerniere()), [version]);
   const [proteger, setProteger] = useState(false);
   const etat = etatSauvegarde(derniere);
   const noter = () => {
@@ -263,7 +330,7 @@ export function QuestionsSauvegarde() {
       <h3>Je change de téléphone</h3>
       <ol>
         <li>Sur l’ancien téléphone, touchez « Enregistrer une sauvegarde » et envoyez-vous le fichier (e-mail, drive, Fichiers).</li>
-        <li>Sur le nouveau, ouvrez l’application : sur l’écran d’accueil, touchez « Restaurer une sauvegarde » et choisissez ce fichier.</li>
+        <li>Sur le nouveau, ouvrez l’application : sur l’écran d’accueil, touchez « Nouveau téléphone ? Restaurer ma sauvegarde » et choisissez ce fichier.</li>
         <li>Tout revient : voitures, documents, rappels. Chaque fichier est vérifié avant d’être repris.</li>
       </ol>
       <h3>Mon téléphone est perdu ou cassé</h3>

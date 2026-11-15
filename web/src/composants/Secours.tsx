@@ -44,7 +44,7 @@ export function EcranSecours({ raison }: { raison: string | null }) {
     setEnCours('restaurer');
     try {
       const r = await api.remplacerParSauvegarde(f);
-      notifier({ type: 'ok', titre: 'Sauvegarde restaurée', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });
+      notifier({ type: 'ok', titre: 'Tout est revenu', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });
       recharger();
     } catch (err) {
       notifier({ type: 'danger', titre: 'Restauration refusée', texte: `${(err as Error).message} Rien n'a été effacé.` });
