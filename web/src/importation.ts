@@ -100,9 +100,10 @@ export const nomFichier = (f: File) => chemins.get(f) || (f as File & { webkitRe
 
 /**
  * Import séquentiel (un document après l'autre : l'OCR local est coûteux). `arreter` est consulté entre deux documents :
- * le document en cours se termine, les suivants restent « non importés ».
+ * le document en cours se termine, les suivants restent « non importés ». `avantLecture` reçoit la photo préparée
+ * et rend faux pour ne pas la lire (photo floue que l'utilisateur préfère reprendre).
  */
-export async function importerFichiers(fichiers: File[], vehiculeId: string | undefined, suivi: (s: SuiviImport) => void, arreter: () => boolean = () => false): Promise<ResultatImport[]> {
+export async function importerFichiers(fichiers: File[], vehiculeId: string | undefined, suivi: (s: SuiviImport) => void, arreter: () => boolean = () => false, avantLecture?: (prete: File) => Promise<boolean>): Promise<ResultatImport[]> {
   const resultats: ResultatImport[] = [];
   for (const [id, choisi] of fichiers.entries()) {
     const nom = nomFichier(choisi);
@@ -113,7 +114,10 @@ export async function importerFichiers(fichiers: File[], vehiculeId: string | un
     try {
       let r: ResultatImport;
       try {
-        r = await api.importer(await preparerPhoto(f), vehiculeId);
+        const prete = await preparerPhoto(f);
+        // Photo tout juste prise et mesurée floue : on demande avant de lire, pour la reprendre tant que le papier est sous la main.
+        if (avantLecture && !(await avantLecture(prete))) { suivi({ id, nom, etape: 'ignore' }); continue; }
+        r = await api.importer(prete, vehiculeId);
       } catch (e) {
         if (e instanceof ErreurApi && e.code === 'pdf_sans_texte') {
           suivi({ id, nom, etape: 'ocr' });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { qualiteDeLaPhoto } from './photo';
 import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
 import { EcranSecours } from './composants/Secours';
@@ -516,7 +517,9 @@ export function App() {
   useDialogue(navigation, menuOuvert, () => setMenuOuvert(false));
   useAccessibiliteApp(menuOuvert, setMenuOuvert);
 
-  const lancerImport = useCallback(async (tous: File[]) => {
+  // Photo prise à l'instant et mesurée floue : la question est posée avant la lecture.
+  const [photoFloue, setPhotoFloue] = useState<{ repondre: (lire: boolean) => void } | null>(null);
+  const lancerImport = useCallback(async (tous: File[], depuisAppareil = false) => {
     if (!tous.length) return;
     // La carte grise d'abord quand son nom la trahit : le véhicule est proposé avant que les factures n'arrivent.
     const carteGrise = (f: File) => (/carte|grise|certificat|immatriculation|\bcg\b/i.test(f.name) ? 0 : 1);
@@ -531,8 +534,10 @@ export function App() {
     const resultats = await importerFichiers(lisibles, vehiculeId, (s) => {
       etats.set(s.id, s);
       setSuivis([...etats.values()]);
-    }, () => arretDemande.current);
+    }, () => arretDemande.current, depuisAppareil ? (prete) => (qualiteDeLaPhoto(prete) === 'floue' ? new Promise<boolean>((repondre) => setPhotoFloue({ repondre })) : Promise.resolve(true)) : undefined);
     setImportEnCours(false);
+    // Photo floue reprise : rien n'a été lu, l'écran de suivi n'a rien à montrer.
+    if (depuisAppareil && !resultats.length && [...etats.values()].every((e) => e.etape === 'ignore')) setSuivis(null);
     const nouveau = resultats.find((r) => r.vehiculeId && r.vehiculeId !== vehiculeId && !r.doublon);
     if (nouveau?.vehiculeId) setVehiculeId(nouveau.vehiculeId);
     rafraichir();
@@ -594,7 +599,7 @@ export function App() {
       <input ref={entree} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,image/*" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreeGalerie} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/jpeg,image/png,image/webp" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreeDocuments} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="application/pdf,.pdf,text/plain,.txt,text/csv,.csv" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])], true); e.target.value = ''; }} />
       <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {secours ? <EcranSecours raison={secours.raison} /> : vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
@@ -677,6 +682,15 @@ export function App() {
             {['vidange faite hier', 'bruit à l’avant en freinant', '91 200 km', 'plein 42 L 76,50 € à 88 500 km'].filter((x) => x !== texteNoter).map((x) => (
               <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
             ))}
+          </div>
+        </Feuille>
+      )}
+      {photoFloue && (
+        <Feuille titre="Photo floue" fermer={() => { photoFloue.repondre(true); setPhotoFloue(null); }}>
+          <p className="second feuille-aide">Reprenez-la en tenant le téléphone immobile, bien à plat au-dessus de la feuille, avec de la lumière. Une photo nette se lit toute seule.</p>
+          <div className="feuille-formulaire">
+            <button className="bouton primaire feuille-bouton" autoFocus onClick={() => { photoFloue.repondre(false); setPhotoFloue(null); photographier(); }}><Camera size={18} /> Reprendre la photo</button>
+            <button className="bouton feuille-bouton" onClick={() => { photoFloue.repondre(true); setPhotoFloue(null); }}>Lire quand même</button>
           </div>
         </Feuille>
       )}
