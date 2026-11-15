@@ -83,12 +83,12 @@ test.describe('application installée : notifications du téléphone', () => {
     await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
     const avant = (await telephone(page)).enAttente;
     await page.locator('.essentiel-ligne', { hasText: 'Vidange' }).click();
-    // La feuille a changé de forme d'une version de l'interface à l'autre : « C'est fait », ou « Aujourd'hui » puis « Enregistrer ».
+    // La feuille a changé de forme d'une version de l'interface à l'autre : « C'est fait », ou le raccourci « Aujourd'hui ».
     const feuille = page.getByRole('dialog', { name: 'Vidange' });
     await expect(feuille).toBeVisible();
     const aujourdhui = feuille.getByRole('button', { name: 'Aujourd’hui' });
-    if (await aujourdhui.count()) await aujourdhui.click();
-    await feuille.getByRole('button', { name: /^(C’est fait|Enregistrer)$/ }).click();
+    if (await aujourdhui.count()) await aujourdhui.click(); // un toucher suffit : la feuille enregistre et se ferme
+    else await feuille.getByRole('button', { name: 'C’est fait' }).click();
     await expect(feuille).toHaveCount(0);
     // La vidange vient d'être faite : ses alertes partent à l'an prochain.
     await expect.poll(async () => (await telephone(page)).enAttente.filter((n) => /^Vidange/.test(n.title)).map((n) => new Date(n.schedule.at).getTime()).sort()[0] ?? 0).toBeGreaterThan(Date.now() + 300 * 86_400_000);
