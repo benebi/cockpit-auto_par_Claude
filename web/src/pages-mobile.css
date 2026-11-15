@@ -228,3 +228,14 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 /* Fin de scan : la phrase à confirmer est le titre, lisible d'un coup d'œil, jamais coupée. */
 .bilan-phrase { font-size: 20px; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; margin: 0; }
 .bilan-type { text-transform: none; }
+
+/* Sauvegarde : l'explication technique de la protection du navigateur reste derrière « Pourquoi ? ». */
+.protection-donnees .pourquoi-action { margin-top: 0; }
+.protection-details { display: grid; gap: 6px; justify-items: start; padding-bottom: 4px; }
+
+/* Menu : le choix du thème se lit (« Clair », « Auto », « Sombre »), pas seulement trois icônes. */
+.bascule-libelle { display: none; }
+@media (max-width: 720px) {
+  .bascule-theme button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .bascule-libelle { display: inline; font-size: 13px; }
+}
