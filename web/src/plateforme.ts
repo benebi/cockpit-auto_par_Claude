@@ -80,3 +80,36 @@ export function suivreClavier() {
   window.addEventListener('orientationchange', () => { hauteurPleine = 0; setTimeout(maj, 300); });
   maj();
 }
+
+/** Vrai quand le moteur de lecture des photos (24 Mo) est déjà enregistré sur le téléphone. */
+export async function moteurLecturePret(): Promise<boolean> {
+  try {
+    const cles = await (await caches.open('cockpit-ocr')).keys();
+    return cles.some((r) => new URL(r.url).pathname === '/ocr/paddle/reconnaissance-latin.onnx');
+  } catch { return false; }
+}
+
+/**
+ * Demande au service worker de télécharger le moteur de lecture en arrière-plan, une fois l'application affichée
+ * et prise en charge : la première ouverture n'attend jamais ces 24 Mo. Avec l'économiseur de données du téléphone,
+ * rien n'est téléchargé d'avance : le moteur arrive à la première photo.
+ */
+export function prechargerMoteurLecture() {
+  if (!('serviceWorker' in navigator)) return;
+  const econome = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  if (econome) return;
+  let demande = false;
+  const demander = () => {
+    const sw = navigator.serviceWorker.controller;
+    if (!sw || demande || !navigator.onLine) return;
+    demande = true;
+    const canal = new MessageChannel();
+    // Coupure pendant le téléchargement : on le redemandera au retour du réseau.
+    canal.port1.onmessage = (m) => { if (!(m.data as { pret?: boolean }).pret) demande = false; };
+    sw.postMessage({ type: 'cockpit-moteur-lecture' }, [canal.port2]);
+  };
+  const lancer = () => setTimeout(demander, 1500);
+  if (document.readyState === 'complete') lancer(); else window.addEventListener('load', lancer);
+  navigator.serviceWorker.addEventListener('controllerchange', lancer);
+  window.addEventListener('online', lancer);
+}

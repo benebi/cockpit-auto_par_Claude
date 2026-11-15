@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte } from './outils.js';
+import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte, photo } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /**
@@ -8,7 +8,15 @@ import type { Page } from '@playwright/test';
  * fichiers HEIC ou sans extension, clavier virtuel, partage des fichiers sur iPhone.
  */
 
-/** Attend que le service worker ait fini son précache et contrôle la page. */
+/** Attend que le moteur de lecture, téléchargé en arrière-plan après l'ouverture, soit entièrement sur le téléphone. */
+async function attendreMoteurLecture(page: Page) {
+  await expect.poll(() => page.evaluate(async () => {
+    const cles = (await (await caches.open('cockpit-ocr')).keys()).map((r) => new URL(r.url).pathname);
+    return cles.includes('/ocr/fra.traineddata.gz') && cles.includes('/ocr/paddle/reconnaissance-latin.onnx');
+  }), { timeout: 60_000 }).toBe(true);
+}
+
+/** Attend que le service worker ait fini son précache (l'interface) et contrôle la page. */
 async function attendreServiceWorker(page: Page) {
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30_000 });
@@ -47,7 +55,9 @@ test.describe('Hors ligne et service worker', () => {
       await page.goto('/#/agenda');
       await expect(page.getByRole('heading', { name: /Agenda/ })).toBeVisible();
     }
-    // Le lecteur OCR et pdf.js sont précachés : le premier import hors ligne ne casse pas sur un fichier absent.
+    // Le lecteur OCR (téléchargé en arrière-plan) et pdf.js sont gardés : un import hors ligne ne casse pas sur un fichier absent.
+    await context.setOffline(false);
+    await attendreMoteurLecture(page);
     const ocr = await page.evaluate(async () => {
       const cles = (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname)))).flat();
       return { coeur: cles.some((c) => /tesseract-core-.*\.wasm\.js$/.test(c)), modele: cles.includes('/ocr/fra.traineddata.gz'), paddle: ['detection.onnx', 'reconnaissance-latin.onnx', 'dictionnaire-latin.txt', 'ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs'].every((f) => cles.includes(`/ocr/paddle/${f}`)), pdf: cles.some((c) => /\/assets\/pdf-.*\.js$/.test(c)) };
@@ -79,11 +89,46 @@ test.describe('Hors ligne et service worker', () => {
       return { noms, entrees };
     });
     expect(statutAbsent).toBe(404);
-    expect(rapport.noms).toHaveLength(1);
-    expect(rapport.noms[0]).toMatch(/^cockpit-local-[0-9a-f]{12}$/);
+    // Deux caches au plus : l'interface de cette version, et le moteur de lecture (commun à toutes les versions).
+    const interfaces = rapport.noms.filter((n) => n !== 'cockpit-ocr');
+    expect(interfaces).toHaveLength(1);
+    expect(interfaces[0]).toMatch(/^cockpit-local-[0-9a-f]{12}$/);
+    expect(rapport.entrees.filter((e) => (e.cache === 'cockpit-ocr') !== e.chemin.startsWith('/ocr/'))).toEqual([]);
     expect(rapport.entrees.filter((e) => e.chemin.startsWith('/api/') || e.chemin.startsWith('/partage/'))).toEqual([]);
     expect(rapport.entrees.find((e) => e.chemin === '/assets/ancien-inexistant.js')).toBeUndefined();
     expect(rapport.entrees.filter((e) => e.chemin !== '/' && e.type.includes('text/html'))).toEqual([]);
+  });
+
+  test('réseau très lent : l’application est utilisable et s’ouvre hors ligne sans attendre le moteur de lecture', async ({ page, context, browserName }) => {
+    test.skip(browserName === 'webkit', 'Le WebKit de Playwright ne laisse ni ralentir ni couper le réseau du service worker.');
+    // Le moteur de lecture (24 Mo) n'arrive jamais : chaque fichier reste en suspens, comme sur un réseau à bout de souffle.
+    await context.route('**/ocr/**', () => new Promise(() => undefined));
+    const debut = Date.now();
+    await entrerDemo(page);
+    await attendreServiceWorker(page);
+    expect(Date.now() - debut, 'prise en charge hors ligne sans attendre le moteur').toBeLessThan(20_000);
+    // Saisie à la main pendant que le moteur se télécharge : rien n'est bloqué.
+    await page.getByRole('button', { name: /^Compteur.*mettre à jour$/ }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await context.setOffline(false);
+  });
+
+  test('sans réseau et sans moteur de lecture, une photo est refusée avec une explication claire', async ({ page, context, browserName, erreurs }) => {
+    test.skip(browserName === 'webkit', 'Le WebKit de Playwright ne laisse pas couper le réseau du service worker.');
+    await context.route('**/ocr/**', (r) => r.abort());
+    await entrerDemo(page);
+    await attendreServiceWorker(page);
+    await context.setOffline(true);
+    await deposer(page, [{ nom: 'ct.jpg', type: 'image/jpeg', contenu: readFileSync(photo('controle-technique--net.jpg')) }]);
+    await expect(page.getByText(/outil de lecture n’est pas encore sur ce téléphone/).first()).toBeVisible({ timeout: 60_000 });
+    await context.setOffline(false);
+    // Les fichiers du moteur refusés par le réseau sont l'objet du test, pas un défaut.
+    await page.waitForTimeout(500);
+    erreurs.length = 0;
   });
 
   test('une adresse /api/ ouverte sans le service worker reçoit une page 404, jamais l’application', async ({ request }) => {

@@ -6,6 +6,7 @@ import type { Gris } from '../../../src/extraction/pretraitement.js';
 import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js';
 import { imageDepuisOctets } from '../photo';
 import { chargerPdfjs } from '../pdf';
+import { ErreurUtilisateur } from '../../../src/app/application.js';
 
 /**
  * Lecture des documents dans le navigateur du téléphone : pdf.js pour le texte des PDF ; pour les photos,
@@ -48,7 +49,8 @@ let modeActuel: ModeLecture | null = null;
 let paddle: Promise<LecteurDePage | null> | null = null;
 let liberationPaddle: (() => void) | null = null;
 function moteurDePage(): Promise<LecteurDePage | null> {
-  paddle ??= (async () => {
+  if (paddle) return paddle;
+  const charge: Promise<LecteurDePage | null> = (async () => {
     const ort = await import('onnxruntime-web/wasm');
     ort.env.wasm.wasmPaths = '/ocr/paddle/';
     ort.env.wasm.numThreads = 1;
@@ -77,7 +79,10 @@ function moteurDePage(): Promise<LecteurDePage | null> {
       },
     };
     return ((g) => lirePagePaddle(g, moteur, dictionnaire)) as LecteurDePage;
-  })().catch(() => null);
+  // Échec (réseau coupé pendant le premier téléchargement, appareil incapable) : tesseract lit cette photo,
+  // et la suivante réessaiera le moteur principal.
+  })().catch(() => { if (paddle === charge) paddle = null; return null; });
+  paddle = charge;
   return paddle;
 }
 
@@ -128,7 +133,11 @@ export const lecteurNavigateur: Lecteur = {
       const photo = await imageDepuisOctets(image);
       const lirePage = photo ? await moteurDePage() : null;
       // Tesseract n'est démarré que s'il sert : format d'image que la page ne sait pas décoder, ou relais du moteur principal.
-      let w: Travailleur | null = lirePage ? null : await ocrPret();
+      let w: Travailleur | null = lirePage ? null : await ocrPret().catch((e: unknown) => {
+        // Aucun des deux moteurs n'a pu se charger et il n'y a pas de réseau : on le dit en clair.
+        if (!navigator.onLine) throw new ErreurUtilisateur('L’outil de lecture n’est pas encore sur ce téléphone et il n’y a pas de réseau. Reconnectez-vous une fois, puis reprenez la photo.');
+        throw e;
+      });
       const reconnaitre = async (g: Gris, mode: ModeLecture) => {
         w ??= await ocrPret();
         if (modeActuel !== mode) { await w.setParameters(reglagesLecture(mode) as never); modeActuel = mode; }

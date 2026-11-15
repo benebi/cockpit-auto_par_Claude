@@ -8,6 +8,7 @@ import { ChoixTypeDocument } from './composants/ChoixTypeDocument';
 import { useDialogue } from './composants/communs';
 import { useAccessibiliteApp } from './composants/accessibilite';
 import { useApp } from './contexte';
+import { moteurLecturePret } from './plateforme';
 import { formatDe, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
 import { BilanImport } from './composants/BilanImport';
@@ -295,6 +296,7 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter, nomDe 
             </li>
           ))}
         </ul>
+        {LOCAL && suivis.some((x) => x.etape === 'ocr') && <AttenteMoteurLecture />}
       </div>
     </div>
   );
@@ -420,6 +422,33 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
       </div>
       <p className="accueil-confiance"><span aria-hidden="true">🔒</span> Tout reste sur {APPAREIL}. Rien n’est envoyé.</p>
     </main>
+  );
+}
+
+/**
+ * Première photo sur un réseau lent : le moteur de lecture (24 Mo) n'est pas encore sur le téléphone. On le dit,
+ * pour que l'attente ne ressemble pas à une panne ; sans réseau, on dit quoi faire.
+ */
+function AttenteMoteurLecture() {
+  const [etat, setEtat] = useState<'pret' | 'telecharge' | 'sans-reseau'>('pret');
+  useEffect(() => {
+    let vivant = true;
+    const verifier = async () => {
+      const pret = await moteurLecturePret();
+      if (vivant) setEtat(pret ? 'pret' : navigator.onLine ? 'telecharge' : 'sans-reseau');
+    };
+    // Laisse le temps d'une lecture ordinaire : le message ne paraît que si l'attente se prolonge.
+    const t = setTimeout(() => void verifier(), 3000);
+    const i = setInterval(() => void verifier(), 5000);
+    return () => { vivant = false; clearTimeout(t); clearInterval(i); };
+  }, []);
+  if (etat === 'pret') return null;
+  return (
+    <p className="petit second attente-moteur" role="status">
+      {etat === 'telecharge'
+        ? 'Première lecture : l’outil de lecture se télécharge sur ce téléphone (24 Mo, une seule fois). Ensuite, tout se lit sans réseau.'
+        : 'Pas de réseau, et l’outil de lecture n’est pas encore sur ce téléphone. Reconnectez-vous une fois, puis reprenez la photo.'}
+    </p>
   );
 }
 

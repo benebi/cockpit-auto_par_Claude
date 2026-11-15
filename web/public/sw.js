@@ -10,7 +10,12 @@ const LOCAL = new URL(self.location.href).searchParams.get('local') === '1';
 // le navigateur installe alors la nouvelle version et son précache, sans toucher à celle qui tourne.
 const VERSION = 'dev';
 const PRECACHE_LOCAL = [];
+// Empreinte de chaque fichier du moteur de lecture (/ocr/, 24 Mo) : tant qu'elle ne change pas, une nouvelle version
+// de l'application ne le retélécharge pas.
+const EMPREINTES_OCR = {};
 const CACHE = LOCAL ? `cockpit-local-${VERSION}` : 'cockpit-interface-v1';
+// Le moteur de lecture a son propre cache, commun à toutes les versions de l'interface.
+const CACHE_OCR = 'cockpit-ocr';
 const PRECACHE = ['/hors-ligne.html', '/icone.svg', '/icone-192.png', '/manifest.webmanifest'];
 
 /** Une réponse HTML n'est jamais gardée à la place d'un script, d'un style ou d'un module wasm (repli SPA, 404). */
@@ -30,7 +35,10 @@ async function coeurOcr() {
   return '/ocr/tesseract-core-lstm.wasm.js';
 }
 
-/** Précache de la version téléphone : toute l'interface (obligatoire), puis le moteur OCR (au mieux). */
+/**
+ * Précache de la version téléphone : l'interface seulement (2 Mo environ). L'application est ainsi utilisable hors ligne
+ * au bout de quelques secondes, même sur un réseau lent ; le moteur de lecture suit en arrière-plan (prechargerOcr).
+ */
 async function precacherLocal() {
   const cache = await caches.open(CACHE);
   const anciens = (await caches.keys()).filter((k) => k.startsWith('cockpit-local-') && k !== CACHE);
@@ -46,10 +54,61 @@ async function precacherLocal() {
     if (!gardable(chemin, rep)) throw new Error(`Précache refusé pour ${chemin} (${rep.status} ${rep.headers.get('content-type')})`);
     await cache.put(chemin, rep);
   };
-  const [ocr, interface_] = [PRECACHE_LOCAL.filter((f) => f.startsWith('/ocr/')), PRECACHE_LOCAL.filter((f) => !f.startsWith('/ocr/'))];
-  await Promise.all(interface_.map(mettre));
+  await Promise.all(PRECACHE_LOCAL.filter((f) => !f.startsWith('/ocr/')).map(mettre));
+}
+
+/** Clé de cache d'un fichier du moteur de lecture : son chemin et son empreinte. */
+const cleOcr = (chemin) => `${chemin}?e=${EMPREINTES_OCR[chemin] || VERSION}`;
+const telechargementsOcr = new Map();
+/** Télécharge un fichier du moteur dans son cache ; une seule fois, même demandé par la page et par le préchargement. */
+function chargerOcr(chemin) {
+  let p = telechargementsOcr.get(chemin);
+  if (!p) {
+    p = (async () => {
+      const rep = await fetch(new Request(chemin, { cache: 'no-cache' }));
+      if (!gardable(chemin, rep)) throw new Error(`Moteur de lecture refusé pour ${chemin} (${rep.status})`);
+      await (await caches.open(CACHE_OCR)).put(cleOcr(chemin), rep);
+    })().finally(() => telechargementsOcr.delete(chemin));
+    telechargementsOcr.set(chemin, p);
+  }
+  return p;
+}
+
+/** Fichier du moteur de lecture : le cache, sinon le téléchargement en cours ou à faire, sinon le réseau tel quel. */
+async function repondreOcr(chemin, requete) {
+  const cache = await caches.open(CACHE_OCR);
+  const garde = await cache.match(cleOcr(chemin));
+  if (garde) return garde;
+  try {
+    await chargerOcr(chemin);
+    const r = await cache.match(cleOcr(chemin));
+    if (r) return r;
+  } catch { /* stockage plein ou réponse refusée : le réseau répond directement */ }
+  return fetch(requete);
+}
+
+/** Fichiers du moteur que ce téléphone utilisera, le moteur principal d'abord. */
+async function fichiersOcr() {
   const coeur = await coeurOcr();
-  await Promise.all(ocr.filter((f) => !/tesseract-core-/.test(f) || f === coeur).map((f) => mettre(f).catch(() => undefined)));
+  const utiles = PRECACHE_LOCAL.filter((f) => f.startsWith('/ocr/') && (!/tesseract-core-/.test(f) || f === coeur));
+  return [...utiles.filter((f) => f.startsWith('/ocr/paddle/')), ...utiles.filter((f) => !f.startsWith('/ocr/paddle/'))];
+}
+
+/**
+ * Télécharge le moteur de lecture en arrière-plan, un fichier après l'autre (le réseau reste disponible pour
+ * l'application), et retire les fichiers d'une version précédente du moteur. S'arrête à la première coupure :
+ * la page le redemande à sa prochaine ouverture, et ce qui est déjà téléchargé est gardé.
+ */
+async function prechargerOcr() {
+  const cache = await caches.open(CACHE_OCR);
+  const fichiers = await fichiersOcr();
+  for (const f of fichiers) {
+    if (await cache.match(cleOcr(f))) continue;
+    try { await chargerOcr(f); } catch { return false; }
+  }
+  const voulus = new Set(fichiers.map((f) => new URL(cleOcr(f), self.location.origin).href));
+  for (const r of await cache.keys()) if (!voulus.has(r.url)) await cache.delete(r);
+  return true;
 }
 
 self.addEventListener('install', (e) => {
@@ -62,12 +121,16 @@ self.addEventListener('install', (e) => {
 // pour ne jamais basculer une page en cours sous un autre jeu de fichiers.
 self.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'cockpit-activer') self.skipWaiting();
+  // La page, une fois affichée, demande le moteur de lecture ; elle reçoit « prêt » ou non en réponse.
+  if (LOCAL && e.data && e.data.type === 'cockpit-moteur-lecture') {
+    e.waitUntil(prechargerOcr().then((pret) => { if (e.ports[0]) e.ports[0].postMessage({ pret }); }));
+  }
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((cles) => Promise.all(cles.filter((k) => k.startsWith('cockpit-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((cles) => Promise.all(cles.filter((k) => k.startsWith('cockpit-') && k !== CACHE && k !== CACHE_OCR).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -101,7 +164,11 @@ self.addEventListener('fetch', (e) => {
   }
 
   // Fichiers versionnés par leur empreinte : cache d'abord, ils ne changent jamais.
-  if (url.pathname.startsWith('/assets/') || (LOCAL && url.pathname.startsWith('/ocr/'))) {
+  if (LOCAL && url.pathname.startsWith('/ocr/')) {
+    e.respondWith(repondreOcr(url.pathname, e.request));
+    return;
+  }
+  if (url.pathname.startsWith('/assets/')) {
     e.respondWith(
       caches.match(e.request).then((r) => r ?? fetch(e.request).then((rep) => {
         if (gardable(e.request, rep)) { const copie = rep.clone(); caches.open(CACHE).then((c) => c.put(e.request, copie)); }

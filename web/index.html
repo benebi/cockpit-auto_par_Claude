@@ -12,7 +12,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
-    <div id="racine"></div>
+    <!-- Affiché dès que la page et son style sont arrivés, avant le script (réseau lent) ; remplacé par l'application. -->
+    <div id="racine"><div class="vide" role="status">Chargement…</div></div>
+    <noscript><p style="font: 16px/1.5 system-ui; margin: 24px">Cockpit automobile a besoin de JavaScript pour fonctionner.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
