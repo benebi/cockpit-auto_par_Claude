@@ -57,7 +57,7 @@ function identifiants(pages: string[], dateDoc: string | null): FaitExtrait[] {
 }
 
 const NOMBRE_KM = String.raw`\d{1,3}(?:[   .]\d{3})+|\d{1,7}`;
-const ETIQUETTE_KM = String.raw`(?:kilom[ée]trage|\bkms?\b|\bcompteur\b)(?:[ \t]+(?:relev[ée]|inscrit|au|du|compteur|v[ée]hicule))*`;
+const ETIQUETTE_KM = String.raw`(?:kilom[ée]trage|\bkms?\b|\bcompteur\b)(?:[ \t]+(?:relev[ée]|inscrit|(?:au|du)[ \t]+comp[a-zé]{2,6}|au|du|compteur|v[ée]hicule))*`;
 /** Lignes qui citent un kilométrage à venir ou une règle, pas le compteur du jour. */
 const KM_A_VENIR = /prochain|pr[ée]voir|garanti|tous les|[ée]ch[ée]ance|\bou\b/i;
 
@@ -73,7 +73,7 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     const km = lireEntier(t.groupes[0]);
     return km === null || km > 2_000_000 || km < 10 ? [] : [fait('odometre.releve', { type: 'nombre', nombre: km, unite: 'km' }, t, confiance, dateDoc)];
   };
-  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:.]?[ \\t]*(${NOMBRE_KM})(?:,0{1,2})?(?![\\d/,'’-]|[ \u00a0\u202f.]\\d{3})[ \\t]*(?:kms?)?`, 'i'))) {
+  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:;.]?[ \\t]*(${NOMBRE_KM})(?:,0{1,2})?(?![\\d/,'’-]|[ \u00a0\u202f.]\\d{3})[ \\t]*(?:kms?)?`, 'i'))) {
     // Le mot qui annonce un kilométrage à venir est dans la même case que lui : « Kilométrage : 91 200 km   Prochaine
     // vidange à 106 200 km » porte les deux, séparés par un grand blanc.
     const { ligne, avant } = contexte(pages, t);
@@ -83,7 +83,7 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     if (f.length) return f;
   }
   // « 91,200 km », « 91'200 km » : un séparateur de milliers inhabituel, ou un point mal lu. Proposé, à confirmer.
-  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:.]?[ \\t]*(\\d{1,3}[,'’]\\d{3})(?![\\d/,'’-])[ \\t]*(?:kms?)?`, 'i'))) {
+  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:;.]?[ \\t]*(\\d{1,3}[,'’]\\d{3})(?![\\d/,'’-])[ \\t]*(?:kms?)?`, 'i'))) {
     if (KM_A_VENIR.test(contexte(pages, t).ligne)) continue;
     const f = releve({ ...t, groupes: [t.groupes[0]!.replace(/[,'’]/, '')] }, CONFIANCE_REPAREE);
     if (f.length) return f;
@@ -151,12 +151,21 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   let b = chercher(pages, champ('B'));
   let dateB = lireDate(b?.groupes[0]);
-  if (!dateB) {
-    // Code « B. » mal lu : la première immatriculation est la plus ancienne date de la carte grise.
-    const plusAncienne = toutesDates(pages).sort((x, y) => x.date.localeCompare(y.date))[0];
-    if (plusAncienne) { b = plusAncienne.t; dateB = plusAncienne.date; }
-  }
   const i = chercher(pages, champ('I'));
+  let confianceB = 0.95;
+  if (!dateB) {
+    // « B » lu « 8 » et collé à sa date sur une photo : « 8.25/10/2021 ».
+    const huit = chercher(pages, new RegExp(`(?:^|[ \\t]{2,}|\\n)8[ \\t]?[.,:][ \\t]?(${DATE_LONGUE})(?![\\d/])`));
+    const dateHuit = lireDate(huit?.groupes[0]), dateI = lireDate(i?.groupes[0]);
+    // Une première immatriculation postérieure à la date du certificat (champ I) est impossible : ce « 8. » est autre chose.
+    if (huit && dateHuit && (!dateI || dateHuit <= dateI)) { b = huit; dateB = dateHuit; confianceB = 0.85; }
+  }
+  if (!dateB) {
+    // Code « B. » illisible : la première immatriculation est la plus ancienne date de la carte grise, sauf si c'est celle
+    // du champ I (date du certificat) : la date du champ B n'a alors pas été lue, et rien n'est affirmé.
+    const plusAncienne = toutesDates(pages).sort((x, y) => x.date.localeCompare(y.date))[0];
+    if (plusAncienne && plusAncienne.date !== lireDate(i?.groupes[0])) { b = plusAncienne.t; dateB = plusAncienne.date; }
+  }
   const dateDoc = lireDate(i?.groupes[0]) ?? dateB;
   // Plaque SIV (AB-123-CD) ou ancienne plaque FNI (3456 RS 29), toujours dans le champ A. Une carte barrée
   // (« Vendu le 12/10/2026 à 14H30 ») porte un autre « A » : la plaque au format actuel l'emporte sur toute autre lecture.
@@ -169,7 +178,7 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   if (e && vin && vinValide(vin)) faits.push(fait('vehicule.vin', { type: 'texte', texte: vin }, e, 0.98, dateDoc));
   // Champs A et E mal lus sur une photo (« Es VF1… », « A, GH-482-KT ») : repérage tolérant en secours.
   for (const f of detecterVehicule(pages, dateDoc)) if (!faits.some((x) => x.predicat === f.predicat)) faits.push(f);
-  if (b && dateB) faits.push(fait('vehicule.date_premiere_immatriculation', { type: 'date', date: dateB }, b, 0.95, dateB));
+  if (b && dateB) faits.push(fait('vehicule.date_premiere_immatriculation', { type: 'date', date: dateB }, b, confianceB, dateB));
   const d1 = chercher(pages, champ('D.1'));
   if (d1?.groupes[0]) faits.push(fait('vehicule.marque', { type: 'texte', texte: sansLibelle(d1.groupes[0]) }, d1, 0.9, dateDoc));
   const d3 = chercher(pages, champ('D.3'));
@@ -231,7 +240,7 @@ function libelleOperation(ligne: string): string {
     .trim();
   for (const [abrege, entier] of ABREVIATIONS) libelle = libelle.replace(abrege, entier);
   // Un pneu facturé par sa seule dimension (« PN MICHELIN PRIMACY 4 205/55 R16 91V ») : c'est un pneu neuf, dit en clair.
-  if (DIMENSION_PNEU.test(libelle) && !/pneu/i.test(libelle)) libelle = `Pneus neufs ${libelle.replace(/^(?:pn|pneum?|env|enveloppe)\b\.?\s*/i, '')}`;
+  if (DIMENSION_PNEU.test(libelle) && !/pneu/i.test(libelle)) libelle = `Pneus neufs ${libelle.replace(/^(?:pn|pneum?|env|enveloppe)\b\.?\s*/i, '').replace(/\s+\d\s*x$/i, '')}`;
   return libelle;
 }
 
@@ -435,7 +444,12 @@ const PERIODIQUE_DIT = /nature\s+du\s+contr[ôo]le\s*:(?![^\n]*(?:hors|non|volon
 
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo6]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
+  let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo6]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'))
+    // PV de contre-visite : sa date est celle de la contre-visite, pas celle du contrôle périodique qu'il rappelle.
+    // Seulement sur un procès-verbal qui se dit de contre-visite : ailleurs, « date de la contre-visite » peut être l'échéance.
+    ?? (/proc[èe]s[- ]verbal\s+de\s+contre[- ]?visite|nature\s+du\s+contr[ôo]le\s*:[^\n]*contre[- ]?visite/i.test(pages.join('\n'))
+      ? chercher(pages, new RegExp(String.raw`date\s+de\s+la\s+contre[- ]?visite\s*[:.]?\s*(${DATE_LONGUE})`, 'i'))
+      : null);
   // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
   d ??= chercher(pages, new RegExp(String.raw`(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(${DATE_LONGUE})`, 'i'));
   let confianceDate = 0.95;
