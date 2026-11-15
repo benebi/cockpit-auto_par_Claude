@@ -172,4 +172,18 @@ describe('factures aux mises en page courantes', () => {
     expect(libelles('operation.realisee')).toEqual(['Forfait freinage AR : disques + plaquettes arrière', 'Balais essuie-glace AV']);
     expect(libelles('recommandation.atelier')).toEqual(['Contrôle gratuit 35 points : plaquettes AV à 40 %, à surveiller']);
   });
+
+  it('usure relevée par le garage : profondeur des pneus et épaisseur des plaquettes deviennent des mesures', () => {
+    const facture = ['GARAGE MARTIN\nFACTURE N° 250418 du 18/04/2026\nImmat. : GH-482-KT Kms : 88 214\nForfait vidange 5W30 89,00\nObservations : pneus arrière à 3 mm, à remplacer prochainement.\nPlaquettes AV : 4 mm restants\nBalais essuie-glace 205/55 32,90\nTOTAL TTC 89,00 EUR\n'];
+    const mesures = extraire('facture', facture).filter((f) => f.predicat === 'pneu.mesure' || f.predicat === 'frein.mesure').map((f) => f.valeur);
+    expect(mesures).toEqual([
+      expect.objectContaining({ type: 'pneu', mesure: 'profondeur', position: 'arriere', valeur: 3 }),
+      expect.objectContaining({ type: 'frein', element: 'plaquettes', essieu: 'avant', valeur: 4 }),
+    ]);
+  });
+
+  it('plaquettes mesurées puis remplacées sur la même facture : la mesure des pièces déposées n’est pas gardée', () => {
+    const facture = ['GARAGE MARTIN\nFACTURE N° 9 du 18/04/2026\nImmat. : GH-482-KT Kms : 88 214\nPlaquettes AV usées : 2 mm\nRemplacement plaquettes de frein avant 129,00\nTOTAL TTC 129,00 EUR\n'];
+    expect(extraire('facture', facture).some((f) => f.predicat === 'frein.mesure')).toBe(false);
+  });
 });

@@ -1,0 +1,75 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { Application } from '../src/serveur/application.js';
+
+/**
+ * Du document lu jusqu'à « L'essentiel » : ce qu'une facture ou un procès-verbal change, ou ne doit pas changer,
+ * aux quatre rappels (vidange, contrôle technique, plaquettes, pneus). Documents fictifs.
+ */
+const dossiers: string[] = [];
+afterAll(() => dossiers.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+async function essentielApres(...documents: string[]) {
+  const dossier = mkdtempSync(join(tmpdir(), 'cockpit-lecture-'));
+  dossiers.push(dossier);
+  const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+  await app.importer('carte-grise.txt', new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', 'carte-grise.txt'))));
+  const id = app.vehicules()[0]!.id;
+  app.cockpit.confirmerVehicule(id);
+  for (const [i, d] of documents.entries()) await app.importer(`document-${i}.txt`, new TextEncoder().encode(d), id);
+  const lignes = app.tableauDeBord(id).essentiel!.lignes;
+  return (cle: string) => {
+    const l = lignes.find((x) => x.cle === cle)!;
+    return { statut: l.statut, quand: l.quand.replace(/[  ]/g, ' '), detail: l.detail.replace(/[  ]/g, ' ') };
+  };
+}
+
+const entete = (n: number, date: string, km: string) => `GARAGE DU LAC\nFACTURE N° ${n} du ${date}\nImmatriculation : GH-482-KT  Kilométrage : ${km} km\n`;
+
+describe('du document lu aux rappels de l’essentiel', () => {
+  it('vidange de boîte et appoint d’huile : le rappel de vidange reste à renseigner', async () => {
+    const e = await essentielApres(`${entete(12, '10/09/2026', '91 200')}Vidange boîte de vitesses automatique 189,00\nAppoint huile moteur 1L 14,00\nTotal TTC : 203,00 €\n`);
+    expect(e('vidange').statut).toBe('inconnu');
+  });
+
+  it('vidange facturée : prochaine échéance calculée ; la facture la plus récente compte, quel que soit l’ordre d’ajout', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Vidange moteur 89,00\nTotal TTC : 89,00 €\n`, `${entete(11, '02/02/2025', '70 100')}Vidange moteur 85,00\nTotal TTC : 85,00 €\n`);
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+  });
+
+  it('devis et avoir : rien n’est fait, aucun rappel ne bouge', async () => {
+    const e = await essentielApres(
+      'SPEEDY\nDEVIS N° D-55871\nEtabli le 03/06/2026\nGH-482-KT - 84 300 km\nForfait vidange 89,00\nRemplacement plaquettes avant 129,00\n4 pneus MICHELIN 205/55 R16 420,00\nTotal TTC 638,00 €\n',
+      "GARAGE DU LAC\nFACTURE D'AVOIR N° AV-12 du 10/09/2026\nImmatriculation : GH-482-KT  Kilométrage : 91 200 km\nVidange moteur -89,00\nTotal TTC : -89,00 €\n",
+    );
+    for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut, cle).toBe('inconnu');
+  });
+
+  it('« plaquettes à 40 %, à surveiller » : la vidange est comptée, pas un changement de plaquettes', async () => {
+    const e = await essentielApres('FEU VERT\nFACTURE N° 2026/118834  du 24/05/2026\nGH-482-KT - 82 455 kms\nForfait vidange 5W30 79,00\nContrôle gratuit 35 points : plaquettes AV à 40 %, à surveiller\nTOTAL TTC   79,00 EUR\n');
+    expect(e('vidange').statut).toBe('ok');
+    expect(e('plaquettes').statut).toBe('inconnu');
+  });
+
+  it('usure relevée par le garage : les plaquettes à 2 mm sont à changer, sans être notées comme changées', async () => {
+    const e = await essentielApres(`${entete(31, '10/09/2026', '91 200')}Vidange moteur 89,00\nPlaquettes AV : 2 mm restants\nPneus arrière à 3 mm, à remplacer prochainement\nTotal TTC : 89,00 €\n`);
+    expect(e('plaquettes').statut).not.toBe('ok');
+    expect(e('plaquettes').detail).toMatch(/2 mm/);
+    expect(e('plaquettes').detail).not.toMatch(/Changées/);
+    expect(e('pneus').detail).toMatch(/3 mm/);
+  });
+
+  it('procès-verbal en deux colonnes : la limite de validité est la bonne', async () => {
+    const e = await essentielApres('PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nCentre : AUTO BILAN LYON  N° PV : 25104567\nDate du contrôle  12/03/2026\nRésultat  A - FAVORABLE\nLimite de validité  11/03/2028\nImmatriculation  GH-482-KT\nKilométrage relevé  80 480 km\n');
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 11 mars 2028' });
+  });
+
+  it('contrôle défavorable puis contre-visite favorable : la contre-visite lève l’échéance proche', async () => {
+    const defavorable = 'NORISKO\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate de visite : 20/10/2026   Nature : VTP\nN° immatriculation : GH-482-KT  Km compteur : 92 310\nRESULTAT : S - DEFAVORABLE POUR DEFAILLANCES MAJEURES\nContre-visite avant le : 20/12/2026\n';
+    expect((await essentielApres(defavorable))('ct')).toMatchObject({ statut: 'bientot', quand: 'Contre-visite avant le 20 déc. 2026' });
+    const e = await essentielApres(defavorable, 'NORISKO AUTO\nPROCES-VERBAL DE CONTRE-VISITE\nContre-visite du 02/11/2026 suite au contrôle du 20/10/2026\nImmatriculation : GH-482-KT   Kilométrage : 92 410 km\nRESULTAT DE LA CONTRE-VISITE : A - FAVORABLE\nProchain contrôle technique à effectuer avant le 20/10/2028\n');
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 20 oct. 2028' });
+  });
+});

@@ -1,5 +1,5 @@
 import type { TypeDocument } from '../core/types.js';
-import { extraireCsvEnergie, extraireLangageNaturel } from './langage.js';
+import { extraireCsvEnergie, extraireLangageNaturel, mesuresConstatees } from './langage.js';
 import { detecterVehicule } from './reperage.js';
 import {
   chercher,
@@ -192,6 +192,9 @@ const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt
 const BIENTOT = '[àa] (?:surveiller|(?:remplacer|pr[ée]voir|changer|contr[ôo]ler)(?: (?:prochainement|rapidement|bient[ôo]t|sous peu)|(?=\\s*[.!]?\\s*(?:\\n|$))))';
 const A_VENIR = new RegExp(`^\\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|observations?|remarques?)\\b|(?:^|[\\s,;:(])${BIENTOT}`, 'i');
 
+const USURE_RELEVEE = /\b(?:pneus?|plaquettes?)\b[^\n]*\d\s*mm\b/i;
+const PRIX_EN_FIN = /\d[.,]\d{2}\s*(?:€|eur)?\s*$/i;
+
 /** Libellé d'une ligne de facture, débarrassé de la référence, des quantités, des prix et des traits de tableau. */
 /** Un nom s'arrête au grand blanc qui le sépare de la colonne voisine (« AUTO BILAN LYON  N° PV : 2510 »). */
 const avantColonne = (s: string) => s.trim().split(/\s{2,}|\t/)[0]!.trim();
@@ -222,6 +225,8 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     if (!MOTS_OPERATIONS.test(ligne) || enTete || PAS_UNE_OPERATION.test(ligne)) continue;
     // « Prochaine vidange à … », « À prévoir : … » : ce qui reste à faire, traité à part comme recommandation.
     if (predicat === 'operation.realisee' && A_VENIR.test(ligne)) continue;
+    // « Plaquettes AV : 4 mm restants » : une usure relevée, sans prix, n'est pas un remplacement.
+    if (predicat === 'operation.realisee' && USURE_RELEVEE.test(ligne) && !PRIX_EN_FIN.test(ligne)) continue;
     const libelle = libelleOperation(ligne);
     if (libelle.length < 4 || vus.has(libelle.toLowerCase())) continue;
     vus.add(libelle.toLowerCase());
@@ -318,6 +323,17 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
       const kmAnnonce = /^prochain/i.test(libelle) ? libelle.match(/(\d{1,3}(?:[\s\u00a0\u202f.]\d{3})+|\d{4,7})\s*km/i)?.[1]?.replace(/\D/g, '') : undefined;
       if (kmAnnonce && compteur?.type === 'nombre' && Number(kmAnnonce) <= compteur.nombre) continue;
       faits.push(fait('recommandation.atelier', { type: 'operation', libelle }, t, 0.75, dateDoc, 'declaration_tiers'));
+    }
+    // Usure relevée par le garage : « pneus arrière à 3 mm », « plaquettes AV : 4 mm restants ». Une ligne facturée
+    // (elle finit par un prix) décrit une pièce vendue, pas une mesure ; une dimension de pneu n'en est pas une non plus.
+    for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
+      const ligne = avantColonne(t.groupes[0] ?? '');
+      if (!USURE_RELEVEE.test(ligne) || PRIX_EN_FIN.test(ligne) || /\d{3}\/\d{2}/.test(ligne)) continue;
+      // Mesurés puis remplacés sur la même facture : l'usure relevée est celle des pièces déposées, plus celle de la voiture.
+      const remplace = (mot: RegExp) => faits.some((f) => f.predicat === 'operation.realisee' && f.valeur.type === 'operation' && mot.test(f.valeur.libelle));
+      for (const m of mesuresConstatees(ligne, { dateEffet: dateDoc, nature: 'declaration_tiers', preuve: preuveDe(t) })) {
+        if (!remplace(m.valeur.type === 'pneu' ? /pneu/i : /plaquette/i)) faits.push(m);
+      }
     }
   } else {
     faits.push(...lignesOperations(pages, 'recommandation.atelier', dateDoc).map((f) => ({ ...f, nature: 'declaration_tiers' as const })));
