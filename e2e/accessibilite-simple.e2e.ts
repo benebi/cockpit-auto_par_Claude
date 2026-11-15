@@ -146,3 +146,85 @@ test('mode simple, texte agrandi à 150 % : le parcours se fait jusqu’au bout,
   await page.addInitScript(() => { const s = document.createElement('style'); s.textContent = 'html{-webkit-text-size-adjust:150%;text-size-adjust:150%}'; document.addEventListener('DOMContentLoaded', () => document.head.append(s)); });
   await parcours(page, controleTexteAgrandi);
 });
+
+/**
+ * Ordre de lecture : un lecteur d'écran suit l'ordre du document. Ce qui se touche doit y venir dans l'ordre où on le voit,
+ * de haut en bas (deux éléments d'une même rangée peuvent s'y suivre dans un sens ou dans l'autre).
+ */
+async function controleOrdre(page: Page, ecran: string) {
+  const inversions = await page.evaluate((racine) => {
+    const base = document.querySelector(racine)!;
+    const vus = [...base.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, h1, h2, h3')]
+      .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).position !== 'fixed' && !e.closest('[aria-hidden="true"], .visuellement-cache, [inert], .toasts, .barre-mobile, .entete, details:not([open]) > :not(summary)'); })
+      .map((e) => ({ r: e.getBoundingClientRect(), nom: `${e.tagName.toLowerCase()} « ${(e.getAttribute('aria-label') || (e as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30)} »` }));
+    const faux: string[] = [];
+    for (let i = 1; i < vus.length; i++) if (vus[i]!.r.bottom <= vus[i - 1]!.r.top + 1) faux.push(`${vus[i]!.nom} est lu après ${vus[i - 1]!.nom}, affiché plus bas`);
+    return faux;
+  }, (await page.getByRole('dialog').count()) > 0 ? '[role="dialog"]' : '#contenu-principal');
+  expect.soft(inversions, `${ecran} : ordre de lecture`).toEqual([]);
+}
+
+/** Les états de l'essentiel que le premier parcours ne montre pas : tout répondu, réglages ouverts, retard après un an, sauvegarde. */
+for (const schema of ['light', 'dark'] as const) {
+  test(`essentiel, thème ${schema === 'light' ? 'clair' : 'sombre'} : réponses données, réglages ouverts, retards, sauvegarde et restauration`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.emulateMedia({ colorScheme: schema, reducedMotion: 'reduce' });
+    const controle = async (ecran: string) => { await controleComplet(page, ecran); await controleOrdre(page, ecran); };
+    const fenetre = page.getByRole('dialog');
+    const ligne = (nom: string) => page.locator('.essentiel-ligne', { hasText: nom });
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    await fenetre.getByRole('textbox', { name: 'Marque' }).fill('megan');
+    await controle('décrire ma voiture, voitures proposées');
+    await fenetre.getByRole('button', { name: 'Renault Mégane', exact: true }).click();
+    await fenetre.getByLabel('Kilométrage au compteur').fill('97000');
+    await fenetre.getByRole('button', { name: 'Créer ma voiture' }).click();
+    // Vidange il y a six mois, réglage du rappel ouvert.
+    const vidange = page.getByRole('dialog', { name: 'Vidange' });
+    await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
+    await vidange.getByRole('button', { name: 'C’est fait' }).click();
+    await expect(page.getByRole('dialog', { name: 'Contrôle technique' })).toBeVisible();
+    await fenetre.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
+    await controle('contrôle technique, date saisie');
+    await fenetre.getByRole('button', { name: 'Enregistrer' }).click();
+    const plaquettes = page.getByRole('dialog', { name: 'Plaquettes de frein' });
+    await plaquettes.getByRole('radio', { name: 'Mesurées' }).click();
+    await plaquettes.getByLabel(/Épaisseur/).fill('2,5');
+    await controle('plaquettes, mesure');
+    await plaquettes.getByRole('button', { name: 'Enregistrer la mesure' }).click();
+    await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'C’est fait' }).click();
+    await expect(fenetre).toHaveCount(0);
+    await controle('cockpit, quatre réponses données');
+    // Ce que lit un lecteur d'écran sur chaque ligne : le sujet, l'échéance, puis le délai ou l'état.
+    await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange En \S+ \d{4} dans 6 mois$/);
+    await expect(ligne('Contrôle technique')).toHaveAccessibleName(/^Contrôle technique .+ dans \d+ jours$/);
+    await expect(ligne('Plaquettes')).toHaveAccessibleName(/^Plaquettes de frein À changer bientôt À prévoir$/);
+    await ligne('Vidange').click();
+    await vidange.locator('.essentiel-rappel summary').click();
+    await controle('vidange, réglage du rappel ouvert');
+    await page.keyboard.press('Escape');
+
+    // Un an plus tard : retards, compteur ancien.
+    await page.clock.install({ time: new Date(Date.now() + 366 * 86_400_000) });
+    await page.reload();
+    await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard/, { timeout: 30_000 });
+    await controle('cockpit, un an plus tard');
+    await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange À faire maintenant dépassé depuis \d+ mois$/);
+    await ligne('Contrôle technique').click();
+    await controle('contrôle technique en retard');
+    await page.keyboard.press('Escape');
+
+    // Sauvegarde : la page, le mot de passe, puis le remplacement demandé sur un téléphone qui a déjà une voiture.
+    await page.goto('/#/journal');
+    await expect(page.getByRole('heading', { name: 'Mettez vos données à l’abri' })).toBeVisible();
+    await page.getByText('Changer de téléphone, téléphone perdu : comment faire').click();
+    await controle('page sauvegarde');
+    await page.getByRole('button', { name: 'Avec un mot de passe' }).click();
+    await controle('sauvegarde, mot de passe');
+    await expect(fenetre.getByRole('textbox').first()).toHaveAccessibleName(/^Mot de passe \(\d+ caractères minimum\)$/);
+    await page.keyboard.press('Escape');
+    await choisirFichier(page, page.getByRole('button', { name: /Restaurer une sauvegarde/ }), texte('securite/demo.zip'));
+    await expect(page.getByRole('dialog', { name: 'Remplacer ce qui est sur ce téléphone ?' })).toBeVisible();
+    await controle('restauration, remplacement demandé');
+  });
+}
