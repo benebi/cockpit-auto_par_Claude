@@ -164,6 +164,9 @@ export class Cockpit {
     const etat = this.etat();
     const lot = etat.lots.get(lotId);
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
+    // Seulement pour un document encore en attente, rapproché d'une voiture connue à un caractère près :
+    // un second appui, ou un document déjà rangé, ne crée jamais de véhicule en trop.
+    if (lot.etat !== 'en_attente' || !lot.contradictions.some((c) => /diffère d'un caractère/u.test(c))) throw new Error("Ce document n'attend plus ce choix : il a déjà été rangé ou retiré.");
     const doc = etat.documents.get(lot.documentId);
     if (!doc || doc.efface) throw new Error(`Document inconnu : ${lot.documentId}`);
     let faits = extraire(doc.type, doc.pages, this.aujourdhui());

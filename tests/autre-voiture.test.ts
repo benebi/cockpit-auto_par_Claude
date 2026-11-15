@@ -43,4 +43,24 @@ describe('plaque voisine d’une voiture connue : « C’est une autre voiture �
     expect(lot).toMatchObject({ etat: 'en_attente', vehiculeId: id });
     expect(lot.explication).toMatch(/diffère d'un caractère/);
   });
+
+  it('un second appui, ou un document déjà rangé, ne crée pas de véhicule en trop', async () => {
+    const { app, id, proche } = await depart();
+    app.cockpit.autreVoiture(proche.lotId!);
+    expect(() => app.cockpit.autreVoiture(proche.lotId!)).toThrow(/n'attend plus ce choix/);
+    expect(app.vehicules().map((v) => v.plaque).sort()).toEqual(['GH-482-KT', 'GH-482-KY']);
+    const { app: autre, id: connu, proche: p2 } = await depart();
+    autre.cockpit.rattacherLot(p2.lotId!, connu);
+    expect(() => autre.cockpit.autreVoiture(p2.lotId!)).toThrow(/n'attend plus ce choix/);
+    expect(autre.vehicules()).toHaveLength(1);
+    expect(id).toBeTruthy();
+  });
+
+  it('le document montre ensuite le nouveau rangement, pas le lot annulé, et chaque valeur une seule fois', async () => {
+    const { app, proche } = await depart();
+    const r = app.cockpit.autreVoiture(proche.lotId!);
+    const vue = app.document(proche.documentId)!;
+    expect(vue.lot).toMatchObject({ id: r.lotId, vehiculeId: r.vehiculeId });
+    expect(vue.assertions.filter((a) => a.predicat === 'odometre.releve')).toHaveLength(1);
+  });
 });

@@ -13,6 +13,7 @@ const plaqueVoisine = (contradictions: string[]) => contradictions.map((c) => /p
 export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
   const { version, rafraichir, notifier, ouvrirDocument } = useApp();
   const [a, setA] = useState<Attente | null>(null);
+  const [occupe, setOccupe] = useState(false);
   useEffect(() => {
     api.attente().then(setA).catch(() => setA(null));
   }, [version]);
@@ -24,15 +25,33 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
   };
   // Plaque à un caractère d'une voiture connue : si c'est vraiment un autre véhicule, il est proposé avec la plaque lue. Annulable.
   const autreVoiture = async (lotId: string, plaque: string) => {
+    if (occupe) return;
+    setOccupe(true);
     try {
       const r = await api.autreVoiture(lotId);
+      // Rétablir : jamais si la nouvelle voiture a été confirmée entre-temps (elle ne doit pas disparaître d'un geste), et toute erreur est dite.
+      const retablir = async () => {
+        try {
+          if (r.vehiculeId && (await api.garage()).some((v) => v.id === r.vehiculeId && v.confirme)) {
+            notifier({ type: 'attention', titre: 'Véhicule déjà confirmé', texte: 'Il reste dans votre garage. Vous pouvez le supprimer depuis « Mon garage ».' });
+            return;
+          }
+          if (r.lotId) await api.annulerLot(r.lotId);
+          for (const id of r.lotsAnnules) await api.retablirLot(id);
+        } catch (e) {
+          notifier({ type: 'danger', titre: 'Rétablissement incomplet', texte: (e as Error).message });
+        }
+        rafraichir();
+      };
       notifier({
         type: 'ok', titre: `Nouveau véhicule proposé : ${plaque}`, texte: 'Confirmez-le une fois, ses documents seront rangés avec lui.',
-        action: { libelle: 'Rétablir', faire: async () => { if (r.lotId) await api.annulerLot(r.lotId); for (const id of r.lotsAnnules) await api.retablirLot(id); rafraichir(); } },
+        action: { libelle: 'Rétablir', faire: () => { void retablir(); } },
       });
       rafraichir();
     } catch (e) {
       notifier({ type: 'danger', titre: 'Action impossible', texte: (e as Error).message });
+    } finally {
+      setOccupe(false);
     }
   };
   const faire = async (f: () => Promise<unknown>, titre: string) => {
@@ -103,7 +122,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
               <button key={v.id} className="bouton" onClick={() => faire(() => api.rattacherLot(l.id, v.id), 'Document rattaché')}><Link2 size={15} /> {nom(v.id)}</button>
             ))}
             {plaqueVoisine(l.contradictions) && (
-              <button className="bouton" onClick={() => void autreVoiture(l.id, plaqueVoisine(l.contradictions)!)}><CarFront size={15} /> C’est une autre voiture ({plaqueVoisine(l.contradictions)})</button>
+              <button className="bouton" disabled={occupe} onClick={() => void autreVoiture(l.id, plaqueVoisine(l.contradictions)!)}><CarFront size={15} /> C’est une autre voiture ({plaqueVoisine(l.contradictions)})</button>
             )}
             <button className="bouton discret" onClick={() => faire(() => api.annulerLot(l.id), 'Document ignoré')}><EyeOff size={15} /> Ignorer</button>
           </div>
