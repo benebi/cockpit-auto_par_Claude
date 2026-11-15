@@ -29,6 +29,7 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
         <h2 id="titre-essentiel">L’essentiel</h2>
         <span className="petit muet">{aFaire ? `${aFaire} à prévoir` : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
+      {essentiel.prochain && <p className="essentiel-prochain">Prochain rendez-vous : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
       <ul className="essentiel-lignes">
         {essentiel.lignes.map((l) => (
           <li key={l.cle}>

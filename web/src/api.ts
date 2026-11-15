@@ -48,7 +48,7 @@ export interface LigneEssentiel {
   detail: string;
   repere?: { mois: number | null; km: number | null; personnel: boolean };
 }
-export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; source: string }
+export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string }
 
 export interface TableauDeBord {
   essentiel: Essentiel | null;

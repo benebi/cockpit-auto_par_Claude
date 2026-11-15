@@ -76,6 +76,19 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Pneus')).not.toContainText('À changer');
   });
 
+  test('quand rien n’est à prévoir, la carte dit le prochain rendez-vous en une phrase', async ({ page }) => {
+    // Démo : plaquettes et pneus sont à changer bientôt, donc pas de phrase.
+    await expect(page.locator('.essentiel-prochain')).toHaveCount(0);
+    await ligne(page, 'Pneus').click();
+    await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'C’est fait' }).click();
+    await ligne(page, 'Plaquettes').click();
+    const feuille = page.getByRole('dialog', { name: 'Plaquettes de frein' });
+    await feuille.getByRole('radio', { name: 'Avant et arrière' }).click();
+    await feuille.getByRole('button', { name: 'C’est fait' }).click();
+    await expect(page.locator('.essentiel-prochain')).toHaveText(/^Prochain rendez-vous : (vidange|contrôle technique), dans .+\.$/);
+    await expect(page.locator('.carte-essentiel .badge.attention, .carte-essentiel .badge.danger')).toHaveCount(0);
+  });
+
   test('plaquettes : une mesure se saisit en millimètres', async ({ page }) => {
     await ligne(page, 'Plaquettes').click();
     const feuille = page.getByRole('dialog', { name: 'Plaquettes de frein' });

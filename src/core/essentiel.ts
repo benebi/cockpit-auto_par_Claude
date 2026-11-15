@@ -35,6 +35,8 @@ export interface LigneEssentiel {
   detail: string;
   /** Repère appliqué à la vidange (modifiable par l'utilisateur). */
   repere?: { mois: number | null; km: number | null; personnel: boolean };
+  /** Jours avant l'échéance, les kilomètres étant convertis d'après le rythme observé : sert à dire ce qui vient en premier. */
+  joursEstimes?: number | null;
 }
 
 export interface VueEssentiel {
@@ -43,6 +45,8 @@ export interface VueEssentiel {
   kmPropose: number | null;
   /** Vrai si ce kilométrage est un relevé de moins de 8 jours : lui seul est pré-rempli, une estimation n'est que suggérée. */
   kmSur: boolean;
+  /** Le prochain rendez-vous quand rien n'est à prévoir : la ligne à jour dont l'échéance arrive en premier. */
+  prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
 }
 
@@ -88,7 +92,8 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const kmEnJours = km !== null && rythme ? km / rythme : null;
   const kmDabord = km !== null && (jours === null || km < 0 || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
   const restant = kmDabord ? (km! < 0 ? `dépassé de ${kmRond(-km!)}` : `dans ${kmRond(km!)}`) : jours !== null ? (jours < 0 ? `dépassé ${dureeFr(jours)}` : dureeFr(jours)) : null;
-  return { statut, ou, restant };
+  const joursEstimes = kmEnJours !== null && (jours === null || kmEnJours < jours) ? Math.round(kmEnJours) : jours;
+  return { statut, ou, restant, joursEstimes };
 }
 
 const position = (p: string) => ({ avant: "à l'avant", arriere: "à l'arrière", tous: '', avant_gauche: "à l'avant gauche", avant_droit: "à l'avant droit", arriere_gauche: "à l'arrière gauche", arriere_droit: "à l'arrière droit" } as Record<string, string>)[p] ?? '';
@@ -110,6 +115,7 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     ...base, statut: atteint ? 'bientot' : 'ok',
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     restant: atteint ? null : e.restant,
+    joursEstimes: atteint ? null : e.joursEstimes,
     detail: `${origine}. Repère : un contrôle tous les ${kmFr(r.controleKm)} ou ${r.controleMois} mois.`,
   };
 }
@@ -141,6 +147,7 @@ export function vueEssentiel(
         ...base, statut: e.ou ? e.statut : 'inconnu',
         quand: !e.ou ? 'À renseigner' : e.statut === 'depasse' ? 'À faire maintenant' : e.ou.charAt(0).toUpperCase() + e.ou.slice(1),
         restant: e.restant,
+        joursEstimes: e.ou ? e.joursEstimes : null,
         detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Repère courant'} : tous les ${rappel}${cible.km !== null && cible.date ? ', au premier des deux' : ''}.`,
         repere,
       });
@@ -160,6 +167,7 @@ export function vueEssentiel(
         ...base, statut,
         quand: e.joursRestants < 0 ? `À refaire : valable jusqu'au ${jourFr(e.date)}` : `${contreVisite ? 'Contre-visite avant' : 'Avant'} le ${jourFr(e.date)}`,
         restant: e.joursRestants < 0 ? `dépassé ${dureeFr(e.joursRestants)}` : dureeFr(e.joursRestants),
+        joursEstimes: e.joursRestants,
         detail: d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.declare ? 'Date limite indiquée par vous, telle qu’elle figure sur le timbre de la carte grise.' : 'Premier contrôle, calculé depuis la première immatriculation.',
       });
     } else {
@@ -219,5 +227,8 @@ export function vueEssentiel(
     }
   }
 
-  return { lignes, kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, source: R.source };
+  // Ce qui vient en premier parmi les lignes à jour : seulement si l'échéance se compte (date, ou kilomètres avec un rythme connu).
+  const suivante = lignes.filter((l) => l.statut === 'ok' && l.restant && typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0];
+  const prochain = suivante && !lignes.some((l) => l.statut === 'bientot' || l.statut === 'depasse') ? { cle: suivante.cle, libelle: suivante.libelle, restant: suivante.restant! } : null;
+  return { lignes, prochain, kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, source: R.source };
 }

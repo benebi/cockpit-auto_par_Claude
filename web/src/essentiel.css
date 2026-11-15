@@ -46,3 +46,5 @@
 .essentiel-rappel-autre { display: flex; align-items: flex-end; gap: 8px; }
 .essentiel-rappel-autre .champ-etiquete { flex: 1 1 auto; min-width: 0; }
 .essentiel-rappel-autre .bouton { min-height: 44px; }
+.essentiel-prochain { margin: 0 0 8px; font-size: 14px; color: var(--texte-2); overflow-wrap: anywhere; }
+.essentiel-prochain strong { color: var(--texte); font-weight: 600; }

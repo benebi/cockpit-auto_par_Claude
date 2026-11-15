@@ -41,6 +41,22 @@ describe("l'essentiel de l'entretien", () => {
     expect(ligne('pneus')!.detail).toContain("2,6 mm à l'arrière gauche");
   });
 
+  it('dit le prochain rendez-vous seulement quand rien n’est à prévoir, et choisit ce qui arrive en premier', () => {
+    // Démo : plaquettes et pneus sont à changer bientôt, la carte n'annonce donc pas de « prochain rendez-vous ».
+    expect(app.tableauDeBord(id).essentiel!.prochain).toBeNull();
+    app.declarerEntretien(id, { type: 'plaquettes', date: '2026-11-12', km: '', ou: 'tous' });
+    app.declarerEntretien(id, { type: 'pneus', date: '2026-11-12', km: '', ou: 'tous' });
+    const e = app.tableauDeBord(id).essentiel!;
+    expect(e.lignes.every((l) => l.statut === 'ok')).toBe(true);
+    const attendu = e.lignes.filter((l) => typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]!;
+    expect(e.prochain).toEqual({ cle: attendu.cle, libelle: attendu.libelle, restant: attendu.restant });
+    // La vidange (mai 2027 au plus tard) passe avant le contrôle des plaquettes et des pneus tout juste changés.
+    expect(e.prochain!.cle === 'vidange' || e.prochain!.cle === 'ct').toBe(true);
+    // Une vidange dépassée : plus de « prochain », la ligne à faire parle d'elle-même.
+    app.definirIntervalle(id, 'vidange', '5', '');
+    expect(app.tableauDeBord(id).essentiel!.prochain).toBeNull();
+  });
+
   it('« je ne sais pas » est retenu : la ligne ne réclame plus, aucune échéance n’est inventée, et cela s’annule', () => {
     const tous = app.vehicules().flatMap((v) => (app.tableauDeBord(v.id).essentiel?.lignes ?? []).filter((l) => l.statut === 'inconnu' && l.cle !== 'ct').map((l) => ({ v: v.id, cle: l.cle })));
     expect(tous.length).toBeGreaterThan(0);
