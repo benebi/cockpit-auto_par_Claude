@@ -368,6 +368,8 @@ function dateApresLibelle(pages: string[], libelle: RegExp, saufSi?: RegExp): Tr
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   let d = chercher(pages, /date\s+(?:du\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
+  d ??= chercher(pages, /(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
   let confianceDate = 0.95;
   if (!d) {
     // Procès-verbal en cases : « Date de 1re mise en circulation | Date du contrôle » au-dessus, les deux dates dessous.
@@ -398,6 +400,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       if (/d[ée]favorable[^\n]*critique/.test(brut)) return 'defavorable_critique';
       if (/d[ée]favorable/.test(brut)) return 'defavorable_majeure';
       if (/\bfavorable/.test(brut)) return 'favorable';
+      // Anciens procès-verbaux : « ACCEPTE (A) ».
+      if (/\baccept[ée]/.test(brut)) return 'favorable';
       return null;
     };
     resultatLu = lire(surLaLigne.toLowerCase()) ?? (code === 'R' ? 'defavorable_critique' : code === 'S' ? 'defavorable_majeure' : code === 'A' ? 'favorable' : null);
@@ -463,7 +467,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (limite && dateLimite && (!dateCt || (jours(dateCt, dateLimite) > 0 && jours(dateCt, dateLimite) <= 100))) {
     faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, 0.9, dateCt));
   }
-  const validite = dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|limite\s+de\s+validit[ée]|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
+  const validite = dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|limite\s+de\s+validit[ée]|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
   const dateValidite = lireDate(validite?.groupes[0]);
   // Validité : entre six mois et cinq ans après le contrôle (un an pour un utilitaire, deux pour une voiture, cinq pour une collection).
   if (validite && dateValidite && (!dateCt || (jours(dateCt, dateValidite) > 150 && jours(dateCt, dateValidite) <= 5 * 366))) {

@@ -36,6 +36,38 @@ Défaillances majeures
 Défaillances mineures
 5.2.3.e.1 Pneumatique : usure anormale ARG
 `,
+critique: `AUTOSUR
+PROCES-VERBAL DE CONTROLE TECHNIQUE
+Date du contrôle : 05/05/2025   Nature : Visite technique périodique
+Immatriculation : FB-731-XM   Kilométrage : 172 340 km
+VIN : VF7SC8HZC9W123456
+RESULTAT : R - DEFAVORABLE POUR DEFAILLANCES CRITIQUES
+Validité du contrôle limitée au jour du contrôle
+Contre-visite à effectuer avant le 05/07/2025
+DEFAILLANCES CRITIQUES
+1.1.14.b.3 DISQUE DE FREIN : fissuré AVD
+DEFAILLANCES MAJEURES
+5.3.2.c.2 ROTULE DE SUSPENSION : jeu excessif AVG
+`,
+contrevisiteok: `NORISKO AUTO
+PROCES-VERBAL DE CONTRE-VISITE
+Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025
+Immatriculation : FB-731-XM   Kilométrage : 172 910 km
+RESULTAT DE LA CONTRE-VISITE : A - FAVORABLE
+Prochain contrôle technique à effectuer avant le 05/05/2027
+Défaillances constatées lors de la visite initiale et corrigées :
+1.1.14.b.3 DISQUE DE FREIN
+`,
+ancien: `CONTROLE TECHNIQUE AUTOMOBILE
+PROCES VERBAL N° 12345678
+Visite technique périodique du 14/02/2017
+N° d'immatriculation : 3456 RS 29     Km inscrit au compteur : 187654
+DEFAUTS A CORRIGER SANS CONTRE-VISITE
+5.2.1.1.1 PNEUMATIQUE : Usure irrégulière AVG
+1.2.1.1.1 DISQUE DE FREIN : Usure prononcée AV
+RESULTAT DU CONTROLE : ACCEPTE (A)
+Limite de validité : 14/02/2019
+`,
 };
 
 function lire(nom: string) {
@@ -72,5 +104,29 @@ describe('procès-verbaux de contrôle technique aux mises en page courantes', (
     expect(un('ct.date_validite')).toBeUndefined();
     const defauts = faits.filter((f) => f.predicat === 'ct.defaut').map((f) => (f.valeur as { gravite: string }).gravite);
     expect(defauts).toEqual(['majeure', 'majeure', 'mineure']);
+  });
+
+  it('défaillance critique : résultat et date limite de contre-visite', () => {
+    const { un } = lire('critique');
+    expect(un('ct.resultat')?.valeur).toMatchObject({ texte: 'defavorable_critique' });
+    expect(un('ct.date_limite_contre_visite')?.valeur).toMatchObject({ date: '2025-07-05' });
+    expect(un('ct.date_validite')).toBeUndefined();
+  });
+
+  it('contre-visite favorable : sa date, et la validité comptée depuis la première visite', () => {
+    const { un, faits } = lire('contrevisiteok');
+    expect(un('ct.date')?.valeur).toMatchObject({ date: '2025-06-20' });
+    expect(un('ct.nature')?.valeur).toMatchObject({ texte: 'contre_visite' });
+    expect(un('ct.resultat')?.valeur).toMatchObject({ texte: 'favorable' });
+    expect(un('ct.date_validite')?.valeur).toMatchObject({ date: '2027-05-05' });
+    expect(faits.some((f) => f.predicat === 'ct.defaut')).toBe(false);
+  });
+
+  it('ancien procès-verbal : date de la visite, « accepté », ancienne plaque', () => {
+    const { un } = lire('ancien');
+    expect(un('ct.date')?.valeur).toMatchObject({ date: '2017-02-14' });
+    expect(un('ct.resultat')?.valeur).toMatchObject({ texte: 'favorable' });
+    expect(un('vehicule.plaque')?.valeur).toMatchObject({ texte: '3456 RS 29' });
+    expect(un('ct.date_validite')?.valeur).toMatchObject({ date: '2019-02-14' });
   });
 });
