@@ -60,11 +60,19 @@ async function toucher(page: Page, b: Locator, nom: string) {
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))).catch(() => undefined);
   await b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' })).catch(() => undefined);
   // Ce qu'un doigt toucherait réellement au centre du bouton : le bouton lui-même, ou autre chose posé dessus.
-  const dessus = await b.evaluate((el) => {
+  const sonder = () => b.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return t === el || el.contains(t) ? null : `${Math.round(r.top)}/${innerHeight} ${t?.outerHTML.slice(0, 90) ?? 'hors écran'}`;
+    if (t === el || el.contains(t)) return null;
+    return `${t?.closest('.toasts') ? 'notification ' : ''}${Math.round(r.top)}/${innerHeight} ${t?.outerHTML.slice(0, 90) ?? 'hors écran'}`;
   }).catch(() => 'bouton disparu');
+  let dessus = await sonder();
+  // Une notification passagère posée sur un bouton du bas de page n'est pas un bouton mort : comme l'utilisateur, on la ferme (sa croix doit marcher) et on regarde de nouveau.
+  if (dessus?.startsWith('notification ')) {
+    for (const croix of await page.locator('.toasts .fermer-toast').all()) await croix.click({ timeout: 2_000 }).catch(() => undefined);
+    await page.waitForTimeout(200);
+    dessus = await sonder();
+  }
   if (dessus) defaut = `« ${nom} » : impossible à toucher (au doigt : ${dessus})`;
   // Le doigt n'attend pas que la page soit « stable » au pixel près (Safari émulé ne l'est jamais tout à fait) :
   // une fois vérifié que rien ne recouvre le bouton, on le touche directement.
