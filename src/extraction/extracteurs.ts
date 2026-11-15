@@ -184,14 +184,18 @@ const MOTS_OPERATIONS =
 
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
 const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|garantie|r[èe]glement/i;
-const A_VENIR = /^\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation)\b/i;
+const BIENTOT = '[àa] (?:remplacer|pr[ée]voir|surveiller|changer|contr[ôo]ler) (?:prochainement|rapidement|bient[ôo]t|sous peu)';
+const A_VENIR = new RegExp(`^\\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|observations?|remarques?)\\b|\\b${BIENTOT}`, 'i');
 
 /** Libellé d'une ligne de facture, débarrassé de la référence, des quantités, des prix et des traits de tableau. */
+/** Un nom s'arrête au grand blanc qui le sépare de la colonne voisine (« AUTO BILAN LYON  N° PV : 2510 »). */
+const avantColonne = (s: string) => s.trim().split(/\s{2,}|\t/)[0]!.trim();
+
 function libelleOperation(ligne: string): string {
   let libelle = ligne
     .replace(/[|_—]+/g, ' ')
-    .replace(/^\W*(?:(?:\d{5,}|\d{4}(?=\s+\p{Lu}{3})|[A-Z]{1,3}\d{2,4})\s+)?/u, '')
-    .replace(/(?:\s+\d{1,4}(?:[.,]\d{1,2})?\s*(?:€|eur|h)?)+\s*$/i, '')
+    .replace(/^\W*(?:(?:\d{5,}|\d{4}(?=\s+\p{Lu}{3})|[A-Z]{1,3}\d{2,4}|MO\d?)\s+)?/u, '')
+    .replace(/(?:\s+\d{1,4}(?:[.,]\d{1,2})?\s*(?:€|eur|h|%)?)+\s*$/i, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
   for (const [abrege, entier] of ABREVIATIONS) libelle = libelle.replace(abrege, entier);
@@ -278,7 +282,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   faits.push(...identifiants(pages, dateDoc));
   faits.push(...kilometrage(pages, dateDoc));
   const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie|norauto|feu vert|midas|speedy|point s|euromaster|vulco|eurorepar|motrio|bosch car service)\b[^\n]{0,60})/i);
-  if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: atelier.groupes[0].trim() }, atelier, 0.8, dateDoc));
+  if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: avantColonne(atelier.groupes[0]) }, atelier, 0.8, dateDoc));
   const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+payer|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:estim[ée]\\s+)?(?:t\\.?t\\.?c\\.?|total|[àa]\\s+payer)|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
   let centimes = lireMontant(total?.groupes[0]);
   // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
@@ -301,8 +305,9 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
     if (acq) faits.push(fait('facture.mention_acquittee', { type: 'texte', texte: acq.extrait }, acq, 0.9, dateDoc, 'declaration_tiers'));
     faits.push(...lignesOperations(pages, 'operation.realisee', dateDoc));
-    for (const t of chercherTout(pages, /(?:^|\n)[ \t|]*((?:prochaine?s?\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseils?\b(?!\s+client)|pr[ée]conisation|contr[ôo]le\s+technique\s+[àa]\s+(?:pr[ée]voir|effectuer|passer))\s*[:.-]?\s*[^\n]+)/i)) {
-      const libelle = (t.groupes[0] ?? '').trim();
+    for (const t of chercherTout(pages, new RegExp(`(?:^|\\n)[ \\t|]*((?:prochaine?s?\\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseils?\\b(?!\\s+client)|pr[ée]conisation|(?:observations?|remarques?)\\s*:|contr[ôo]le\\s+technique\\s+[àa]\\s+(?:pr[ée]voir|effectuer|passer))\\s*[:.-]?\\s*[^\\n]+|[^\\n]*\\b${BIENTOT}[^\\n]*)`, 'i'))) {
+      // La ligne voisine d'un pavé de totaux (« Prochain entretien : 78 000 km  Total HT 307,56 ») s'arrête au grand blanc.
+      const libelle = avantColonne(t.groupes[0] ?? '');
       // « Prochaine révision à 2 150 km » sur une voiture qui en a 185 000 : chiffres perdus à la lecture, mieux vaut ne rien dire.
       const compteur = faits.find((f) => f.predicat === 'odometre.releve')?.valeur;
       const kmAnnonce = /^prochain/i.test(libelle) ? libelle.match(/(\d{1,3}(?:[\s\u00a0\u202f.]\d{3})+|\d{4,7})\s*km/i)?.[1]?.replace(/\D/g, '') : undefined;
@@ -385,7 +390,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   const cv = chercher(pages, /proc[eè]s[- ]verbal de contre[- ]visite|nature du contr[ôo]le\s*:\s*contre[- ]visite/i);
   if (cv) faits.push(fait('ct.nature', { type: 'texte', texte: 'contre_visite' }, cv, 0.95, dateCt));
   const centre = chercher(pages, /(?:^|\n)[ \t]*centre\s*(?:de\s+contr[ôo]le)?\s*[:.]\s*([^\n]+)/i);
-  if (centre?.groupes[0]) faits.push(fait('ct.centre', { type: 'texte', texte: centre.groupes[0].trim() }, centre, 0.8, dateCt));
+  if (centre?.groupes[0]) faits.push(fait('ct.centre', { type: 'texte', texte: avantColonne(centre.groupes[0]) }, centre, 0.8, dateCt));
 
   // Le résultat suit son libellé, sur la ligne ou, dans un procès-verbal en cases, sur les lignes du dessous.
   const res = chercher(pages, /r[ée]su[il]tat(?:\s+du\s+contr[ôo]le)?\s*[:.|]?\s*([^\n]*(?:\n[^\n]*){0,3})/i);

@@ -16,13 +16,19 @@ describe('texte des PDF', () => {
     expect(page).toBe('FACTURE N° 12\nContrôle technique\n');
   });
 
-  it('sépare deux colonnes d’une même ligne et deux lignes sans retour marqué', async () => {
+  it('lit par lignes : deux colonnes d’une même ligne sont séparées de deux espaces, chaque ligne a son retour', async () => {
     const [page] = await textePdf(pdf([f('Date', 30, 700, 20), f('12/03/2025', 300, 700, 50), f('Total', 30, 680, 22), f('89,00', 300, 680, 25)]), new Uint8Array());
-    expect(page).toBe('Date 12/03/2025 Total 89,00');
+    expect(page).toBe('Date  12/03/2025\nTotal  89,00\n');
   });
 
   it('écarte les caractères à usage privé d’une police sans correspondance', async () => {
     const [page] = await textePdf(pdf([f('KN', 30, 700, 12), f('', 42, 700, 4), f('637', 46, 700, 16), f('', 62, 700, 4), f('PX', 66, 700, 12)]), new Uint8Array());
-    expect(page).toBe('KN 637 PX');
+    expect(page).toBe('KN 637 PX\n');
+  });
+
+  it('libellés dans une colonne, valeurs dans l’autre : chaque valeur rejoint son libellé', async () => {
+    // Ordre du fichier : toute la colonne de gauche, puis toute la colonne de droite.
+    const [page] = await textePdf(pdf([f('Date du contrôle', 30, 700, 80), f('Limite de validité', 30, 680, 85), f('12/03/2025', 300, 700, 50), f('11/03/2027', 300, 680, 50)]), new Uint8Array());
+    expect(page).toBe('Date du contrôle  12/03/2025\nLimite de validité  11/03/2027\n');
   });
 });

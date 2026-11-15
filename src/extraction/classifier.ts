@@ -76,7 +76,9 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
 };
 
 /** Une « facture pro forma » n'est pas une facture : les travaux qu'elle liste ne sont pas faits. Un avoir les annule. */
-const PAS_UNE_FACTURE = /pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit/;
+const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit/;
+/** « Pro forma » seul ne compte que dans l'en-tête : les conditions générales d'une vraie facture peuvent le citer. */
+const PRO_FORMA = /pro[- ]?forma/;
 
 /** Seuil sous lequel le document reste « à classer » et ne produit aucun fait. */
 export const SEUIL_CLASSEMENT = 0.5;
@@ -103,9 +105,10 @@ export function classer(pages: string[]): { type: TypeDocument; confiance: numbe
   const texte = normaliser(pages.join('\n'));
   const premiere = texte.split('\n')[0] ?? '';
   if (/^"?date"?[;,]/.test(premiere) && /(litre|kwh|km|montant)/.test(premiere)) return { type: 'releve_csv', confiance: 0.95 };
-  const entete = texte.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, LIGNES_EN_TETE);
+  // L'intitulé est en haut de la première page : les pages suivantes (conditions générales) n'ont pas d'en-tête.
+  const entete = normaliser(pages[0] ?? '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, LIGNES_EN_TETE);
   const scores = Object.entries(INDICES)
-    .map(([type, indices]) => ({ type: type as TypeDocument, confiance: type === 'facture' && PAS_UNE_FACTURE.test(texte) ? 0 : scoreType(indices, texte, entete) }))
+    .map(([type, indices]) => ({ type: type as TypeDocument, confiance: type === 'facture' && (PAS_UNE_FACTURE.test(texte) || entete.some((l) => PRO_FORMA.test(l))) ? 0 : scoreType(indices, texte, entete) }))
     .sort((a, b) => b.confiance - a.confiance);
   const [meilleur, second] = [scores[0]!, scores[1]!];
   const net = meilleur.confiance >= 0.9 || meilleur.confiance - second.confiance >= ECART_MIN;
