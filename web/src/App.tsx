@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { qualiteDeLaPhoto } from './photo';
-import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
 import { EcranSecours } from './composants/Secours';
 import { SuitePremierDocument } from './composants/SuitePremierDocument';
@@ -12,6 +12,8 @@ import { moteurLecturePret } from './plateforme';
 import { formatDe, fichiersDepuisDepot, importerFichiers, libelleType, nomFichier, type SuiviImport } from './importation';
 import { PanneauDocument } from './composants/PanneauDocument';
 import { BilanImport } from './composants/BilanImport';
+import { FeuilleNouvelleVoiture } from './composants/FeuilleNouvelleVoiture';
+import { demanderQuestionsEssentiel } from './essentielSuite';
 import { PageCockpit } from './pages/Cockpit';
 import { PageHistorique } from './pages/Historique';
 import { PageCouts } from './pages/Couts';
@@ -415,6 +417,9 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
         ))}
       </ol>
       <div className="accueil-liens">
+        <button className="lien" onClick={() => window.dispatchEvent(new Event('cockpit:decrire-voiture'))}>
+          <PenLine size={15} /> Pas de papier sous la main ? Décrire ma voiture
+        </button>
         <button className="lien" onClick={() => void essayer()} disabled={demo}>
           {demo ? <Loader2 size={15} className="tourne" /> : <Car size={15} />} Essayer avec une voiture de démo
         </button>
@@ -463,6 +468,8 @@ export function App() {
   const [attente, setAttente] = useState(0);
   const [suivis, setSuivis] = useState<SuiviImport[] | null>(null);
   const [glisse, setGlisse] = useState(false);
+  // Voiture décrite à la main, sans document (accueil vide, garage).
+  const [nouvelleVoiture, setNouvelleVoiture] = useState(false);
   const entree = useRef<HTMLInputElement>(null);
   const entreeDossier = useRef<HTMLInputElement>(null);
   const entreePhoto = useRef<HTMLInputElement>(null);
@@ -473,9 +480,11 @@ export function App() {
     const ouvrir = (e: Event) => ((e as CustomEvent<string>).detail === 'galerie' ? entreeGalerie : entreeDocuments).current?.click();
     // Une carte peut demander l'appareil photo (« photographier le procès-verbal ») sans connaître les champs fichier.
     const photo = () => entreePhoto.current?.click();
+    const decrire = () => setNouvelleVoiture(true);
     window.addEventListener('cockpit:choisir', ouvrir);
     window.addEventListener('cockpit:photographier', photo);
-    return () => { window.removeEventListener('cockpit:choisir', ouvrir); window.removeEventListener('cockpit:photographier', photo); };
+    window.addEventListener('cockpit:decrire-voiture', decrire);
+    return () => { window.removeEventListener('cockpit:choisir', ouvrir); window.removeEventListener('cockpit:photographier', photo); window.removeEventListener('cockpit:decrire-voiture', decrire); };
   }, []);
   // Bouton appareil photo : version téléphone, ou écran tactile.
   const appareilPhoto = LOCAL || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
@@ -725,6 +734,7 @@ export function App() {
       )}
       {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
       {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
+      {nouvelleVoiture && <FeuilleNouvelleVoiture fermer={() => setNouvelleVoiture(false)} creee={(id) => { setNouvelleVoiture(false); setVehiculeId(id); aller('cockpit'); rafraichir(); demanderQuestionsEssentiel(); }} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} nomDe={(id) => { const v = vehicules?.find((x) => x.id === id); return v ? nomVehicule(v) : null; }} />}

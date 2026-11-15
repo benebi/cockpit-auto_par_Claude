@@ -204,6 +204,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       if (!texte) throw new ErreurUtilisateur('Texte vide.');
       return json(200, app.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
     }
+    if (p[0] === 'vehicules' && !p[1]) return json(200, app.creerVehicule(await corpsJson()));
     if (p[0] === 'vehicules' && p[1] && p[2] === 'identifier') {
       const corps = await corpsJson();
       const usage = corps.usage === 'etude' ? 'etude' : undefined;

@@ -633,8 +633,8 @@ export class Cockpit {
    * Déclaration structurée de l'utilisateur (achat, estimation de revente) : une note, un lot, des assertions confirmées.
    * Chaque déclaration forme un lot annulable.
    */
-  private declarer(vehiculeId: string, nom: string, texte: string, explication: string, faits: { predicat: string; valeur: Valeur; nature: Nature; dateEffet: string }[]): string {
-    if (!this.etat().vehicules.has(vehiculeId)) throw new Error('Véhicule inconnu.');
+  private declarer(vehiculeId: string, nom: string, texte: string, explication: string, faits: { predicat: string; valeur: Valeur; nature: Nature; dateEffet: string }[], creer = false): string {
+    if (creer === this.etat().vehicules.has(vehiculeId)) throw new Error(creer ? 'Véhicule déjà créé.' : 'Véhicule inconnu.');
     const maintenant = this.horloge().toISOString();
     const note: DocumentRecu = {
       id: nouvelId('note'), empreinte: sha256Hex(`${nom}|${texte}|${maintenant}`),
@@ -642,6 +642,8 @@ export class Cockpit {
     };
     this.journal.ajouter({ type: 'document', document: note });
     const lotId = nouvelId('lot');
+    // Voiture décrite à la main : créée par ce lot (l'annuler la retire), et déjà confirmée puisque c'est l'utilisateur qui la décrit.
+    if (creer) this.journal.ajouter({ type: 'vehicule_cree', vehiculeId, confirme: true, lotId });
     this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: note.id, vehiculeId, etat: 'applique', explication, contradictions: [] } });
     for (const f of faits) {
       this.journal.ajouter({
@@ -653,6 +655,15 @@ export class Cockpit {
       });
     }
     return lotId;
+  }
+
+  /** Voiture décrite à la main, sans aucun document : identité déclarée par l'utilisateur. */
+  creerVehiculeDeclare(texte: string, faits: { predicat: string; valeur: Valeur }[]): { vehiculeId: string; lotId: string } {
+    const vehiculeId = nouvelId('veh');
+    const jour = this.aujourdhui();
+    const lotId = this.declarer(vehiculeId, 'voiture décrite à la main', texte, 'Voiture décrite par vous, sans document.',
+      faits.map((f) => ({ ...f, nature: 'declaration_utilisateur' as const, dateEffet: jour })), true);
+    return { vehiculeId, lotId };
   }
 
   /** Rappel d'entretien réglé par l'utilisateur pour un organe ; mois et km nuls = retour au repère général. */

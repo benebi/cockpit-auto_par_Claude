@@ -493,9 +493,8 @@ export class ApplicationCommune {
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     const date = String(corps.date ?? '').trim() || aujourdhui;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
-    const kmBrut = String(corps.km ?? '').replace(/[\s.\u202f\u00a0]/g, '').replace(/km$/i, '');
-    if (kmBrut && !/^\d{1,7}$/.test(kmBrut)) throw new ErreurUtilisateur('Kilométrage invalide.');
-    const km = kmBrut ? Number(kmBrut) : null;
+    const km = lireKmSaisi(String(corps.km ?? ''));
+    if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
     if (km !== null) {
       for (const r of vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves) {
         if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
@@ -624,6 +623,47 @@ export class ApplicationCommune {
     const appliques = this.cockpit.identifierVehicule(vehiculeId, plaque);
     if (usage === 'etude') this.definirUsage(vehiculeId, 'etude');
     return { appliques, vehicule: this.cockpit.resumeVehicule(vehiculeId) };
+  }
+
+  /**
+   * Crée une voiture sans aucun document : marque et modèle suffisent. Plaque, énergie, compteur et date de
+   * 1re mise en circulation sont facultatifs ; rien de ce qui n'est pas donné n'est supposé.
+   */
+  creerVehicule(corps: Record<string, unknown>) {
+    const propre = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+    const marque = propre(corps.marque).toUpperCase();
+    const modele = propre(corps.modele).toUpperCase();
+    if (!marque || marque.length > 40 || !/\p{L}/u.test(marque)) throw new ErreurUtilisateur('Indiquez la marque de la voiture.');
+    if (!modele || modele.length > 40) throw new ErreurUtilisateur('Indiquez le modèle de la voiture.');
+    const plaqueSaisie = propre(corps.plaque);
+    const plaque = normaliserSaisiePlaque(plaqueSaisie);
+    if (plaqueSaisie && !plaque) throw new ErreurUtilisateur('Plaque illisible : par exemple AB-123-CD. Vous pouvez aussi la laisser vide.');
+    const etat = this.cockpit.etat();
+    if (plaque) {
+      for (const v of etat.vehicules.values()) {
+        if (identite(etat, v.id, true)['vehicule.plaque']?.valeur === plaque) throw new ErreurUtilisateur(`La plaque ${plaque} est déjà celle d’une voiture de votre garage.`);
+      }
+    }
+    const energie = propre(corps.energie).toUpperCase();
+    if (energie && !['ES', 'GO', 'EH', 'EE', 'EL', 'GP'].includes(energie)) throw new ErreurUtilisateur('Énergie inconnue.');
+    const aujourdhui = this.cockpit.aujourdhui();
+    const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const date = lireDateSaisie(propre(corps.miseEnCirculation));
+    if (date === false || (date && (date > demain || date < '1900-01-01'))) throw new ErreurUtilisateur('Date de 1re mise en circulation invalide : par exemple 15/03/2019.');
+    const km = lireKmSaisi(propre(corps.km));
+    if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
+    const texteSeul = (texte: string) => ({ type: 'texte' as const, texte });
+    const faits: { predicat: string; valeur: Valeur }[] = [
+      { predicat: 'vehicule.marque', valeur: texteSeul(marque) },
+      { predicat: 'vehicule.modele', valeur: texteSeul(modele) },
+      ...(plaque ? [{ predicat: 'vehicule.plaque', valeur: texteSeul(plaque) }] : []),
+      ...(energie ? [{ predicat: 'vehicule.energie', valeur: texteSeul(energie) }] : []),
+      ...(date ? [{ predicat: 'vehicule.date_premiere_immatriculation', valeur: { type: 'date' as const, date } }] : []),
+      ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' } }] : []),
+    ];
+    const resume = [`${marque} ${modele}`, plaque, km !== null ? `${km.toLocaleString('fr-FR')} km` : null].filter(Boolean).join(' · ');
+    const r = this.cockpit.creerVehiculeDeclare(`Ma voiture : ${resume}`, faits);
+    return { ...r, vehicule: this.cockpit.resumeVehicule(r.vehiculeId, true) };
   }
 
   definirUsage(vehiculeId: string, usage: Usage) {
@@ -1086,6 +1126,38 @@ export class ApplicationCommune {
 }
 
 export class ErreurUtilisateur extends Error {}
+
+/**
+ * Date tapée ou choisie : « 2019-03-15 » (sélecteur du téléphone), « 15/03/2019 », « 15.3.19 », « 15 03 2019 ».
+ * Vide → null ; illisible ou impossible (31/02) → false.
+ */
+export function lireDateSaisie(saisie: string): string | null | false {
+  const t = saisie.trim();
+  if (!t) return null;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  let a: number, mo: number, j: number;
+  if (m) [a, mo, j] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  else {
+    m = /^(\d{1,2})[\s/.-](\d{1,2})[\s/.-](\d{2}|\d{4})$/.exec(t);
+    if (!m) return false;
+    [j, mo, a] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    // Année sur deux chiffres : le siècle qui ne la place pas dans le futur.
+    if (m[3]!.length === 2) a += a + 2000 > new Date().getUTCFullYear() ? 1900 : 2000;
+  }
+  const d = new Date(Date.UTC(a, mo - 1, j));
+  if (d.getUTCFullYear() !== a || d.getUTCMonth() !== mo - 1 || d.getUTCDate() !== j) return false;
+  return d.toISOString().slice(0, 10);
+}
+
+/** Kilométrage tapé : « 85000 », « 85 000 », « 85.000 km », « 85k ». Vide → null ; illisible → false. */
+export function lireKmSaisi(saisie: string): number | null | false {
+  const t = saisie.trim().toLowerCase();
+  if (!t) return null;
+  const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
+  if (milliers && !milliers[2]) return Number(milliers[1]) * 1000;
+  const brut = t.replace(/[\s.\u202f\u00a0]/g, '').replace(/kms?$/, '');
+  return /^\d{1,7}$/.test(brut) ? Number(brut) : false;
+}
 
 /** Aperçu de ce qu'un acheteur recevrait : document exclu, ou pages caviardées (texte et image PNG en data: URL). */
 export interface ApercuCaviarde { exclu: boolean; raison: string | null; pages: { page: number; texte: string; nbMasques: number; image: string | null }[] }

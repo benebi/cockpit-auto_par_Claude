@@ -61,6 +61,16 @@ async function parcours(page: Page, controle: Controle) {
   await ouvrir(page);
   await controle(page, 'accueil vide');
 
+  // Sans document : la feuille « Décrire ma voiture », compléments facultatifs dépliés.
+  await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Décrire ma voiture' })).toBeVisible();
+  await controle(page, 'décrire ma voiture');
+  await fenetre.getByRole('button', { name: 'Peugeot' }).click();
+  await fenetre.getByRole('button', { name: '208', exact: true }).click();
+  await controle(page, 'décrire ma voiture, compléments');
+  await fenetre.getByRole('button', { name: 'Fermer' }).click();
+  await expect(fenetre).toHaveCount(0);
+
   const tuile = page.getByRole('button', { name: /Charger un document/ });
   const selecteur = await selecteurOuChoix(page, tuile);
   if (selecteur) await selecteur.setFiles(texte('carte-grise.txt'));

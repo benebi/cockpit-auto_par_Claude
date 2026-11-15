@@ -1,0 +1,99 @@
+import { useState, type FormEvent } from 'react';
+import { Check, Loader2 } from 'lucide-react';
+import { api } from '../api';
+import { useApp } from '../contexte';
+import { Feuille } from './Feuilles';
+import { marqueConnue, modelesDe, NOMS_MARQUES, proposer } from '../marques';
+
+const ENERGIES: [string, string][] = [['ES', 'Essence'], ['GO', 'Diesel'], ['EH', 'Hybride'], ['EL', 'Électrique']];
+
+/**
+ * Décrire sa voiture sans aucun document : la marque et le modèle se touchent plus qu'ils ne se tapent,
+ * tout le reste est facultatif. Rien de ce qui n'est pas indiqué n'est supposé.
+ */
+export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; creee: (vehiculeId: string) => void }) {
+  const { rafraichir, notifier } = useApp();
+  const [marque, setMarque] = useState('');
+  const [modele, setModele] = useState('');
+  const [plaque, setPlaque] = useState('');
+  const [km, setKm] = useState('');
+  const [energie, setEnergie] = useState('');
+  const [date, setDate] = useState('');
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState('');
+
+  const connue = marqueConnue(marque);
+  // Marque reconnue telle quelle : plus rien à proposer. Sinon, ce qui ressemble à la saisie.
+  const marques = connue && connue.toLowerCase() === marque.trim().toLowerCase() ? [] : proposer(NOMS_MARQUES, marque, 8);
+  const modeles = modelesDe(marque);
+  const propositionsModele = modeles.some((m) => m.toLowerCase() === modele.trim().toLowerCase()) ? [] : proposer(modeles, modele, 8);
+  const aujourdhui = new Date();
+  const jour = `${aujourdhui.getFullYear()}-${String(aujourdhui.getMonth() + 1).padStart(2, '0')}-${String(aujourdhui.getDate()).padStart(2, '0')}`;
+
+  const creer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!marque.trim() || !modele.trim() || enCours) return;
+    setEnCours(true);
+    setErreur('');
+    try {
+      const r = await api.creerVehicule({ marque: connue ?? marque, modele, plaque, energie, km, miseEnCirculation: date });
+      notifier({ type: 'ok', titre: 'Voiture créée', texte: 'Il reste à dire où en est son entretien : quatre questions rapides.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
+      creee(r.vehiculeId);
+    } catch (err) {
+      setErreur((err as Error).message);
+      setEnCours(false);
+    }
+  };
+
+  return (
+    <Feuille titre="Décrire ma voiture" fermer={fermer}>
+      <p className="second feuille-aide">Sans aucun document : la marque et le modèle suffisent. Vous pourrez ajouter des papiers plus tard, ils la retrouveront.</p>
+      <form className="feuille-formulaire nouvelle-voiture" onSubmit={creer}>
+        <label className="champ-etiquete">Marque
+          <input className="champ" autoFocus data-focus-initial="" autoComplete="off" autoCapitalize="words" enterKeyHint="next" value={marque} placeholder="Touchez une marque ou écrivez-la" onChange={(e) => { setMarque(e.target.value); setModele(''); }} />
+        </label>
+        {marques.length > 0 && (
+          <div className="puces-choix" role="group" aria-label="Marques proposées">
+            {marques.map((m) => <button key={m} type="button" className="puce-choix" onClick={() => { setMarque(m); setModele(''); }}>{m}</button>)}
+          </div>
+        )}
+        {marque.trim() && (
+          <>
+            <label className="champ-etiquete">Modèle
+              <input className="champ" autoComplete="off" autoCapitalize="words" enterKeyHint="done" value={modele} placeholder={modeles.length ? 'Touchez un modèle ou écrivez-le' : 'Ex. Clio'} onChange={(e) => setModele(e.target.value)} />
+            </label>
+            {propositionsModele.length > 0 && (
+              <div className="puces-choix" role="group" aria-label="Modèles proposés">
+                {propositionsModele.map((m) => <button key={m} type="button" className="puce-choix" onClick={() => setModele(m)}>{m}</button>)}
+              </div>
+            )}
+          </>
+        )}
+        {marque.trim() && modele.trim() && (
+          <fieldset className="nouvelle-voiture-plus">
+            <legend>Pour des rappels plus justes (facultatif)</legend>
+            <label className="champ-etiquete">Kilométrage au compteur
+              <input className="champ" inputMode="numeric" autoComplete="off" value={km} placeholder="Ex. 85 000" onChange={(e) => setKm(e.target.value)} />
+            </label>
+            <label className="champ-etiquete">Plaque d’immatriculation
+              <input className="champ" autoComplete="off" autoCapitalize="characters" value={plaque} placeholder="Ex. AB-123-CD" onChange={(e) => setPlaque(e.target.value.toUpperCase())} />
+            </label>
+            <div className="champ-etiquete" role="group" aria-label="Énergie">Énergie
+              <div className="puces-choix">
+                {ENERGIES.map(([code, nom]) => <button key={code} type="button" className="puce-choix" aria-pressed={energie === code} onClick={() => setEnergie(energie === code ? '' : code)}>{nom}</button>)}
+              </div>
+            </div>
+            <label className="champ-etiquete">Date de 1re mise en circulation
+              <input className="champ" type="date" lang="fr" max={jour} value={date} onChange={(e) => setDate(e.target.value)} />
+              <span className="petit second">Case B de la carte grise. Elle sert à calculer la date du contrôle technique.</span>
+            </label>
+          </fieldset>
+        )}
+        {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
+        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !marque.trim() || !modele.trim()}>
+          {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} Créer ma voiture
+        </button>
+      </form>
+    </Feuille>
+  );
+}

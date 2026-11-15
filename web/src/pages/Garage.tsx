@@ -63,7 +63,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
         <button className="carte carte-vehicule ajout" onClick={() => setAjout(true)}>
           <span className="ajout-rond"><Plus size={24} /></span>
           <strong>Ajouter un véhicule</strong>
-          <span className="petit muet"><Camera size={13} style={{ verticalAlign: '-2px' }} /> Scannez sa carte grise : la voiture est créée toute seule.</span>
+          <span className="petit muet"><Camera size={13} style={{ verticalAlign: '-2px' }} /> Scannez sa carte grise, ou décrivez-la en deux touches.</span>
         </button>
       </div>
       <CarteRappels choisir={choisir} />
@@ -78,7 +78,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
         </div>
         </details>
       )}
-      {ajout && <FeuilleAjout titre="Ajouter un véhicule" aide="Scannez sa carte grise (ou une facture) : la voiture est proposée automatiquement, vous la confirmez ensuite." photographier={photographier} choisir={importer} fermer={() => setAjout(false)} />}
+      {ajout && <FeuilleAjout titre="Ajouter un véhicule" aide="Scannez sa carte grise (ou une facture) : la voiture est proposée automatiquement, vous la confirmez ensuite." photographier={photographier} choisir={importer} decrire={() => window.dispatchEvent(new Event('cockpit:decrire-voiture'))} fermer={() => setAjout(false)} />}
       {aSupprimer && <FeuilleSuppression vehicule={{ ...aSupprimer, demo: enDemo() }} fermer={() => setASupprimer(null)} />}
     </div>
   );
