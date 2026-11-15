@@ -288,6 +288,12 @@ export class Cockpit {
             contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, mais ${r.km.toLocaleString('fr-FR')} km le ${jourFr(r.date)}. Vérifiez le chiffre.`);
             break;
           }
+          // Le même jour, un compteur ne recule pas de plus de quelques kilomètres : c'est une faute de frappe,
+          // dans ce chiffre ou dans l'ancien. On ne dit pas « mis à jour » pour un chiffre que le suivi ignorerait.
+          if (r.date === f.dateEffet && r.km - nouveau > 200) {
+            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km, mais ${r.km.toLocaleString('fr-FR')} km déjà noté le même jour (${jourFr(r.date)}). Si c’est l’ancien chiffre qui est faux, retirez-le d’abord dans « Derniers ajouts ».`);
+            break;
+          }
         }
       }
       if (contradictions.length) {

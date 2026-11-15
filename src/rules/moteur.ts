@@ -91,7 +91,7 @@ export interface VueCockpit {
   echeances: { libelle: string; date: string; joursRestants: number }[];
   kilometrage: VueKilometrage;
   couts: VueCouts;
-  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
+  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie: boolean }[];
   manques: string[];
   alertes: string[];
   /** Vidange, contrôle technique, plaquettes, pneus : une réponse par ligne. */
@@ -561,11 +561,15 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     dernieres: recents.map((l) => {
       const e = evts.find((x) => x.lotId === l.id);
       // Un document annulé garde son nom (« Carte grise annulée »), jamais un « Document · date inconnue » anonyme.
+      // Une note écrite à la main n'est pas un document : on ne dit ni « document » ni « gardé » à son sujet.
+      const saisie = etat.documents.get(l.documentId)?.type === 'texte_libre';
       if (l.etat === 'annule') {
         const type = etat.documents.get(l.documentId)?.type ?? 'inconnu';
-        return { titre: `${TITRES[type] ?? 'Document'} · annulé`, date: null, explication: 'Tout ce que ce document avait apporté est retiré.', lotId: l.id, etat: l.etat };
+        return saisie
+          ? { titre: 'Note retirée', date: null, explication: 'Cette note n’est plus prise en compte.', lotId: l.id, etat: l.etat, saisie }
+          : { titre: `${TITRES[type] ?? 'Document'} · retiré`, date: null, explication: 'Ce que ce document avait apporté n’est plus pris en compte. Le document lui-même n’est pas effacé.', lotId: l.id, etat: l.etat, saisie };
       }
-      return { titre: e?.titre ?? 'Document', date: e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat };
+      return { titre: e?.titre ?? 'Document', date: e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat, saisie };
     }),
     manques,
     alertes,

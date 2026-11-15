@@ -205,14 +205,14 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {d.dernieres.slice(0, 3).map((x) => (
               <li key={x.lotId}>
                 <div className="ligne-espacee">
-                  <strong>{x.titre} · {dateFr(x.date)}</strong>
+                  <strong>{x.titre}{x.date ? ` · ${dateFr(x.date)}` : ''}</strong>
                   {x.etat !== 'annule' && (
-                    <button className="bouton discret petit" aria-label={`Retirer ce qu’a apporté : ${x.titre} du ${dateFr(x.date)}`} onClick={async () => {
+                    <button className="bouton discret petit" aria-label={`Retirer ce qu’a apporté : ${x.titre}${x.date ? ` du ${dateFr(x.date)}` : ''}`} onClick={async () => {
                       let r: { vehiculesRetires?: string[] } | undefined;
                       try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
                       const retablissable = !r?.vehiculesRetires?.length;
-                      notifier({ type: 'ok', titre: 'Retiré', texte: 'Ce que cet ajout avait apporté n’est plus pris en compte. Le document reste gardé.', ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
+                      notifier({ type: 'ok', titre: 'Retiré', texte: x.saisie ? 'Cette note n’est plus prise en compte.' : 'Ce que cet ajout avait apporté n’est plus pris en compte. Le document lui-même n’est pas effacé.', ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
                       rafraichir();
                     }}><Undo2 size={13} /> Retirer</button>
                   )}
