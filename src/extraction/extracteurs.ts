@@ -156,7 +156,9 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   if (!dateB) {
     // « B » lu « 8 » et collé à sa date sur une photo : « 8.25/10/2021 ».
     const huit = chercher(pages, new RegExp(`(?:^|[ \\t]{2,}|\\n)8[ \\t]?[.,:][ \\t]?(${DATE_LONGUE})(?![\\d/])`));
-    if (lireDate(huit?.groupes[0])) { b = huit; dateB = lireDate(huit!.groupes[0]); confianceB = 0.85; }
+    const dateHuit = lireDate(huit?.groupes[0]), dateI = lireDate(i?.groupes[0]);
+    // Une première immatriculation postérieure à la date du certificat (champ I) est impossible : ce « 8. » est autre chose.
+    if (huit && dateHuit && (!dateI || dateHuit <= dateI)) { b = huit; dateB = dateHuit; confianceB = 0.85; }
   }
   if (!dateB) {
     // Code « B. » illisible : la première immatriculation est la plus ancienne date de la carte grise, sauf si c'est celle
@@ -444,7 +446,10 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo6]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'))
     // PV de contre-visite : sa date est celle de la contre-visite, pas celle du contrôle périodique qu'il rappelle.
-    ?? chercher(pages, new RegExp(String.raw`date\s+de\s+la\s+contre[- ]?visite\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
+    // Seulement sur un procès-verbal qui se dit de contre-visite : ailleurs, « date de la contre-visite » peut être l'échéance.
+    ?? (/proc[èe]s[- ]verbal\s+de\s+contre[- ]?visite|nature\s+du\s+contr[ôo]le\s*:[^\n]*contre[- ]?visite/i.test(pages.join('\n'))
+      ? chercher(pages, new RegExp(String.raw`date\s+de\s+la\s+contre[- ]?visite\s*[:.]?\s*(${DATE_LONGUE})`, 'i'))
+      : null);
   // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
   d ??= chercher(pages, new RegExp(String.raw`(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(${DATE_LONGUE})`, 'i'));
   let confianceDate = 0.95;
