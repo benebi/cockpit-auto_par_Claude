@@ -700,7 +700,7 @@ export const api = {
       for (const v of vehicules) await post(`/vehicules/${v.id}/supprimer`, { confirmation: 'SUPPRIMER' });
     }
     retenirDemo(null);
-    try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ }
+    try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ } try { localStorage.removeItem('cockpit-brouillon-note'); } catch { /* stockage indisponible */ }
   },
 };
 

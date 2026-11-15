@@ -282,3 +282,6 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
    Elle attend sous le voile que la feuille se referme. Une erreur, un avertissement ou une notification
    qui propose une action (« Rétablir », « Annuler ») restent toujours au-dessus. */
 @media (max-height: 620px) { body:has(.voile-feuille) .toasts:not(:has(.toast.danger, .toast.attention, .toast button:not(.fermer-toast), .toast a)) { z-index: 29; } }
+
+/* Doigts : un bouton réduit à une icône garde 44 px de large. */
+@media (pointer: coarse), (max-width: 720px) { .bouton.petit:not(:has(> :not(svg))) { min-width: 44px; justify-content: center; } }
