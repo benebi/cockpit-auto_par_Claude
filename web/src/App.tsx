@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { qualiteDeLaPhoto } from './photo';
+import { noterAvecRetour } from './noter';
+import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
 import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
 import { EcranSecours } from './composants/Secours';
@@ -131,27 +132,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
     envoi.current = true;
     setEnCours(true);
     try {
-      const r = await api.noter(texte, vehiculeId);
-      const annuler = async (lots: string[]) => { for (const l of lots) await api.annulerLot(l); rafraichir(); };
-      const proposition = r.proposition;
-      if (proposition && r.vehiculeId) {
-        // Compris à un doute près : la note est gardée, et un seul geste met les rappels à jour. Rien n'est supposé.
-        const cible = r.vehiculeId;
-        notifier({ type: 'info', titre: 'Noté', texte: r.explication, action: { libelle: 'Oui', faire: async () => {
-          const faits: string[] = [];
-          try {
-            for (const e of proposition.entretiens) faits.push((await api.entretienFait(cible, e)).lotId);
-            notifier({ type: 'ok', titre: 'Rappels mis à jour', action: { libelle: 'Annuler', faire: () => annuler(faits) } });
-          } catch (e) {
-            for (const l of faits) await api.annulerLot(l).catch(() => undefined);
-            notifier({ type: 'danger', titre: 'Rappels non mis à jour', texte: (e as Error).message });
-          }
-          rafraichir();
-        } } });
-      } else {
-        const lots = r.lots ?? (r.lotId ? [r.lotId] : []);
-        notifier({ type: r.etat === 'applique' ? 'ok' : 'attention', titre: r.etat === 'applique' ? 'Noté' : 'En attente', texte: r.explication, ...(lots.length ? { action: { libelle: 'Annuler', faire: () => annuler(lots) } } : {}) });
-      }
+      await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       setTexte('');
       rafraichir();
       apres?.();
@@ -590,7 +571,7 @@ export function App() {
   useAccessibiliteApp(menuOuvert, setMenuOuvert);
 
   // Photo prise à l'instant et mesurée floue : la question est posée avant la lecture.
-  const [photoFloue, setPhotoFloue] = useState<{ repondre: (lire: boolean) => void } | null>(null);
+  const [photoFloue, setPhotoFloue] = useState<{ repondre: (lire: boolean) => void; floue: boolean; conseils: ReturnType<typeof conseilsDeLaPhoto> } | null>(null);
   const lancerImport = useCallback(async (recus: File[], depuisAppareil = false) => {
     // Un fichier de sauvegarde choisi ou partagé comme un document : c'est une restauration qui est voulue.
     // Elle ne se mélange à rien : les autres fichiers du même envoi attendent (on le dit), pour ne pas écrire pendant qu'elle s'installe.
@@ -615,7 +596,12 @@ export function App() {
     const resultats = await importerFichiers(lisibles, vehiculeId, (s) => {
       etats.set(s.id, s);
       setSuivis([...etats.values()]);
-    }, () => arretDemande.current, depuisAppareil ? (prete) => (qualiteDeLaPhoto(prete) === 'floue' ? new Promise<boolean>((repondre) => setPhotoFloue({ repondre })) : Promise.resolve(true)) : undefined);
+    }, () => arretDemande.current, depuisAppareil ? (prete) => {
+      // Photo floue, prise de trop loin ou trop sombre : on le dit avant de lire, sans jamais bloquer.
+      const floue = qualiteDeLaPhoto(prete) === 'floue';
+      const conseils = conseilsDeLaPhoto(prete);
+      return floue || conseils.length ? new Promise<boolean>((repondre) => setPhotoFloue({ repondre, floue, conseils })) : Promise.resolve(true);
+    } : undefined);
     setImportEnCours(false);
     // Photo floue reprise : rien n'a été lu, l'écran de suivi n'a rien à montrer.
     if (depuisAppareil && lisibles.length && !resultats.length && [...etats.values()].every((e) => e.etape === 'ignore')) setSuivis(null);
@@ -798,8 +784,9 @@ export function App() {
         </Feuille>
       )}
       {photoFloue && (
-        <Feuille titre="Photo floue" fermer={() => { photoFloue.repondre(true); setPhotoFloue(null); }}>
-          <p className="second feuille-aide">Reprenez-la en tenant le téléphone immobile, bien à plat au-dessus de la feuille, avec de la lumière. Une photo nette se lit toute seule.</p>
+        <Feuille titre={photoFloue.floue ? 'Photo floue' : 'Photo à reprendre ?'} fermer={() => { photoFloue.repondre(true); setPhotoFloue(null); }}>
+          {photoFloue.floue && <p className="second feuille-aide">Reprenez-la en tenant le téléphone immobile, bien à plat au-dessus de la feuille, avec de la lumière. Une photo nette se lit toute seule.</p>}
+          {photoFloue.conseils.map((c) => <p key={c} className="second feuille-aide">{TEXTE_CONSEIL[c]}</p>)}
           <div className="feuille-formulaire">
             <button className="bouton primaire feuille-bouton" autoFocus onClick={() => { photoFloue.repondre(false); setPhotoFloue(null); photographier(); }}><Camera size={18} /> Reprendre la photo</button>
             <button className="bouton feuille-bouton" onClick={() => { photoFloue.repondre(true); setPhotoFloue(null); }}>Lire quand même</button>

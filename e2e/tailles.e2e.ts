@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo } from './outils.js';
+import { test, expect, entrerDemo, valider } from './outils.js';
 import type { Page } from '@playwright/test';
 import { CONNUS } from './tailles-connus.js';
 
@@ -213,7 +213,7 @@ for (const t of TAILLES) {
         };
         // Les quatre questions s'enchaînent ; chacune est mesurée telle qu'elle s'ouvre, puis avec le clavier.
         const reponses: [string, () => Promise<void>][] = [
-          ['Vidange', async () => { await feuille.getByRole('button', { name: 'Il y a 2 ans' }).click(); await feuille.getByRole('button', { name: /C’est fait/ }).click(); }],
+          ['Vidange', async () => { await feuille.getByRole('button', { name: 'Il y a 2 ans' }).click(); await valider(feuille); }],
           ['Contrôle technique', async () => { await feuille.locator('input[type=date]').fill(new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)); await feuille.getByRole('button', { name: 'Enregistrer' }).click(); }],
           ['Plaquettes de frein', async () => { await feuille.getByRole('button', { name: 'Je ne sais pas' }).click(); }],
           ['Pneus', async () => { await feuille.getByRole('radio', { name: 'Mesurés' }).click(); await feuille.locator('input[inputmode=decimal]').fill('1,5'); await feuille.locator('button[type=submit]').click(); }],

@@ -25,7 +25,7 @@ export function CarteAction({ action, principale }: { action: Action; principale
       <h2 className="titre-action">{action.titre}</h2>
       <div className="raison">{long && !deplie ? debut(action.pourquoi) : action.pourquoi}</div>
       {long && <button className="lien-suite" onClick={() => setDeplie((x) => !x)} aria-expanded={deplie}>{deplie ? 'Réduire' : 'Lire la suite'}</button>}
-      <div className="fermeture-action"><CheckCircle2 size={14} aria-hidden="true" /> <span>Pour la régler : {minuscule(action.fermeture)}</span></div>
+      <div className="fermeture-action"><CheckCircle2 size={14} aria-hidden="true" /> <span>Ce qui la fait disparaître : {minuscule(action.fermeture)}</span></div>
       <details className="pourquoi-action">
         <summary>Pourquoi ? <ChevronDown size={14} aria-hidden="true" /></summary>
         <dl>

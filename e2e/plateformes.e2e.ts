@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte, photo } from './outils.js';
+import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte, photo, valider } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /**
@@ -150,7 +150,7 @@ test.describe('Hors ligne et service worker', () => {
     await expect(page.getByRole('dialog', { name: 'Vidange' })).toHaveCount(0);
     lacherMoteur();
     await expect(page.getByRole('dialog', { name: 'Vidange' })).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'C’est fait' }).click();
+    await valider(page.getByRole('dialog', { name: 'Vidange' }));
     await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
     await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans 1 an|dans 12 mois/);
   });

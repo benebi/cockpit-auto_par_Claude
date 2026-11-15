@@ -133,6 +133,10 @@ export function proposerVoitures(saisie: string, max: number): VoitureProposee[]
     const reste = s.slice(nom.length);
     const modeles = MARQUES[marque]!.filter((x) => cle(x).startsWith(reste));
     if (modeles.length) return modeles.slice(0, max).map((modele) => ({ marque, modele }));
+    // « citroen c4 picaso » : la marque est sûre, le modèle à une faute près (les chiffres, eux, doivent être les bons).
+    const chiffres = (t: string) => t.replace(/\D/g, '');
+    const proches = reste.length >= 4 ? MARQUES[marque]!.filter((x) => chiffres(cle(x)) === chiffres(reste) && fautes(reste, cle(x), 1) <= 1) : [];
+    if (proches.length) return proches.slice(0, max).map((modele) => ({ marque, modele }));
   }
   const exacts: VoitureProposee[] = [];
   const debuts: VoitureProposee[] = [];
@@ -191,6 +195,8 @@ const TOUT_ELECTRIQUE: Record<string, string[] | true> = {
 };
 export function toutElectrique(marque: string, modele: string): boolean {
   const connue = marqueConnue(marque);
+  // « e-208 », « ë-C4 », « e-Golf » : le préfixe dit l’électrique (sauf e-Power, E-Tech et e-Hybrid, qui gardent un moteur thermique).
+  if (/^[eë]-(?!power|tech|hybrid)[\p{L}\p{N}]/iu.test(modele.trim())) return true;
   const liste = connue ? TOUT_ELECTRIQUE[connue] : undefined;
   if (!liste) return false;
   return liste === true || liste.some((m) => cle(m) === cle(modele));
