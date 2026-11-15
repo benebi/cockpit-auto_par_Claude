@@ -72,13 +72,19 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     const km = lireEntier(t.groupes[0]);
     return km === null || km > 2_000_000 || km < 10 ? [] : [fait('odometre.releve', { type: 'nombre', nombre: km, unite: 'km' }, t, confiance, dateDoc)];
   };
-  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:.]?[ \\t]*(${NOMBRE_KM})(?![\\d/,-])[ \\t]*(?:kms?)?`, 'i'))) {
+  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:.]?[ \\t]*(${NOMBRE_KM})(?:,0{1,2})?(?![\\d/,'’-]|[ \u00a0\u202f.]\\d{3})[ \\t]*(?:kms?)?`, 'i'))) {
     // Le mot qui annonce un kilométrage à venir est dans la même case que lui : « Kilométrage : 91 200 km   Prochaine
     // vidange à 106 200 km » porte les deux, séparés par un grand blanc.
     const { ligne, avant } = contexte(pages, t);
     const caseDuNombre = (avant.split(/\s{2,}|\t|\|/).at(-1) ?? '') + ligne.slice(avant.length).split(/\s{2,}|\t|\|/)[0];
     if (KM_A_VENIR.test(caseDuNombre)) continue;
     const f = releve(t, 0.92);
+    if (f.length) return f;
+  }
+  // « 91,200 km », « 91'200 km » : un séparateur de milliers inhabituel, ou un point mal lu. Proposé, à confirmer.
+  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:.]?[ \\t]*(\\d{1,3}[,'’]\\d{3})(?![\\d/,'’-])[ \\t]*(?:kms?)?`, 'i'))) {
+    if (KM_A_VENIR.test(contexte(pages, t).ligne)) continue;
+    const f = releve({ ...t, groupes: [t.groupes[0]!.replace(/[,'’]/, '')] }, CONFIANCE_REPAREE);
     if (f.length) return f;
   }
   // Tableau : l'en-tête au-dessus, la valeur dessous. On retire plaque et dates de la ligne de valeurs ; il reste le compteur.

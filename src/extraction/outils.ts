@@ -52,7 +52,9 @@ const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', '
  * Source d'expression d'une date telle qu'un garage l'imprime : « 12/03/2025 », « 12.03.25 », « 6 octobre 2026 ».
  * Plus large que les dates à quatre chiffres : à n'employer que là où une date est attendue.
  */
-export const DATE_SOUPLE = String.raw`\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})(?!\d)|\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)\s+\d{4}`;
+/** Séparateur d'une date en chiffres ; une barre peut être entourée d'espaces (« 10 / 09 / 2026 »). */
+const SEP = String.raw`(?:[.-]| ?\/ ?)`;
+export const DATE_SOUPLE = String.raw`\d{1,2}${SEP}\d{1,2}${SEP}(?:\d{4}|\d{2})(?!\d)|\d{1,2}(?:er)?\s+(?:janv(?:ier|\.)?|f[ée]v(?:rier|r?\.)?|mars|avr(?:il|\.)?|mai|juin|juil(?:let|\.)?|ao[ûu]t|sept(?:embre|\.)?|oct(?:obre|\.)?|nov(?:embre|\.)?|d[ée]c(?:embre|\.)?)\s+\d{4}`;
 
 function dateIso(j: number, mo: number, a: number): string | null {
   const d = new Date(Date.UTC(a, mo - 1, j));
@@ -67,15 +69,17 @@ function dateIso(j: number, mo: number, a: number): string | null {
  */
 export function lireDate(brut: string | undefined): string | null {
   if (!brut) return null;
-  const m = brut.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+  const m = brut.match(new RegExp(String.raw`(\d{1,2})${SEP}(\d{1,2})${SEP}(\d{4})`));
   // « 2826 » : un 0 lu 8 sur une photo floue (aucun document n'est daté des années 2800).
   if (m) return dateIso(Number(m[1]), Number(m[2]), Number(m[3]) >= 2800 && Number(m[3]) <= 2899 ? Number(m[3]) - 800 : Number(m[3]));
-  const lettres = normaliser(brut).match(/(\d{1,2})(?:er)?\s+([a-z]+)\s+(\d{4})/);
+  const lettres = normaliser(brut).match(/(\d{1,2})(?:er)?\s+([a-z]+)\.?\s+(\d{4})/);
   if (lettres) {
-    const mois = MOIS.indexOf(lettres[2]!);
+    // « sept. », « janv. » : l'abréviation ne vaut que si elle désigne un seul mois.
+    const possibles = MOIS.flatMap((nom, i) => (nom === lettres[2] || (lettres[2]!.length >= 3 && nom.startsWith(lettres[2]!)) ? [i] : []));
+    const mois = possibles.length === 1 ? possibles[0]! : -1;
     return mois < 0 ? null : dateIso(Number(lettres[1]), mois + 1, Number(lettres[3]));
   }
-  const court = brut.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{2})(?!\d)/);
+  const court = brut.match(new RegExp(String.raw`(\d{1,2})${SEP}(\d{1,2})${SEP}(\d{2})(?!\d)`));
   if (court) return dateIso(Number(court[1]), Number(court[2]), Number(court[3]) + (Number(court[3]) < 70 ? 2000 : 1900));
   return null;
 }

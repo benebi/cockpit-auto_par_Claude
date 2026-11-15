@@ -189,6 +189,18 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(coupe.find((x) => x.predicat === 'odometre.releve')).toBeUndefined();
   });
 
+  it('« 91,200 km » ou « 91’200 km » : 91 200 proposé à confirmer, jamais « 91 km » ; date « 10 / 09 / 2026 » ou « 10 sept. 2026 » lue', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    for (const [date, km] of [['10 / 09 / 2026', '91,200'], ['10 sept. 2026', "91'200"]]) {
+      const faits = extraire('facture', [`GARAGE DU LAC\nFACTURE N° 30 du ${date}\nImmatriculation : GH-482-KT  Kilométrage : ${km} km\nVidange moteur 89,00\nTotal TTC : 89,00 €\n`], '2026-11-12');
+      expect(faits.find((x) => x.predicat === 'document.date')).toMatchObject({ valeur: { date: '2026-09-10' } });
+      expect(faits.find((x) => x.predicat === 'odometre.releve')).toMatchObject({ valeur: { nombre: 91200 }, confiance: 0.55 });
+    }
+    // Compteur imprimé avec des décimales : « 91 200,00 km » est 91 200, pas 91.
+    const decimales = extraire('facture', ['GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nKilométrage: 91 200,00 km\nVidange moteur 89,00\n']);
+    expect(decimales.find((x) => x.predicat === 'odometre.releve')).toMatchObject({ valeur: { nombre: 91200 } });
+  });
+
   it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
