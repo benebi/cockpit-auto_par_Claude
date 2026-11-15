@@ -58,9 +58,9 @@ export function vueFreins(etat: Etat, vehiculeId: string, regles: ReglesFreins):
       const minimum = element !== 'disques' ? null : v.minimum ?? toutes.flatMap((a) => (a.valeur.type === 'frein' && a.valeur.element === 'disques' && a.valeur.essieu === essieu && a.valeur.minimum ? [a.valeur.minimum] : [])).at(-1) ?? null;
       let statut: MesureFrein['statut'] = 'ok';
       let explication = 'Mesure dans les repères.';
-      if (element === 'plaquettes' && v.valeur < regles.plaquettesConseilMm) {
+      if (element === 'plaquettes' && v.valeur <= regles.plaquettesConseilMm) {
         statut = 'a_surveiller';
-        explication = `Garniture sous le repère de ${regles.plaquettesConseilMm} mm.`;
+        explication = `Garniture au repère de ${regles.plaquettesConseilMm} mm ou en dessous.`;
       } else if (element === 'disques' && minimum !== null && v.valeur <= minimum) {
         statut = 'sous_minimum';
         explication = `Épaisseur égale ou inférieure au minimum gravé (${minimum.toLocaleString('fr-FR')} mm).`;
