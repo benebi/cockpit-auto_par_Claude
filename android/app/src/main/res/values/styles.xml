@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Bandes de la barre d'état et de la barre de navigation : la couleur de fond de l'application. -->
+        <item name="android:windowBackground">@color/fond</item>
     </style>
 
 

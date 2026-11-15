@@ -69,6 +69,20 @@ Avant chaque envoi : augmenter `versionCode` (entier, strictement croissant) et 
 Diagnostic : dans l'application installée, la carte des notifications de l'agenda propose « Essayer », qui programme
 une notification d'essai dix secondes plus tard.
 
+### Barre d'état et barre de navigation (Android)
+
+Défaut vu sur un vrai téléphone le 15/11/2026 : le haut de l'application passait sous l'heure et le wifi. Cause :
+avec `viewport-fit=cover`, l'emballage laisse la page s'étendre sous les barres du système (moteur web 140 et plus),
+et le CSS ne réserve le haut qu'en mode « web app installée ». Correction : la copie Android n'a plus
+`viewport-fit=cover` (`scripts/store-android.mjs`, lancé par `store:preparer`, qui refuse la fabrication sinon ;
+`compat.js` le retire aussi à l'exécution). L'emballage réserve alors lui-même les deux bandes, sur toutes les
+versions, y compris en défilant ; elles prennent la couleur de fond de l'application (clair et sombre).
+iPhone : `ios.contentInset: 'always'`, non vérifié.
+
+Non vérifié à l'écran : l'émulateur Android démarre dans l'environnement de fabrication, mais sans accélération
+matérielle il ne répond pas assez pour afficher l'application. À faire dès que GitHub Actions revient : lancer
+l'application dans un émulateur accéléré et contrôler que la vue web ne chevauche aucune barre du système.
+
 ## Tests
 
 - `tests/notifications-natives.test.ts` : le plan (dates, heure, plaque, annulation, plafond).

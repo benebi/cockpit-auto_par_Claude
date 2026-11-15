@@ -27,3 +27,18 @@
   message.appendChild(texte);
   document.body.appendChild(message);
 })();
+
+/*
+ * Application Android installée (emballage Capacitor) : la page ne doit jamais passer sous la barre d'état (heure,
+ * wifi) ni sous la barre de navigation du téléphone. Sans « viewport-fit=cover », l'emballage réserve lui-même
+ * ces deux bandes, quelle que soit la version du moteur web du téléphone : rien de l'interface ne peut s'y glisser,
+ * même en défilant. Doit s'exécuter avant le premier affichage : c'est là que l'emballage lit cette balise.
+ */
+(function () {
+  try {
+    var cap = window.Capacitor;
+    if (!cap || typeof cap.getPlatform !== 'function' || cap.getPlatform() !== 'android') return;
+    var meta = document.querySelector('meta[name=viewport]');
+    if (meta) meta.setAttribute('content', meta.getAttribute('content').replace(/,?\s*viewport-fit=cover/, ''));
+  } catch (e) { /* navigateur : rien à faire */ }
+})();

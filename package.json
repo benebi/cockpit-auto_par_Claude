@@ -24,7 +24,7 @@
     "e2e": "npm run build:telephone && playwright test",
     "e2e:android": "npm run build:telephone && playwright test --project=android",
     "e2e:iphone": "npm run build:telephone && playwright test --project=iphone",
-    "store:preparer": "npm run build:telephone && cap sync",
+    "store:preparer": "npm run build:telephone && cap sync && node scripts/store-android.mjs",
     "store:apk-essai": "npm run store:preparer && cd android && ./gradlew assembleDebug",
     "store:aab": "npm run store:preparer && cd android && ./gradlew bundleRelease"
   },
