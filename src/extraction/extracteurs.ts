@@ -188,15 +188,22 @@ const DIMENSION_PNEU = /\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b/i;
 const ABREVIATIONS: [RegExp, string][] = [[/\bplaq\b\.?/i, 'Plaquettes'], [/\bdisq\b\.?/i, 'Disques'], [/\bvid\b\.?/i, 'Vidange'], [/\bfilt\b\.?/i, 'Filtre']];
 
 const MOTS_OPERATIONS =
-  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|huile\s+\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
+  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|\bvid\.\s|huile\s+\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
 
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
-const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|garantie|r[èe]glement/i;
+const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|(?<!\b(?:sous|en) )garantie|r[èe]glement/i;
 /** Ce qui est constaté sans être fait : « à remplacer prochainement », « plaquettes AV à 40 %, à surveiller ». */
-const BIENTOT = '[àa] (?:surveiller|(?:remplacer|pr[ée]voir|changer|contr[ôo]ler)(?: (?:prochainement|rapidement|bient[ôo]t|sous peu)|(?=\\s*[.!]?\\s*(?:\\n|$))))';
+const BIENTOT = '[àa] (?:surveiller|(?:remplacer|pr[ée]voir|changer|contr[ôo]ler)(?: (?:prochainement|rapidement|bient[ôo]t|sous peu|avant\\b|d.ici\\b|dans (?:les |un |\\d)|sous \\d|au plus (?:vite|t[ôo]t)|au prochain|lors d|d[èe]s que|en urgence|d.urgence|urgent)|(?=\\s*[.!]?\\s*(?:\\n|$))))';
 const A_VENIR = new RegExp(`^\\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|observations?|remarques?)\\b|(?:^|[\\s,;:(])${BIENTOT}`, 'i');
 
 const USURE_RELEVEE = /\b(?:pneus?|plaquettes?)\b[^\n]*\d\s*mm\b/i;
+/** « Remplacement plaquettes AV refusé par le client », « Vidange non effectuée », « Montage pneus : reporté » : écrit sur la facture, mais pas fait. */
+const NON_FAIT = /refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
+/** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
+const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\bdevis\b/i;
+/** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */
+const CONSEILLE = '(?:n[ée]cessaires?|conseill[ée]e?s?|recommand[ée]e?s?|pr[ée]conis[ée]e?s?)(?![a-zà-ÿ])';
+const CONSEIL = new RegExp(`^\\W*(?:pr[ée]voir|penser\\s+[àa]|pensez\\s+[àa])(?![a-zà-ÿ])|${CONSEILLE}`, 'i');
 const PRIX_EN_FIN = /\d[.,]\d{2}\s*(?:€|eur)?\s*$/i;
 
 /** Libellé d'une ligne de facture, débarrassé de la référence, des quantités, des prix et des traits de tableau. */
@@ -231,6 +238,7 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     if (predicat === 'operation.realisee' && A_VENIR.test(ligne)) continue;
     // « Plaquettes AV : 4 mm restants » : une usure relevée, sans prix, n'est pas un remplacement.
     if (predicat === 'operation.realisee' && USURE_RELEVEE.test(ligne) && !PRIX_EN_FIN.test(ligne)) continue;
+    if (predicat === 'operation.realisee' && (NON_FAIT.test(ligne) || (!PRIX_EN_FIN.test(ligne) && (CONSTAT.test(ligne) || CONSEIL.test(ligne))))) continue;
     const libelle = libelleOperation(ligne);
     if (libelle.length < 4 || vus.has(libelle.toLowerCase())) continue;
     vus.add(libelle.toLowerCase());
@@ -319,7 +327,10 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
     if (acq) faits.push(fait('facture.mention_acquittee', { type: 'texte', texte: acq.extrait }, acq, 0.9, dateDoc, 'declaration_tiers'));
     faits.push(...lignesOperations(pages, 'operation.realisee', dateDoc));
-    for (const t of chercherTout(pages, new RegExp(`(?:^|\\n)[ \\t|]*((?:prochaine?s?\\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseils?\\b(?!\\s+client)|pr[ée]conisation|(?:observations?|remarques?)\\s*:|contr[ôo]le\\s+technique\\s+[àa]\\s+(?:pr[ée]voir|effectuer|passer))\\s*[:.-]?\\s*[^\\n]+|[^\\n]*(?:^|[\\s,;:(])${BIENTOT}[^\\n]*)`, 'i'))) {
+    for (const t of chercherTout(pages, new RegExp(`(?:^|\\n)[ \\t|]*((?:prochaine?s?\\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseils?\\b(?!\\s+client)|pr[ée]conisation|(?:observations?|remarques?)\\s*:|contr[ôo]le\\s+technique\\s+[àa]\\s+(?:pr[ée]voir|effectuer|passer))\\s*[:.-]?\\s*[^\\n]+|[^\\n]*(?:^|[\\s,;:(])${BIENTOT}[^\\n]*|(?:pr[ée]voir|penser\\s+[àa]|pensez\\s+[àa])\\s[^\\n]+|[^\\n]*${CONSEILLE}[^\\n]*)`, 'i'))) {
+      // Conseil glissé dans une ligne : seulement s'il parle d'entretien et que la ligne n'est pas facturée.
+      const entiere = t.groupes[0] ?? '';
+      if (CONSEIL.test(entiere) && !A_VENIR.test(entiere) && (PRIX_EN_FIN.test(entiere) || !MOTS_OPERATIONS.test(entiere))) continue;
       // La ligne voisine d'un pavé de totaux (« Prochain entretien : 78 000 km  Total HT 307,56 ») s'arrête au grand blanc.
       const libelle = avantColonne(t.groupes[0] ?? '');
       // « Prochaine révision à 2 150 km » sur une voiture qui en a 185 000 : chiffres perdus à la lecture, mieux vaut ne rien dire.

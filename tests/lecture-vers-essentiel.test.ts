@@ -89,4 +89,30 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(e('vidange').detail).not.toMatch(/2028/);
     expect(e('vidange').quand).not.toMatch(/2029/);
   });
+  it('conseils datés en bas de facture (« à remplacer avant l’hiver », « à changer dans les 5 000 km ») : rien n’est changé', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Vidange moteur 89,00\nPneus arrière à remplacer avant l'hiver\nPlaquettes AV à changer dans les 5 000 km\nPlaquettes AR à remplacer d'ici 6 mois\nTotal TTC : 89,00 €\n`);
+    expect(e('vidange').statut).toBe('ok');
+    expect(e('pneus').statut).toBe('inconnu');
+    expect(e('plaquettes').statut).toBe('inconnu');
+  });
+
+  it('libellés abrégés : « Vid. moteur + FH », « Remplt plaq. frein AV »', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Remplt plaq. frein AV 54,90\nVid. moteur + FH 79,00\nTotal TTC : 133,90 €\n`);
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+    expect(e('plaquettes').detail).toMatch(/Changées le 10 sept\. 2026/);
+  });
+  it('travaux refusés, reportés ou seulement chiffrés par devis : écrits sur la facture, mais pas faits', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Géométrie 79,00\nRemplacement plaquettes AV refusé par le client\nVidange non effectuée à la demande du client\nMontage pneus neufs : reporté\nDevis remis pour remplacement de 2 pneus AV\nTotal TTC : 79,00 €\n`);
+    for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut).toBe('inconnu');
+  });
+
+  it('constats et conseils sans prix (« Plaquettes : RAS », « usés à 50 % », « nécessaire », « Prévoir… ») : rien n’est changé', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Géométrie 79,00\nPlaquettes : RAS\nPlaquettes AV usées à 70 %\nPneus AR usés à 50 %\nRemplacement des pneus avant nécessaire\nVidange conseillée dans 2 000 km\nPrévoir remplacement plaquettes arrière\nTotal TTC : 79,00 €\n`);
+    for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut).toBe('inconnu');
+  });
+
+  it('travaux listés sans prix sous un forfait, ou pris sous garantie : ils sont faits', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Travaux effectués :\n- vidange moteur et remplacement filtre à huile\n- montage de 2 pneus neufs à l'avant\nRemplacement plaquettes AV sous garantie 0,00\nForfait 420,00\nTotal TTC : 420,00 €\n`);
+    for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut).toBe('ok');
+  });
 });
