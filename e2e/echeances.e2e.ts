@@ -30,7 +30,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
   const essentiel = page.locator('.carte-essentiel');
   // Deux retards : les pneus (sécurité) passent avant la vidange, comme dans « À faire en premier ».
   await expect(tuile).toContainText(/En retard\s*Pneus/);
-  await expect(essentiel).toContainText('4 à prévoir');
+  await expect(essentiel).toContainText('2 en retard, 2 à prévoir');
   await expect(essentiel.getByRole('button', { name: /Vidange/ })).toContainText(/À faire maintenant.*dépassé depuis 12 mois/s);
   await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/dans (9|10) jours/);
   await expect(page.locator('.action-principale')).toContainText('Les 4 pneus sous le minimum légal');
@@ -38,7 +38,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
 
   // Pneus changés : il reste la vidange en retard.
   await essentiel.getByRole('button', { name: /Pneus/ }).click();
-  await feuille.locator('button[type=submit]').click();
+  await valider(feuille);
   await expect(feuille).toHaveCount(0);
   await expect(tuile).toContainText(/En retard\s*Vidange/);
   await expect(page.getByText('Les 4 pneus sous le minimum légal')).toHaveCount(0);
@@ -86,7 +86,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/À refaire maintenant.*dépassé depuis 5 mois/s);
   // Le garage dit la même chose que le cockpit.
   await page.goto('/#/garage');
-  await expect(page.locator('#contenu-principal')).toContainText(/Faire le contrôle technique au plus tard le/);
+  await expect(page.locator('#contenu-principal')).toContainText(/Repasser le contrôle technique/);
   await page.goto('/#/cockpit');
 
   // Un an plus tard : la vidange est dépassée à la date (sûre) ; le kilométrage, seulement estimé, n'est pas affirmé.

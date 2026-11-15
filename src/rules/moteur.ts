@@ -77,7 +77,8 @@ function noter(a: Omit<Action, 'score'>): Action {
     else if (a.joursRestants <= 30) urgence = 45;
     else if (a.joursRestants <= 90) urgence = 20;
     else urgence = -30;
-  } else if (a.gravite === 'securite') urgence = 70; // Un défaut de sécurité constaté (pneus, freins sous le minimum) est à traiter maintenant : il passe avant une échéance dépassée.
+  }
+  if (a.gravite === 'securite') urgence = Math.max(urgence, 70); // Un défaut de sécurité constaté (pneus, freins sous le minimum) est à traiter maintenant : il passe avant une échéance dépassée.
   return { ...a, score: POIDS[a.gravite] + urgence - 5 * a.effort };
 }
 
@@ -141,7 +142,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   const rang = (lot: string) => etat.ordreLots.indexOf(lot);
   const dernierRangCt = Math.max(-1, ...[...lotsCt].map(rang));
   const validiteSeule = assertionsDe(etat, vehiculeId, 'ct.date_validite').filter((a) => !lotsCt.has(a.lotId))
-    .sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe) || rang(a.lotId) - rang(b.lotId)).filter((a) => rang(a.lotId) > dernierRangCt).at(-1);
+    .sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe) || rang(a.lotId) - rang(b.lotId)).filter((a) => !ctConnu || (a.nature === 'declaration_utilisateur' && rang(a.lotId) > dernierRangCt)).at(-1);
   const ct = validiteSeule ? null : ctConnu;
   const validiteDeclaree = validiteSeule?.valeur.type === 'date' ? validiteSeule.valeur.date : null;
   let premierCtDu: string | null = null;
@@ -193,7 +194,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       echeances.push({ libelle: 'Prochain contrôle technique', date: prochain, joursRestants: restants });
       if (restants <= R.ct_periodique.rappelJoursAvant) {
         actions.push({
-          id: 'ct-periodique', titre: `Faire le contrôle technique au plus tard le ${dateFr(prochain)}`,
+          id: 'ct-periodique', titre: restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’au ${dateFr(prochain)})` : `Faire le contrôle technique au plus tard le ${dateFr(prochain)}`,
           pourquoi: `Dernier contrôle périodique connu le ${dateFr(ct.dateControlePeriodique)}. ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
           fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
           source: regime.source, echeance: prochain, joursRestants: restants, effort: 3,
@@ -220,7 +221,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     echeances.push({ libelle: 'Prochain contrôle technique', date: validiteDeclaree, joursRestants: restants });
     if (restants <= R.ct_periodique.rappelJoursAvant) {
       actions.push({
-        id: 'ct-periodique', titre: `Faire le contrôle technique au plus tard le ${dateFr(validiteDeclaree)}`,
+        id: 'ct-periodique', titre: restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’au ${dateFr(validiteDeclaree)})` : `Faire le contrôle technique au plus tard le ${dateFr(validiteDeclaree)}`,
         pourquoi: `${validiteLue ? 'Date limite de validité lue sur votre carte grise.' : 'Date limite de validité indiquée par vous (timbre de la carte grise ou procès-verbal).'} ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
         fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
         source: regime.source, echeance: validiteDeclaree, joursRestants: restants, effort: 3,

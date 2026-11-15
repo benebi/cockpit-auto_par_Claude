@@ -24,13 +24,13 @@ type Echeances = { libelle: string; date: string }[];
 /** Ce que le fichier de calendrier contient vraiment pour les lignes de l’essentiel : seules les échéances datées y sont. */
 function dansLeCalendrier(echeances: Echeances): { cle: 'vidange' | 'ct'; nom: string }[] {
   const ct = echeances.some((e) => /contrôle technique|contre-visite/i.test(e.libelle));
-  const vidange = echeances.some((e) => /^vidange|\(votre rappel\)/i.test(e.libelle));
+  const vidange = echeances.some((e) => /^vidange/i.test(e.libelle));
   return [...(ct ? [{ cle: 'ct' as const, nom: 'contrôle technique' }] : []), ...(vidange ? [{ cle: 'vidange' as const, nom: 'vidange' }] : [])];
 }
 /** Le téléchargement est silencieux : on dit ce qui vient de se passer, ce que le fichier contient et quoi en faire. */
 function direRappels(echeances: Echeances, notifier: ReturnType<typeof useApp>['notifier']) {
   const noms = dansLeCalendrier(echeances).map((x) => x.nom);
-  notifier({ type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Ouvrez-le pour l’ajouter à votre calendrier : ${noms.join(' et ')}, avec une alerte 4 semaines puis 2 semaines avant.` });
+  notifier({ type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Il est dans vos téléchargements : ouvrez-le pour ajouter ${noms.join(' et ')} à votre calendrier, qui vous alertera avant chaque date.` });
 }
 
 export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances }) {
@@ -49,12 +49,13 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
   lancer.current = commencer;
   useEffect(() => ecouterQuestionsEssentiel(() => lancer.current()), []);
   const suivante = file ? () => { setSerie((x) => x && { ...x, n: x.n + 1 }); setOuverte(file[0] ?? null); setFile(file.length > 1 ? file.slice(1) : null); } : undefined;
+  const enRetard = essentiel.lignes.filter((l) => l.statut === 'depasse').length;
   const aFaire = essentiel.lignes.filter((l) => l.statut === 'depasse' || l.statut === 'bientot').length;
   return (
     <section className="carte carte-essentiel" aria-labelledby="titre-essentiel">
       <div className="carte-titre">
         <h2 id="titre-essentiel">L’essentiel</h2>
-        <span className="petit muet">{aFaire ? `${aFaire} à prévoir` : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
+        <span className="petit muet">{aFaire ? [enRetard ? `${enRetard} en retard` : '', aFaire - enRetard ? `${aFaire - enRetard} à prévoir` : ''].filter(Boolean).join(', ') : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
       {essentiel.prochain && <p className="essentiel-prochain">Prochain rendez-vous : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
       {inconnues.length >= 3 && (
@@ -108,16 +109,16 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const aujourdhui = jourLocal();
   const usure = ligne.cle === 'plaquettes' || ligne.cle === 'pneus';
   const [mode, setModeBrut] = useState<'fait' | 'mesure'>('fait');
-  /** Première réponse à une question : rien n’est présélectionné, un doigt pressé n’enregistre pas un entretien du jour jamais fait. */
-  const question = ligne.statut === 'inconnu' && ligne.cle !== 'ct';
+  /** Rien n’est jamais présélectionné : ouvrir une ligne pour la lire, puis toucher le gros bouton, n’enregistre pas un entretien du jour jamais fait. */
+  const question = ligne.cle !== 'ct';
   const [ou, setOu] = useState<'avant' | 'arriere' | 'tous'>(ligne.cle === 'plaquettes' ? 'avant' : 'tous');
   // Contrôle technique sans date connue : une seule question, la date limite écrite sur le timbre de la carte grise.
   const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && (ligne.statut === 'inconnu' || ligne.quand === 'Date à vérifier') ? 'limite' : 'passe');
   const limite = ligne.cle === 'ct' && ctMode === 'limite';
-  const [dateSaisie, setDate] = useState(limite || question ? '' : aujourdhui);
+  const [dateSaisie, setDate] = useState('');
   const date = dateSaisie;
   // Une mesure se fait aujourd’hui, sauf indication contraire.
-  const setMode = (m: 'fait' | 'mesure') => { setModeBrut(m); if (m === 'mesure' && !date) setDate(aujourdhui); };
+  const setMode = (m: 'fait' | 'mesure') => { setModeBrut(m); if (m === 'mesure' && !dateSaisie) setDate(aujourdhui); if (m === 'fait' && question) setDate(''); };
   // Le kilométrage du jour est proposé ; pour une date passée, on ne devine pas : le champ se vide tant qu’il n’a pas été touché.
   const propose = essentiel.kmPropose !== null && essentiel.kmSur ? kmFr(essentiel.kmPropose) : '';
   const environ = essentiel.kmPropose !== null && !essentiel.kmSur ? `Environ ${kmFr(Math.round(essentiel.kmPropose / 100) * 100)} ?` : 'Facultatif';
@@ -165,7 +166,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     try {
       const r = await api.entretienFait(vehiculeId, { type: `${ligne.cle}-inconnu` });
       notifier({
-        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: ligne.cle === 'vidange' ? 'Aucune date inventée. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? 'Aucune date inventée. Elle est sur la vignette du pare-brise : indiquez-la quand vous l’aurez sous les yeux.' : 'Aucune date inventée. Faites-les contrôler à votre prochain passage au garage.',
+        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: ligne.cle === 'vidange' ? 'Aucune date inventée. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? 'Aucune date inventée. Elle est sur la vignette du pare-brise : indiquez-la quand vous l’aurez sous les yeux.' : ligne.cle === 'pneus' ? 'Aucune date inventée. Faites-les mesurer au garage ou dans un centre de pneus.' : 'Aucune date inventée. Faites-les contrôler à votre prochain passage au garage.',
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
       apres();
@@ -185,7 +186,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     }
   };
 
-  const titreAction = ligne.cle === 'vidange' ? (question ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ?') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
+  const titreAction = ligne.cle === 'vidange' ? (ligne.statut === 'inconnu' || ligne.sansReponse ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ? Dites quand.') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
   return (
     <Feuille titre={ligne.libelle} fermer={fermer}>
       {etape && <p className="petit muet etape-question">Question {etape.n} sur {etape.total}</p>}
@@ -214,7 +215,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </label>
         )}
         {ligne.cle === 'ct' && (
-          <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setDate(v === 'limite' ? '' : aujourdhui); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
+          <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
         )}
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
@@ -239,9 +240,9 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? 'Cette date se lit sur la vignette du contrôle technique (pare-brise), sur le timbre collé sur la carte grise et sur le procès-verbal. Si vous n’avez que le mois, indiquez le 1er.' : 'À utiliser si le contrôle est passé sans contre-visite. Sinon, photographiez le procès-verbal : les dates s’y lisent toutes seules.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours}>
-          {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : limite || question ? 'Enregistrer' : 'C’est fait'}
+          {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'Enregistrer'}
         </button>
-        {ligne.statut === 'inconnu' && (ligne.cle !== 'ct' || limite) && mode === 'fait' && (
+        {ligne.statut === 'inconnu' && mode === 'fait' && (
           <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>
         )}
         {suivante && (

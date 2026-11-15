@@ -15,6 +15,9 @@ const fichiers = (dossier: string): string[] => readdirSync(dossier).flatMap((n)
 const TUTOIEMENT = [
   // Pronoms et possessifs de la deuxième personne du singulier.
   /(?<![\p{L}\p{N}_$.'’-])(tu|toi|ton|ta|tes|t['’]\p{L}+)(?![\p{L}\p{N}_('’:=.-])/giu,
+  // « Peux-tu », « As-tu », « Souviens-toi », « Il te reste ».
+  /(?<=\p{L})-(tu|toi)(?![\p{L}_-])/giu,
+  /(?<![\p{L}_$.])(il|elle|on|je|ça|cela|qui) te (?=\p{L})/giu,
   // Impératifs au singulier les plus probables dans une appli (« reprends-la », « rapproche-toi », « Ajoute ta facture »).
   /(?<![\p{L}_])(reprends|prends|rapproche|ajoute|choisis|indique|vérifie|réponds|scanne|essaie|touche|appuie|regarde|ouvre|ferme|garde|dis)-(la|le|les|toi|moi|nous)(?![\p{L}_])/giu,
 ];

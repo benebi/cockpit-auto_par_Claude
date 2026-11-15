@@ -534,7 +534,8 @@ export class ApplicationCommune {
     const mm = (max: number) => {
       const n = Number(String(corps.mm ?? '').replace(',', '.').replace(/\s|mm/gi, ''));
       if (!Number.isFinite(n) || n < 0 || n > max) throw new ErreurUtilisateur(`Indiquez une mesure en millimètres (0 à ${max}).`);
-      return Math.round(n * 10) / 10;
+      // Arrondi vers le bas : 1,59 mm ne devient jamais 1,6 mm (le minimum légal), une usure n'est jamais embellie.
+      return Math.floor(n * 10 + 1e-9) / 10;
     };
     const op = (libelle: string) => ({ predicat: 'operation.realisee', valeur: { type: 'operation' as const, libelle } });
     const quand = `le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;

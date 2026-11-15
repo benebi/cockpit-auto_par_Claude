@@ -254,9 +254,16 @@ export class Cockpit {
         const nouveau = f.valeur.nombre;
         for (const r of km.releves) {
           if ((r.date < f.dateEffet && r.km > nouveau) || (r.date > f.dateEffet && r.km < nouveau)) {
-            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, mais ${r.km.toLocaleString('fr-FR')} km le ${jourFr(r.date)}. Vérifiez le chiffre.`);
+            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, c’est ${r.km > nouveau ? 'moins' : 'plus'} que les ${r.km.toLocaleString('fr-FR')} km relevés le ${jourFr(r.date)}. Vérifiez le chiffre.`);
             break;
           }
+        }
+        // Un chiffre en trop (153 200 devenu 1 532 000) : plus de 1 000 km par jour depuis le relevé précédent, sur plus de 20 000 km.
+        const avant = km.releves.filter((r) => r.date <= f.dateEffet! && r.km < nouveau).sort((x, y) => y.date.localeCompare(x.date))[0];
+        if (avant && !contradictions.some((c) => c.startsWith('Kilométrage incohérent'))) {
+          const ecart = nouveau - avant.km;
+          const jours = Math.max(1, Math.round((Date.parse(f.dateEffet) - Date.parse(avant.date)) / 86_400_000));
+          if (ecart > 20_000 && ecart / jours > 1000) contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km, c’est ${ecart.toLocaleString('fr-FR')} km de plus que le ${jourFr(avant.date)} (${avant.km.toLocaleString('fr-FR')} km). Un chiffre en trop ? Vérifiez.`);
         }
       }
       if (contradictions.length) {

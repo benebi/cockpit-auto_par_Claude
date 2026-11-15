@@ -37,6 +37,8 @@ export interface LigneEssentiel {
   repere?: { mois: number | null; km: number | null; personnel: boolean };
   /** Jours avant l’échéance, les kilomètres étant convertis d’après le rythme observé : sert à dire ce qui vient en premier. */
   joursEstimes?: number | null;
+  /** L’utilisateur a répondu « Je ne sais pas » : la ligne ne réclame plus, mais la prochaine réponse reste une première réponse. */
+  sansReponse?: true;
 }
 
 export interface VueEssentiel {
@@ -143,8 +145,8 @@ export function vueEssentiel(
     const repere = { mois: v.repere?.mois ?? null, km: v.repere?.km ?? null, personnel: !!v.repere?.personnel };
     const rappel = [repere.km ? kmFr(repere.km) : '', repere.mois ? (repere.mois % 12 === 0 ? `${repere.mois / 12} an${repere.mois > 12 ? 's' : ''}` : `${repere.mois} mois`) : ''].filter(Boolean).join(' ou ');
     if (!v.derniere || (!v.derniere.date && v.derniere.km === null)) {
-      if (neSaitPas.has('vidange')) lignes.push({ ...base, statut: 'bientot', quand: 'Au prochain passage au garage', restant: null, detail: `Dernière vidange inconnue : sans date, aucune échéance n’est calculée. Par prudence, faites-la faire à votre prochain passage au garage (repère : tous les ${rappel}).`, repere });
-      else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez la dernière vidange, même à peu près : la prochaine se calcule toute seule.', repere });
+      if (neSaitPas.has('vidange')) lignes.push({ ...base, sansReponse: true, statut: 'bientot', quand: 'Au prochain passage au garage', restant: null, detail: `Dernière vidange inconnue : sans date, aucune échéance n’est calculée. Par prudence, faites-la faire à votre prochain passage au garage (repère : tous les ${rappel}).`, repere });
+      else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'La vidange, c’est le changement de l’huile du moteur. Indiquez la dernière, même à peu près : la prochaine se calcule toute seule.', repere });
     } else {
       const cible = { km: repere.km && v.derniere.km !== null ? v.derniere.km + repere.km : null, date: repere.mois && v.derniere.date ? ajouterMois(v.derniere.date, repere.mois) : null };
       const e = echeance(cible, kmActuel, rythme, aujourdhui, R, estime);
@@ -176,7 +178,7 @@ export function vueEssentiel(
         joursEstimes: e.joursRestants,
         detail: (e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer avant le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous, telle qu’elle figure sur le timbre de la carte grise.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
       });
-    } else if (d.ct.premierDu) {
+    } else if (d.ct.premierDu && !neSaitPas.has('ct')) {
       // La date du premier contrôle est passée et on ne sait pas s’il a eu lieu : on le demande, sans effacer la date ni crier au retard.
       lignes.push({
         ...base, statut: 'inconnu', quand: `Dû avant le ${jourFr(d.ct.premierDu)}`, restant: 'déjà passé ?',
@@ -185,7 +187,7 @@ export function vueEssentiel(
     } else if (neSaitPas.has('ct')) {
       // « Je ne sais pas » : aucune date inventée, on dit seulement où la lire.
       lignes.push({
-        ...base, statut: 'bientot', quand: 'Date à vérifier', restant: null,
+        ...base, sansReponse: true, statut: 'bientot', quand: 'Date à vérifier', restant: null,
         detail: 'Regardez la vignette du contrôle technique sur le pare-brise : elle indique le mois et l’année limites. Indiquez-les ici pour être prévenu à temps.',
       });
     } else {
@@ -222,7 +224,7 @@ export function vueEssentiel(
     } else if (change) {
       lignes.push(ligneControle(base, change, `Changées ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime));
     } else {
-      if (neSaitPas.has('plaquettes')) lignes.push({ ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: "Dernier changement inconnu : l’usure ne se devine pas. Demandez l’épaisseur au garage au prochain passage, puis indiquez-la ici." });
+      if (neSaitPas.has('plaquettes')) lignes.push({ ...base, sansReponse: true, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: "Dernier changement inconnu : l’usure ne se devine pas. Demandez l’épaisseur au garage au prochain passage, puis indiquez-la ici." });
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou une épaisseur mesurée par le garage.' });
     }
   }
@@ -236,10 +238,14 @@ export function vueEssentiel(
     const R2 = d.pneus?.regles;
     if (pire && R2 && pire.profondeur!.mm < R2.conseilMm) {
       const sous = !d.deuxRoues && pire.profondeur!.mm < R2.minimumLegalMm;
-      const tous = roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm);
+      const tous = roues.length === 4 && roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm);
+      // Les deux roues d'un essieu à la même mesure : « à l'arrière », pas « à l'arrière gauche » (personne n'a dit gauche).
+      const essieu = pire.roue.split('_')[0]!;
+      const paire = roues.filter((r) => r.roue.startsWith(essieu));
+      const ou = paire.length === 2 && paire.every((r) => r.profondeur!.mm === pire.profondeur!.mm) ? essieu : pire.roue;
       lignes.push({
         ...base, statut: sous ? 'depasse' : 'bientot', quand: sous ? 'À changer maintenant' : 'À changer bientôt', restant: null,
-        detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(pire.roue)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sous ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; l’adhérence sous la pluie baisse sous ${mmFr(R2.conseilMm)}.`}`,
+        detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sous ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; l’adhérence sous la pluie baisse sous ${mmFr(R2.conseilMm)}.`}`,
       });
     } else if (pire) {
       const a = etat.assertions.get(pire.profondeur!.assertionId);
@@ -247,7 +253,7 @@ export function vueEssentiel(
     } else if (change) {
       lignes.push(ligneControle(base, change, `Changés ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.pneus, kmActuel, rythme, aujourdhui, R, estime));
     } else {
-      if (neSaitPas.has('pneus')) lignes.push({ ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: "Dernier changement inconnu : l’usure ne se devine pas. Regardez le témoin d’usure ou faites mesurer la profondeur des rainures, puis indiquez-la ici." });
+      if (neSaitPas.has('pneus')) lignes.push({ ...base, sansReponse: true, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: 'Dernier changement inconnu : l’usure ne se devine pas. Faites mesurer vos pneus au garage ou dans un centre de pneus, puis indiquez la mesure ici.' });
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou la profondeur des rainures.' });
     }
   }

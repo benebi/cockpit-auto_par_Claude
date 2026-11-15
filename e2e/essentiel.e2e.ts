@@ -3,7 +3,7 @@ import { test, expect, entrerDemo, texte, valider } from './outils.js';
 
 /**
  * L'essentiel : en haut du cockpit, quatre réponses (vidange, contrôle technique, plaquettes, pneus).
- * Un toucher ouvre la feuille ; « C'est fait » suffit, la date du jour est déjà là ; tout s'annule.
+ * Un toucher ouvre la feuille ; une puce de date répond d'un toucher, rien n'est choisi d'avance ; tout s'annule.
  */
 test.describe("l'essentiel de l'entretien", () => {
   test.beforeEach(async ({ page }) => {
@@ -28,7 +28,6 @@ test.describe("l'essentiel de l'entretien", () => {
     const avant = await ligne(page, 'Vidange').innerText();
     await ligne(page, 'Vidange').click();
     const feuille = page.getByRole('dialog', { name: 'Vidange' });
-    await expect(feuille.locator('input[type=date]')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
     await valider(feuille);
     await expect(feuille).toHaveCount(0);
     const toast = page.locator('.toast', { hasText: 'Vidange : c’est noté' });
@@ -99,16 +98,20 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Plaquettes')).toContainText('À changer maintenant');
   });
 
-  test('« Il y a 1 an » remplit la date d’un toucher, et la réponse s’en déduit', async ({ page }) => {
+  test('« Il y a 6 mois » répond d’un toucher : le message redit ce qui est noté, et « Annuler » le défait', async ({ page }) => {
+    const avant = await ligne(page, 'Vidange').innerText();
     await ligne(page, 'Vidange').click();
     const feuille = page.getByRole('dialog', { name: 'Vidange' });
-    const aujourdhui = await feuille.locator('input[type=date]').inputValue();
+    // Rien n'est choisi d'avance : ouvrir la ligne pour la lire puis toucher le bouton principal n'enregistre rien.
+    await expect(feuille.locator('input[type=date]')).toHaveValue('');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toBeVisible();
     await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
-    const choisie = await feuille.locator('input[type=date]').inputValue();
-    expect(choisie < aujourdhui).toBe(true);
-    await expect(feuille.getByRole('button', { name: 'Il y a 6 mois' })).toHaveAttribute('aria-pressed', 'true');
-    // Pour une date passée, aucun kilométrage n'est deviné.
-    await expect(feuille.getByLabel('Compteur (km)')).toHaveValue('');
+    await expect(feuille).toHaveCount(0);
+    const message = page.locator('.toast', { hasText: 'Vidange : c’est noté' });
+    await expect(message).toContainText('Noté : il y a environ 6 mois.');
+    await message.getByRole('button', { name: 'Annuler' }).click();
+    await expect.poll(() => ligne(page, 'Vidange').innerText()).toBe(avant);
   });
 
   test('l’échéance s’ajoute au calendrier du téléphone', async ({ page }) => {
@@ -121,7 +124,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const [fichier] = await Promise.all([page.waitForEvent('download'), page.locator('.essentiel-prevenir').click()]);
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
     const message = page.locator('.toast', { hasText: 'Fichier de rappels téléchargé' });
-    await expect(message).toContainText('Ouvrez-le pour l’ajouter à votre calendrier');
+    await expect(message).toContainText('Il est dans vos téléchargements');
     await expect(message).toContainText('contrôle technique');
   });
 

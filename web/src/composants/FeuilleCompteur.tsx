@@ -11,10 +11,16 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
   // Sept chiffres au plus : au-delà ce n'est pas un compteur, et rien ne doit en être gardé par morceaux.
-  const valeur = Number(km.replace(/\D/g, '').slice(0, 7));
+  // « 112000,5 » : les dixièmes ne comptent pas, et ne doivent surtout pas devenir un chiffre de plus.
+  const valeur = Number(km.trim().replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '').slice(0, 7));
   const enregistrer = async (e: FormEvent) => {
     e.preventDefault();
     if (!valeur) return;
+    if (dernier && valeur < dernier.km) {
+      // Un compteur ne recule pas : dire pourquoi rien ne change, plutôt qu'un « mis à jour » sans effet.
+      setErreur(`C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km). Vérifiez le chiffre ; si c’est l’ancien relevé qui est faux, retirez-le dans l’historique.`);
+      return;
+    }
     setEnCours(true);
     setErreur('');
     try {
