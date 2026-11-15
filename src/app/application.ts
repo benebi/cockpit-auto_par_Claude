@@ -853,7 +853,21 @@ export class ApplicationCommune {
   /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. Sans véhicule, tout le garage. */
   agenda(vehiculeId?: string): string {
     const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
-    const echapper = (t: string) => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+    const echapper = (t: string) => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n|\r/g, '\\n');
+    // RFC 5545 : une ligne tient en 75 octets ; au-delà elle se replie (retour à la ligne puis une espace), sans couper un caractère.
+    const plier = (ligne: string) => {
+      const morceaux: string[] = [];
+      const encodeur = new TextEncoder();
+      let courant = '';
+      let octets = 0;
+      for (const c of ligne) {
+        const poids = encodeur.encode(c).length;
+        if (octets + poids > (morceaux.length ? 74 : 75)) { morceaux.push(courant); courant = ''; octets = 0; }
+        courant += c; octets += poids;
+      }
+      return [...morceaux, courant].join('\r\n ');
+    };
+    const aujourdhui = this.cockpit.aujourdhui();
     const compact = (iso: string) => iso.replaceAll('-', '');
     const horodatage = `${compact(this.cockpit.aujourdhui())}T000000Z`;
     const evts = ids.flatMap((id) => {
@@ -865,9 +879,10 @@ export class ApplicationCommune {
           'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
           `SUMMARY:${echapper(titreEcheance(e, vue.resume))}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
           // Deux alertes : quatre semaines avant (le temps de prendre rendez-vous), puis deux semaines avant.
-          ...alertesEcheances(id, vue.resume, [e]).flatMap((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:-P${a.joursAvant}D`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']),
+          // Seulement celles qui peuvent encore sonner ; à 9 h du matin (l'événement dure la journée, qui commence à minuit).
+          ...alertesEcheances(id, vue.resume, [e], aujourdhui).flatMap((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']),
           'END:VEVENT',
-        ].join('\r\n');
+        ].map(plier).join('\r\n');
       });
     });
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, 'END:VCALENDAR', ''].join('\r\n');

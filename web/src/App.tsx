@@ -445,7 +445,7 @@ function AttenteMoteurLecture() {
 }
 
 export function App() {
-  const { version, rafraichir } = useApp();
+  const { version, rafraichir, notifier } = useApp();
   const { actif, profil } = useModules();
   const [vehicules, setVehicules] = useState<Vehicule[] | null>(null);
   const [vehiculeId, setVehiculeId] = useState<string | undefined>(() => {
@@ -573,22 +573,33 @@ export function App() {
   // « Partager vers Cockpit » depuis une autre application : les documents reçus sont lus dès l'ouverture, et au retour sur l'application.
   const dernierImport = useRef(lancerImport);
   dernierImport.current = lancerImport;
+  const importActif = useRef(false);
+  importActif.current = importEnCours;
   useEffect(() => {
-    if (!LOCAL || vehicules === null) return;
+    if (vehicules === null) return;
     let occupe = false;
     const reprendre = async () => {
-      if (occupe || document.visibilityState !== 'visible') return;
+      // Jamais pendant un import lancé à la main : les deux suivis s'écraseraient. Le partage attend le retour suivant.
+      if (occupe || importActif.current || document.visibilityState !== 'visible') return;
       occupe = true;
       try {
-        const recus = await fichiersPartages();
-        if (new URLSearchParams(location.search).has('recu')) history.replaceState(null, '', `/${location.hash}`);
-        if (recus.length) await dernierImport.current(recus);
+        const adresse = new URLSearchParams(location.search);
+        const annonce = adresse.has('recu');
+        const ecartes = Number(adresse.get('ecartes') ?? 0);
+        if (annonce) history.replaceState(null, '', `/${location.hash}`);
+        const { fichiers, oublier } = await fichiersPartages();
+        // Un partage annoncé dont rien n'est arrivé (fichier trop lourd, place manquante) se dit, au lieu d'ouvrir l'appli comme si de rien n'était.
+        if (annonce && !fichiers.length) notifier({ type: 'attention', titre: 'Document partagé non reçu', texte: 'Il n’a pas pu être transmis à l’application. Ajoutez-le avec le bouton « Ajouter ».' });
+        else if (ecartes > 0) notifier({ type: 'attention', titre: `${ecartes} document${ecartes > 1 ? 's' : ''} non reçu${ecartes > 1 ? 's' : ''}`, texte: 'Un partage contient 20 documents au plus, et chacun doit tenir sur l’appareil. Ajoutez les autres ensuite.' });
+        if (fichiers.length) await dernierImport.current(fichiers);
+        // Retirés de la file seulement une fois lus : un rechargement en cours de route les retrouve.
+        await oublier();
       } finally { occupe = false; }
     };
     void reprendre();
     document.addEventListener('visibilitychange', reprendre);
     return () => document.removeEventListener('visibilitychange', reprendre);
-  }, [vehicules === null]);
+  }, [vehicules === null, notifier]);
 
   useEffect(() => {
     let compteur = 0;

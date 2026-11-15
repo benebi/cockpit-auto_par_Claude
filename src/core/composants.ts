@@ -146,7 +146,7 @@ export function vueEntretien(
       const depasseKm = r.km !== undefined && depuis.km !== null && depuis.km > r.km;
       if (depasseMois || depasseKm) {
         statut = 'a_verifier';
-        raison = `Dernière intervention prouvée il y a ${depasseMois ? `${Math.round(depuis.jours! / 30.4)} mois` : `${depuis.km!.toLocaleString('fr-FR')} km`} : au-delà de ${perso ? 'votre rappel' : 'du repère général'} (${[r.mois ? `${r.mois} mois` : '', r.km ? `${r.km.toLocaleString('fr-FR')} km` : ''].filter(Boolean).join(' ou ')}).`;
+        raison = `Dernière intervention prouvée il y a ${depasseMois ? `${Math.round(depuis.jours! / 30.4)} mois` : `${depuis.km!.toLocaleString('fr-FR')} km`} : ${perso ? 'au-delà de votre rappel' : 'au-delà du repère général'} (${[r.mois ? `${r.mois} mois` : '', r.km ? `${r.km.toLocaleString('fr-FR')} km` : ''].filter(Boolean).join(' ou ')}).`;
       }
     }
     if (ouvertes.length) {

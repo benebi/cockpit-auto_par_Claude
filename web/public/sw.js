@@ -1,7 +1,8 @@
 /*
  * Service worker de Cockpit automobile.
  * Il ne met en cache que l'interface (pages, scripts, styles, icônes, moteur OCR), jamais les réponses de l'API :
- * aucune donnée du véhicule ni aucun document ne se retrouve dans le cache du navigateur.
+ * aucune donnée du véhicule ni aucun document ne se retrouve dans le cache du navigateur (seule exception : un document
+ * reçu par « Partager » y attend, un jour au plus, que l'application s'ouvre et le lise ; voir recevoirPartage).
  * Si le serveur local est arrêté (version ordinateur), une page explique comment le démarrer.
  */
 // Version téléphone (enregistrée avec ?local=1) : l'application tourne entièrement dans la page, hors ligne.
@@ -199,29 +200,50 @@ self.addEventListener('activate', (e) => {
     caches.keys()
       .then((cles) => Promise.all(cles.filter((k) => k.startsWith('cockpit-') && k !== CACHE && k !== CACHE_OCR && k !== CACHE_RECUS).map((k) => caches.delete(k))))
       .then(() => purgerOcr())
+      .then(() => purgerRecus().catch(() => undefined))
       .then(() => self.clients.claim()),
   );
 });
 
 const PAGE_SANS_RESEAU = "<!doctype html><html lang=fr><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'><title>Cockpit automobile</title><body style=\"font:16px/1.5 system-ui;margin:24px;color:#1b2333\"><h1 style=font-size:20px>Pas de connexion</h1><p>L’application n’est pas encore enregistrée sur ce téléphone pour fonctionner sans réseau.</p><p>Reconnectez-vous une fois et rouvrez-la : ensuite, elle s’ouvrira même hors ligne. Vos données sont restées sur l’appareil.</p></body></html>";
 
-/** « Partager vers Cockpit » (Android) : les fichiers sont rangés sur l'appareil, puis l'application s'ouvre et les lit. Rien ne part ailleurs. */
+/**
+ * « Partager vers Cockpit » (Android) : les fichiers sont rangés sur l'appareil, puis l'application s'ouvre et les lit.
+ * Rien ne part ailleurs. L'adresse d'arrivée dit combien ont été reçus et combien écartés, pour que la page le dise.
+ */
+const RECUS_MAX = 20;
 async function recevoirPartage(requete) {
+  let recus = 0;
+  let ecartes = 0;
   try {
     const formulaire = await requete.formData();
     const fichiers = formulaire.getAll('documents').filter((f) => f && typeof f === 'object' && 'arrayBuffer' in f && f.size > 0);
+    ecartes = Math.max(0, fichiers.length - RECUS_MAX);
     const cache = await caches.open(CACHE_RECUS);
     const depart = Date.now();
-    await Promise.all(fichiers.slice(0, 20).map((f, i) => cache.put(`/recus/${depart}-${i}`, new Response(f, {
+    // Un fichier qui ne tient pas (place manquante) n'empêche pas les autres d'arriver.
+    const rangs = await Promise.all(fichiers.slice(0, RECUS_MAX).map((f, i) => cache.put(`/recus/${depart}-${i}`, new Response(f, {
       headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Nom': encodeURIComponent(f.name || ''), 'X-Rang': String(i) },
-    }))));
-  } catch { /* partage illisible : l'application s'ouvre quand même, sans rien inventer */ }
-  return Response.redirect('/?recu=1#/cockpit', 303);
+    })).then(() => true, () => false)));
+    recus = rangs.filter(Boolean).length;
+    ecartes += rangs.length - recus;
+  } catch { /* partage illisible : l'application s'ouvre quand même et le dit */ }
+  return Response.redirect(`/?recu=${recus}${ecartes ? `&ecartes=${ecartes}` : ''}#/cockpit`, 303);
+}
+
+/** Un document partagé jamais repris (application fermée avant la lecture) ne reste pas indéfiniment : un jour au plus. */
+async function purgerRecus() {
+  if (!(await caches.has(CACHE_RECUS))) return;
+  const cache = await caches.open(CACHE_RECUS);
+  const cles = await cache.keys();
+  const limite = Date.now() - 86_400_000;
+  await Promise.all(cles.filter((c) => Number(new URL(c.url).pathname.split('/').pop().split('-')[0]) < limite).map((c) => cache.delete(c)));
+  if (!(await cache.keys()).length) await caches.delete(CACHE_RECUS);
 }
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (LOCAL && e.request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/recevoir') {
+  if (e.request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/recevoir') {
     e.respondWith(recevoirPartage(e.request));
     return;
   }

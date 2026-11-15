@@ -29,6 +29,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
 
   const k = d.kilometrage;
   const releves = k.releves.map((r) => ({ x: Date.parse(r.date), y: r.km, etiquette: `${dateFr(r.date)} : ${kmFr(r.km)}` }));
+  // Un relevé de plus de trois mois n'est plus « le compteur » : la tuile dit son âge, pour ne pas faire passer un vieux chiffre pour celui du jour.
+  const ageJours = k.dernier?.ageJours ?? 0;
+  const ageReleve = ageJours > 90 ? `il y a ${ageJours < 700 ? `${Math.round(ageJours / 30.4)} mois` : `${Math.round(ageJours / 365)} ans`} · ` : '';
   const prochaine = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0];
   const conso = d.energie.consommation[0];
 
@@ -70,7 +73,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           </div>
           <div className={`carte-voiture-chiffres${actif('couts') ? '' : ' deux'}`}>
             <button type="button" className={`tuile-compteur${!enRetard && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => setCompteur(true)}>
-              <span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{k.dernier ? 'km · ' : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
+              <span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{k.dernier ? `km · ${ageReleve}` : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
             </button>
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>

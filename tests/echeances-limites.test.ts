@@ -59,7 +59,11 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(voiture({ miseEnCirculation: '10/03/2024' }).ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 mars 2028' });
     expect(voiture({ miseEnCirculation: '05/12/2022' }).ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Avant le 4 déc. 2026', restant: 'dans 19 jours' });
     // Quatre ans passés sans procès-verbal connu : une question, pas une date inventée ni une alarme.
-    expect(voiture({ miseEnCirculation: '14/11/2022' }).ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'À renseigner' });
+    const quatreAns = voiture({ miseEnCirculation: '14/11/2022' });
+    expect(quatreAns.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû avant le 13 nov. 2026', restant: 'déjà passé ?' });
+    expect(quatreAns.ligne('ct').detail).toMatch(/S’il est fait, indiquez jusqu’à quand il est valable.*sinon, il est à passer sans attendre\./);
+    // Voiture plus ancienne : le premier contrôle est loin derrière, on pose seulement la question.
+    expect(voiture({ miseEnCirculation: '10/03/2015' }).ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'À renseigner', restant: '' });
     const v = voiture({ miseEnCirculation: '10/03/2015' }, '2026-12-20');
     v.fait({ type: 'ct-validite', date: '2027-01-05' });
     expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Avant le 5 janv. 2027', restant: 'dans 16 jours' });
@@ -115,16 +119,70 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     const ct = v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01');
     expect(ct.map((a) => [a.date, a.joursAvant])).toEqual([['2026-12-04', 28], ['2026-12-18', 14]]);
     expect(ct[0]!.titre).toBe('Prochain contrôle technique · RENAULT CLIO · avant le 1er janvier 2027');
-    expect(ct[0]!.texte).toBe('Prochain contrôle technique dans 4 semaines');
+    expect(ct[0]!.texte).toBe('Prochain contrôle technique : dans 4 semaines');
     expect(new Set(v.app.alertes(v.id).map((a) => a.id)).size).toBe(v.app.alertes(v.id).length);
-    // Le calendrier porte exactement les mêmes alertes et le même titre.
-    const ics = v.app.agenda(v.id);
-    expect(ics).toContain('SUMMARY:Prochain contrôle technique · RENAULT CLIO · avant le 1er janvier 2027');
-    expect(ics).toMatch(/TRIGGER:-P28D[\s\S]*TRIGGER:-P14D/);
+    // Le calendrier porte les mêmes alertes et le même titre ; elles sonnent à 9 h, et les lignes longues sont repliées.
+    const deplie = (ics: string) => ics.replace(/\r\n /g, '');
+    expect(deplie(v.app.agenda(v.id))).toContain('SUMMARY:Prochain contrôle technique · RENAULT CLIO · avant le 1er janvier 2027');
+    expect(v.app.agenda(v.id)).toMatch(/TRIGGER:-P27DT15H[\s\S]*TRIGGER:-P13DT15H/);
+    expect(v.app.agenda(v.id).split('\r\n').every((l) => Buffer.byteLength(l, 'utf8') <= 75)).toBe(true);
     // Une alerte dont le jour est passé n'est plus à programmer.
     v.horloge.jour = '2026-12-10';
     expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => a.joursAvant)).toEqual([14]);
+    // Moins de deux semaines avant : il reste une alerte, la veille, au lieu d'aucune.
     v.horloge.jour = '2026-12-25';
+    const derniere = v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01');
+    expect(derniere.map((a) => [a.date, a.texte])).toEqual([['2026-12-31', 'Prochain contrôle technique : demain']]);
+    expect(v.app.agenda(v.id)).toContain('TRIGGER:-P0DT15H');
+    expect(v.app.agenda(v.id)).not.toContain('TRIGGER:-P13DT15H');
+    // Le jour même, puis une fois dépassée : plus d'alerte à programmer, et aucune alarme « dans N semaines » dans le calendrier.
+    v.horloge.jour = '2027-01-01';
+    expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => [a.date, a.texte])).toEqual([['2027-01-01', "Prochain contrôle technique : aujourd'hui"]]);
+    v.horloge.jour = '2027-01-10';
     expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01')).toEqual([]);
+    expect(v.app.agenda(v.id)).not.toContain('BEGIN:VALARM');
+  });
+
+  it('titre du calendrier : « avant le » pour une obligation, « jusqu’au » pour une validité, « le » pour une fin ou une note', async () => {
+    const { titreEcheance } = await import('../src/core/alertes.js');
+    expect(titreEcheance({ libelle: "Fin de l'attestation d'assurance", date: '2026-12-31' }, 'CLIO')).toBe("Fin de l'attestation d'assurance · CLIO · le 31 décembre 2026");
+    expect(titreEcheance({ libelle: 'Validité du contrôle technique', date: '2027-03-01' }, 'CLIO')).toBe('Validité du contrôle technique · CLIO · jusqu’au 1er mars 2027');
+    expect(titreEcheance({ libelle: 'Note : rendez-vous garage', date: '2027-03-02' }, 'CLIO')).toBe('Note : rendez-vous garage · CLIO · le 2 mars 2027');
+    expect(titreEcheance({ libelle: 'Contrôle pollution complémentaire (à partir du 01/02/2027)', date: '2027-02-01' }, 'CLIO')).toBe('Contrôle pollution complémentaire (à partir du 01/02/2027) · CLIO');
+    expect(titreEcheance({ libelle: 'Vidange (repère courant)', date: '2027-10-01' }, 'CLIO')).toBe('Vidange (repère courant) · CLIO · avant le 1er octobre 2027');
+  });
+
+  it('retour après 3 mois, 6 mois et 1 an : compteur vieilli, échéances passées, deux voitures', () => {
+    const v = voiture({ marque: 'Peugeot', modele: '208', km: '40 000', miseEnCirculation: '10/02/2023' });
+    v.fait({ type: 'vidange', date: '2026-10-01', km: '39 000' });
+    const autre = (v.app.creerVehicule({ marque: 'Renault', modele: 'Clio', miseEnCirculation: '10/03/2015' }) as { vehiculeId: string }).vehiculeId;
+    v.app.declarerEntretien(autre, { type: 'ct-validite', date: '2027-03-10' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 févr. 2027' });
+
+    // Trois mois plus tard : le premier contrôle de la 208 est passé de six jours. La date reste dite, avec la question.
+    v.horloge.jour = '2027-02-15';
+    expect(v.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû avant le 9 févr. 2027', restant: 'déjà passé ?' });
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 54 000 km ou octobre 2027' });
+    // Le compteur a 92 jours : il est redemandé, et la valeur estimée n'est que proposée, jamais enregistrée.
+    const km = v.actions().find((a) => a.id === 'kilometrage')!;
+    expect(km.pourquoi.replace(/[\u202f\u00a0]/g, ' ')).toMatch(/Dernier relevé : 40 000 km il y a 92 jours \(estimation actuelle ≈ 42 0\d\d km, non enregistrée\)/);
+    expect(v.app.tableauDeBord(v.id).essentiel).toMatchObject({ kmSur: false });
+    expect(v.app.tableauDeBord(v.id).kilometrage.dernier!.km).toBe(40000);
+    // Les rappels du garage : la Clio d'abord, son contrôle est dans 23 jours.
+    expect(v.app.rappels().map((r) => [r.vehicule.split(' ')[0], r.joursRestants])[0]).toEqual(['RENAULT', 23]);
+
+    // Six mois : le contrôle de la Clio est dépassé, celui de la 208 attend toujours une réponse.
+    v.horloge.jour = '2027-05-15';
+    const clio = () => v.app.tableauDeBord(autre).essentiel!.lignes.find((l) => l.cle === 'ct')!;
+    expect(clio()).toMatchObject({ statut: 'depasse', quand: 'À refaire maintenant', restant: 'dépassé depuis 2 mois' });
+    expect(v.ligne('ct')).toMatchObject({ quand: 'Dû avant le 9 févr. 2027' });
+
+    // Un an : la vidange de la 208 est dépassée à la date (le compteur estimé n'y est pas encore), et dite sans faute de français.
+    v.horloge.jour = '2027-11-15';
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'dépassé depuis 45 jours' });
+    expect(v.actions().find((a) => a.id === 'entretien-vidange')!.pourquoi).toContain('il y a 13 mois : au-delà du repère général');
+    // Le contrôle déclaré passé remet la 208 d'aplomb pour deux ans.
+    v.fait({ type: 'ct', date: '2027-11-10' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 nov. 2029' });
   });
 });
