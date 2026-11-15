@@ -168,9 +168,11 @@ test.describe("l'essentiel de l'entretien", () => {
     // Les questions arrivent dans l'ordre de la carte ; on répond à la première, on passe la suivante, « Je ne sais pas » aux autres.
     const noms = await page.locator('.essentiel-ligne.inconnu .essentiel-nom').allInnerTexts();
     const feuille = (i: number) => page.getByRole('dialog', { name: noms[i]! });
+    await expect(feuille(0)).toContainText(`Question 1 sur ${inconnues}`);
     await feuille(0).getByRole('button', { name: /^(C’est fait|Enregistrer)$/ }).click().catch(() => undefined);
     if (noms[0] !== 'Vidange') throw new Error(`première question inattendue : ${noms[0]}`);
     await expect(feuille(1)).toBeVisible();
+    await expect(feuille(1)).toContainText(`Question 2 sur ${inconnues}`);
     await feuille(1).getByRole('button', { name: /^Passer/ }).click();
     for (let i = 2; i < noms.length; i++) {
       await expect(feuille(i)).toBeVisible();

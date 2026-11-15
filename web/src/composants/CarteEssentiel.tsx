@@ -26,13 +26,15 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
   // Première utilisation : les questions sans réponse s'enchaînent, sans rouvrir chaque ligne.
   const [file, setFile] = useState<LigneEssentiel['cle'][] | null>(null);
   const inconnues = essentiel.lignes.filter((l) => l.statut === 'inconnu').map((l) => l.cle);
-  const commencer = () => { if (!inconnues.length) return; setFile(inconnues.slice(1)); setOuverte(inconnues[0] ?? null); };
-  const fermer = () => { setFile(null); setOuverte(null); };
+  /** « Question 2 sur 4 » : savoir où l'on en est pendant les questions du départ. */
+  const [serie, setSerie] = useState<{ n: number; total: number } | null>(null);
+  const commencer = () => { if (!inconnues.length) return; setFile(inconnues.slice(1)); setSerie({ n: 1, total: inconnues.length }); setOuverte(inconnues[0] ?? null); };
+  const fermer = () => { setFile(null); setSerie(null); setOuverte(null); };
   // Juste après la création du véhicule, l'écran « C'est prêt » peut demander la série de questions.
   const lancer = useRef(commencer);
   lancer.current = commencer;
   useEffect(() => ecouterQuestionsEssentiel(() => lancer.current()), []);
-  const suivante = file ? () => { setOuverte(file[0] ?? null); setFile(file.length > 1 ? file.slice(1) : null); } : undefined;
+  const suivante = file ? () => { setSerie((x) => x && { ...x, n: x.n + 1 }); setOuverte(file[0] ?? null); setFile(file.length > 1 ? file.slice(1) : null); } : undefined;
   const aFaire = essentiel.lignes.filter((l) => l.statut === 'depasse' || l.statut === 'bientot').length;
   return (
     <section className="carte carte-essentiel" aria-labelledby="titre-essentiel">
@@ -63,7 +65,7 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
       {essentiel.lignes.some((l) => (l.cle === 'vidange' || l.cle === 'ct') && l.statut !== 'inconnu' && l.quand !== 'Dispensé') && (
         <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Ces dates dans mon calendrier. Rappels prévus 4 semaines puis 2 semaines avant.</span></span></a>
       )}
-      {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} />}
+      {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} />}
     </section>
   );
 }
@@ -85,7 +87,7 @@ function Segments<T extends string>({ nom, valeur, choix, changer }: { nom: stri
   );
 }
 
-function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer, suivante, reste }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; fermer: () => void; suivante?: (() => void) | undefined; reste: number }) {
+function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer, suivante, reste, etape }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; fermer: () => void; suivante?: (() => void) | undefined; reste: number; etape?: { n: number; total: number } | null }) {
   /** Après une réponse : la question suivante s'il y en a une en attente, sinon la feuille se ferme. */
   const apres = suivante ?? fermer;
   const { rafraichir, notifier } = useApp();
@@ -165,6 +167,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer, suivante, rest
   const titreAction = ligne.cle === 'vidange' ? 'La vidange est faite ?' : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Le contrôle est passé ?') : null;
   return (
     <Feuille titre={ligne.libelle} fermer={fermer}>
+      {etape && <p className="petit muet etape-question">Question {etape.n} sur {etape.total}</p>}
       <div className={`essentiel-resume ${ligne.statut}`}>
         <strong>{ligne.quand}</strong>{ligne.restant && <span> · {ligne.restant}</span>}
         <p className="petit">{ligne.detail}</p>

@@ -77,7 +77,7 @@ function noter(a: Omit<Action, 'score'>): Action {
     else if (a.joursRestants <= 30) urgence = 45;
     else if (a.joursRestants <= 90) urgence = 20;
     else urgence = -30;
-  }
+  } else if (a.gravite === 'securite') urgence = 70; // Un défaut de sécurité constaté (pneus, freins sous le minimum) est à traiter maintenant : il passe avant une échéance dépassée.
   return { ...a, score: POIDS[a.gravite] + urgence - 5 * a.effort };
 }
 
@@ -104,7 +104,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   const id = identite(etat, vehiculeId, !v.confirme);
   const km = vueKilometrage(etat, vehiculeId, aujourdhui);
   const couts = vueCouts(etat, vehiculeId);
-  const ct = vueDernierCt(etat, vehiculeId);
+  const ctConnu = vueDernierCt(etat, vehiculeId);
   const actions: Omit<Action, 'score'>[] = [];
   const echeances: VueCockpit['echeances'] = [];
   const manques: string[] = [];
@@ -135,7 +135,14 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   const regime = regimeCt(profil, R.ct_periodique);
   const sanction = R.ct_periodique.sanction ?? '';
   // « Valable jusqu'au … » indiqué par l'utilisateur sans procès-verbal (dernière réponse donnée).
-  const validiteSeule = ct ? null : assertionsDe(etat, vehiculeId, 'ct.date_validite').sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe)).at(-1);
+  // Elle l'emporte aussi sur un contrôle connu quand elle a été donnée après lui : c'est le dernier mot de l'utilisateur
+  // (il a repassé le contrôle depuis). Donnée avant, c'est le contrôle, plus récent dans ce qu'on sait, qui fait foi.
+  const lotsCt = new Set(assertionsDe(etat, vehiculeId, 'ct.date').map((a) => a.lotId));
+  const rang = (lot: string) => etat.ordreLots.indexOf(lot);
+  const dernierRangCt = Math.max(-1, ...[...lotsCt].map(rang));
+  const validiteSeule = assertionsDe(etat, vehiculeId, 'ct.date_validite').filter((a) => !lotsCt.has(a.lotId))
+    .sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe) || rang(a.lotId) - rang(b.lotId)).filter((a) => rang(a.lotId) > dernierRangCt).at(-1);
+  const ct = validiteSeule ? null : ctConnu;
   const validiteDeclaree = validiteSeule?.valeur.type === 'date' ? validiteSeule.valeur.date : null;
   let premierCtDu: string | null = null;
   // Lue sur un document (champ X.1 de la carte grise) plutôt que dite par l'utilisateur : on ne lui attribue pas ce qu'il n'a pas dit.

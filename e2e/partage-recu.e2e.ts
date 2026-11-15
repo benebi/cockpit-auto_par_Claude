@@ -1,25 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, ouvrir, texte } from './outils.js';
-import type { Page } from '@playwright/test';
-
-/** Ce que fait Android quand on choisit « Partager → Cockpit » : un formulaire envoyé à l'adresse déclarée dans le manifeste. */
-async function partager(page: Page, fichiers: { nom: string; type: string; contenu: string | Buffer }[]) {
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) await ouvrir(page);
-  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const cible = await page.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).share_target);
-  expect(cible).toMatchObject({ action: '/recevoir', method: 'POST', enctype: 'multipart/form-data' });
-  // La page de l'application interdit tout envoi de formulaire (règle de sécurité gardée telle quelle) : le partage
-  // vient d'ailleurs, comme sur le téléphone, ici depuis une page vierge.
-  // L'application n'est pas ouverte en double : la même fenêtre quitte l'application, puis y revient par le partage.
-  const origine = new URL(page.url()).origin;
-  const ailleurs = page;
-  await ailleurs.goto('about:blank');
-  await ailleurs.setContent(`<form method="${cible.method}" action="${origine}${cible.action}" enctype="${cible.enctype}"><input type="file" multiple name="${cible.params.files[0].name}"></form>`);
-  await ailleurs.locator('input').setInputFiles(fichiers.map((f) => ({ name: f.nom, mimeType: f.type, buffer: Buffer.from(f.contenu) })));
-  await Promise.all([ailleurs.waitForURL(/#\/cockpit/), ailleurs.evaluate(() => document.querySelector('form')!.submit())]);
-  return ailleurs;
-}
+import { test, expect, ouvrir, partager, texte } from './outils.js';
 
 test.describe('Partager un document vers l’application', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'le partage vers une application installée n’existe que sur Android');
