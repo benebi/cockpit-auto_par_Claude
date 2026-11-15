@@ -123,7 +123,8 @@
       "plaquettesConseilMm": 3,
       "liquideEauMaxPourcent": 3,
       "nature": "conseil_preventif",
-      "source": "Repères préventifs courants : garniture de plaquette sous 3 mm, liquide de frein à 3 % d'eau ou plus. L'épaisseur minimale d'un disque est celle gravée par le fabricant.",
+      "noteVerification": "Seuil des plaquettes relu le 2026-11-15 sur cinq guides d'entretien français (AD, BYmyCAR, idGarages, GoodMecano) : tous donnent le remplacement à 3 mm de garniture (2 mm toléré à l'arrière selon deux d'entre eux), pour une garniture neuve de 12 à 18 mm ; témoin sonore vers 2 mm. Aucun ne donne de seuil de surveillance distinct : la marge de 1 mm au-dessus (essentiel.plaquettes.margeMm) est une prudence de l'appli, qui conseille seulement un contrôle au prochain passage. Ce ne sont pas des textes officiels : le carnet du constructeur fait foi.",
+      "source": "Repères préventifs courants : garniture de plaquette à 3 mm ou moins, liquide de frein à 3 % d'eau ou plus. L'épaisseur minimale d'un disque est celle gravée par le fabricant.",
       "aVerifier": true
     },
     "critair": {
@@ -331,12 +332,13 @@
       "nature": "conseil_preventif",
       "aVerifier": true,
       "source": "Repères courants pour rappeler un contrôle : l'usure dépend de la conduite, seule une mesure la donne. Le carnet du constructeur fait toujours foi.",
-      "bientotJours": 45,
+      "bientotJours": 60,
       "bientotKm": 1500,
       "plaquettes": {
         "controleKm": 20000,
         "controleMois": 24,
-        "minimumMm": 2
+        "minimumMm": 2,
+        "margeMm": 1
       },
       "pneus": {
         "controleKm": 20000,

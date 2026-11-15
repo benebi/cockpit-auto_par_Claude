@@ -242,6 +242,28 @@ export function CarteSauvegarde() {
   );
 }
 
+/** Les trois situations où la sauvegarde sert, dites simplement. */
+export function QuestionsSauvegarde() {
+  return (
+    <details className="carte repli questions-sauvegarde">
+      <summary>
+        <span className="ligne" style={{ gap: 8 }}><ShieldCheck size={17} /> Changer de téléphone, téléphone perdu : comment faire</span>
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
+      <h3>Je change de téléphone</h3>
+      <ol>
+        <li>Sur l’ancien téléphone, touchez « Enregistrer une sauvegarde » et envoyez-vous le fichier (e-mail, drive, Fichiers).</li>
+        <li>Sur le nouveau, ouvrez l’application : sur l’écran d’accueil, touchez « Restaurer une sauvegarde » et choisissez ce fichier.</li>
+        <li>Tout revient : voitures, documents, rappels. Chaque fichier est vérifié avant d’être repris.</li>
+      </ol>
+      <h3>Mon téléphone est perdu ou cassé</h3>
+      <p>Vos données n’existent que sur {APPAREIL} : rien n’est envoyé ailleurs, donc nous ne pouvons pas vous les rendre. Seule une sauvegarde rangée hors du téléphone permet de tout retrouver. Refaites-en une de temps en temps, par exemple après chaque passage au garage.</p>
+      <h3>L’application s’est vidée toute seule</h3>
+      <p>Cela arrive si l’on efface les données de navigation du téléphone, ou sur iPhone après 7 jours sans ouvrir l’application quand elle n’est pas sur l’écran d’accueil. Restaurez votre dernière sauvegarde, puis mettez l’application sur l’écran d’accueil pour l’éviter.</p>
+    </details>
+  );
+}
+
 const taille = (o: number) => (o < 1_048_576 ? `${Math.max(1, Math.round(o / 1024))} Ko` : `${(o / 1_048_576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`);
 const heure = (iso: string) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '');
 

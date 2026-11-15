@@ -1,4 +1,5 @@
 import { chargerDemo } from './demo.js';
+import { Refus } from '../core/cockpit.js';
 import { ErreurUtilisateur, FormatNonPrisEnCharge, type ApplicationCommune } from './application.js';
 import { extension } from '../plateforme/depot.js';
 
@@ -79,7 +80,7 @@ export async function traiterApi(app: ApplicationCommune, req: Requete): Promise
     r = await router(app, req);
   } catch (e) {
     if (e instanceof FormatNonPrisEnCharge) return json(422, { erreur: e.message, code: e.code });
-    if (e instanceof ErreurUtilisateur || (e instanceof Error && /inconnu/i.test(e.message))) return json(400, { erreur: e.message });
+    if (e instanceof ErreurUtilisateur || e instanceof Refus || (e instanceof Error && /inconnu/i.test(e.message))) return json(400, { erreur: e.message });
     console.error(e);
     return json(500, { erreur: 'Erreur interne.' });
   }
@@ -202,8 +203,14 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const corps = await corpsJson();
       const texte = String(corps.texte ?? '').trim();
       if (!texte) throw new ErreurUtilisateur('Texte vide.');
-      return json(200, c.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
+      return json(200, app.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
     }
+    if (p[0] === 'vehicules' && !p[1]) return json(200, app.creerVehicule(await corpsJson()));
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'reconnaitre') {
+      const corps = await corpsJson();
+      return json(200, app.reconnaitreVehicule(p[1], String(corps.vehiculeId ?? '')));
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'defaire-reconnaissance') return json(200, app.defaireReconnaissance(p[1]));
     if (p[0] === 'vehicules' && p[1] && p[2] === 'identifier') {
       const corps = await corpsJson();
       const usage = corps.usage === 'etude' ? 'etude' : undefined;
@@ -273,6 +280,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const corps = await corpsJson();
       return json(200, app.reclasserDocument(p[1], String(corps.type ?? '')));
     }
+    if (p[0] === 'documents' && p[1] && p[2] === 'kilometrage') return json(200, app.completerKilometrage(p[1], String((await corpsJson()).km ?? '')));
     if (p[0] === 'documents' && p[1] && p[2] === 'effacer') {
       const corps = await corpsJson();
       if (corps.confirmation !== true) throw new ErreurUtilisateur('Confirmation manquante.');

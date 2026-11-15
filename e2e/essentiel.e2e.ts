@@ -76,6 +76,19 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Pneus')).not.toContainText('À changer');
   });
 
+  test('quand rien n’est à prévoir, la carte dit le prochain rendez-vous en une phrase', async ({ page }) => {
+    // Démo : plaquettes et pneus sont à changer bientôt, donc pas de phrase.
+    await expect(page.locator('.essentiel-prochain')).toHaveCount(0);
+    await ligne(page, 'Pneus').click();
+    await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'C’est fait' }).click();
+    await ligne(page, 'Plaquettes').click();
+    const feuille = page.getByRole('dialog', { name: 'Plaquettes de frein' });
+    await feuille.getByRole('radio', { name: 'Avant et arrière' }).click();
+    await feuille.getByRole('button', { name: 'C’est fait' }).click();
+    await expect(page.locator('.essentiel-prochain')).toHaveText(/^Prochain rendez-vous : (vidange|contrôle technique), dans .+\.$/);
+    await expect(page.locator('.carte-essentiel .badge.attention, .carte-essentiel .badge.danger')).toHaveCount(0);
+  });
+
   test('plaquettes : une mesure se saisit en millimètres', async ({ page }) => {
     await ligne(page, 'Plaquettes').click();
     const feuille = page.getByRole('dialog', { name: 'Plaquettes de frein' });
@@ -110,6 +123,12 @@ test.describe("l'essentiel de l'entretien", () => {
     const autres = cockpit.locator('.carte', { hasText: 'Autres échéances' });
     await expect(autres).toBeVisible();
     await expect(autres).not.toContainText(/contrôle technique|Vidange/i);
+    // Les montants de l'amende et leurs dates limites sont dans la carte « Contraventions », pas une seconde fois ici.
+    await expect(cockpit.getByRole('heading', { name: 'Contraventions' })).toBeVisible();
+    await expect(autres).not.toContainText(/Amende/);
+    // L'amende n'a pas non plus de carte d'action en double, et « Derniers ajouts » attend replié.
+    await expect(cockpit.locator('.action-principale, .action-secondaire').filter({ hasText: /contravention|amende/i })).toHaveCount(0);
+    if (page.viewportSize()!.width < 700) await expect(cockpit.locator('details.derniers-ajouts')).not.toHaveAttribute('open', '');
     await expect(autres).toContainText(/assurance/i);
     // Les rappels « pneus à faire vérifier » et « plaquettes » ne sont pas redits en cartes d'action.
     await expect(cockpit.locator('.action-principale, .action-secondaire').filter({ hasText: /Pneus? .*à faire vérifier|Plaquettes/ })).toHaveCount(0);
@@ -126,6 +145,76 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Pneus')).not.toContainText(/\d{4}| km/); // aucune date, aucun kilométrage inventé
     await page.getByRole('button', { name: 'Annuler' }).click();
     await expect(ligne(page, 'Pneus')).toContainText('À renseigner');
+  });
+
+  test('première utilisation : les questions sans réponse s’enchaînent, on peut passer ou arrêter', async ({ page }) => {
+    // En démo tout est renseigné : pas de bouton.
+    await expect(page.getByRole('button', { name: /Répondre aux \d questions/ })).toHaveCount(0);
+    const contenu = readFileSync(texte('carte-grise.txt'), 'utf8');
+    await page.evaluate((t) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([t], 'carte-grise.txt', { type: 'text/plain' }));
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, contenu);
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT', { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').getByRole('button', { name: /Fermer|Terminé|Plus tard/ }).first().click({ timeout: 2_000 }).catch(() => undefined);
+    await page.getByRole('button', { name: /Confirmer l.identité/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Confirmer|Oui|C.est bien/ }).first().click({ timeout: 2_000 }).catch(() => undefined);
+    await expect(page.locator('.essentiel-ligne.inconnu').first()).toBeVisible();
+    const inconnues = await page.locator('.essentiel-ligne.inconnu').count();
+    expect(inconnues).toBeGreaterThanOrEqual(3);
+    await page.getByRole('button', { name: `Répondre aux ${inconnues} questions` }).click();
+    // Les questions arrivent dans l'ordre de la carte ; on répond à la première, on passe la suivante, « Je ne sais pas » aux autres.
+    const noms = await page.locator('.essentiel-ligne.inconnu .essentiel-nom').allInnerTexts();
+    const feuille = (i: number) => page.getByRole('dialog', { name: noms[i]! });
+    await feuille(0).getByRole('button', { name: /^(C’est fait|Enregistrer)$/ }).click().catch(() => undefined);
+    if (noms[0] !== 'Vidange') throw new Error(`première question inattendue : ${noms[0]}`);
+    await expect(feuille(1)).toBeVisible();
+    await feuille(1).getByRole('button', { name: /^Passer/ }).click();
+    for (let i = 2; i < noms.length; i++) {
+      await expect(feuille(i)).toBeVisible();
+      await feuille(i).getByRole('button', { name: 'Je ne sais pas' }).click();
+    }
+    // Fin de la série : la feuille se ferme, la question passée attend toujours, les autres ne réclament plus.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.essentiel-ligne.inconnu')).toHaveCount(1);
+    await expect(page.locator('.essentiel-ligne.inconnu .essentiel-nom')).toHaveText(noms[1]!);
+    await expect(page.getByRole('button', { name: /Répondre aux \d questions/ })).toHaveCount(0);
+  });
+
+  test('écrire « vidange faite hier » dans une note met le rappel à jour, et s’annule', async ({ page }) => {
+    const avant = await ligne(page, 'Vidange').innerText();
+    await page.getByRole('navigation').getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+    const note = page.getByRole('dialog', { name: 'Écrire une note' });
+    await note.getByRole('button', { name: 'vidange faite hier' }).click();
+    await expect(note.getByRole('textbox')).toHaveValue('vidange faite hier');
+    await note.getByRole('textbox').press('Enter');
+    const toast = page.locator('.toast', { hasText: 'Vidange : c’est noté' });
+    await expect(toast).toBeVisible();
+    await expect(ligne(page, 'Vidange')).not.toHaveText(avant, { useInnerText: true });
+    await toast.getByRole('button', { name: 'Annuler' }).click();
+    await expect(ligne(page, 'Vidange')).toHaveText(avant, { useInnerText: true });
+  });
+
+  test('compteur : un toucher sur la tuile, un champ, et les rappels en kilomètres se recalent', async ({ page }) => {
+    const tuile = page.getByRole('button', { name: /^Compteur.*mettre à jour$/ });
+    await expect(tuile).toContainText(/96.044/);
+    await tuile.click();
+    const feuille = page.getByRole('dialog', { name: 'Compteur' });
+    await expect(feuille).toContainText(/Dernier relevé : 96.044 km/);
+    // Un chiffre qui contredit les relevés est refusé sur place, rien n'est gardé.
+    await feuille.getByLabel(/Kilométrage affiché/).fill('50000');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('alert')).toContainText(/incohérent|vérif/i);
+    await feuille.getByLabel(/Kilométrage affiché/).fill('97 500');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(tuile).toContainText(/97.500/);
+    await expect(ligne(page, 'Vidange')).toContainText(/dans 3.600 km/);
+    await page.locator('.toast', { hasText: 'Compteur mis à jour' }).getByRole('button', { name: 'Annuler' }).click();
+    await expect(tuile).toContainText(/96.044/);
   });
 
   test('installation : proposée après le premier bénéfice sur une voiture à soi, refusable d’un geste, jamais reproposée', async ({ page }) => {

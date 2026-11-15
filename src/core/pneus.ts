@@ -20,8 +20,15 @@ export interface ReglesPneus {
  * Une ligne de facture ne vaut remplacement de pneus que si elle le dit (remplacement, pneus neufs, montage, pose, fourniture).
  * Un contrôle, une vérification de pression, une permutation ou une réparation de crevaison ne changent pas la profondeur mesurée.
  */
+/** Ligne de facture qui vend des pneus : une quantité devant le mot (« 4 pneus Michelin 205/55 R16 », « 2 x pneu été »). */
+const QUANTITE_PNEUS = /(^|[^\d])[1-4]\s*(x\s*)?pneus?\b/i;
+
+const POSE_PNEUS = /remplac|neuf|montage|mont[ée]s?\b|pose|fourniture|changement/i;
+/** « Équilibrage 2 pneus » n'est pas un achat : il faut que la ligne dise aussi la pose, ou une dimension de pneu. */
+const EQUILIBRAGE_SEUL = (l: string) => /[ée]quilibrage/i.test(l) && !POSE_PNEUS.test(l) && !/\d{3}\s?\/\s?\d{2}/.test(l);
+
 export const estRemplacementPneus = (libelle: string) =>
-  /pneu/i.test(libelle) && /remplac|neuf|montage|mont[ée]s?\b|pose|fourniture|changement/i.test(libelle) && !/contr[ôo]le|v[ée]rif|pression|permutation|r[ée]paration|crevaison|gonflage/i.test(libelle);
+  /pneu/i.test(libelle) && (POSE_PNEUS.test(libelle) || QUANTITE_PNEUS.test(libelle)) && !EQUILIBRAGE_SEUL(libelle) && !/contr[ôo]le|v[ée]rif|pression|permutation|r[ée]paration|crevaison|gonflage|[ée]quilibrage seul|valve|hivernage|gardiennage|stockage/i.test(libelle);
 
 /** L'opération suit-elle la mesure ? Le même jour, un remplacement noté à part après la mesure l'emporte (« 1,4 mm », puis « changés »). */
 export const apres = (o: Assertion, m: Assertion) =>

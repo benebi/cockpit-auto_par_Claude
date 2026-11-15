@@ -1,4 +1,5 @@
 import type { CategorieCout, PositionPneu } from '../core/types.js';
+import { dateDite } from '../core/phraseEntretien.js';
 import { lireDate, lireEntier, normaliser, type FaitExtrait } from './outils.js';
 
 /**
@@ -32,10 +33,8 @@ const nombre = (s: string | undefined) => (s ? Number(s.replace(/\s/g, '').repla
 function dateDe(t: string, aujourdhui: string): string {
   const explicite = lireDate(t.match(/\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/)?.[0]);
   if (explicite) return explicite;
-  const d = new Date(`${aujourdhui}T12:00:00Z`);
-  if (/avant[- ]hier/.test(t)) d.setUTCDate(d.getUTCDate() - 2);
-  else if (/\bhier\b/.test(t)) d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
+  // « le 3 novembre », « hier », « il y a 2 jours » : un relevé ancien ne doit pas être daté d'aujourd'hui.
+  return dateDite(t, aujourdhui) ?? aujourdhui;
 }
 
 export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitExtrait[] {
@@ -49,7 +48,8 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitE
   const centimes = montantBrut ? Math.round(nombre(montantBrut[1]) * 100) : null;
   const litres = t.match(/(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/);
   const kwh = t.match(/(\d+(?:[.,]\d+)?)\s*kwh\b/);
-  const km = t.match(/(\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b(?!\s*\/\s*h)/);
+  // Un nombre trop long n'est pas mordu par le milieu ; « 12 km » seul est le compteur d'une voiture neuve.
+  const km = t.match(/(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b(?!\s*\/\s*h)/) ?? t.match(/^(\d{1,2})\s*km$/);
   const kmVal = lireEntier(km?.[1]);
 
   // Pneus : mesures et montage saisonnier, avant tout le reste (« pneus avant 3 mm » n'est pas un kilométrage).
@@ -122,6 +122,11 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
       faits.push({ ...base, predicat: 'pneu.mesure', confiance: 0.9, valeur: { type: 'pneu', mesure: unite === 'mm' ? 'profondeur' : 'pression', position: derniere, valeur: v, unite } });
     }
   }
+  // « il reste 3 mm sur les pneus arrière » : une seule mesure, et l'endroit est dit après le nombre.
+  const mesures = faits.filter((f) => f.predicat === 'pneu.mesure');
+  if (mesures.length === 1 && mesures[0]!.valeur.type === 'pneu' && mesures[0]!.valeur.position === 'tous') {
+    mesures[0]!.valeur.position = POSITIONS.find(([r]) => r.test(t))?.[1] ?? 'tous';
+  }
   return faits;
 }
 
@@ -141,7 +146,13 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
   let element: 'plaquettes' | 'disques' | null = null;
   let ou: 'avant' | 'arriere' | 'tous' = 'tous';
   let fin = 0;
-  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*mm\b/g)) {
+  const valeurs = [...t.matchAll(/(\d+(?:[.,]\d+)?)\s*mm\b/g)];
+  // « reste 4 mm de plaquettes à l'arrière » : une seule mesure, l'élément et l'essieu sont dits après le nombre.
+  if (valeurs.length === 1 && !/liquide/.test(t)) {
+    const cites = new Set((t.match(/plaquettes?|disques?/g) ?? []).map((x) => (x.startsWith('plaquette') ? 'plaquettes' : 'disques')));
+    if (cites.size === 1) { element = [...cites][0] as 'plaquettes' | 'disques'; ou = essieu(t) ?? 'tous'; }
+  }
+  for (const m of valeurs) {
     const segment = t.slice(fin, m.index);
     fin = m.index! + m[0].length;
     const v = Number(m[1]!.replace(',', '.'));
@@ -153,7 +164,7 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
     const cite = segment.match(/plaquettes?|disques?/g)?.at(-1);
     if (cite) {
       element = cite.startsWith('plaquette') ? 'plaquettes' : 'disques';
-      ou = 'tous';
+      if (valeurs.length > 1) ou = 'tous';
     }
     ou = essieu(segment) ?? ou;
     if (!element || /liquide/.test(segment)) continue;

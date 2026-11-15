@@ -15,7 +15,7 @@ export interface ReglesEssentiel {
   source: string;
   bientotJours: number;
   bientotKm: number;
-  plaquettes: { controleKm: number; controleMois: number; minimumMm: number };
+  plaquettes: { controleKm: number; controleMois: number; minimumMm: number; /** Au-dessus du repère de remplacement, marge où l'on conseille un contrôle au prochain passage plutôt qu'une échéance lointaine. */ margeMm?: number };
   pneus: { controleKm: number; controleMois: number };
 }
 
@@ -35,6 +35,8 @@ export interface LigneEssentiel {
   detail: string;
   /** Repère appliqué à la vidange (modifiable par l'utilisateur). */
   repere?: { mois: number | null; km: number | null; personnel: boolean };
+  /** Jours avant l'échéance, les kilomètres étant convertis d'après le rythme observé : sert à dire ce qui vient en premier. */
+  joursEstimes?: number | null;
 }
 
 export interface VueEssentiel {
@@ -43,6 +45,8 @@ export interface VueEssentiel {
   kmPropose: number | null;
   /** Vrai si ce kilométrage est un relevé de moins de 8 jours : lui seul est pré-rempli, une estimation n'est que suggérée. */
   kmSur: boolean;
+  /** Le prochain rendez-vous quand rien n'est à prévoir : la ligne à jour dont l'échéance arrive en premier. */
+  prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
 }
 
@@ -50,7 +54,8 @@ export interface EcheanceCt { libelle: string; date: string; joursRestants: numb
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-const jourFr = (iso: string) => `${Number(iso.slice(8, 10))} ${COURTS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+/** « 1er mars 2026 », pas « 1 mars 2026 ». */
+const jourFr = (iso: string) => `${Number(iso.slice(8, 10)) === 1 ? '1er' : Number(iso.slice(8, 10))} ${COURTS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const moisFr = (iso: string) => `${MOIS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const kmFr = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} km`;
 /** Une échéance en kilomètres est un ordre de grandeur : arrondie à la centaine. */
@@ -78,7 +83,7 @@ export function dureeFr(jours: number): string {
 interface Repere { km: number | null; date: string | null }
 
 /** Échéance « au premier des deux » : état, phrase et reste à parcourir. */
-function echeance(cible: Repere, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel) {
+function echeance(cible: Repere, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel, estime = false) {
   const jours = cible.date ? joursEntre(aujourdhui, cible.date) : null;
   const km = cible.km !== null && kmActuel !== null ? cible.km - kmActuel : null;
   const statut: StatutEssentiel = (jours !== null && jours < 0) || (km !== null && km < 0) ? 'depasse'
@@ -86,9 +91,13 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const ou = [cible.km !== null ? `vers ${kmRond(cible.km)}` : '', cible.date ? `${cible.km !== null ? '' : 'en '}${moisFr(cible.date)}` : ''].filter(Boolean).join(' ou ');
   // Ce qui arrive en premier : les kilomètres sont convertis en jours d'après le rythme observé, quand il est connu.
   const kmEnJours = km !== null && rythme ? km / rythme : null;
-  const kmDabord = km !== null && (jours === null || km < 0 || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
-  const restant = kmDabord ? (km! < 0 ? `dépassé de ${kmRond(-km!)}` : `dans ${kmRond(km!)}`) : jours !== null ? (jours < 0 ? `dépassé ${dureeFr(jours)}` : dureeFr(jours)) : null;
-  return { statut, ou, restant };
+  // Compteur estimé (dernier relevé ancien) : une date dépassée se dit d'abord, elle est sûre ; les kilomètres ne sont qu'« environ ».
+  const kmDabord = km !== null && (jours === null || (km < 0 && !(estime && jours < 0)) || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
+  const env = estime ? 'environ ' : '';
+  // Échéance atteinte au kilomètre près : « maintenant », jamais « dans 0 km ».
+  const restant = kmDabord ? (km! < 0 ? `dépassé ${estime ? 'd’environ' : 'de'} ${kmRond(-km!)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(km!)}`) : jours !== null ? (jours < 0 ? `dépassé ${dureeFr(jours)}` : dureeFr(jours)) : null;
+  const joursEstimes = kmEnJours !== null && (jours === null || kmEnJours < jours) ? Math.round(kmEnJours) : jours;
+  return { statut, ou, restant, joursEstimes };
 }
 
 const position = (p: string) => ({ avant: "à l'avant", arriere: "à l'arrière", tous: '', avant_gauche: "à l'avant gauche", avant_droit: "à l'avant droit", arriere_gauche: "à l'arrière gauche", arriere_droit: "à l'arrière droit" } as Record<string, string>)[p] ?? '';
@@ -102,23 +111,26 @@ function dernierRemplacement(etat: Etat, vehiculeId: string, concerne: (libelle:
 }
 
 /** Rappel de contrôle depuis un point de départ (remplacement ou mesure) : jamais « dépassé », seulement « à faire contrôler ». */
-function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Repere, origine: string, r: { controleKm: number; controleMois: number }, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel): LigneEssentiel {
+function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Repere, origine: string, r: { controleKm: number; controleMois: number }, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel, estime = false): LigneEssentiel {
   const cible = { km: depart.km !== null ? depart.km + r.controleKm : null, date: depart.date ? ajouterMois(depart.date, r.controleMois) : null };
-  const e = echeance(cible, kmActuel, rythme, aujourdhui, R);
+  const e = echeance(cible, kmActuel, rythme, aujourdhui, R, estime);
   const atteint = e.statut !== 'ok';
   return {
     ...base, statut: atteint ? 'bientot' : 'ok',
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     restant: atteint ? null : e.restant,
+    joursEstimes: atteint ? null : e.joursEstimes,
     detail: `${origine}. Repère : un contrôle tous les ${kmFr(r.controleKm)} ou ${r.controleMois} mois.`,
   };
 }
 
 export function vueEssentiel(
   etat: Etat, vehiculeId: string, aujourdhui: string, R: ReglesEssentiel,
-  d: { entretien: VueEntretien; pneus: VuePneus | null; freins: VueFreins | null; km: VueKilometrage; ct: { echeance: EcheanceCt | null; dispense: boolean; manquant: boolean; dernier: string | null; declare?: boolean }; deuxRoues: boolean },
+  d: { entretien: VueEntretien; pneus: VuePneus | null; freins: VueFreins | null; km: VueKilometrage; ct: { echeance: EcheanceCt | null; dispense: boolean; manquant: boolean; dernier: string | null; declare?: boolean; /** La date limite vient d'un document lu, pas d'une réponse de l'utilisateur. */ lu?: boolean; /** Date à laquelle le premier contrôle devait être passé, quand elle est dépassée et qu'aucun contrôle n'est connu. */ premierDu?: string | null }; deuxRoues: boolean },
 ): VueEssentiel {
   const kmActuel = d.km.estimationAujourdhui ?? d.km.dernier?.km ?? null;
+  // Au-delà d'un mois sans relevé, le compteur du jour est une estimation d'après le rythme observé : on le dit dans les phrases.
+  const estime = d.km.estimationAujourdhui != null && !!d.km.dernier && d.km.dernier.ageJours > 30 && d.km.estimationAujourdhui !== d.km.dernier.km;
   const rythme = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : null;
   const lignes: LigneEssentiel[] = [];
   // « Je ne sais pas » est une réponse : on la retient, et on le dit au lieu d'inventer une échéance.
@@ -135,13 +147,14 @@ export function vueEssentiel(
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez la dernière vidange, même à peu près : la prochaine se calcule toute seule.', repere });
     } else {
       const cible = { km: repere.km && v.derniere.km !== null ? v.derniere.km + repere.km : null, date: repere.mois && v.derniere.date ? ajouterMois(v.derniere.date, repere.mois) : null };
-      const e = echeance(cible, kmActuel, rythme, aujourdhui, R);
+      const e = echeance(cible, kmActuel, rythme, aujourdhui, R, estime);
       const derniere = `Dernière : ${[v.derniere.date ? `le ${jourFr(v.derniere.date)}` : '', v.derniere.km !== null ? `à ${kmFr(v.derniere.km)}` : ''].filter(Boolean).join(' ')}`;
       lignes.push({
         ...base, statut: e.ou ? e.statut : 'inconnu',
         quand: !e.ou ? 'À renseigner' : e.statut === 'depasse' ? 'À faire maintenant' : e.ou.charAt(0).toUpperCase() + e.ou.slice(1),
         restant: e.restant,
-        detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Repère courant'} : tous les ${rappel}${cible.km !== null && cible.date ? ', au premier des deux' : ''}.`,
+        joursEstimes: e.ou ? e.joursEstimes : null,
+        detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Repère courant'} : tous les ${rappel}${cible.km !== null && cible.date ? ', au premier des deux' : ''}.` + (estime && cible.km !== null && /km/.test(e.restant ?? '') ? ' Compteur estimé d’après votre rythme : mettez-le à jour pour une réponse sûre.' : ''),
         repere,
       });
     }
@@ -158,9 +171,16 @@ export function vueEssentiel(
       const statut: StatutEssentiel = e.joursRestants < 0 ? 'depasse' : e.joursRestants <= 60 || contreVisite ? 'bientot' : 'ok';
       lignes.push({
         ...base, statut,
-        quand: e.joursRestants < 0 ? `À refaire : valable jusqu'au ${jourFr(e.date)}` : `${contreVisite ? 'Contre-visite avant' : 'Avant'} le ${jourFr(e.date)}`,
+        quand: e.joursRestants < 0 ? 'À refaire maintenant' : `${contreVisite ? 'Contre-visite avant' : 'Avant'} le ${jourFr(e.date)}`,
         restant: e.joursRestants < 0 ? `dépassé ${dureeFr(e.joursRestants)}` : dureeFr(e.joursRestants),
-        detail: d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.declare ? 'Date limite indiquée par vous, telle qu’elle figure sur le timbre de la carte grise.' : 'Premier contrôle, calculé depuis la première immatriculation.',
+        joursEstimes: e.joursRestants,
+        detail: (e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer avant le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous, telle qu’elle figure sur le timbre de la carte grise.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
+      });
+    } else if (d.ct.premierDu) {
+      // La date du premier contrôle est passée et on ne sait pas s'il a eu lieu : on le demande, sans effacer la date ni crier au retard.
+      lignes.push({
+        ...base, statut: 'inconnu', quand: `Dû avant le ${jourFr(d.ct.premierDu)}`, restant: 'déjà passé ?',
+        detail: `Le premier contrôle devait être passé avant le ${jourFr(d.ct.premierDu)}. S’il est fait, indiquez jusqu’à quand il est valable (la date est sur le timbre collé sur la carte grise) ; sinon, il est à passer sans attendre.`,
       });
     } else {
       lignes.push({
@@ -177,17 +197,24 @@ export function vueEssentiel(
     const pire = [...mesures].sort((a, b) => a.valeur - b.valeur)[0];
     const conseil = d.freins?.regles.plaquettesConseilMm ?? 3;
     const change = dernierRemplacement(etat, vehiculeId, (t) => /plaquette/i.test(t) && !controleSeul(t));
-    if (pire && pire.valeur < conseil) {
+    // Les guides d'entretien français disent tous : à 3 mm, on change. La mesure égale au repère compte donc comme atteinte.
+    if (pire && pire.valeur <= conseil) {
       const urgent = pire.valeur < R.plaquettes.minimumMm;
       lignes.push({
         ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer bientôt', restant: null,
-        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}. Repère : à changer sous ${mmFr(conseil)}.`.replace(/ ,/, ','),
+        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}. Repère : à changer à ${mmFr(conseil)} ou moins.`.replace(/ ,/, ','),
+      });
+    } else if (pire && pire.valeur < conseil + (R.plaquettes.margeMm ?? 0)) {
+      // Juste au-dessus du repère : pas d'alarme, mais pas non plus deux ans de tranquillité annoncés.
+      lignes.push({
+        ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null,
+        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : proche du repère de ${mmFr(conseil)}. Faites mesurer au prochain passage au garage.`.replace(/ ,/, ','),
       });
     } else if (pire) {
       const texte = mesures.map((m) => `${mmFr(m.valeur)} ${position(m.essieu)}`.trim()).join(', ');
-      lignes.push(ligneControle(base, { date: pire.date, km: kmDuLot(etat, vehiculeId, etat.assertions.get(pire.assertionId)?.lotId ?? '') }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}`, R.plaquettes, kmActuel, rythme, aujourdhui, R));
+      lignes.push(ligneControle(base, { date: pire.date, km: kmDuLot(etat, vehiculeId, etat.assertions.get(pire.assertionId)?.lotId ?? '') }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime));
     } else if (change) {
-      lignes.push(ligneControle(base, change, `Changées ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.plaquettes, kmActuel, rythme, aujourdhui, R));
+      lignes.push(ligneControle(base, change, `Changées ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime));
     } else {
       if (neSaitPas.has('plaquettes')) lignes.push({ ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: "Dernier changement inconnu : l'usure ne se devine pas. Demandez l'épaisseur au garage au prochain passage, puis indiquez-la ici." });
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou une épaisseur mesurée par le garage.' });
@@ -210,14 +237,17 @@ export function vueEssentiel(
       });
     } else if (pire) {
       const a = etat.assertions.get(pire.profondeur!.assertionId);
-      lignes.push(ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)} au plus bas${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}`, R.pneus, kmActuel, rythme, aujourdhui, R));
+      lignes.push(ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)} au plus bas${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}`, R.pneus, kmActuel, rythme, aujourdhui, R, estime));
     } else if (change) {
-      lignes.push(ligneControle(base, change, `Changés ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.pneus, kmActuel, rythme, aujourdhui, R));
+      lignes.push(ligneControle(base, change, `Changés ${[change.date ? `le ${jourFr(change.date)}` : '', change.km !== null ? `à ${kmFr(change.km)}` : ''].filter(Boolean).join(' ')}`, R.pneus, kmActuel, rythme, aujourdhui, R, estime));
     } else {
       if (neSaitPas.has('pneus')) lignes.push({ ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: "Dernier changement inconnu : l'usure ne se devine pas. Regardez le témoin d'usure ou faites mesurer la profondeur des rainures, puis indiquez-la ici." });
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez le dernier changement ou la profondeur des rainures.' });
     }
   }
 
-  return { lignes, kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, source: R.source };
+  // Ce qui vient en premier parmi les lignes à jour : seulement si l'échéance se compte (date, ou kilomètres avec un rythme connu).
+  const suivante = lignes.filter((l) => l.statut === 'ok' && l.restant && typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0];
+  const prochain = suivante && !lignes.some((l) => l.statut === 'bientot' || l.statut === 'depasse') ? { cle: suivante.cle, libelle: suivante.libelle, restant: suivante.restant! } : null;
+  return { lignes, prochain, kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, source: R.source };
 }

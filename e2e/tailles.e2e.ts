@@ -159,6 +159,58 @@ for (const t of TAILLES) {
       }
     });
 
+    for (const theme of ['light', 'dark'] as const) {
+      test(`l’essentiel (${theme === 'dark' ? 'thème sombre' : 'thème clair'}) : les quatre questions et la carte en retard tiennent dans l’écran, clavier ouvert compris`, async ({ page }) => {
+        test.setTimeout(180_000);
+        await page.emulateMedia({ colorScheme: theme });
+        await page.goto('/');
+        await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+        await page.getByRole('button', { name: /sans document|Décrire|pas de document/i }).first().click();
+        const feuille = page.getByRole('dialog');
+        await feuille.locator('input').nth(0).fill('Renault');
+        await feuille.locator('input').nth(1).fill('Clio');
+        await feuille.getByRole('button', { name: /Créer/ }).first().click();
+        const reste = Math.round(t.hauteur * (t.largeur > t.hauteur ? 0.45 : 0.55));
+        const aLEcran = async (cible: import('@playwright/test').Locator, hauteur: number) => {
+          await cible.scrollIntoViewIfNeeded();
+          const b = await cible.boundingBox();
+          return !!b && b.y >= 0 && b.y + b.height <= hauteur + 1 && b.x >= 0 && b.x + b.width <= t.largeur + 1;
+        };
+        // Les quatre questions s'enchaînent ; chacune est mesurée telle qu'elle s'ouvre, puis avec le clavier.
+        const reponses: [string, () => Promise<void>][] = [
+          ['Vidange', async () => { await feuille.getByRole('button', { name: 'Il y a 2 ans' }).click(); await feuille.getByRole('button', { name: /C’est fait/ }).click(); }],
+          ['Contrôle technique', async () => { await feuille.locator('input[type=date]').fill(new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)); await feuille.getByRole('button', { name: 'Enregistrer' }).click(); }],
+          ['Plaquettes de frein', async () => { await feuille.getByRole('button', { name: 'Je ne sais pas' }).click(); }],
+          ['Pneus', async () => { await feuille.getByRole('radio', { name: 'Mesurés' }).click(); await feuille.locator('input[inputmode=decimal]').fill('1,5'); await feuille.locator('button[type=submit]').click(); }],
+        ];
+        for (const [question, repondre] of reponses) {
+          await expect(feuille.getByRole('heading', { name: question, level: 2 })).toBeVisible();
+          await page.waitForTimeout(400);
+          expect.soft(trier(await defauts(page, '[role="dialog"]'), `question ${question}`), `question ${question} (${t.nom}, ${theme})`).toEqual([]);
+          // Clavier ouvert sur le premier champ de saisie : le champ et le bouton qui valide restent atteignables.
+          const champ = feuille.locator('input[inputmode], input[type=date]').first();
+          if (await champ.count()) {
+            await champ.focus();
+            await page.setViewportSize({ width: t.largeur, height: reste });
+            await page.waitForTimeout(250);
+            expect.soft(await aLEcran(champ, reste), `question ${question} (${t.nom}, ${theme}) : champ visible clavier ouvert`).toBe(true);
+            expect.soft(await aLEcran(feuille.locator('button[type=submit]').first(), reste), `question ${question} (${t.nom}, ${theme}) : bouton visible clavier ouvert`).toBe(true);
+            await page.setViewportSize({ width: t.largeur, height: t.hauteur });
+          }
+          await repondre();
+        }
+        await expect(feuille).toHaveCount(0);
+        // Cockpit avec deux retards, une échéance proche et une alerte de sécurité : les libellés les plus longs.
+        await expect(page.locator('.carte-voiture-chiffres')).toContainText('En retard');
+        await page.waitForTimeout(400);
+        expect.soft(trier(await defauts(page), 'cockpit en retard'), `cockpit en retard (${t.nom}, ${theme})`).toEqual([]);
+        // La feuille d'une échéance dépassée, avec son rappel réglable.
+        await page.locator('.carte-essentiel').getByRole('button', { name: /Vidange/ }).click();
+        await page.waitForTimeout(400);
+        expect.soft(trier(await defauts(page, '[role="dialog"]'), 'vidange dépassée'), `vidange dépassée (${t.nom}, ${theme})`).toEqual([]);
+      });
+    }
+
     test('clavier ouvert : le champ en cours de saisie et son bouton restent visibles', async ({ page }) => {
       test.setTimeout(180_000);
       await entrerDemo(page);

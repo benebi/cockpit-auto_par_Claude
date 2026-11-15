@@ -1,3 +1,4 @@
+import { alertesEcheances, titreEcheance, type Alerte } from '../core/alertes.js';
 import { analyserEnergie } from '../core/energie.js';
 import { COMPOSANTS } from '../core/composants.js';
 import { vueBilan } from '../core/bilan.js';
@@ -28,6 +29,7 @@ import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
+import { lirePhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -449,6 +451,31 @@ export class ApplicationCommune {
   }
 
   /**
+   * Saisie libre. Une phrase qui dit sans ambiguïté qu'un entretien essentiel est fait, avec sa date
+   * (« vidange faite hier », « ct passé le 02/11/2026 »), met à jour le rappel comme le ferait la carte
+   * « L'essentiel ». Sans date, rien n'est deviné : la phrase reste une note, et on dit comment la compléter.
+   */
+  noter(texte: string, vehiculeId?: string): ResultatImport {
+    const etat = this.cockpit.etat();
+    const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
+    const lue = cible && etat.vehicules.has(cible) ? lirePhraseEntretien(texte, this.cockpit.aujourdhui()) : null;
+    // « Vidange faite » sur une voiture électrique : pas de rappel à mettre à jour, la phrase reste une simple note.
+    const phrase = lue?.type === 'vidange' && cible && this.entretien(cible).electrique ? null : lue;
+    const nom = phrase && { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus' }[phrase.type];
+    if (phrase?.date && cible) {
+      const lotId = this.declarerEntretien(cible, { type: phrase.type, date: phrase.date, km: phrase.type === 'ct' ? '' : phrase.km, ou: phrase.ou });
+      const suite = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === phrase.type);
+      const explication = `${nom} : c’est noté au ${phrase.date.split('-').reverse().join('/')}.${suite ? ` ${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}.` : ''}`;
+      return { documentId: '', lotId, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: 1, nbProposes: 0 };
+    }
+    const r = this.cockpit.noter(texte, vehiculeId);
+    if (phrase && r.etat === 'applique') {
+      return { ...r, explication: `Ajouté à vos notes. Pour mettre à jour le rappel (${nom!.toLowerCase()}), dites quand : « ${texte.trim().replace(/[.!\s]+$/, '')} hier », ou touchez la ligne dans « L’essentiel ».` };
+    }
+    return r;
+  }
+
+  /**
    * « C'est fait » : vidange, changement ou mesure des plaquettes et des pneus, contrôle technique favorable.
    * Deux champs suffisent (date, kilométrage) ; le kilométrage est refusé s'il contredit les relevés connus.
    */
@@ -469,9 +496,8 @@ export class ApplicationCommune {
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     const date = String(corps.date ?? '').trim() || aujourdhui;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
-    const kmBrut = String(corps.km ?? '').replace(/[\s.\u202f\u00a0]/g, '').replace(/km$/i, '');
-    if (kmBrut && !/^\d{1,7}$/.test(kmBrut)) throw new ErreurUtilisateur('Kilométrage invalide.');
-    const km = kmBrut ? Number(kmBrut) : null;
+    const km = lireKmSaisi(String(corps.km ?? ''));
+    if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
     if (km !== null) {
       for (const r of vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves) {
         if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
@@ -600,6 +626,82 @@ export class ApplicationCommune {
     const appliques = this.cockpit.identifierVehicule(vehiculeId, plaque);
     if (usage === 'etude') this.definirUsage(vehiculeId, 'etude');
     return { appliques, vehicule: this.cockpit.resumeVehicule(vehiculeId) };
+  }
+
+  /**
+   * Crée une voiture sans aucun document : marque et modèle suffisent. Plaque, énergie, compteur et date de
+   * 1re mise en circulation sont facultatifs ; rien de ce qui n'est pas donné n'est supposé.
+   */
+  creerVehicule(corps: Record<string, unknown>) {
+    const propre = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+    const marque = propre(corps.marque).toUpperCase();
+    const modele = propre(corps.modele).toUpperCase();
+    if (!marque || marque.length > 40 || !/\p{L}/u.test(marque)) throw new ErreurUtilisateur('Indiquez la marque de la voiture.');
+    if (!modele || modele.length > 40) throw new ErreurUtilisateur('Indiquez le modèle de la voiture.');
+    const plaqueSaisie = propre(corps.plaque);
+    const plaque = normaliserSaisiePlaque(plaqueSaisie);
+    if (plaqueSaisie && !plaque) throw new ErreurUtilisateur('Plaque illisible : par exemple AB-123-CD. Vous pouvez aussi la laisser vide.');
+    const etat = this.cockpit.etat();
+    if (plaque) {
+      for (const v of etat.vehicules.values()) {
+        if (identite(etat, v.id, true)['vehicule.plaque']?.valeur === plaque) throw new ErreurUtilisateur(`La plaque ${plaque} est déjà celle d’une voiture de votre garage.`);
+      }
+    }
+    const energie = propre(corps.energie).toUpperCase();
+    if (energie && !['ES', 'GO', 'EH', 'EE', 'EL', 'GP'].includes(energie)) throw new ErreurUtilisateur('Énergie inconnue.');
+    const aujourdhui = this.cockpit.aujourdhui();
+    const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const date = lireDateSaisie(propre(corps.miseEnCirculation));
+    if (date === false || (date && (date > demain || date < '1900-01-01'))) throw new ErreurUtilisateur('Date de 1re mise en circulation invalide : par exemple 15/03/2019.');
+    const km = lireKmSaisi(propre(corps.km));
+    if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
+    const texteSeul = (texte: string) => ({ type: 'texte' as const, texte });
+    const faits: { predicat: string; valeur: Valeur }[] = [
+      { predicat: 'vehicule.marque', valeur: texteSeul(marque) },
+      { predicat: 'vehicule.modele', valeur: texteSeul(modele) },
+      ...(plaque ? [{ predicat: 'vehicule.plaque', valeur: texteSeul(plaque) }] : []),
+      ...(energie ? [{ predicat: 'vehicule.energie', valeur: texteSeul(energie) }] : []),
+      ...(date ? [{ predicat: 'vehicule.date_premiere_immatriculation', valeur: { type: 'date' as const, date } }] : []),
+      ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' } }] : []),
+    ];
+    const resume = [`${marque} ${modele}`, plaque, km !== null ? `${km.toLocaleString('fr-FR')} km` : null].filter(Boolean).join(' · ');
+    const r = this.cockpit.creerVehiculeDeclare(`Ma voiture : ${resume}`, faits);
+    return { ...r, vehicule: this.cockpit.resumeVehicule(r.vehiculeId, true) };
+  }
+
+  /** « C'est ma voiture » : le véhicule proposé par un document rejoint une voiture décrite à la main (sans plaque ni VIN). */
+  reconnaitreVehicule(proposeId: string, cibleId: string) {
+    this.verifierVehicule(proposeId);
+    this.verifierVehicule(cibleId);
+    try {
+      this.cockpit.reconnaitreVehicule(proposeId, cibleId);
+    } catch (e) {
+      throw new ErreurUtilisateur((e as Error).message);
+    }
+    return { vehicule: this.cockpit.resumeVehicule(cibleId) };
+  }
+
+  /** Kilométrage absent d'une facture, ajouté par l'utilisateur à la date de la facture. */
+  completerKilometrage(documentId: string, saisie: string) {
+    const km = lireKmSaisi(saisie);
+    if (km === null || km === false || km <= 0) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
+    const etat = this.cockpit.etat();
+    const lot = [...etat.lots.values()].find((l) => l.documentId === documentId && l.etat !== 'annule' && l.vehiculeId);
+    const date = lot && [...etat.assertions.values()].find((a) => a.lotId === lot.id && a.predicat === 'document.date' && a.statut !== 'retiree' && a.statut !== 'corrigee')?.dateEffet;
+    if (!lot?.vehiculeId || !date) throw new ErreurUtilisateur('Ce document n’a pas de date lue : ajoutez le kilométrage depuis « Corriger ».');
+    const aujourdhui = this.cockpit.aujourdhui();
+    if (date > aujourdhui) throw new ErreurUtilisateur('La date lue sur ce document est dans le futur : corrigez-la d’abord.');
+    for (const r of vueKilometrage(etat, lot.vehiculeId, aujourdhui).releves) {
+      if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
+        throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}.`);
+      }
+    }
+    return { assertionId: this.cockpit.completerKilometrage(documentId, km) };
+  }
+
+  defaireReconnaissance(cibleId: string) {
+    this.verifierVehicule(cibleId);
+    return this.cockpit.defaireReconnaissance(cibleId);
   }
 
   definirUsage(vehiculeId: string, usage: Usage) {
@@ -738,10 +840,34 @@ export class ApplicationCommune {
       .sort((a, b) => a.date.localeCompare(b.date));
   }
 
+  /**
+   * Alertes à venir (quatre puis deux semaines avant chaque échéance datée), pour une voiture ou tout le garage.
+   * Rien n'est envoyé : c'est la liste qu'une application installée programme en notifications locales du téléphone.
+   */
+  alertes(vehiculeId?: string): Alerte[] {
+    const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
+    const aujourdhui = this.cockpit.aujourdhui();
+    return ids.flatMap((id) => { const vue = this.tableauDeBord(id); return alertesEcheances(id, vue.resume, vue.echeances, aujourdhui); }).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
   /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. Sans véhicule, tout le garage. */
   agenda(vehiculeId?: string): string {
     const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
-    const echapper = (t: string) => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+    const echapper = (t: string) => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n|\r/g, '\\n');
+    // RFC 5545 : une ligne tient en 75 octets ; au-delà elle se replie (retour à la ligne puis une espace), sans couper un caractère.
+    const plier = (ligne: string) => {
+      const morceaux: string[] = [];
+      const encodeur = new TextEncoder();
+      let courant = '';
+      let octets = 0;
+      for (const c of ligne) {
+        const poids = encodeur.encode(c).length;
+        if (octets + poids > (morceaux.length ? 74 : 75)) { morceaux.push(courant); courant = ''; octets = 0; }
+        courant += c; octets += poids;
+      }
+      return [...morceaux, courant].join('\r\n ');
+    };
+    const aujourdhui = this.cockpit.aujourdhui();
     const compact = (iso: string) => iso.replaceAll('-', '');
     const horodatage = `${compact(this.cockpit.aujourdhui())}T000000Z`;
     const evts = ids.flatMap((id) => {
@@ -751,9 +877,12 @@ export class ApplicationCommune {
         const uid = sha256Hex(`${id}|${e.libelle}|${e.date}`).slice(0, 24);
         return [
           'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
-          `SUMMARY:${echapper(`${e.libelle} · ${vue.resume}`)}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
-          'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-P14D', `DESCRIPTION:${echapper(e.libelle)}`, 'END:VALARM', 'END:VEVENT',
-        ].join('\r\n');
+          `SUMMARY:${echapper(titreEcheance(e, vue.resume))}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
+          // Deux alertes : quatre semaines avant (le temps de prendre rendez-vous), puis deux semaines avant.
+          // Seulement celles qui peuvent encore sonner ; à 9 h du matin (l'événement dure la journée, qui commence à minuit).
+          ...alertesEcheances(id, vue.resume, [e], aujourdhui).flatMap((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']),
+          'END:VEVENT',
+        ].map(plier).join('\r\n');
       });
     });
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, 'END:VCALENDAR', ''].join('\r\n');
@@ -1062,6 +1191,38 @@ export class ApplicationCommune {
 }
 
 export class ErreurUtilisateur extends Error {}
+
+/**
+ * Date tapée ou choisie : « 2019-03-15 » (sélecteur du téléphone), « 15/03/2019 », « 15.3.19 », « 15 03 2019 ».
+ * Vide → null ; illisible ou impossible (31/02) → false.
+ */
+export function lireDateSaisie(saisie: string): string | null | false {
+  const t = saisie.trim();
+  if (!t) return null;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  let a: number, mo: number, j: number;
+  if (m) [a, mo, j] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  else {
+    m = /^(\d{1,2})[\s/.-](\d{1,2})[\s/.-](\d{2}|\d{4})$/.exec(t);
+    if (!m) return false;
+    [j, mo, a] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    // Année sur deux chiffres : le siècle qui ne la place pas dans le futur.
+    if (m[3]!.length === 2) a += a + 2000 > new Date().getUTCFullYear() ? 1900 : 2000;
+  }
+  const d = new Date(Date.UTC(a, mo - 1, j));
+  if (d.getUTCFullYear() !== a || d.getUTCMonth() !== mo - 1 || d.getUTCDate() !== j) return false;
+  return d.toISOString().slice(0, 10);
+}
+
+/** Kilométrage tapé : « 85000 », « 85 000 », « 85.000 km », « 85k ». Vide → null ; illisible → false. */
+export function lireKmSaisi(saisie: string): number | null | false {
+  const t = saisie.trim().toLowerCase();
+  if (!t) return null;
+  const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
+  if (milliers && !milliers[2]) return Number(milliers[1]) * 1000;
+  const brut = t.replace(/[\s.\u202f\u00a0]/g, '').replace(/kms?$/, '');
+  return /^\d{1,7}$/.test(brut) ? Number(brut) : false;
+}
 
 /** Aperçu de ce qu'un acheteur recevrait : document exclu, ou pages caviardées (texte et image PNG en data: URL). */
 export interface ApercuCaviarde { exclu: boolean; raison: string | null; pages: { page: number; texte: string; nbMasques: number; image: string | null }[] }

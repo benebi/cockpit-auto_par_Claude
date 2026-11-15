@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, BatteryCharging, ChevronDown, CalendarClock, CalendarRange, Camera, Car, Fuel, Gauge, Inbox, Plus, Trash2, Wallet } from 'lucide-react';
-import { api, dateFr, enDemo, euros, kmFr, type VehiculeGarage } from '../api';
+import { api, dateFr, enDemo, euros, kmFr, LOCAL, type VehiculeGarage } from '../api';
+import { useModules } from '../modules';
 import { FeuilleAjout, FeuilleSuppression } from '../composants/Feuilles';
 import { useApp } from '../contexte';
 import { BadgeGravite, Delai } from '../composants/communs';
@@ -10,6 +11,9 @@ import { CarteRappels } from '../composants/Rappels';
 /** Tous les véhicules d'un coup d'œil, triés par urgence de leur action prioritaire. */
 export function PageGarage({ choisir, importer, photographier }: { choisir: (id: string) => void; importer: () => void; photographier: () => void }) {
   const { version } = useApp();
+  const { profil } = useModules();
+  // Mode simple : un papier qui manque n'est pas « la » chose à faire sur une voiture ; la ligne d'échéance suffit.
+  const discret = (v: VehiculeGarage) => profil === 'simple' && LOCAL && v.prioritaire?.gravite === 'donnees' && /^Ajouter /.test(v.prioritaire.titre);
   const [liste, setListe] = useState<VehiculeGarage[] | null>(null);
   const [ajout, setAjout] = useState(false);
   const [aSupprimer, setASupprimer] = useState<{ id: string; nom: string } | null>(null);
@@ -44,7 +48,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
               {!v.confirme && <span className="badge attention">À confirmer</span>}
               {v.enAttente > 0 && v.confirme && <span className="badge" title="À valider, quand vous voulez"><Inbox size={12} /> {v.enAttente}</span>}
             </div>
-            {v.prioritaire ? (
+            {discret(v) ? null : v.prioritaire ? (
               <div className="prioritaire-garage">
                 <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}><BadgeGravite gravite={v.prioritaire.gravite} />{v.prioritaire.joursRestants !== null && <Delai jours={v.prioritaire.joursRestants} />}</div>
                 <strong>{v.prioritaire.titre}</strong>
@@ -63,7 +67,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
         <button className="carte carte-vehicule ajout" onClick={() => setAjout(true)}>
           <span className="ajout-rond"><Plus size={24} /></span>
           <strong>Ajouter un véhicule</strong>
-          <span className="petit muet"><Camera size={13} style={{ verticalAlign: '-2px' }} /> Scannez sa carte grise : la voiture est créée toute seule.</span>
+          <span className="petit muet"><Camera size={13} style={{ verticalAlign: '-2px' }} /> Scannez sa carte grise, ou décrivez-la en deux touches.</span>
         </button>
       </div>
       <CarteRappels choisir={choisir} />
@@ -78,7 +82,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
         </div>
         </details>
       )}
-      {ajout && <FeuilleAjout titre="Ajouter un véhicule" aide="Scannez sa carte grise (ou une facture) : la voiture est proposée automatiquement, vous la confirmez ensuite." photographier={photographier} choisir={importer} fermer={() => setAjout(false)} />}
+      {ajout && <FeuilleAjout titre="Ajouter un véhicule" aide="Scannez sa carte grise (ou une facture) : la voiture est proposée automatiquement, vous la confirmez ensuite." photographier={photographier} choisir={importer} decrire={() => window.dispatchEvent(new Event('cockpit:decrire-voiture'))} fermer={() => setAjout(false)} />}
       {aSupprimer && <FeuilleSuppression vehicule={{ ...aSupprimer, demo: enDemo() }} fermer={() => setASupprimer(null)} />}
     </div>
   );

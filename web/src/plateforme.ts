@@ -2,7 +2,11 @@
  * Intégration au téléphone : service worker et mises à jour, clavier virtuel, modules périmés après un déploiement.
  */
 
-/** Une nouvelle version est installée et attend : la page l'annonce (bandeau) au lieu de basculer en silence. */
+/**
+ * Une nouvelle version est installée et attend. Elle est prise sans rien demander au seul moment où cela ne dérange
+ * personne : à l'ouverture de l'application, avant tout geste, et seulement si aucune autre fenêtre ne l'utilise.
+ * Sinon la page l'annonce (bandeau) : jamais de bascule sous les doigts de l'utilisateur, ni pendant une photo.
+ */
 export const EVENEMENT_MISE_A_JOUR = 'cockpit:mise-a-jour';
 let enAttente: ServiceWorker | null = null;
 export const versionEnAttente = () => enAttente;
@@ -10,6 +14,29 @@ export const versionEnAttente = () => enAttente;
 function annoncer(sw: ServiceWorker) {
   enAttente = sw;
   window.dispatchEvent(new CustomEvent(EVENEMENT_MISE_A_JOUR));
+}
+
+/** Nombre de fenêtres de l'application, demandé au service worker qui tourne ; null s'il ne sait pas répondre. */
+function compterFenetres(): Promise<number | null> {
+  const sw = navigator.serviceWorker.controller;
+  if (!sw) return Promise.resolve(null);
+  return new Promise((repondre) => {
+    const canal = new MessageChannel();
+    const delai = setTimeout(() => repondre(null), 1000);
+    canal.port1.onmessage = (m) => { clearTimeout(delai); repondre(typeof (m.data as { fenetres?: unknown }).fenetres === 'number' ? (m.data as { fenetres: number }).fenetres : null); };
+    sw.postMessage({ type: 'cockpit-fenetres' }, [canal.port2]);
+  });
+}
+
+const CLE_SILENCE = 'cockpit-maj-silencieuse';
+/** Une seule bascule silencieuse par ouverture : si elle ne prend pas, le bandeau reste le recours (jamais de boucle). */
+function basculerEnSilence(): boolean {
+  try {
+    if (sessionStorage.getItem(CLE_SILENCE) === '1') return false;
+    sessionStorage.setItem(CLE_SILENCE, '1');
+  } catch { return false; }
+  appliquerMiseAJour();
+  return true;
 }
 
 let rechargerAuChangement = false;
@@ -34,7 +61,13 @@ export function enregistrerServiceWorker(url: string) {
         sw.addEventListener('statechange', verifier);
         verifier();
       };
-      if (reg.waiting && reg.active && navigator.serviceWorker.controller) annoncer(reg.waiting);
+      // Version déjà prête à l'ouverture : on la prend tout de suite si cette fenêtre est la seule, l'utilisateur
+      // n'a encore rien touché. Dans tous les autres cas, le bandeau la propose.
+      if (reg.waiting && reg.active && navigator.serviceWorker.controller) {
+        const prete = reg.waiting;
+        enAttente = prete;
+        void compterFenetres().then((n) => { if (n !== 1 || !basculerEnSilence()) annoncer(prete); });
+      }
       suivre(reg.installing);
       reg.addEventListener('updatefound', () => suivre(reg.installing));
     }).catch(() => undefined);
@@ -79,4 +112,43 @@ export function suivreClavier() {
   vv.addEventListener('scroll', maj);
   window.addEventListener('orientationchange', () => { hauteurPleine = 0; setTimeout(maj, 300); });
   maj();
+}
+
+/** Vrai quand le moteur de lecture des photos (24 Mo) est déjà enregistré sur le téléphone. */
+export async function moteurLecturePret(): Promise<boolean> {
+  try {
+    const cles = await (await caches.open('cockpit-ocr')).keys();
+    return cles.some((r) => new URL(r.url).pathname === '/ocr/paddle/reconnaissance-latin.onnx');
+  } catch { return false; }
+}
+
+/**
+ * Demande au service worker de télécharger le moteur de lecture en arrière-plan, une fois l'application affichée
+ * et prise en charge : la première ouverture n'attend jamais ces 24 Mo. Avec l'économiseur de données du téléphone,
+ * rien n'est téléchargé d'avance : le moteur arrive à la première photo (l'iPhone n'expose pas ce réglage :
+ * le moteur y est toujours préchargé).
+ */
+export function prechargerMoteurLecture() {
+  if (!('serviceWorker' in navigator)) return;
+  const econome = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  if (econome) return;
+  let etat: 'libre' | 'demande' | 'pret' = 'libre';
+  let tour = 0;
+  const demander = () => {
+    const sw = navigator.serviceWorker.controller;
+    if (!sw || etat !== 'libre' || !navigator.onLine) return;
+    etat = 'demande';
+    const moi = ++tour;
+    const canal = new MessageChannel();
+    // Coupure pendant le téléchargement : on le redemandera au retour du réseau.
+    canal.port1.onmessage = (m) => { if (moi === tour) etat = (m.data as { pret?: boolean }).pret ? 'pret' : 'libre'; };
+    sw.postMessage({ type: 'cockpit-moteur-lecture' }, [canal.port2]);
+    // Sans réponse (le téléphone a arrêté le service worker, application en arrière-plan) : la demande est libérée.
+    setTimeout(() => { if (moi === tour && etat === 'demande') etat = 'libre'; }, 5 * 60_000);
+  };
+  const lancer = () => setTimeout(demander, 1500);
+  if (document.readyState === 'complete') lancer(); else window.addEventListener('load', lancer);
+  navigator.serviceWorker.addEventListener('controllerchange', lancer);
+  window.addEventListener('online', lancer);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lancer(); });
 }

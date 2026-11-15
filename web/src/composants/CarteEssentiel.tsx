@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
 import { api, type Essentiel, type LigneEssentiel } from '../api';
 import { useApp } from '../contexte';
 import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
+import { ecouterQuestionsEssentiel } from '../essentielSuite';
 import '../essentiel.css';
 
 /**
@@ -22,6 +23,16 @@ const kmFr = (n: number) => n.toLocaleString('fr-FR');
 export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; essentiel: Essentiel }) {
   const [ouverte, setOuverte] = useState<LigneEssentiel['cle'] | null>(null);
   const ligne = essentiel.lignes.find((l) => l.cle === ouverte);
+  // Première utilisation : les questions sans réponse s'enchaînent, sans rouvrir chaque ligne.
+  const [file, setFile] = useState<LigneEssentiel['cle'][] | null>(null);
+  const inconnues = essentiel.lignes.filter((l) => l.statut === 'inconnu').map((l) => l.cle);
+  const commencer = () => { if (!inconnues.length) return; setFile(inconnues.slice(1)); setOuverte(inconnues[0] ?? null); };
+  const fermer = () => { setFile(null); setOuverte(null); };
+  // Juste après la création du véhicule, l'écran « C'est prêt » peut demander la série de questions.
+  const lancer = useRef(commencer);
+  lancer.current = commencer;
+  useEffect(() => ecouterQuestionsEssentiel(() => lancer.current()), []);
+  const suivante = file ? () => { setOuverte(file[0] ?? null); setFile(file.length > 1 ? file.slice(1) : null); } : undefined;
   const aFaire = essentiel.lignes.filter((l) => l.statut === 'depasse' || l.statut === 'bientot').length;
   return (
     <section className="carte carte-essentiel" aria-labelledby="titre-essentiel">
@@ -29,6 +40,10 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
         <h2 id="titre-essentiel">L’essentiel</h2>
         <span className="petit muet">{aFaire ? `${aFaire} à prévoir` : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
+      {essentiel.prochain && <p className="essentiel-prochain">Prochain rendez-vous : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
+      {inconnues.length >= 3 && (
+        <button type="button" className="bouton primaire essentiel-commencer" onClick={commencer}>Répondre aux {inconnues.length} questions</button>
+      )}
       <ul className="essentiel-lignes">
         {essentiel.lignes.map((l) => (
           <li key={l.cle}>
@@ -39,13 +54,16 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
                 <span className="essentiel-quand">{l.quand}</span>
               </span>
               {l.restant && <span className={`badge ${l.statut === 'depasse' ? 'danger' : l.statut === 'bientot' ? 'attention' : ''}`}>{l.restant}</span>}
-              {!l.restant && l.statut !== 'ok' && <span className={`badge ${l.statut === 'depasse' ? 'danger' : l.statut === 'bientot' ? 'attention' : 'accent'}`}>{l.statut === 'inconnu' ? 'Compléter' : ETATS[l.statut]}</span>}
+              {!l.restant && l.statut !== 'ok' && l.statut !== 'inconnu' && <span className={`badge ${l.statut === 'depasse' ? 'danger' : 'attention'}`}>{ETATS[l.statut]}</span>}
               <ChevronRight size={18} className="essentiel-fleche" aria-hidden="true" />
             </button>
           </li>
         ))}
       </ul>
-      {ligne && <FeuilleEssentiel vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} fermer={() => setOuverte(null)} />}
+      {essentiel.lignes.some((l) => (l.cle === 'vidange' || l.cle === 'ct') && l.statut !== 'inconnu' && l.quand !== 'Dispensé') && (
+        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Ces dates dans mon calendrier. Rappels prévus 4 semaines puis 2 semaines avant.</span></span></a>
+      )}
+      {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} />}
     </section>
   );
 }
@@ -67,7 +85,9 @@ function Segments<T extends string>({ nom, valeur, choix, changer }: { nom: stri
   );
 }
 
-function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; fermer: () => void }) {
+function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer, suivante, reste }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; fermer: () => void; suivante?: (() => void) | undefined; reste: number }) {
+  /** Après une réponse : la question suivante s'il y en a une en attente, sinon la feuille se ferme. */
+  const apres = suivante ?? fermer;
   const { rafraichir, notifier } = useApp();
   const aujourdhui = jourLocal();
   const usure = ligne.cle === 'plaquettes' || ligne.cle === 'pneus';
@@ -103,11 +123,11 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l'affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
-        type: 'ok', titre: `${ligne.libelle} : c’est noté`,
+        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`,
         ...(suite ? { texte: `${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}` } : {}),
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
-      fermer();
+      apres();
       rafraichir();
     } catch (err) {
       setErreur((err as Error).message);
@@ -122,10 +142,10 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
     try {
       const r = await api.entretienFait(vehiculeId, { type: `${ligne.cle}-inconnu` });
       notifier({
-        type: 'ok', titre: `${ligne.libelle} : c’est noté`, texte: 'Aucune échéance inventée : un contrôle au prochain passage au garage suffira.',
+        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: 'Aucune échéance inventée : un contrôle au prochain passage au garage suffira.',
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
-      fermer();
+      apres();
       rafraichir();
     } catch (err) {
       setErreur((err as Error).message);
@@ -199,6 +219,9 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, fermer }: { vehiculeId
         </button>
         {ligne.statut === 'inconnu' && ligne.cle !== 'ct' && mode === 'fait' && (
           <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>
+        )}
+        {suivante && (
+          <button className="bouton discret feuille-bouton" type="button" disabled={enCours} onClick={suivante}>{reste > 0 ? `Passer (encore ${reste} question${reste > 1 ? 's' : ''})` : 'Passer'}</button>
         )}
       </form>
 

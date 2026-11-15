@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte, selecteurOuChoix } from './outils.js';
 import type { Page } from '@playwright/test';
 
@@ -39,6 +40,45 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
     await page.reload();
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+  });
+
+  test('« Régler mes rappels » après la création enchaîne les questions de l’essentiel jusqu’au premier rappel', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await expect(dialogue(page).getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+    await dialogue(page).getByRole('button', { name: 'Régler mes rappels' }).click();
+    // La première question s'ouvre toute seule, sur le cockpit du véhicule créé.
+    const vidange = page.getByRole('dialog', { name: 'Vidange' });
+    await expect(vidange).toBeVisible();
+    await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
+    await vidange.getByRole('button', { name: 'C’est fait' }).click();
+    // La question suivante arrive ; on arrête là : le premier rappel est déjà affiché.
+    const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
+    await expect(ct).toBeVisible();
+    await ct.getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans \d+ mois/);
+    // Revenir sur le cockpit ne rouvre rien.
+    await page.reload();
+    await expect(page.locator('.essentiel-ligne').first()).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('contrôle technique dépassé : la tuile du haut le dit, la ligne tient en peu de mots, le calendrier est proposé', async ({ page }) => {
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, [texte('carte-grise.txt'), texte('pv-ct-2025.txt')]);
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Oui, c’est ça|Terminé|Fermer/ }).first().click({ timeout: 3_000 }).catch(() => undefined);
+    const ct = page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' });
+    await expect(ct).toContainText('À refaire maintenant');
+    await expect(ct).toContainText(/dépassé depuis/);
+    // La tuile ne rassure pas à tort avec une date à venir.
+    await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard\s*Contrôle technique/);
+    // Être prévenu hors de l'appli : le calendrier du téléphone.
+    const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Me prévenir/ }).click()]);
+    expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
   });
 
   test('« Aller à l’accueil » après la création mène au cockpit du véhicule', async ({ page }) => {
@@ -97,6 +137,8 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
     // « Dernières informations ajoutées » / « Annuler » sont devenus « Derniers ajouts » / « Retirer ce qu'a apporté… ».
     const carte = page.locator('.carte', { hasText: /Dernières informations ajoutées|Derniers ajouts/ });
+    // Sur téléphone la carte est repliée : un toucher l'ouvre.
+    if (!(await carte.getByRole('button', { name: /^Annuler|^Retirer/ }).first().isVisible())) await carte.locator('summary').click();
     await carte.getByRole('button', { name: /^Annuler|^Retirer/ }).first().click();
     await page.getByRole('button', { name: /^(Oui|Confirmer|Annuler le document)/ }).click({ timeout: 1_500 }).catch(() => undefined);
     await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();
@@ -154,5 +196,193 @@ test.describe('Photos réelles de documents (lecture optique dans le navigateur)
     await d.getByRole('button', { name: 'Créer mon véhicule' }).click();
     await expect(d.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
     await expect(d).toContainText('AB-123-CD');
+  });
+});
+
+test.describe('Facture incomplète : la seule information manquante se complète sur place', () => {
+  const FACTURE = 'Garage du Centre (exemple fictif)\nFACTURE n° 2026-0031 du 20/03/2026\nImmatriculation : GH-482-KT\n';
+  async function voitureEtFacture(page: Page, info: { workerIndex: number }, lignes: string) {
+    // Dossier temporaire au nom simple : le sélecteur de fichiers n'aime pas les accents du dossier de résultats.
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const fichier = path.join(mkdtempSync(path.join(tmpdir(), 'cockpit-facture-')), `facture-${info.workerIndex}.txt`);
+    writeFileSync(fichier, FACTURE + lignes);
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, texte('carte-grise.txt'));
+    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), fichier);
+    await expect(dialogue(page).getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
+  }
+
+  test('vidange sans kilométrage : on le dit, et un champ permet de l’ajouter', async ({ page }, info) => {
+    await voitureEtFacture(page, info, 'Vidange huile moteur et filtre à huile          89,90 €\nTotal TTC : 89,90 €\n');
+    await expect(dialogue(page)).toContainText('Kilométrage non lu sur la facture');
+    await dialogue(page).getByLabel(/Kilométrage non lu/).fill('88 120');
+    await dialogue(page).getByRole('button', { name: 'Ajouter' }).click();
+    await expect(dialogue(page).getByRole('status')).toContainText('88 120 km le 20/03/2026');
+    await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
+    await expect(page.locator('.carte-voiture')).toContainText('88 120');
+    // Le kilométrage ajouté compte pour le rappel : la vidange s'annonce aussi en kilomètres.
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/103\s100 km/);
+  });
+
+  test('opération non lue : « Qu’est-ce qui a été fait ? », un toucher règle le rappel', async ({ page }, info) => {
+    await voitureEtFacture(page, info, 'Kilométrage : 90 300 km\nForfait atelier                                 120,00 €\nTotal TTC : 120,00 €\n');
+    await dialogue(page).getByRole('group', { name: 'Qu’est-ce qui a été fait ?' }).getByRole('button', { name: 'Vidange' }).click();
+    await expect(dialogue(page).getByRole('status')).toContainText('Vidange : c’est noté au 20/03/2026');
+    await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).not.toContainText('À renseigner');
+  });
+
+  test('opération non lue : plaquettes demande lesquelles, et « Annuler » défait la réponse', async ({ page }, info) => {
+    await voitureEtFacture(page, info, 'Kilométrage : 90 300 km\nForfait atelier                                 120,00 €\nTotal TTC : 120,00 €\n');
+    await dialogue(page).getByRole('group', { name: 'Qu’est-ce qui a été fait ?' }).getByRole('button', { name: 'Plaquettes' }).click();
+    await dialogue(page).getByRole('group', { name: 'Lesquels ?' }).getByRole('button', { name: 'Avant', exact: true }).click();
+    await expect(dialogue(page).getByRole('status')).toContainText('Plaquettes (avant) : c’est noté');
+    await dialogue(page).getByRole('status').getByRole('button', { name: 'Annuler' }).click();
+    await expect(dialogue(page).getByRole('group', { name: 'Qu’est-ce qui a été fait ?' })).toBeVisible();
+    await dialogue(page).getByRole('button', { name: 'Oui, c’est ça' }).click();
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Plaquettes' })).toContainText('À renseigner');
+  });
+
+  test('facture complète : aucune question en plus', async ({ page }, info) => {
+    await voitureEtFacture(page, info, 'Kilométrage : 88 120 km\nVidange huile moteur et filtre à huile          89,90 €\nTotal TTC : 89,90 €\n');
+    await expect(dialogue(page).locator('.complement-facture')).toHaveCount(0);
+  });
+});
+
+test.describe('Sans aucun document', () => {
+  test('première minute : marque, modèle, quatre réponses, et le cockpit dit le prochain rendez-vous sans rien d’autre à lire', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    for (const nom of ['Vidange', 'Contrôle technique', 'Plaquettes de frein', 'Pneus']) {
+      const question = page.getByRole('dialog', { name: nom });
+      await expect(question).toBeVisible();
+      if (nom === 'Contrôle technique') { await question.getByRole('button', { name: /^Passer/ }).click(); continue; }
+      await question.getByRole('button', { name: 'Il y a 6 mois' }).click();
+      await question.getByRole('button', { name: 'C’est fait' }).click();
+    }
+    // Trois confirmations à la suite : une seule reste à l'écran, le cockpit n'est pas recouvert.
+    await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.carte-essentiel')).toContainText(/Prochain rendez-vous/);
+    // Le compteur jamais indiqué est proposé par la tuile du haut, pas par une grande carte en plus.
+    await expect(page.getByRole('heading', { name: 'Indiquer le kilométrage actuel' })).toHaveCount(0);
+    // Ce qui a été dit porte son nom dans l'historique, pas « Note ».
+    await page.goto('/#/historique');
+    await expect(page.locator('main')).toContainText('Voiture décrite à la main');
+    await expect(page.locator('main')).toContainText('Entretien fait');
+    await expect(page.locator('main').getByText('Note', { exact: true })).toHaveCount(0);
+  });
+
+  test('décrire sa voiture en touchant marque et modèle, puis régler ses rappels à la main', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await expect(feuille).toBeVisible();
+    // Deux touchers suffisent : une marque proposée, un de ses modèles.
+    const creer = feuille.getByRole('button', { name: 'Créer ma voiture' });
+    await expect(creer).toBeDisabled();
+    await feuille.getByRole('group', { name: 'Marques proposées' }).getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('group', { name: 'Modèles proposés' }).getByRole('button', { name: 'Clio' }).click();
+    await expect(creer).toBeEnabled();
+    // Compléments facultatifs, tolérants : « 85 000 km » et une plaque sans tirets.
+    await feuille.getByLabel('Kilométrage au compteur').fill('85 000 km');
+    await feuille.getByLabel('Plaque d’immatriculation').fill('gh482kt');
+    await feuille.getByRole('button', { name: 'Essence' }).click();
+    await creer.click();
+
+    // Le cockpit de la voiture s'ouvre, et la première question de l'essentiel arrive toute seule.
+    const vidange = page.getByRole('dialog', { name: 'Vidange' });
+    await expect(vidange).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+    await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
+    await vidange.getByRole('button', { name: 'C’est fait' }).click();
+    await page.getByRole('dialog', { name: 'Contrôle technique' }).getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans \d+ mois/);
+    await expect(page.getByRole('button', { name: /^Compteur.*85.000.*mettre à jour$/ })).toBeVisible();
+    // La voiture est toujours là après une réouverture.
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('RENAULT CLIO');
+  });
+
+  test('marque écrite à la main : les propositions suivent la frappe, une marque inconnue est acceptée', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    const marque = feuille.getByRole('textbox', { name: 'Marque' });
+    await marque.fill('cit');
+    await expect(feuille.getByRole('group', { name: 'Marques proposées' }).getByRole('button')).toHaveText(['Citroën']);
+    await marque.fill('citroen');
+    await expect(feuille.getByRole('group', { name: 'Modèles proposés' }).getByRole('button', { name: 'C3', exact: true })).toBeVisible();
+    await marque.fill('Trabant');
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('601');
+    // Une plaque déjà au garage ou une saisie illisible est refusée sur place, sans fermer la feuille.
+    await feuille.getByLabel('Kilométrage au compteur').fill('beaucoup');
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await expect(feuille.getByRole('alert')).toContainText('Kilométrage invalide');
+    await feuille.getByLabel('Kilométrage au compteur').fill('');
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('TRABANT 601');
+  });
+
+  test('voiture décrite sans plaque, puis une facture : « C’est ma … » évite le doublon et lui donne sa plaque', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'Fermer' }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+    // La facture porte une plaque inconnue : un véhicule est proposé, et la voiture décrite à la main aussi.
+    await expect(dialogue(page).getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: 'C’est ma RENAULT CLIO' }).click();
+    await expect(dialogue(page).getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+    await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Oui, c’est ça|Terminé|Fermer/ }).first().click({ timeout: 3_000 }).catch(() => undefined);
+    // Une seule voiture, avec sa plaque, et la vidange de la facture dans l'essentiel.
+    const choix = page.getByRole('combobox', { name: 'Véhicule' });
+    await expect(choix.locator('option')).toHaveCount(1);
+    await expect(choix).toContainText('GH-482-KT');
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).not.toContainText('À renseigner');
+  });
+
+  test('« C’est ma … » touché par erreur : Annuler détache le document, qui repropose son véhicule', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'Fermer' }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+    await dialogue(page).getByRole('button', { name: 'C’est ma RENAULT CLIO' }).click({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: /Ce n’est pas cette voiture/ }).click();
+    await expect(page.locator('.toast', { hasText: 'Rattachement annulé' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // La voiture décrite n'a pas gardé la plaque, et le véhicule du document est de nouveau proposé à part.
+    const choix = page.getByRole('combobox', { name: 'Véhicule' });
+    await expect(choix.locator('option')).toHaveCount(2);
+    await page.goto('/#/garage');
+    await expect(page.locator('main')).toContainText('GH-482-KT');
+  });
+
+  test('depuis le garage : « Ajouter un véhicule » propose aussi de le décrire à la main', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /voiture de démo/i }).click();
+    await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.goto('/#/garage');
+    await page.getByRole('button', { name: /Ajouter un véhicule/ }).click();
+    await page.getByRole('dialog', { name: 'Ajouter un véhicule' }).getByRole('button', { name: /Décrire la voiture à la main/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Décrire ma voiture' })).toBeVisible();
   });
 });

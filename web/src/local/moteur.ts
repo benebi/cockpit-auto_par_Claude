@@ -50,6 +50,8 @@ let persistanceDemandee = false;
 function demanderPersistance() {
   if (persistanceDemandee) return;
   persistanceDemandee = true;
+  // Repère lu à l'ouverture suivante (protection.ts) : il y a désormais des données à protéger sur ce téléphone.
+  try { localStorage.setItem('cockpit.donnees', '1'); } catch { /* stockage indisponible */ }
   void import('../protection').then((p) => p.demanderProtection()).catch(() => undefined);
 }
 

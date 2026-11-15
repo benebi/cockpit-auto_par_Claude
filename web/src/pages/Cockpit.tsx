@@ -10,21 +10,28 @@ import { Delai } from '../composants/communs';
 import { CarteAction } from '../composants/CarteAction';
 import { CarteEssentiel } from '../composants/CarteEssentiel';
 import { InviteInstaller } from '../composants/InviteInstaller';
+import { RappelSauvegarde } from '../composants/RappelSauvegarde';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
+import { FeuilleCompteur } from '../composants/FeuilleCompteur';
 import { CarteStationnement } from '../composants/CarteStationnement';
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
-  const { actif } = useModules();
+  const { actif, profil } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
+  const [compteur, setCompteur] = useState(false);
   useEffect(() => {
     api.cockpit(vehiculeId).then(setD).catch(() => setD(null));
   }, [vehiculeId, version]);
   if (!d) return <div className="vide">Chargement…</div>;
 
+
   const k = d.kilometrage;
   const releves = k.releves.map((r) => ({ x: Date.parse(r.date), y: r.km, etiquette: `${dateFr(r.date)} : ${kmFr(r.km)}` }));
+  // Un relevé de plus de trois mois n'est plus « le compteur » : la tuile dit son âge, pour ne pas faire passer un vieux chiffre pour celui du jour.
+  const ageJours = k.dernier?.ageJours ?? 0;
+  const ageReleve = ageJours > 90 ? `il y a ${ageJours < 700 ? `${Math.round(ageJours / 30.4)} mois` : `${Math.round(ageJours / 365)} ans`} · ` : '';
   const prochaine = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0];
   const conso = d.energie.consommation[0];
 
@@ -33,12 +40,25 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   // Ce que la carte « L'essentiel » dit déjà n'est pas répété en carte d'action ni dans les échéances,
   // sauf ce qui touche à la sécurité ou dont la date est dépassée : cela mérite d'être dit deux fois.
   const essentielAffiche = d.confirme && !!d.essentiel && d.usage !== 'etude';
+  // Un entretien essentiel en retard passe avant la prochaine date à venir : la tuile ne doit pas rassurer à tort.
+  // S'il y en a plusieurs, la sécurité d'abord (pneus, freins), puis l'obligation (contrôle technique), puis la vidange : le même ordre que « À faire en premier ».
+  const ordreRetard = ['pneus', 'plaquettes', 'ct', 'vidange'];
+  const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => ordreRetard.indexOf(a.cle) - ordreRetard.indexOf(b.cle))[0] : undefined;
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
-  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a);
-  const echeances = essentielAffiche ? d.echeances.filter((e) => !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange)/.test(e.libelle)) : d.echeances;
+  // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
+  const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
+  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
+  // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
+  const echeances = d.echeances
+    .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange)/.test(e.libelle))
+    .filter((e) => !actif('contraventions') || !/^Amende /.test(e.libelle));
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
-  const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a));
-  const autres = d.autres.filter(utile);
+  // Mode simple : un papier qui manque (attestation, carte grise) ne prend jamais la grande carte « à faire en premier » ;
+  // il attend, replié, dans « autres choses à voir ». La place est à ce qui est à faire sur la voiture.
+  // Mode simple : un papier manquant ou un compteur jamais indiqué (la tuile du haut le propose déjà) ne prend pas la grande carte.
+  const papierManquant = (a: Action) => profil === 'simple' && LOCAL && (/^ajouter-/.test(a.id) || (a.id === 'kilometrage' && !k.dernier));
+  const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && !papierManquant(a));
+  const autres = [...[d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && papierManquant(a)), ...d.autres.filter(utile)];
   const aVoir = [...suivantes, ...autres];
   return (
     <div className="pile">
@@ -51,16 +71,22 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               {vehicule?.plaque && <span className="plaque">{vehicule.plaque}</span>}
             </div>
           </div>
-          <div className="carte-voiture-chiffres">
-            <div><span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong>{k.dernier && <span className="petit">km</span>}</div>
-            <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle}</span>}</div>
+          <div className={`carte-voiture-chiffres${actif('couts') ? '' : ' deux'}`}>
+            <button type="button" className={`tuile-compteur${!enRetard && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => setCompteur(true)}>
+              <span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{k.dernier ? `km · ${ageReleve}` : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
+            </button>
+            {enRetard
+              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
+              : (prochaine || actif('couts')) && <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>
       )}
-      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel vehiculeId={vehiculeId} essentiel={d.essentiel} />}
+      {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
+      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
+      {LOCAL && !enDemo() && d.confirme && <RappelSauvegarde aller={aller} />}
       {!d.confirme && (
         <div className="carte" style={{ borderColor: 'var(--attention)', background: 'var(--attention-doux)' }}>
           <div className="ligne-espacee">
@@ -81,6 +107,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </div>
       ))}
 
+      {amendes && <CarteContraventions vehiculeId={vehiculeId} />}
       {prioritaire ? (
         <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', alignItems: 'start' }}>
           <CarteAction action={prioritaire} principale />
@@ -89,7 +116,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {suivantes.length === 0 && <div className="carte vide">Aucune autre action.</div>}
           </div>
         </div>
-      ) : d.confirme ? (
+      ) : d.confirme && !amendes && !essentielAffiche ? (
         <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l'instant d'après les documents connus.</h2></div></div>
       ) : null}
       {aVoir.length > 0 && (
@@ -105,7 +132,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </details>
       )}
 
-      {actif('contraventions') && <CarteContraventions vehiculeId={vehiculeId} />}
+      {actif('contraventions') && !amendes && <CarteContraventions vehiculeId={vehiculeId} />}
       <CarteStationnement vehiculeId={vehiculeId} />
 
       <div className="grille g4 cache-barre">
@@ -141,7 +168,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             pointsEstimes={k.estimationAujourdhui && k.dernier && k.dernier.ageJours > 7 ? [{ x: Date.now(), y: k.estimationAujourdhui, etiquette: `Estimation du jour ≈ ${kmFr(k.estimationAujourdhui)} (non enregistrée)` }] : []} />
           {k.incoherences.length > 0 && <div className="petit" style={{ color: 'var(--danger)' }}>Incohérence : {k.incoherences.join(' ; ')}</div>}
         </div>
-        <div className="carte">
+        {/* Rien d'autre à surveiller : pas de carte vide sous « L'essentiel », la carte d'action dit déjà quoi ajouter. */}
+        <div className={`carte${essentielAffiche && !echeances.length && !ctAMontrer && !d.assurance && !actif('entretien') ? ' cache-barre' : ''}`}>
           <div className="carte-titre"><h2><CalendarClock size={16} /> {essentielAffiche ? 'Autres échéances' : 'Échéances'}</h2>{(d.echeances.length > 0) && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter à l'agenda du téléphone toutes les échéances"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
           <ul className="liste">
             {echeances.slice(0, 4).map((e) => (
@@ -168,9 +196,11 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
       {d.usage !== 'etude' && <CartePenseBetes vehiculeId={vehiculeId} />}
 
       <div className="grille g2">
-        <div className="carte">
+        {/* Sur téléphone, replié : l'essentiel d'abord ; un toucher montre les derniers ajouts et permet de les retirer. */}
+        <details className="carte repli derniers-ajouts" open={!LOCAL}>
+          <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{d.dernieres.slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant'}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           {d.enAttente > 0 && actif('validation') && <button className="lien petit montre-barre" style={{ marginBottom: 10, textAlign: 'left' }} onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} lecture{d.enAttente > 1 ? 's' : ''} à vérifier, quand vous voulez</button>}
-          <div className="carte-titre"><h2><Clock size={16} /> Derniers ajouts</h2><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
+          <div style={{ textAlign: 'right', marginTop: 8 }}><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
           <ul className="liste">
             {d.dernieres.slice(0, 3).map((x) => (
               <li key={x.lotId}>
@@ -178,7 +208,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                   <strong>{x.titre} · {dateFr(x.date)}</strong>
                   {x.etat !== 'annule' && (
                     <button className="bouton discret petit" aria-label={`Retirer ce qu’a apporté : ${x.titre} du ${dateFr(x.date)}`} onClick={async () => {
-                      const r = (await api.annulerLot(x.lotId)) as { vehiculesRetires?: string[] } | undefined;
+                      let r: { vehiculesRetires?: string[] } | undefined;
+                      try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
                       const retablissable = !r?.vehiculesRetires?.length;
                       notifier({ type: 'ok', titre: 'Retiré', texte: 'Ce que cet ajout avait apporté n’est plus pris en compte. Le document reste gardé.', ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
@@ -190,7 +221,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               </li>
             ))}
           </ul>
-        </div>
+        </details>
         {(d.manques.length > 0 || d.enAttente > 0 || d.ct?.defauts.some((x) => !x.clos && x.gravite !== 'mineure')) && <div className="carte cache-barre">
           <div className="carte-titre"><h2><ListChecks size={16} /> À compléter</h2>{d.enAttente > 0 && actif('validation') && <button className="bouton discret petit" onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} à valider, quand vous voulez</button>}</div>
           <ul className="liste">

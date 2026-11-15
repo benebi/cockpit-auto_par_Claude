@@ -41,6 +41,48 @@ describe("l'essentiel de l'entretien", () => {
     expect(ligne('pneus')!.detail).toContain("2,6 mm à l'arrière gauche");
   });
 
+  it('dit le prochain rendez-vous seulement quand rien n’est à prévoir, et choisit ce qui arrive en premier', () => {
+    // Démo : plaquettes et pneus sont à changer bientôt, la carte n'annonce donc pas de « prochain rendez-vous ».
+    expect(app.tableauDeBord(id).essentiel!.prochain).toBeNull();
+    app.declarerEntretien(id, { type: 'plaquettes', date: '2026-11-12', km: '', ou: 'tous' });
+    app.declarerEntretien(id, { type: 'pneus', date: '2026-11-12', km: '', ou: 'tous' });
+    const e = app.tableauDeBord(id).essentiel!;
+    expect(e.lignes.every((l) => l.statut === 'ok')).toBe(true);
+    const attendu = e.lignes.filter((l) => typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]!;
+    expect(e.prochain).toEqual({ cle: attendu.cle, libelle: attendu.libelle, restant: attendu.restant });
+    // La vidange (mai 2027 au plus tard) passe avant le contrôle des plaquettes et des pneus tout juste changés.
+    expect(e.prochain!.cle === 'vidange' || e.prochain!.cle === 'ct').toBe(true);
+    // Une vidange dépassée : plus de « prochain », la ligne à faire parle d'elle-même.
+    app.definirIntervalle(id, 'vidange', '5', '');
+    expect(app.tableauDeBord(id).essentiel!.prochain).toBeNull();
+  });
+
+  it('écrit à la main : « vidange faite hier » met le rappel à jour, sans date rien n’est deviné, et tout s’annule', () => {
+    const avant = ligne('vidange')!.quand;
+    // Sans date : simple note, le rappel ne bouge pas, et on dit comment faire.
+    const sans = app.noter('vidange faite', id);
+    expect(sans.explication).toMatch(/dites quand/);
+    expect(ligne('vidange')!.quand).toBe(avant);
+    // Avec date et kilométrage : le rappel repart de là (15 000 km ou 1 an).
+    const r = app.noter('Vidange faite hier à 96 500 km', id);
+    expect(r).toMatchObject({ etat: 'applique', vehiculeId: id });
+    expect(r.explication.replace(/[\u202f\u00a0]/g, ' ')).toMatch(/^Vidange : c’est noté au 11\/11\/2026\. Vers 111 500 km ou novembre 2027/);
+    expect(ligne('vidange')!.detail).toMatch(/Dernière : le 11 nov\. 2026 à 96 500 km/);
+    app.cockpit.annulerLot(r.lotId!);
+    expect(ligne('vidange')!.quand).toBe(avant);
+    // Un kilométrage qui contredit les relevés est refusé, comme sur la carte.
+    expect(() => app.noter('vidange faite hier à 50 000 km', id)).toThrow(/Kilométrage à vérifier/);
+    // Plaquettes et pneus : la ligne passe à un rappel de contrôle ; le contrôle technique repart pour 2 ans.
+    app.noter('plaquettes arrière changées hier', id);
+    expect(ligne('plaquettes')!.quand).toMatch(/^Contrôle/);
+    app.noter('4 pneus neufs aujourd’hui', id);
+    expect(ligne('pneus')!.quand).toMatch(/^Contrôle/);
+    app.noter('ct passé le 02/11/2026', id);
+    expect(ligne('ct')!.quand).toBe('Avant le 1er nov. 2028');
+    // Une remarque reste une remarque.
+    expect(app.noter('bruit à l’avant en freinant', id).explication).toMatch(/Ajouté à vos notes/);
+  });
+
   it('« je ne sais pas » est retenu : la ligne ne réclame plus, aucune échéance n’est inventée, et cela s’annule', () => {
     const tous = app.vehicules().flatMap((v) => (app.tableauDeBord(v.id).essentiel?.lignes ?? []).filter((l) => l.statut === 'inconnu' && l.cle !== 'ct').map((l) => ({ v: v.id, cle: l.cle })));
     expect(tous.length).toBeGreaterThan(0);

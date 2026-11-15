@@ -44,6 +44,9 @@ export function projeter(entrees: readonly EntreeJournal[]): Etat {
         if (l) {
           l.etat = e.etat;
           if (e.vehiculeId) l.vehiculeId = e.vehiculeId;
+          if (e.vehiculeId && e.deplacer) {
+            for (const a of etat.assertions.values()) if (a.lotId === e.lotId) a.vehiculeId = e.vehiculeId;
+          }
           l.explication = e.motif;
         }
         break;
