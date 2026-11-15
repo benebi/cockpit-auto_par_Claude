@@ -12,7 +12,6 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
 
   // Vidange il y a deux ans : la première réponse remplace le message « Voiture créée » et son bouton « Annuler ».
   await feuille.getByRole('button', { name: 'Il y a 2 ans' }).click();
-  await valider(feuille);
   await expect(page.getByText('Voiture créée')).toHaveCount(0);
   // Contrôle technique : date limite dans dix jours.
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique' })).toBeVisible();
@@ -61,9 +60,9 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await feuille.locator('input').nth(1).fill('Clio');
   await feuille.getByRole('button', { name: /Créer/ }).first().click();
   // Vidange il y a six mois à 90 000 km, contrôle technique valable encore quarante jours, compteur du jour 97 000 km.
-  await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
+  // Le compteur d'abord : la puce de date enregistre la réponse d'un toucher.
   await feuille.getByLabel(/Compteur/).fill('90000');
-  await valider(feuille);
+  await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
   await feuille.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
   await feuille.getByRole('button', { name: 'Enregistrer' }).click();

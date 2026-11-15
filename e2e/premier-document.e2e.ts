@@ -52,7 +52,6 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     const vidange = page.getByRole('dialog', { name: 'Vidange' });
     await expect(vidange).toBeVisible();
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-    await valider(vidange);
     // La question suivante arrive ; on arrête là : le premier rappel est déjà affiché.
     const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
     await expect(ct).toBeVisible();
@@ -294,7 +293,6 @@ test.describe('Sans aucun document', () => {
       await expect(question).toBeVisible();
       if (nom === 'Contrôle technique') { await question.getByRole('button', { name: /^Passer/ }).click(); continue; }
       await question.getByRole('button', { name: 'Il y a 6 mois' }).click();
-      await valider(question);
     }
     // Trois confirmations à la suite : une seule reste à l'écran, le cockpit n'est pas recouvert.
     await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(1);
@@ -331,7 +329,6 @@ test.describe('Sans aucun document', () => {
     await expect(vidange).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-    await valider(vidange);
     await page.getByRole('dialog', { name: 'Contrôle technique' }).getByRole('button', { name: 'Fermer' }).click();
     await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans \d+ mois/);
     await expect(page.getByRole('button', { name: /^Compteur.*85.000.*mettre à jour$/ })).toBeVisible();

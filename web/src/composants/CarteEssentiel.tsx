@@ -114,7 +114,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   // Contrôle technique sans date connue : une seule question, la date limite écrite sur le timbre de la carte grise.
   const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && (ligne.statut === 'inconnu' || ligne.quand === 'Date à vérifier') ? 'limite' : 'passe');
   const limite = ligne.cle === 'ct' && ctMode === 'limite';
-  const [date, setDate] = useState(limite || question ? '' : aujourdhui);
+  const [dateSaisie, setDate] = useState(limite || question ? '' : aujourdhui);
+  const date = dateSaisie;
   // Une mesure se fait aujourd’hui, sauf indication contraire.
   const setMode = (m: 'fait' | 'mesure') => { setModeBrut(m); if (m === 'mesure' && !date) setDate(aujourdhui); };
   // Le kilométrage du jour est proposé ; pour une date passée, on ne devine pas : le champ se vide tant qu’il n’a pas été touché.
@@ -133,18 +134,20 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     if (!kmTouche) setKm(d === aujourdhui ? propose : '');
   };
 
-  const enregistrer = async (e: FormEvent) => {
-    e.preventDefault();
+  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string }) => {
+    e?.preventDefault();
+    const date = vite?.date ?? dateSaisie;
     setEnCours(true);
     setErreur('');
     try {
       const type = limite ? 'ct-validite' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
-      const r = await api.entretienFait(vehiculeId, { type, date, km: ligne.cle === 'ct' ? '' : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
+      const r = await api.entretienFait(vehiculeId, { type, date, km: ligne.cle === 'ct' || (vite && !kmTouche) ? '' : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
         type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`,
-        ...(suite ? { texte: `${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}` } : {}),
+        // Réponse donnée d’un toucher : on redit ce qui a été compris, pour qu’une erreur se voie et s’annule.
+        ...(suite || vite ? { texte: [vite ? `Noté : ${vite.dit}.` : '', suite ? `${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}` : ''].filter(Boolean).join(' ') } : {}),
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
       apres();
@@ -216,12 +219,12 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
             {QUAND.map(([mois, libelle]) => (
-              <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => changerDate(ilYA(mois))}>{libelle}</button>
+              <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ ') }) : changerDate(ilYA(mois)))} disabled={enCours}>{libelle}</button>
             ))}
           </div>
         )}
         <div className="essentiel-champs">
-          <label className="champ-etiquete">{limite ? 'Date limite' : 'Date'}
+          <label className="champ-etiquete">{limite ? 'Date limite' : question && mode === 'fait' ? 'Ou la date exacte' : 'Date'}
             <input className="champ" type="date" lang="fr" required {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)} />
             {date && date !== aujourdhui && <span className="date-lisible">{dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
