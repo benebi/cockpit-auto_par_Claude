@@ -5,7 +5,7 @@ import { FournisseurApp } from './contexte';
 import { LOCAL } from './api';
 import { BandeauMiseAJour, GardeOnglet } from './composants/Garde';
 import { enregistrerServiceWorker, prechargerMoteurLecture, rechargerSiModulePerime, suivreClavier } from './plateforme';
-import { surveillerInstallation } from './protection';
+import { redemanderProtectionAuDemarrage, surveillerInstallation } from './protection';
 import { intercepterTelechargements } from './telechargement';
 import './styles.css';
 import './pages-mobile.css';
@@ -19,6 +19,7 @@ if (LOCAL) {
   void import('./local/moteur').then((m) => m.servirLeServiceWorker());
   intercepterTelechargements();
   surveillerInstallation();
+  redemanderProtectionAuDemarrage();
   rechargerSiModulePerime();
   prechargerMoteurLecture();
 }

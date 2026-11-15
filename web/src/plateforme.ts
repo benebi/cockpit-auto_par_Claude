@@ -92,24 +92,30 @@ export async function moteurLecturePret(): Promise<boolean> {
 /**
  * Demande au service worker de télécharger le moteur de lecture en arrière-plan, une fois l'application affichée
  * et prise en charge : la première ouverture n'attend jamais ces 24 Mo. Avec l'économiseur de données du téléphone,
- * rien n'est téléchargé d'avance : le moteur arrive à la première photo.
+ * rien n'est téléchargé d'avance : le moteur arrive à la première photo (l'iPhone n'expose pas ce réglage :
+ * le moteur y est toujours préchargé).
  */
 export function prechargerMoteurLecture() {
   if (!('serviceWorker' in navigator)) return;
   const econome = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
   if (econome) return;
-  let demande = false;
+  let etat: 'libre' | 'demande' | 'pret' = 'libre';
+  let tour = 0;
   const demander = () => {
     const sw = navigator.serviceWorker.controller;
-    if (!sw || demande || !navigator.onLine) return;
-    demande = true;
+    if (!sw || etat !== 'libre' || !navigator.onLine) return;
+    etat = 'demande';
+    const moi = ++tour;
     const canal = new MessageChannel();
     // Coupure pendant le téléchargement : on le redemandera au retour du réseau.
-    canal.port1.onmessage = (m) => { if (!(m.data as { pret?: boolean }).pret) demande = false; };
+    canal.port1.onmessage = (m) => { if (moi === tour) etat = (m.data as { pret?: boolean }).pret ? 'pret' : 'libre'; };
     sw.postMessage({ type: 'cockpit-moteur-lecture' }, [canal.port2]);
+    // Sans réponse (le téléphone a arrêté le service worker, application en arrière-plan) : la demande est libérée.
+    setTimeout(() => { if (moi === tour && etat === 'demande') etat = 'libre'; }, 5 * 60_000);
   };
   const lancer = () => setTimeout(demander, 1500);
   if (document.readyState === 'complete') lancer(); else window.addEventListener('load', lancer);
   navigator.serviceWorker.addEventListener('controllerchange', lancer);
   window.addEventListener('online', lancer);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lancer(); });
 }

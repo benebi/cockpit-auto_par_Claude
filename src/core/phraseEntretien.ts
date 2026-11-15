@@ -39,7 +39,8 @@ function sansAnnee(aujourdhui: string, j: number, m: number): string | null {
 
 function lireDate(t: string, aujourdhui: string, courte = true): string | null | 'invalide' {
   let m: RegExpMatchArray | null;
-  if ((m = t.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/))) {
+  // Entourée d'autres chiffres pointés (« 06.12.20.45.78 »), ce n'est pas une date mais un numéro de téléphone.
+  if ((m = t.match(/(?<![\d./-])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?![./-]?\d)/))) {
     const a = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
     const d = new Date(Date.UTC(a, Number(m[2]) - 1, Number(m[1])));
     return d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[1]) ? iso(d) : 'invalide';
@@ -51,7 +52,10 @@ function lireDate(t: string, aujourdhui: string, courte = true): string | null |
       const d = new Date(Date.UTC(Number(m[3]), mois - 1, j));
       return d.getUTCMonth() === mois - 1 ? iso(d) : 'invalide';
     }
-    return sansAnnee(aujourdhui, j, mois) ?? 'invalide';
+    const d = sansAnnee(aujourdhui, j, mois);
+    // Dans une note, « le 20 décembre » dit en novembre parle du mois prochain, pas d'il y a onze mois : on ne date pas.
+    if (!courte && d && d < moisAvant(aujourdhui, 6)) return null;
+    return d ?? 'invalide';
   }
   if (courte && (m = t.match(/\b(\d{1,2})\/(\d{1,2})\b/))) return sansAnnee(aujourdhui, Number(m[1]), Number(m[2])) ?? 'invalide';
   if (/\bavant[- ]hier\b/.test(t)) return jour(aujourdhui, 2);
@@ -70,7 +74,7 @@ const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(
 
 /**
  * Date dite en toutes lettres dans une note (« le 3 novembre », « il y a 2 jours », « hier ») ; null si la phrase
- * n'en donne pas, ou si elle est impossible ou future. « 3/11 » sans année n'est pas lu ici : ce peut être autre chose qu'une date.
+ * n'en donne pas, si elle est impossible ou future, ou si, dite sans année, elle remonterait à plus de six mois. « 3/11 » sans année n'est pas lu ici : ce peut être autre chose qu'une date.
  */
 export function dateDite(texte: string, aujourdhui: string): string | null {
   const d = lireDate(aplatir(texte), aujourdhui, false);

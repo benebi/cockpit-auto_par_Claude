@@ -70,10 +70,12 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
   // Photo trop floue pour être lue : on le dit, et on propose de la reprendre plutôt que de laisser un document vide.
   const floue = seul?.etat === 'floue';
   const phrase = !floue && idSeul && lus ? phraseDocument(seul!.r!.type, lus) : null;
-  const reprendre = async (evenement: 'cockpit:photographier' | 'cockpit:saisie') => {
-    await retirer([seul!.r!.documentId]).catch(() => undefined);
-    fermer();
+  // L'appareil photo s'ouvre dans le geste même : après une attente, Safari ignore l'ouverture du sélecteur.
+  const reprendre = (evenement: 'cockpit:photographier' | 'cockpit:saisie') => {
+    const id = seul!.r!.documentId;
     window.dispatchEvent(evenement === 'cockpit:saisie' ? new CustomEvent('cockpit:saisie', { detail: '' }) : new Event(evenement));
+    fermer();
+    void retirer([id]).catch(() => undefined);
   };
 
   const titre = seul

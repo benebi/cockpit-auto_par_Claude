@@ -60,7 +60,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   return (
     <div className="carte carte-notes">
       <div className="carte-titre"><h2><NotebookPen size={16} /> Notes</h2>{ouverts.some((p) => p.etat === 'du') && <span className="badge attention">{ouverts.filter((p) => p.etat === 'du').length} à faire maintenant</span>}</div>
-      {ouverts.length === 0 && !saisie && <p className="muet petit" style={{ margin: '0 0 10px' }}>Ce que vous remarquez sur la voiture, ou ce qu’il ne faut pas oublier. Avec une date, la note rejoint aussi l’agenda.</p>}
+      {ouverts.length === 0 && !saisie && <p className="muet petit" style={{ margin: '0 0 10px' }}>Un bruit, une idée, un rendez-vous : notez-le ici.</p>}
       {ouverts.length > 0 && (
         <ul className="liste-pense-betes">
           {montres.map((p) => (

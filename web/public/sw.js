@@ -55,36 +55,86 @@ async function precacherLocal() {
     await cache.put(chemin, rep);
   };
   await Promise.all(PRECACHE_LOCAL.filter((f) => !f.startsWith('/ocr/')).map(mettre));
+  await reprendreOcr(anciens).catch(() => undefined);
 }
 
 /** Clé de cache d'un fichier du moteur de lecture : son chemin et son empreinte. */
 const cleOcr = (chemin) => `${chemin}?e=${EMPREINTES_OCR[chemin] || VERSION}`;
 const telechargementsOcr = new Map();
+/** Sans un octet reçu pendant ce délai, un téléchargement du moteur est abandonné (réseau présent mais mort). */
+const SILENCE_MAX = 30000;
 /** Télécharge un fichier du moteur dans son cache ; une seule fois, même demandé par la page et par le préchargement. */
 function chargerOcr(chemin) {
   let p = telechargementsOcr.get(chemin);
   if (!p) {
     p = (async () => {
-      const rep = await fetch(new Request(chemin, { cache: 'no-cache' }));
-      if (!gardable(chemin, rep)) throw new Error(`Moteur de lecture refusé pour ${chemin} (${rep.status})`);
-      await (await caches.open(CACHE_OCR)).put(cleOcr(chemin), rep);
+      const arret = new AbortController();
+      let garde = setTimeout(() => arret.abort(), SILENCE_MAX);
+      try {
+        const rep = await fetch(new Request(chemin, { cache: 'no-cache' }), { signal: arret.signal });
+        if (!gardable(chemin, rep)) throw new Error(`Moteur de lecture refusé pour ${chemin} (${rep.status})`);
+        const morceaux = [];
+        const lecteur = rep.body.getReader();
+        for (;;) {
+          const { done, value } = await lecteur.read();
+          if (done) break;
+          morceaux.push(value);
+          clearTimeout(garde);
+          garde = setTimeout(() => arret.abort(), SILENCE_MAX);
+        }
+        const entetes = new Headers();
+        for (const n of ['content-type', 'cross-origin-resource-policy']) if (rep.headers.get(n)) entetes.set(n, rep.headers.get(n));
+        await (await caches.open(CACHE_OCR)).put(cleOcr(chemin), new Response(new Blob(morceaux), { status: 200, headers: entetes }));
+      } finally {
+        clearTimeout(garde);
+      }
     })().finally(() => telechargementsOcr.delete(chemin));
     telechargementsOcr.set(chemin, p);
   }
   return p;
 }
 
-/** Fichier du moteur de lecture : le cache, sinon le téléchargement en cours ou à faire, sinon le réseau tel quel. */
-async function repondreOcr(chemin, requete) {
+/**
+ * Fichier du moteur de lecture : le cache, sinon le réseau, dont la réponse est transmise au fil de l'eau pendant
+ * qu'une copie est gardée. Si le préchargement télécharge déjà ce fichier, la photo ne l'attend pas : elle passe
+ * par le réseau directement (un préchargement figé ne doit jamais bloquer une lecture).
+ */
+async function repondreOcr(chemin, requete, e) {
   const cache = await caches.open(CACHE_OCR);
   const garde = await cache.match(cleOcr(chemin));
   if (garde) return garde;
-  try {
-    await chargerOcr(chemin);
-    const r = await cache.match(cleOcr(chemin));
-    if (r) return r;
-  } catch { /* stockage plein ou réponse refusée : le réseau répond directement */ }
-  return fetch(requete);
+  if (telechargementsOcr.has(chemin)) return fetch(requete);
+  const rep = await fetch(requete);
+  if (gardable(chemin, rep) && rep.status === 200 && !telechargementsOcr.has(chemin)) {
+    const p = cache.put(cleOcr(chemin), rep.clone()).finally(() => telechargementsOcr.delete(chemin));
+    telechargementsOcr.set(chemin, p);
+    e.waitUntil(p.catch(() => undefined));
+  }
+  return rep;
+}
+
+/** Empreinte (16 premiers caractères du SHA-256) d'un contenu, comme à la construction. */
+async function empreinteDe(tampon) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', tampon));
+  return [...h].map((o) => o.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+
+/**
+ * Mise à jour depuis une version qui gardait le moteur de lecture avec l'interface : les fichiers encore identiques
+ * (empreinte vérifiée) passent dans le cache du moteur, au lieu d'être retéléchargés (24 Mo).
+ */
+async function reprendreOcr(anciens) {
+  const cache = await caches.open(CACHE_OCR);
+  for (const chemin of Object.keys(EMPREINTES_OCR)) {
+    try {
+      if (await cache.match(cleOcr(chemin))) continue;
+      for (const k of anciens) {
+        const r = await (await caches.open(k)).match(chemin);
+        if (!r || !gardable(chemin, r)) continue;
+        if ((await empreinteDe(await r.clone().arrayBuffer())) === EMPREINTES_OCR[chemin]) { await cache.put(cleOcr(chemin), r); break; }
+      }
+    } catch { /* fichier illisible ou stockage plein : il sera téléchargé comme les autres */ }
+  }
 }
 
 /** Fichiers du moteur que ce téléphone utilisera, le moteur principal d'abord. */
@@ -111,6 +161,16 @@ async function prechargerOcr() {
   return true;
 }
 
+/** Retire du cache du moteur les fichiers d'une version précédente du moteur (jamais un fichier encore valable). */
+async function purgerOcr() {
+  const courants = new Set(Object.keys(EMPREINTES_OCR).map((f) => new URL(cleOcr(f), self.location.origin).href));
+  if (!courants.size) return;
+  try {
+    const cache = await caches.open(CACHE_OCR);
+    for (const r of await cache.keys()) if (!courants.has(r.url)) await cache.delete(r);
+  } catch { /* le ménage attendra */ }
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil(LOCAL && PRECACHE_LOCAL.length
     ? precacherLocal()
@@ -131,6 +191,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then((cles) => Promise.all(cles.filter((k) => k.startsWith('cockpit-') && k !== CACHE && k !== CACHE_OCR).map((k) => caches.delete(k))))
+      .then(() => purgerOcr())
       .then(() => self.clients.claim()),
   );
 });
@@ -165,7 +226,7 @@ self.addEventListener('fetch', (e) => {
 
   // Fichiers versionnés par leur empreinte : cache d'abord, ils ne changent jamais.
   if (LOCAL && url.pathname.startsWith('/ocr/')) {
-    e.respondWith(repondreOcr(url.pathname, e.request));
+    e.respondWith(repondreOcr(url.pathname, e.request, e));
     return;
   }
   if (url.pathname.startsWith('/assets/')) {

@@ -67,6 +67,9 @@ export interface ResumeVehicule {
  * Point d'entrée du noyau : toutes les écritures passent par ici et deviennent
  * des entrées du journal. Chaque décision automatique est expliquée et annulable.
  */
+/** Action refusée pour une raison à dire telle quelle à l'utilisateur. */
+export class Refus extends Error {}
+
 export class Cockpit {
   constructor(
     readonly journal: Journal,
@@ -387,7 +390,8 @@ export class Cockpit {
   /**
    * Le véhicule proposé par un document est en réalité une voiture que l'utilisateur avait décrite à la main,
    * sans plaque ni numéro de série : ses documents la rejoignent, elle prend la plaque lue, et la proposition disparaît.
-   * Réservé à une voiture sans plaque ni VIN : rien de connu ne peut donc être contredit.
+   * Réservé à une voiture sans plaque ni VIN. Ce que le document officiel dit (énergie, date de première mise
+   * en circulation) remplace ce qui avait été déclaré de mémoire : une échéance ne se calcule pas sur une date approximative.
    */
   reconnaitreVehicule(proposeId: string, cibleId: string): void {
     const etat = this.etat();
@@ -405,6 +409,13 @@ export class Cockpit {
     for (const a of etat.assertions.values()) {
       if (concernes.has(a.lotId) && a.statut === 'proposee' && a.predicat.startsWith('vehicule.')) {
         this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'confirmee', motif: "Identité du véhicule confirmée par l'utilisateur." });
+      }
+    }
+    const lus = new Set([...etat.assertions.values()].filter((a) => concernes.has(a.lotId) && a.statut !== 'retiree' && a.statut !== 'corrigee').map((a) => a.predicat));
+    for (const a of etat.assertions.values()) {
+      if (a.vehiculeId === cibleId && a.nature === 'declaration_utilisateur' && (a.predicat === 'vehicule.energie' || a.predicat === 'vehicule.date_premiere_immatriculation')
+        && lus.has(a.predicat) && (a.statut === 'confirmee' || a.statut === 'proposee')) {
+        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'corrigee', motif: 'Remplacée par ce que dit le document rattaché.' });
       }
     }
     this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: proposeId });
@@ -512,7 +523,16 @@ export class Cockpit {
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
     if (lot.etat === 'annule') return { vehiculesRetires: [] };
     const crees = this.journal.toutes().flatMap((e) => (e.type === 'vehicule_cree' && e.lotId === lotId ? [e.vehiculeId] : []));
-    const vehiculesRetires = crees.filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && l.id !== lotId && l.etat !== 'annule'));
+    const autres = (v: string) => [...etat.lots.values()].filter((l) => l.vehiculeId === v && l.id !== lotId && l.etat !== 'annule');
+    // Voiture décrite à la main : son nom ne tient qu'à ce lot. L'annuler seul laisserait une voiture sans nom ;
+    // ce qui a été dit d'elle depuis (entretien, compteur) part donc avec elle, mais jamais un document rangé.
+    const declarees = this.journal.toutes().flatMap((e) => (e.type === 'vehicule_cree' && e.lotId === lotId && e.confirme && etat.vehicules.has(e.vehiculeId) ? [e.vehiculeId] : []));
+    const suite = declarees.flatMap(autres);
+    if (suite.some((l) => etat.documents.get(l.documentId)?.type !== 'texte_libre')) {
+      throw new Refus('Cette voiture a déjà des documents rangés. Pour la retirer, supprimez-la depuis « Mes véhicules ».');
+    }
+    for (const l of suite) this.journal.ajouter({ type: 'lot_etat', lotId: l.id, etat: 'annule', motif: 'Annulé avec la voiture décrite à la main.' });
+    const vehiculesRetires = crees.filter((v) => etat.vehicules.has(v) && (declarees.includes(v) || !autres(v).length));
     this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'annule', motif: "Annulé par l'utilisateur." });
     for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
     return { vehiculesRetires };

@@ -33,13 +33,8 @@ const nombre = (s: string | undefined) => (s ? Number(s.replace(/\s/g, '').repla
 function dateDe(t: string, aujourdhui: string): string {
   const explicite = lireDate(t.match(/\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/)?.[0]);
   if (explicite) return explicite;
-  // « le 3 novembre », « il y a 2 jours » : un relevé ancien ne doit pas être daté d'aujourd'hui.
-  const dite = dateDite(t, aujourdhui);
-  if (dite) return dite;
-  const d = new Date(`${aujourdhui}T12:00:00Z`);
-  if (/avant[- ]hier/.test(t)) d.setUTCDate(d.getUTCDate() - 2);
-  else if (/\bhier\b/.test(t)) d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
+  // « le 3 novembre », « hier », « il y a 2 jours » : un relevé ancien ne doit pas être daté d'aujourd'hui.
+  return dateDite(t, aujourdhui) ?? aujourdhui;
 }
 
 export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitExtrait[] {
@@ -53,7 +48,8 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitE
   const centimes = montantBrut ? Math.round(nombre(montantBrut[1]) * 100) : null;
   const litres = t.match(/(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/);
   const kwh = t.match(/(\d+(?:[.,]\d+)?)\s*kwh\b/);
-  const km = t.match(/(\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b(?!\s*\/\s*h)/);
+  // Un nombre trop long n'est pas mordu par le milieu ; « 12 km » seul est le compteur d'une voiture neuve.
+  const km = t.match(/(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b(?!\s*\/\s*h)/) ?? t.match(/^(\d{1,2})\s*km$/);
   const kmVal = lireEntier(km?.[1]);
 
   // Pneus : mesures et montage saisonnier, avant tout le reste (« pneus avant 3 mm » n'est pas un kilométrage).

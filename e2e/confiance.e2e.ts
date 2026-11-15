@@ -88,3 +88,30 @@ test('la démo ne réclame jamais de sauvegarde', async ({ page }) => {
   await expect(page.locator('.essentiel-ligne').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('complementary', { name: 'Mettre mes données à l’abri' })).toHaveCount(0);
 });
+
+test('stockage persistant : redemandé au navigateur à chaque ouverture tant qu’il n’est pas accordé, jamais sur un appareil vierge', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { demandes: number };
+    w.demandes = 0;
+    Object.defineProperty(navigator.storage, 'persisted', { value: async () => false, configurable: true });
+    Object.defineProperty(navigator.storage, 'persist', { value: async () => { w.demandes++; return false; }, configurable: true });
+  });
+  const demandes = () => page.evaluate(() => (window as unknown as { demandes: number }).demandes);
+  // Appareil vierge : rien à protéger, rien n'est demandé.
+  await ouvrir(page);
+  await page.waitForTimeout(800);
+  expect(await demandes()).toBe(0);
+  // Première voiture : demandé à la première écriture.
+  await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+  const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+  await feuille.getByRole('button', { name: 'Renault' }).click();
+  await feuille.getByRole('button', { name: 'Clio' }).click();
+  await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+  await expect(page.getByRole('dialog', { name: 'Vidange' })).toBeVisible();
+  await expect.poll(demandes).toBeGreaterThanOrEqual(1);
+  // Réouverture, toujours pas accordé : redemandé sans rien afficher.
+  await page.reload();
+  await expect(page.locator('.essentiel-ligne').first()).toBeVisible();
+  await expect.poll(demandes).toBeGreaterThanOrEqual(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

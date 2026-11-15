@@ -450,10 +450,6 @@ export class ApplicationCommune {
   }
 
   /**
-   * « C'est fait » : vidange, changement ou mesure des plaquettes et des pneus, contrôle technique favorable.
-   * Deux champs suffisent (date, kilométrage) ; le kilométrage est refusé s'il contredit les relevés connus.
-   */
-  /**
    * Saisie libre. Une phrase qui dit sans ambiguïté qu'un entretien essentiel est fait, avec sa date
    * (« vidange faite hier », « ct passé le 02/11/2026 »), met à jour le rappel comme le ferait la carte
    * « L'essentiel ». Sans date, rien n'est deviné : la phrase reste une note, et on dit comment la compléter.
@@ -461,7 +457,9 @@ export class ApplicationCommune {
   noter(texte: string, vehiculeId?: string): ResultatImport {
     const etat = this.cockpit.etat();
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
-    const phrase = cible && etat.vehicules.has(cible) ? lirePhraseEntretien(texte, this.cockpit.aujourdhui()) : null;
+    const lue = cible && etat.vehicules.has(cible) ? lirePhraseEntretien(texte, this.cockpit.aujourdhui()) : null;
+    // « Vidange faite » sur une voiture électrique : pas de rappel à mettre à jour, la phrase reste une simple note.
+    const phrase = lue?.type === 'vidange' && cible && this.entretien(cible).electrique ? null : lue;
     const nom = phrase && { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus' }[phrase.type];
     if (phrase?.date && cible) {
       const lotId = this.declarerEntretien(cible, { type: phrase.type, date: phrase.date, km: phrase.type === 'ct' ? '' : phrase.km, ou: phrase.ou });
@@ -476,6 +474,10 @@ export class ApplicationCommune {
     return r;
   }
 
+  /**
+   * « C'est fait » : vidange, changement ou mesure des plaquettes et des pneus, contrôle technique favorable.
+   * Deux champs suffisent (date, kilométrage) ; le kilométrage est refusé s'il contredit les relevés connus.
+   */
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>) {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();

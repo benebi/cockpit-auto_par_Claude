@@ -577,7 +577,7 @@ export function App() {
     }, () => arretDemande.current, depuisAppareil ? (prete) => (qualiteDeLaPhoto(prete) === 'floue' ? new Promise<boolean>((repondre) => setPhotoFloue({ repondre })) : Promise.resolve(true)) : undefined);
     setImportEnCours(false);
     // Photo floue reprise : rien n'a été lu, l'écran de suivi n'a rien à montrer.
-    if (depuisAppareil && !resultats.length && [...etats.values()].every((e) => e.etape === 'ignore')) setSuivis(null);
+    if (depuisAppareil && lisibles.length && !resultats.length && [...etats.values()].every((e) => e.etape === 'ignore')) setSuivis(null);
     const nouveau = resultats.find((r) => r.vehiculeId && r.vehiculeId !== vehiculeId && !r.doublon);
     if (nouveau?.vehiculeId) setVehiculeId(nouveau.vehiculeId);
     rafraichir();

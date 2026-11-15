@@ -1,4 +1,5 @@
 import { chargerDemo } from './demo.js';
+import { Refus } from '../core/cockpit.js';
 import { ErreurUtilisateur, FormatNonPrisEnCharge, type ApplicationCommune } from './application.js';
 import { extension } from '../plateforme/depot.js';
 
@@ -79,7 +80,7 @@ export async function traiterApi(app: ApplicationCommune, req: Requete): Promise
     r = await router(app, req);
   } catch (e) {
     if (e instanceof FormatNonPrisEnCharge) return json(422, { erreur: e.message, code: e.code });
-    if (e instanceof ErreurUtilisateur || (e instanceof Error && /inconnu/i.test(e.message))) return json(400, { erreur: e.message });
+    if (e instanceof ErreurUtilisateur || e instanceof Refus || (e instanceof Error && /inconnu/i.test(e.message))) return json(400, { erreur: e.message });
     console.error(e);
     return json(500, { erreur: 'Erreur interne.' });
   }

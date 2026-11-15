@@ -10,7 +10,8 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
   const [km, setKm] = useState('');
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
-  const valeur = Number(km.replace(/\D/g, ''));
+  // Sept chiffres au plus : au-delà ce n'est pas un compteur, et rien ne doit en être gardé par morceaux.
+  const valeur = Number(km.replace(/\D/g, '').slice(0, 7));
   const enregistrer = async (e: FormEvent) => {
     e.preventDefault();
     if (!valeur) return;
@@ -18,7 +19,7 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
     setErreur('');
     try {
       const r = await api.noter(`${valeur} km`, vehiculeId);
-      if (r.etat !== 'applique') {
+      if (r.etat !== 'applique' || !r.nbAppliques) {
         // Chiffre refusé (il contredit un relevé connu) : rien n'est gardé, on le dit sur place.
         if (r.lotId) await api.annulerLot(r.lotId).catch(() => undefined);
         setErreur(r.explication.replace(/^Mis en attente : /, ''));
@@ -41,7 +42,7 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
       </p>
       <form className="feuille-formulaire" onSubmit={enregistrer}>
         <label className="champ-etiquete">Kilométrage affiché aujourd’hui
-          <input className="champ" inputMode="numeric" autoFocus data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => setKm(e.target.value)} />
+          <input className="champ" inputMode="numeric" autoFocus data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => setKm(e.target.value.replace(/\D/g, '').slice(0, 7))} />
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !valeur}>

@@ -54,3 +54,18 @@ export function surveillerInstallation() {
   surveille = true;
   window.addEventListener('appinstalled', () => { void demanderProtection(); });
 }
+
+/**
+ * À chaque ouverture, s'il y a déjà des données à soi et que le navigateur ne s'est pas encore engagé à les garder,
+ * on le lui redemande : Chrome et Safari répondent sans rien afficher (ils accordent selon l'usage, l'installation
+ * sur l'écran d'accueil…), donc un refus d'hier peut devenir un accord aujourd'hui. Firefox, lui, pose la question
+ * à l'utilisateur : on ne la déclenche pas à l'ouverture, seulement depuis la page Sauvegarde.
+ */
+export function redemanderProtectionAuDemarrage() {
+  if (typeof window === 'undefined' || /Firefox|FxiOS/.test(navigator.userAgent)) return;
+  let aDesDonnees = false;
+  try { aDesDonnees = localStorage.getItem('cockpit.donnees') !== null || localStorage.getItem('cockpit.debut') !== null; } catch { /* stockage indisponible */ }
+  if (!aDesDonnees) return;
+  const demander = () => { void navigator.storage?.persisted?.().then((ok) => { if (!ok) void demanderProtection(); }).catch(() => undefined); };
+  if (document.readyState === 'complete') demander(); else window.addEventListener('load', demander, { once: true });
+}

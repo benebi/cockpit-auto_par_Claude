@@ -32,7 +32,7 @@
 
 /* Saisie rapide de la date : « il y a 1 an » en un toucher. */
 .essentiel-quand-vite { display: flex; flex-wrap: wrap; gap: 6px; }
-.puce-choix { min-height: 44px; padding: 0 12px; border: 1px solid var(--bord-fort); border-radius: 999px; background: var(--surface); color: var(--texte); font: inherit; font-size: 14px; cursor: pointer; }
+.puce-choix { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--bord-fort); border-radius: 999px; background: var(--surface); color: var(--texte); font: inherit; font-size: 14px; cursor: pointer; }
 .puce-choix[aria-pressed='true'] { background: var(--accent-doux); border-color: var(--accent); color: var(--accent-texte); font-weight: 600; }
 .puce-choix:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -71,3 +71,4 @@
 .questions-sauvegarde h3 { margin: 14px 0 6px; font-size: 15px; }
 .questions-sauvegarde p, .questions-sauvegarde ol { margin: 0; color: var(--texte-2); font-size: 14px; line-height: 1.5; }
 .questions-sauvegarde ol { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.carte-voiture-chiffres > .tuile-pleine { grid-column: 1 / -1; }

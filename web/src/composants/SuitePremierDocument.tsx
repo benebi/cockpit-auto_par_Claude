@@ -51,12 +51,14 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
     }
   };
 
+  // Une marque lue qui n'est pas celle de la voiture décrite : ce n'est pas elle, on ne la propose pas.
+  const memeMarque = (a: string | null, b: string | null) => !a || !b || a.trim().toLowerCase() === b.trim().toLowerCase();
   // Voitures décrites à la main, sans plaque ni numéro de série : ce document est peut-être le leur. On le demande,
   // on ne le suppose jamais.
   const [aLaMain, setALaMain] = useState<Vehicule[]>([]);
   useEffect(() => {
     let vivant = true;
-    void api.vehicules().then((r) => { if (vivant) setALaMain(r.vehicules.filter((x) => x.id !== v.id && x.confirme && !x.plaque && !x.vin).slice(0, 3)); }).catch(() => undefined);
+    void api.vehicules().then((r) => { if (vivant) setALaMain(r.vehicules.filter((x) => x.id !== v.id && x.confirme && x.usage !== 'etude' && !x.plaque && !x.vin && memeMarque(x.marque, v.marque)).slice(0, 3)); }).catch(() => undefined);
     return () => { vivant = false; };
   }, [v.id]);
   const reconnaitre = async (cible: Vehicule) => {

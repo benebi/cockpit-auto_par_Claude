@@ -26,7 +26,7 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
   // Première utilisation : les questions sans réponse s'enchaînent, sans rouvrir chaque ligne.
   const [file, setFile] = useState<LigneEssentiel['cle'][] | null>(null);
   const inconnues = essentiel.lignes.filter((l) => l.statut === 'inconnu').map((l) => l.cle);
-  const commencer = () => { setFile(inconnues.slice(1)); setOuverte(inconnues[0] ?? null); };
+  const commencer = () => { if (!inconnues.length) return; setFile(inconnues.slice(1)); setOuverte(inconnues[0] ?? null); };
   const fermer = () => { setFile(null); setOuverte(null); };
   // Juste après la création du véhicule, l'écran « C'est prêt » peut demander la série de questions.
   const lancer = useRef(commencer);

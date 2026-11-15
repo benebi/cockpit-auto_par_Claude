@@ -18,7 +18,7 @@ import { CarteStationnement } from '../composants/CarteStationnement';
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
-  const { actif } = useModules();
+  const { actif, profil } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
   const [compteur, setCompteur] = useState(false);
   useEffect(() => {
@@ -48,8 +48,11 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
     .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange)/.test(e.libelle))
     .filter((e) => !actif('contraventions') || !/^Amende /.test(e.libelle));
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
-  const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a));
-  const autres = d.autres.filter(utile);
+  // Mode simple : un papier qui manque (attestation, carte grise) ne prend jamais la grande carte « à faire en premier » ;
+  // il attend, replié, dans « autres choses à voir ». La place est à ce qui est à faire sur la voiture.
+  const papierManquant = (a: Action) => profil === 'simple' && LOCAL && /^ajouter-/.test(a.id);
+  const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && !papierManquant(a));
+  const autres = [...[d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && papierManquant(a)), ...d.autres.filter(utile)];
   const aVoir = [...suivantes, ...autres];
   return (
     <div className="pile">
@@ -63,18 +66,18 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             </div>
           </div>
           <div className="carte-voiture-chiffres">
-            <button type="button" className="tuile-compteur" onClick={() => setCompteur(true)}>
+            <button type="button" className={`tuile-compteur${!enRetard && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => setCompteur(true)}>
               <span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{k.dernier ? 'km · ' : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
             </button>
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
-              : <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle}</span>}</div>}
+              : (prochaine || actif('couts')) && <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>
       )}
       {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
-      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel vehiculeId={vehiculeId} essentiel={d.essentiel} />}
+      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
       {LOCAL && !enDemo() && d.confirme && <RappelSauvegarde aller={aller} />}
@@ -107,7 +110,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {suivantes.length === 0 && <div className="carte vide">Aucune autre action.</div>}
           </div>
         </div>
-      ) : d.confirme && !amendes ? (
+      ) : d.confirme && !amendes && !essentielAffiche ? (
         <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l'instant d'après les documents connus.</h2></div></div>
       ) : null}
       {aVoir.length > 0 && (
@@ -199,7 +202,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                   <strong>{x.titre} · {dateFr(x.date)}</strong>
                   {x.etat !== 'annule' && (
                     <button className="bouton discret petit" aria-label={`Retirer ce qu’a apporté : ${x.titre} du ${dateFr(x.date)}`} onClick={async () => {
-                      const r = (await api.annulerLot(x.lotId)) as { vehiculesRetires?: string[] } | undefined;
+                      let r: { vehiculesRetires?: string[] } | undefined;
+                      try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
                       const retablissable = !r?.vehiculesRetires?.length;
                       notifier({ type: 'ok', titre: 'Retiré', texte: 'Ce que cet ajout avait apporté n’est plus pris en compte. Le document reste gardé.', ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
