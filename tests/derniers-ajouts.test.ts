@@ -33,3 +33,22 @@ describe('derniers ajouts', () => {
     expect(ligne.explication).toContain('n’est pas effacé');
   });
 });
+
+describe('compteur', () => {
+  it('un chiffre bien plus bas que celui du même jour n’est pas enregistré comme une mise à jour', () => {
+    const { c, v } = garage();
+    expect(c.noter('187000 km', v).etat).toBe('applique');
+    const r = c.noter('18700 km', v);
+    expect(r.etat).toBe('en_attente');
+    expect(r.nbAppliques).toBe(0);
+    expect(r.explication).toContain('déjà noté le même jour');
+    expect(calculerCockpit(c.etat(), v, '2026-11-12').kilometrage.dernier?.km).toBe(187000);
+  });
+
+  it('quelques kilomètres de plus ou de moins le même jour restent acceptés', () => {
+    const { c, v } = garage();
+    c.noter('80010 km', v);
+    expect(c.noter('80000 km', v).etat).toBe('applique');
+    expect(c.noter('80150 km', v).etat).toBe('applique');
+  });
+});
