@@ -21,7 +21,7 @@ describe('contrôle technique : date limite indiquée sans procès-verbal', () =
 
   it('sans réponse : aucune date n’est affichée, la ligne pose la question', () => {
     expect(ct()).toMatchObject({ statut: 'inconnu', quand: 'À renseigner', restant: null });
-    expect(ct().detail).toMatch(/jusqu’à quand/);
+    expect(ct().detail).toMatch(/vignette du pare-brise/);
   });
 
   it('refuse une date impossible : au-delà de 2 ans pour une voiture, ou mal écrite', () => {

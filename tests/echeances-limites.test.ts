@@ -61,7 +61,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     // Quatre ans passés sans procès-verbal connu : une question, pas une date inventée ni une alarme.
     const quatreAns = voiture({ miseEnCirculation: '14/11/2022' });
     expect(quatreAns.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû au plus tard le 13 nov. 2026', restant: 'déjà passé ?' });
-    expect(quatreAns.ligne('ct').detail).toMatch(/S’il est fait, indiquez jusqu’à quand il est valable.*sinon, il est à passer sans attendre\./);
+    expect(quatreAns.ligne('ct').detail).toMatch(/S’il est fait, indiquez jusqu’à quand il est valable.*sinon, passez-le sans attendre\./);
     // Voiture plus ancienne : le premier contrôle est loin derrière, on pose seulement la question.
     expect(voiture({ miseEnCirculation: '10/03/2015' }).ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'À renseigner', restant: '' });
     const v = voiture({ miseEnCirculation: '10/03/2015' }, '2026-12-20');

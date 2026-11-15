@@ -270,7 +270,7 @@ test.describe('Sans aucun document', () => {
     await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(0);
     await vidange.getByRole('button', { name: 'Je ne sais pas' }).click();
     const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
-    await expect(ct).toContainText('vignette du contrôle technique');
+    await expect(ct).toContainText('vignette du pare-brise');
     await ct.getByRole('button', { name: 'Je ne sais pas' }).click();
     await expect(page.getByRole('dialog', { name: 'Plaquettes de frein' })).toBeVisible();
     await page.keyboard.press('Escape');

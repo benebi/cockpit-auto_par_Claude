@@ -355,7 +355,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const feuille = page.getByRole('dialog', { name: 'Contrôle technique' });
     await expect(feuille.getByRole('heading', { name: 'Jusqu’à quand est-il valable ?' })).toBeVisible();
     await expect(feuille.getByRole('radio', { name: 'Valable jusqu’au' })).toHaveAttribute('aria-checked', 'true');
-    await expect(feuille).toContainText('vignette du contrôle technique');
+    await expect(feuille).toContainText('vignette du pare-brise');
     // Une date dans huit mois, quelle que soit la date du jour.
     const d = new Date(); d.setMonth(d.getMonth() + 8); d.setDate(14);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-14`;

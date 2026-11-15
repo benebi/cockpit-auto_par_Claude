@@ -35,7 +35,7 @@ describe('essai à froid : corrections', () => {
     app.declarerEntretien(id, { type: 'vidange-inconnu' });
     const l = ligne(app, id, 'vidange');
     expect(l.quand).toBe('Au prochain passage au garage');
-    expect(l.detail).toContain('faites-la faire à votre prochain passage au garage');
+    expect(l.detail).toContain('faites-la faire au prochain passage au garage');
   });
 
   it('la carte grise manquante ne contredit pas une date de contrôle technique déjà affichée', () => {
