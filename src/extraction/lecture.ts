@@ -30,7 +30,14 @@ export async function lireOctets(nom: string, octets: Uint8Array, lecteur: Lecte
   const ext = extension(nom);
   if (ext === '.pdf') {
     const pages = await lecteur.pdf(octets);
-    if (!pages.join('').trim()) {
+    // Un scan garde parfois quelques mots de texte (filigrane de l'appli de scan, numéro de page) : ce n'est pas le
+    // contenu du document. En dessous de quarante lettres ou chiffres, les pages sont lues comme des images.
+    // De même, une police sans table de correspondance donne des signes sans suite : si moins de quatre caractères
+    // sur cinq sont des lettres, des chiffres ou la ponctuation d'un document, mieux vaut relire l'image.
+    const tout = pages.join('').replace(/\s/g, '');
+    const lettres = (tout.match(/[\p{L}\p{N}]/gu) ?? []).length;
+    const courants = (tout.match(/[\p{L}\p{N}.,:;/'’°€%()*+=&@#<>«»"!?_|-]/gu) ?? []).length;
+    if (lettres < 40 || courants < tout.length * 0.8) {
       throw new FormatNonPrisEnCharge('PDF sans texte (scan) : convertissez ses pages en images pour la reconnaissance optique.', 'pdf_sans_texte');
     }
     return { octets, typeMime: 'application/pdf', pages, methode: 'texte_pdf' };
