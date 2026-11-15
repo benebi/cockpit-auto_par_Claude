@@ -374,4 +374,35 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(faits.find((f) => f.predicat === 'operation.realisee')?.valeur).toMatchObject({ libelle: 'Pneus neufs 4 MICHELIN PRIMACY 4 205/55 R16 91V' });
     expect(faits.find((f) => f.predicat === 'cout.facture')?.valeur).toMatchObject({ centimes: 45740 });
   });
+  it('carte grise floue : une seule date lisible n’est jamais prise pour la première immatriculation ; « 8.1605/2016 » est proposé à confirmer', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const premiere = (t: string) => extraire('carte_grise', [t], '2026-11-12').find((f) => f.predicat === 'vehicule.date_premiere_immatriculation');
+    // Champ I lu « 1. » : la seule date de la carte est celle du certificat.
+    expect(premiere("CERTIFICAT D'IMMATRICULATION\nA.TK-158-SR\nD3T-ROC\n1.01/08/2025\n")).toBeUndefined();
+    const colle = premiere("CERTIFICAT D'IMMATRICULATION\nA.TK-158-SR  8.1605/2016\nD3T-ROC\nEWVWSPSKRUNSOHHIS  1.01/08/2025\n");
+    expect(colle?.valeur).toMatchObject({ date: '2016-05-16' });
+    expect(colle!.confiance).toBeLessThan(0.6);
+    // Date reconstituée postérieure au certificat : impossible, rien n'est proposé.
+    expect(premiere("CERTIFICAT D'IMMATRICULATION\nA.TK-158-SR  8.1605/2030\nI. 01/08/2025\n")).toBeUndefined();
+    // Deux dates lisibles, code B illisible : la plus ancienne reste la première immatriculation.
+    expect(premiere("CERTIFICAT D'IMMATRICULATION\nA.TK-158-SR  R 16/05/2016\nD3T-ROC\n1.01/08/2025\n")?.valeur).toMatchObject({ date: '2016-05-16' });
+  });
+
+  it('avis de stationnement froissé : montant sous « Montant à régler » proposé, jamais un montant nul ni inférieur au minoré', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const montant = (t: string) => extraire('avis_fps', [t], '2026-11-12').find((f) => f.predicat === 'stationnement.montant');
+    const lu = montant("AVIS DE PAIEMENT  FPS\nDate et heure du constat : 20/01/2024 à 17h17\nImmatriculation du véhicule : GQ-310-JL\nMontant à régler\nMtan40,00€\nMontant minoré si paiement sos 7 h:30,00 €\n");
+    expect(lu?.valeur).toMatchObject({ centimes: 4000 });
+    expect(lu!.confiance).toBeLessThan(0.8);
+    expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nMotat  f pt-tionnemen0,00€\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
+    expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
+    expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nFrais 20,00 €\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
+  });
+
+  it('ticket de carburant : « TOTAL 29, 68 EUR » lu ; sans monnaie derrière, l’espace n’est pas tolérée', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const plein = (t: string) => extraire('ticket_energie', [t], '2026-11-12').find((f) => f.predicat === 'energie.plein')?.valeur;
+    expect(plein("STATION RN12\n25/09/2024 21:57\nPOMPE 5 GAZOLE\nVOLUME  15,22 L\nPRIX/L 1,950 EUR\nTOTAL 29, 68 EUR\n")).toMatchObject({ centimes: 2968, quantite: 15.22 });
+    expect(plein("STATION RN12\n25/09/2024 21:57\nVOLUME  15,22 L\nTOTAL 29, 68 points fidélité\nTOTAL 31,00 EUR\n")).toMatchObject({ centimes: 3100 });
+  });
 });
