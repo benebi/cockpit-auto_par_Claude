@@ -144,3 +144,75 @@ export async function valider(feuille: Locator) {
   }
   await feuille.getByRole('button', { name: /^(C’est fait|Enregistrer)$/ }).click();
 }
+
+/**
+ * Zones du système d'un téléphone affiché bord à bord : l'heure et l'encoche en haut, la barre de gestes en bas.
+ * Les navigateurs de test ne les dessinent pas ; sans cela, un texte qui passe sous l'heure ne se voit sur aucune capture.
+ */
+export const TELEPHONES = {
+  iphone: { haut: 47, bas: 34 },
+  android: { haut: 32, bas: 24 },
+} as const;
+
+/**
+ * Donne à la page les marges du système (comme une appli installée, bord à bord) et, si `dessiner`, affiche par-dessus
+ * l'heure, l'encoche, les icônes et la barre de gestes. Chromium seulement : renvoie false ailleurs.
+ */
+export async function zonesSysteme(page: Page, profil: keyof typeof TELEPHONES, dessiner = false): Promise<boolean> {
+  const z = TELEPHONES[profil];
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top: z.haut, bottom: z.bas, left: 0, right: 0 } } as never);
+  } catch {
+    return false;
+  }
+  if (dessiner) {
+    await page.addInitScript(({ haut, bas, encoche }) => {
+      const poser = () => {
+        if (document.getElementById('zones-systeme')) return;
+        const d = document.createElement('div');
+        d.id = 'zones-systeme';
+        d.setAttribute('aria-hidden', 'true');
+        d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;font:600 15px system-ui,sans-serif;color:CanvasText;mix-blend-mode:difference;color:#fff';
+        d.innerHTML = `<div style="position:absolute;top:0;left:0;right:0;height:${haut}px;display:flex;align-items:center;justify-content:space-between;padding:0 26px">`
+          + `<span>9:41</span>${encoche ? '<span style="position:absolute;left:50%;top:10px;width:118px;height:30px;margin-left:-59px;border-radius:16px;background:#fff"></span>' : ''}`
+          + '<span style="display:flex;gap:6px;align-items:center"><svg width="18" height="12" viewBox="0 0 18 12"><path fill="#fff" d="M1 8h2.6v4H1zM5.4 5.5H8V12H5.4zM9.8 3h2.6v9H9.8zM14.2 0h2.6v12h-2.6z"/></svg>'
+          + '<svg width="16" height="12" viewBox="0 0 16 12"><path fill="#fff" d="M8 2.2c2.3 0 4.3.9 5.8 2.4l1.2-1.3A9.8 9.8 0 0 0 8 .4C5.300.4 2.800 1.500 1 3.300l1.200 1.300A8.200 8.200 0 0 1 8 2.200zm0 3.500c1.300 0 2.500.500 3.400 1.400l1.200-1.300A6.500 6.500 0 0 0 8 3.900c-1.800 0-3.400.700-4.600 1.900l1.200 1.300c.900-.900 2.100-1.400 3.400-1.400zM8 11.600l2.200-2.400a3.100 3.100 0 0 0-4.400 0z"/></svg>'
+          + '<span style="display:inline-block;width:25px;height:12px;border:1.5px solid #fff;border-radius:4px;position:relative"><span style="position:absolute;inset:1.5px;right:5px;background:#fff;border-radius:1.5px"></span></span></span></div>'
+          + `<div style="position:absolute;bottom:${Math.max(6, bas / 2 - 3)}px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#fff"></div>`;
+        document.documentElement.append(d);
+      };
+      if (document.body) poser(); else document.addEventListener('DOMContentLoaded', poser);
+    }, { haut: z.haut, bas: z.bas, encoche: profil === 'iphone' });
+  }
+  return true;
+}
+
+/**
+ * Ce qui se trouve sous l'heure (bande du haut) et sous la barre de gestes (bande du bas) : la liste des textes et des
+ * commandes qui y sont visibles. Vide quand rien ne chevauche les zones du système.
+ */
+export async function chevauchements(page: Page, profil: keyof typeof TELEPHONES): Promise<string[]> {
+  return page.evaluate(({ haut, bas }) => {
+    const trouves = new Set<string>();
+    const bandes: [string, number, number][] = [['sous l’heure', 2, haut - 2], ['sous la barre de gestes', window.innerHeight - bas + 2, window.innerHeight - 2]];
+    for (const [ou, y0, y1] of bandes) {
+      for (let y = y0; y <= y1; y += 4) {
+        for (let x = 6; x < window.innerWidth; x += 12) {
+          const e = document.elementsFromPoint(x, y).find((n) => n.id !== 'zones-systeme' && !n.closest('#zones-systeme'));
+          if (!e) continue;
+          const commande = e.closest('button, a[href], input, select, textarea, summary, [role=button], [role=tab]');
+          // Une commande dont seule la marge intérieure dépasse n'est pas un défaut : on regarde son contenu.
+          const texteDirect = [...e.childNodes].some((n) => {
+            if (n.nodeType !== 3 || !n.textContent!.trim()) return false;
+            const r = document.createRange(); r.selectNodeContents(n);
+            return [...r.getClientRects()].some((c) => c.top < y && c.bottom > y && c.left <= x && c.right >= x);
+          });
+          const image = e.closest('svg, img');
+          if (texteDirect || image) trouves.add(`${ou} : ${(commande ?? e).tagName.toLowerCase()} « ${((commande ?? e).getAttribute('aria-label') || (commande ?? e).textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)} »`);
+        }
+      }
+    }
+    return [...trouves];
+  }, TELEPHONES[profil]);
+}

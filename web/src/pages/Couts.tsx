@@ -129,7 +129,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
               </div>
               <div className="ligne" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                 <BoutonRapprochement />
-                <button className="bouton" onClick={() => setPaiement('')}><Plus size={14} /> Prouver un paiement</button>
+                <button className="bouton petit" onClick={() => setPaiement('')}><Plus size={13} /> Prouver un paiement</button>
               </div>
               {[...parMois].map(([mois, lignes]) => (
                 <section key={mois || 'sans-date'}>
