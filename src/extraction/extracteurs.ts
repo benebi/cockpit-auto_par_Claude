@@ -372,7 +372,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (centre?.groupes[0]) faits.push(fait('ct.centre', { type: 'texte', texte: centre.groupes[0].trim() }, centre, 0.8, dateCt));
 
   // Le résultat suit son libellé, sur la ligne ou, dans un procès-verbal en cases, sur les lignes du dessous.
-  const res = chercher(pages, /r[ée]sultat(?:\s+du\s+contr[ôo]le)?\s*[:.|]?\s*([^\n]*(?:\n[^\n]*){0,3})/i);
+  const res = chercher(pages, /r[ée]su[il]tat(?:\s+du\s+contr[ôo]le)?\s*[:.|]?\s*([^\n]*(?:\n[^\n]*){0,3})/i);
   let resultatLu: string | null = null;
   if (res?.groupes[0]) {
     const [brute = '', ...dessous] = res.groupes[0].split('\n');

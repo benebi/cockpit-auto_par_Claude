@@ -56,7 +56,7 @@ onnxruntime-web en WebAssembly, sous Node comme sur le téléphone) ; tesseract 
 
 | Jeu | tesseract | PP-OCRv5 | Faux types |
 |---|---|---|---|
-| 192 photos d'origine | 81,8 % | 90,9 % | 0 |
+| 192 photos d'origine | 81,8 % | 91,2 % | 0 |
 | 64 photos de documents d'entretien | 71,5 % | 91,8 % | 0 |
 
 Photos nettes, de biais, en paysage, à reflet, basse définition : 100 %. Floues : 51 % → 92 %. De nuit : 73 % → 96 %, sombres : 99 % (le coin de la feuille resté dans l'ombre est retrouvé par ses bords).

@@ -83,6 +83,11 @@ export function repererPlaques(pages: string[]): Candidat[] {
         debut, fin: debut + extrait.length, extrait, corrections, etiquete,
       });
     }
+    // Certificat d'immatriculation : la lettre du champ « A » collée à la plaque, seule sur sa ligne (« ART-925-XV »).
+    for (const m of texte.matchAll(/^[ \t]*A([A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2})[ \t]*$/gmu)) {
+      const debut = (m.index ?? 0) + m[0].indexOf(m[1]!);
+      candidats.push({ valeur: m[1]!, format: 'siv', confiance: 0.8, page: p + 1, debut, fin: debut + m[1]!.length, extrait: m[1]!, corrections: 1, etiquete: false });
+    }
     // Anciennes plaques FNI : « 3456 RS 29 », « 123 ABC 75 », « 45 AB 2A », « 812 QZ 974 ».
     const fni = /(?<![\p{L}\p{N}])(\d{1,4})[ -]([A-Z]{1,3})[ -](\d{2}|2A|2B|97[1-6])(?![\p{L}\p{N}])/gu;
     for (const m of texte.matchAll(fni)) {
@@ -126,6 +131,8 @@ export function repererVins(pages: string[]): Candidat[] {
     for (const m of texte.toUpperCase().matchAll(motif)) {
       const extrait = m[1]!;
       let compact = extrait.replace(/ /g, '');
+      // La lettre du champ « E » du certificat lue avec le numéro (« E VF1… ») n'en fait pas partie.
+      if (compact.length === 18 && /^E [A-Z0-9]{17}$/.test(extrait)) compact = compact.slice(1);
       // Un trait parasite lu en plus (« UU1IWSSE… ») : le I n'existe pas dans un VIN, on l'enlève.
       if (compact.length === 18 && (compact.match(/I/g) ?? []).length === 1) compact = compact.replace('I', '');
       if (compact.length !== 17) continue;
@@ -218,7 +225,9 @@ const MARQUES = [
  * sont remplacées (« 2O26 » → « 2026 », « l8/06/2026 » → « 18/06/2026 », « 135,0O » → « 135,00 »).
  */
 export function nettoyerLecture(texte: string): string {
-  return texte.replace(/(?<![\p{L}\p{N}])[\dOoIlDSB|]{1,4}(?:[/.,:-][\dOoIlDSB|]{1,4}){1,2}(?![\p{L}\p{N}])/gu, (jeton) => {
+  // Accents que le français n'emploie pas sur ces lettres (« contróle », « á ») : lus à la place du bon accent.
+  const accents: Record<string, string> = { ó: 'ô', Ó: 'Ô', í: 'î', Í: 'Î', ú: 'ù', Ú: 'Ù', á: 'à', Á: 'À' };
+  return texte.replace(/[óÓíÍúÚáÁ]/g, (c) => accents[c]!).replace(/(?<![\p{L}\p{N}])[\dOoIlDSB|]{1,4}(?:[/.,:-][\dOoIlDSB|]{1,4}){1,2}(?![\p{L}\p{N}])/gu, (jeton) => {
     const chiffres = (jeton.match(/\d/g) ?? []).length;
     const lettres = (jeton.match(/[OoIlDSB|]/g) ?? []).length;
     if (!lettres || chiffres < 2 || lettres > chiffres) return jeton;

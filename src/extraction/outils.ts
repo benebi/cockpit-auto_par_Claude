@@ -68,7 +68,8 @@ function dateIso(j: number, mo: number, a: number): string | null {
 export function lireDate(brut: string | undefined): string | null {
   if (!brut) return null;
   const m = brut.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
-  if (m) return dateIso(Number(m[1]), Number(m[2]), Number(m[3]));
+  // « 2826 » : un 0 lu 8 sur une photo floue (aucun document n'est daté des années 2800).
+  if (m) return dateIso(Number(m[1]), Number(m[2]), Number(m[3]) >= 2800 && Number(m[3]) <= 2899 ? Number(m[3]) - 800 : Number(m[3]));
   const lettres = normaliser(brut).match(/(\d{1,2})(?:er)?\s+([a-z]+)\s+(\d{4})/);
   if (lettres) {
     const mois = MOIS.indexOf(lettres[2]!);
