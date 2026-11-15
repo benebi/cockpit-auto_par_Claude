@@ -33,6 +33,7 @@ doublon) ; à chaque changement des échéances la liste entière est redonnée,
 ```
 npm run store:preparer     # construit la version téléphone et la copie dans android/ et ios/
 npm run store:apk-essai    # + fabrique android/app/build/outputs/apk/debug/app-debug.apk (JDK 21 et SDK Android requis)
+npm run store:aab          # + fabrique le paquet Google Play : android/app/build/outputs/bundle/release/app-release.aab
 npx cap open ios           # ouvre le projet dans Xcode (Mac)
 ```
 
@@ -46,6 +47,27 @@ Piège Android : la fabrication décompresse les fichiers `.gz` du dossier embar
 (`ocr/fra.traineddata.gz` devient `ocr/fra.traineddata`). Le lecteur tesseract le sait (`gzip` désactivé sur Android,
 `web/src/local/lecteur.ts`). Dans l'application installée, le moteur de lecture n'est ni préchargé ni recopié dans le
 cache du service worker : il est déjà dans le paquet.
+
+### Paquet Google Play (AAB) et signature
+
+`npm run store:aab` produit le paquet au format exigé par Google Play. Vérifié le 15/11/2026 avec une clé jetable
+(paquet de 24 Mo, signature valide) ; cette clé et ce paquet n'ont pas été conservés.
+
+La vraie clé d'envoi est créée une fois par le propriétaire du projet, qui la garde hors du dépôt :
+
+```
+keytool -genkeypair -keystore cle-envoi.jks -alias envoi -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Ses coordonnées vont dans `android/keystore.properties` (ignoré par git) : `storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`. Sans ce fichier, le paquet sort non signé. Avec la signature par Google Play activée, cette clé ne sert
+qu'à l'envoi : perdue, elle se remplace sur demande à Google ; la clé de l'application reste chez Google.
+
+Avant chaque envoi : augmenter `versionCode` (entier, strictement croissant) et `versionName` dans
+`android/app/build.gradle`.
+
+Diagnostic : dans l'application installée, la carte des notifications de l'agenda propose « Essayer », qui programme
+une notification d'essai dix secondes plus tard.
 
 ## Tests
 
