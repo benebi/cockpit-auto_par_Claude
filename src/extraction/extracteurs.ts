@@ -607,8 +607,8 @@ function extraireTicketEnergie(pages: string[]): FaitExtrait[] {
   const date = lireDate(d?.groupes[0]);
   const kwh = chercher(pages, /(\d+(?:[.,]\d+)?)\s*kwh\b/i);
   const litres = chercher(pages, /(?:volume|quantit[ée])?\s*[:.]?\s*(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/i);
-  // « TOTAL 29, 68 EUR » : une espace lue après la virgule, tolérée seulement quand la monnaie suit.
-  const total = chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+, \d{2})\s*(?:€|eur)/i) ?? chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i);
+  // « TOTAL 29, 68 EUR » : une espace lue après la virgule, tolérée seulement quand la monnaie suit et qu'aucun total ordinaire n'est lu.
+  const total = chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i) ?? chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+, \d{2})\s*(?:€|eur)/i);
   const q = kwh ?? litres;
   if (!q?.groupes[0]) return faits;
   const quantite = Number(q.groupes[0].replace(',', '.'));

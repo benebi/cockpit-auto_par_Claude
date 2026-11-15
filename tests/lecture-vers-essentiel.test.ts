@@ -404,6 +404,8 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const plein = (t: string) => extraire('ticket_energie', [t], '2026-11-12').find((f) => f.predicat === 'energie.plein')?.valeur;
     expect(plein("STATION RN12\n25/09/2024 21:57\nPOMPE 5 GAZOLE\nVOLUME  15,22 L\nPRIX/L 1,950 EUR\nTOTAL 29, 68 EUR\n")).toMatchObject({ centimes: 2968, quantite: 15.22 });
+    // Un total bien lu l'emporte sur un montant à espace placé avant lui.
+    expect(plein("STATION RN12\n25/09/2024 21:57\nVOLUME  15,22 L\nMontant 12, 50 € lavage\nTOTAL 45,00 €\n")).toMatchObject({ centimes: 4500 });
     expect(plein("STATION RN12\n25/09/2024 21:57\nVOLUME  15,22 L\nTOTAL 29, 68 points fidélité\nTOTAL 31,00 EUR\n")).toMatchObject({ centimes: 3100 });
   });
 });

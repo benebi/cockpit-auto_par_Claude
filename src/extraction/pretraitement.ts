@@ -279,12 +279,13 @@ function coinsParLesBords(contour: Point[], lisse: Float32Array, l: number, h: n
       for (let t = 0.08; t <= 0.92; t += 0.02) {
         const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
         const dehors = { x: x - nx * 5, y: y - ny * 5 };
-        if (dehors.x < 0 || dehors.y < 0 || dehors.x > l - 1 || dehors.y > h - 1) return 0;
+        // Feuille au ras du cadre : là où le fond n'est plus sur la photo, il n'y a rien à comparer ; le reste du côté décide.
+        if (dehors.x < 0 || dehors.y < 0 || dehors.x > l - 1 || dehors.y > h - 1) continue;
         const d = lire(x + nx * 5, y + ny * 5) - lire(dehors.x, dehors.y);
         n++; ecart += d;
         if (d > 3) bons++;
       }
-      if (bons < n * 0.8 || ecart / n < 6) return 0;
+      if (n < 20 || bons < n * 0.8 || ecart / n < 6) return 0;
       total += ecart / n;
     }
     return total;
