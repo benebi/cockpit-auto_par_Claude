@@ -44,6 +44,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   // S'il y en a plusieurs, la sécurité d'abord (pneus, freins), puis l'obligation (contrôle technique), puis la vidange : le même ordre que « À faire en premier ».
   const ordreRetard = ['pneus', 'plaquettes', 'ct', 'vidange'];
   const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => ordreRetard.indexOf(a.cle) - ordreRetard.indexOf(b.cle))[0] : undefined;
+  // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
+  const bientotKm = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && / km$/.test(l.restant ?? '')) : undefined;
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
@@ -72,11 +74,13 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             </div>
           </div>
           <div className={`carte-voiture-chiffres${actif('couts') ? '' : ' deux'}`}>
-            <button type="button" className={`tuile-compteur${!enRetard && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => setCompteur(true)}>
+            <button type="button" className={`tuile-compteur${!enRetard && !bientotKm && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => setCompteur(true)}>
               <span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{k.dernier ? `km · ${ageReleve}` : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
             </button>
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
+              : bientotKm
+              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">Bientôt</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant}</span></div>
               : (prochaine || actif('couts')) && <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>

@@ -27,7 +27,7 @@ describe('essai à froid : corrections', () => {
     expect(app.tableauDeBord(id).echeances.filter((e) => /contrôle technique/i.test(e.libelle))).toEqual([]);
     // La date donnée ensuite reprend la main.
     app.declarerEntretien(id, { type: 'ct-validite', date: '2027-06-01' });
-    expect(ligne(app, id, 'ct').quand).toMatch(/^Avant le 1er juin 2027|^Avant le 1 juin 2027/);
+    expect(ligne(app, id, 'ct').quand).toMatch(/^Au plus tard le 1er juin 2027|^Au plus tard le 1 juin 2027/);
   });
 
   it('vidange inconnue : une seule consigne, dite pareil partout', () => {
@@ -35,7 +35,7 @@ describe('essai à froid : corrections', () => {
     app.declarerEntretien(id, { type: 'vidange-inconnu' });
     const l = ligne(app, id, 'vidange');
     expect(l.quand).toBe('Au prochain passage au garage');
-    expect(l.detail).toContain('faites-la faire à votre prochain passage au garage');
+    expect(l.detail).toContain('faites-la faire au prochain passage au garage');
   });
 
   it('la carte grise manquante ne contredit pas une date de contrôle technique déjà affichée', () => {

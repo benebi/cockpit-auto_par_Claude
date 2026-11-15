@@ -16,7 +16,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const lignes = page.locator('.essentiel-ligne');
     await expect(lignes).toHaveCount(4);
     await expect(lignes.nth(0)).toContainText(/Vidange.*Vers .* km ou \S+ 20\d\d/s); // la démo suit la date du jour : pas de mois en dur
-    await expect(lignes.nth(1)).toContainText(/Contrôle technique.*Avant le/s);
+    await expect(lignes.nth(1)).toContainText(/Contrôle technique.*Au plus tard le/s);
     await expect(lignes.nth(2)).toContainText(/Plaquettes de frein.*À changer bientôt/s);
     await expect(lignes.nth(3)).toContainText(/Pneus.*À changer bientôt/s);
     // Le début de la carte tient dans le premier écran.
@@ -277,6 +277,12 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Vidange')).toContainText(/dans 3.600 km/);
     await page.locator('.toast', { hasText: 'Compteur mis à jour' }).getByRole('button', { name: 'Annuler' }).click();
     await expect(tuile).toContainText(/96.044/);
+    // Gros rouleur : à quelques centaines de kilomètres de la vidange, la tuile du haut le dit avant la prochaine date.
+    await tuile.click();
+    await feuille.getByLabel(/Kilométrage affiché/).fill('100 500');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(page.locator('.carte-voiture-chiffres')).toContainText(/Bientôt\s*Vidange\s*dans 6\d0 km/);
   });
 
   test('installation : proposée après le premier bénéfice sur une voiture à soi, refusable d’un geste, jamais reproposée', async ({ page }) => {
@@ -349,13 +355,13 @@ test.describe("l'essentiel de l'entretien", () => {
     const feuille = page.getByRole('dialog', { name: 'Contrôle technique' });
     await expect(feuille.getByRole('heading', { name: 'Jusqu’à quand est-il valable ?' })).toBeVisible();
     await expect(feuille.getByRole('radio', { name: 'Valable jusqu’au' })).toHaveAttribute('aria-checked', 'true');
-    await expect(feuille).toContainText('vignette du contrôle technique');
+    await expect(feuille).toContainText('vignette du pare-brise');
     // Une date dans huit mois, quelle que soit la date du jour.
     const d = new Date(); d.setMonth(d.getMonth() + 8); d.setDate(14);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-14`;
     await feuille.getByLabel('Date limite').fill(iso);
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
-    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Avant le 14 \\S+ ${d.getFullYear()}`));
+    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Au plus tard le 14 \\S+ ${d.getFullYear()}`));
     await page.getByRole('button', { name: 'Annuler' }).click();
     await expect(ligne(page, 'Contrôle technique')).toContainText('À renseigner');
   });

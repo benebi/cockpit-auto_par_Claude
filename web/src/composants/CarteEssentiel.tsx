@@ -58,7 +58,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
         <span className="petit muet">{aFaire ? [enRetard ? `${enRetard} en retard` : '', aFaire - enRetard ? `${aFaire - enRetard} à prévoir` : ''].filter(Boolean).join(', ') : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
       {essentiel.prochain && <p className="essentiel-prochain">Prochain rendez-vous : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
-      {inconnues.length >= 3 && (
+      {inconnues.length >= 2 && (
         <button type="button" className="bouton primaire essentiel-commencer" onClick={commencer}>Répondre aux {inconnues.length} questions</button>
       )}
       <ul className="essentiel-lignes">
@@ -210,7 +210,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </>
         )}
         {usure && mode === 'mesure' && (
-          <label className="champ-etiquete">{ligne.cle === 'pneus' ? 'Profondeur des rainures, au plus bas (mm)' : 'Épaisseur de garniture, au plus bas (mm)'}
+          <label className="champ-etiquete">{ligne.cle === 'pneus' ? 'Profondeur des rainures, au plus bas (mm)' : 'Épaisseur restante des plaquettes, au plus bas (mm)'}
             <input className="champ" inputMode="decimal" required value={mm} placeholder={ligne.cle === 'pneus' ? 'Ex. 4,5' : 'Ex. 6'} onChange={(e) => setMm(e.target.value)} />
           </label>
         )}
@@ -237,7 +237,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             </label>
           )}
         </div>
-        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? 'Cette date se lit sur la vignette du contrôle technique (pare-brise), sur le timbre collé sur la carte grise et sur le procès-verbal. Si vous n’avez que le mois, indiquez le 1er.' : 'À utiliser si le contrôle est passé sans contre-visite. Sinon, photographiez le procès-verbal : les dates s’y lisent toutes seules.'}</p>}
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Si vous n’avez que le mois, indiquez le 1er.` : 'S’il y a eu une contre-visite, photographiez plutôt le procès-verbal.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'Enregistrer'}
@@ -252,7 +252,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
 
       {ligne.cle === 'vidange' && ligne.repere && (
         <details className="repli essentiel-rappel">
-          <summary><span>Rappel : tous les {[ligne.repere.km ? `${kmFr(ligne.repere.km)} km` : '', ligne.repere.mois ? (ligne.repere.mois % 12 === 0 ? `${ligne.repere.mois / 12} an${ligne.repere.mois > 12 ? 's' : ''}` : `${ligne.repere.mois} mois`) : ''].filter(Boolean).join(' ou ')}<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{ligne.repere.personnel ? 'Votre réglage. Touchez pour le changer.' : 'Valeur courante. Touchez pour mettre celle de votre carnet d’entretien.'}</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
+          <summary><span>Rappel : tous les {[ligne.repere.km ? `${kmFr(ligne.repere.km)} km` : '', ligne.repere.mois ? (ligne.repere.mois % 12 === 0 ? `${ligne.repere.mois / 12} an${ligne.repere.mois > 12 ? 's' : ''}` : `${ligne.repere.mois} mois`) : ''].filter(Boolean).join(' ou ')}<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{ligne.repere.personnel ? 'Votre réglage. Touchez pour le changer.' : 'Valeur courante. Touchez pour la changer.'}</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
           <div className="feuille-formulaire" style={{ marginTop: 10 }}>
             <Segments nom="Tous les combien de kilomètres" valeur={String(ligne.repere.km ?? '')} changer={(v) => void reglerRappel(ligne.repere!.mois, Number(v))} choix={KM_VIDANGE.map((k) => [String(k), `${kmFr(k)} km`])} />
             <Segments nom="Ou tous les combien de temps" valeur={String(ligne.repere.mois ?? '')} changer={(v) => void reglerRappel(Number(v), ligne.repere!.km)} choix={MOIS_VIDANGE.map((m) => [String(m), m === 12 ? 'ou 1 an' : 'ou 2 ans'])} />

@@ -488,7 +488,7 @@ export class ApplicationCommune {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       const dire = (e: PhraseEntretien) => {
         const quand = e.date ? `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}` : 'aujourd’hui';
-        if (e.type === 'ct-validite') return `contrôle technique à refaire avant le ${jourFr(e.date!)}`;
+        if (e.type === 'ct-validite') return `contrôle technique à refaire au plus tard le ${jourFr(e.date!)}`;
         const fait = { vidange: 'vidange faite', ct: 'contrôle technique passé', plaquettes: `plaquettes${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changées`, pneus: `pneus${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changés` }[e.type];
         return `${fait} ${quand}${e.km ? ` à ${Number(e.km).toLocaleString('fr-FR')} km` : ''}`;
       };
@@ -519,6 +519,9 @@ export class ApplicationCommune {
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     const date = String(corps.date ?? '').trim() || aujourdhui;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
+    // Rien ne peut avoir été fait avant la première mise en circulation : une année mal tapée est refusée sur place.
+    const premiere = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
+    if (premiere && date < premiere && !/-inconnu$/.test(String(corps.type))) throw new ErreurUtilisateur(`Date à vérifier : la voiture a été mise en circulation le ${premiere.split('-').reverse().join('/')}.`);
     const km = lireKmSaisi(String(corps.km ?? ''));
     if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
     if (km !== null) {
@@ -1264,7 +1267,8 @@ export function lireKmSaisi(saisie: string): number | null | false {
   const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
   if (milliers && !milliers[2]) return Number(milliers[1]) * 1000;
   const brut = t.replace(/[\s.\u202f\u00a0]/g, '').replace(/kms?$/, '');
-  return /^\d{1,7}$/.test(brut) ? Number(brut) : false;
+  // Au-delà de 2 millions de kilomètres, c'est une faute de frappe : rien n'est enregistré.
+  return /^\d{1,7}$/.test(brut) && Number(brut) <= 2_000_000 ? Number(brut) : false;
 }
 
 /** Aperçu de ce qu'un acheteur recevrait : document exclu, ou pages caviardées (texte et image PNG en data: URL). */

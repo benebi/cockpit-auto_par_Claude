@@ -72,7 +72,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await page.getByRole('dialog').getByRole('button', { name: /Oui, c’est ça|Terminé|Fermer/ }).first().click({ timeout: 3_000 }).catch(() => undefined);
     const ct = page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' });
     await expect(ct).toContainText('À refaire maintenant');
-    await expect(ct).toContainText(/dépassé depuis/);
+    await expect(ct).toContainText(/en retard de/);
     // La tuile ne rassure pas à tort avec une date à venir.
     await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard\s*Contrôle technique/);
     // Être prévenu hors de l'appli : le calendrier du téléphone.
@@ -270,7 +270,7 @@ test.describe('Sans aucun document', () => {
     await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(0);
     await vidange.getByRole('button', { name: 'Je ne sais pas' }).click();
     const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
-    await expect(ct).toContainText('vignette du contrôle technique');
+    await expect(ct).toContainText('vignette du pare-brise');
     await ct.getByRole('button', { name: 'Je ne sais pas' }).click();
     await expect(page.getByRole('dialog', { name: 'Plaquettes de frein' })).toBeVisible();
     await page.keyboard.press('Escape');

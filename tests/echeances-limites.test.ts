@@ -38,7 +38,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(proche.ligne('vidange')).toMatchObject({ statut: 'bientot', restant: 'dans 1 000 km' });
     const tard = voiture({ km: '97 000' });
     tard.fait({ type: 'vidange', date: '2026-03-01', km: '80 000' });
-    expect(tard.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'dépassé de 2 000 km' });
+    expect(tard.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'en retard de 2 000 km' });
     tard.fait({ type: 'vidange', date: J, km: '97 000' });
     expect(tard.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km ou novembre 2027' });
   });
@@ -48,7 +48,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     v.fait({ type: 'vidange', date: '2025-11-15' });
     expect(v.ligne('vidange')).toMatchObject({ statut: 'bientot', quand: 'En novembre 2026', restant: "aujourd’hui" });
     v.horloge.jour = '2026-11-16';
-    expect(v.ligne('vidange')).toMatchObject({ statut: 'depasse', restant: 'dépassé depuis 1 jour' });
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'depasse', restant: 'en retard de 1 jour' });
     const hiver = voiture({}, '2026-12-20');
     hiver.fait({ type: 'vidange', date: '2026-12-20' });
     hiver.horloge.jour = '2027-01-02';
@@ -56,23 +56,23 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
   });
 
   it('contrôle technique : voiture de moins de 4 ans calculée, la veille, le jour même et le lendemain de la date limite', () => {
-    expect(voiture({ miseEnCirculation: '10/03/2024' }).ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 mars 2028' });
-    expect(voiture({ miseEnCirculation: '05/12/2022' }).ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Avant le 4 déc. 2026', restant: 'dans 19 jours' });
+    expect(voiture({ miseEnCirculation: '10/03/2024' }).ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Au plus tard le 9 mars 2028' });
+    expect(voiture({ miseEnCirculation: '05/12/2022' }).ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Au plus tard le 4 déc. 2026', restant: 'dans 19 jours' });
     // Quatre ans passés sans procès-verbal connu : une question, pas une date inventée ni une alarme.
     const quatreAns = voiture({ miseEnCirculation: '14/11/2022' });
-    expect(quatreAns.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû avant le 13 nov. 2026', restant: 'déjà passé ?' });
-    expect(quatreAns.ligne('ct').detail).toMatch(/S’il est fait, indiquez jusqu’à quand il est valable.*sinon, il est à passer sans attendre\./);
+    expect(quatreAns.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû au plus tard le 13 nov. 2026', restant: 'déjà passé ?' });
+    expect(quatreAns.ligne('ct').detail).toMatch(/S’il est fait, indiquez jusqu’à quand il est valable.*sinon, passez-le sans attendre\./);
     // Voiture plus ancienne : le premier contrôle est loin derrière, on pose seulement la question.
     expect(voiture({ miseEnCirculation: '10/03/2015' }).ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'À renseigner', restant: '' });
     const v = voiture({ miseEnCirculation: '10/03/2015' }, '2026-12-20');
     v.fait({ type: 'ct-validite', date: '2027-01-05' });
-    expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Avant le 5 janv. 2027', restant: 'dans 16 jours' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Au plus tard le 5 janv. 2027', restant: 'dans 16 jours' });
     v.horloge.jour = '2027-01-05';
     expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', restant: "aujourd’hui" });
     v.horloge.jour = '2027-01-06';
-    expect(v.ligne('ct')).toMatchObject({ statut: 'depasse', quand: 'À refaire maintenant', restant: 'dépassé depuis 1 jour' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'depasse', quand: 'À refaire maintenant', restant: 'en retard de 1 jour' });
     v.fait({ type: 'ct', date: '2027-01-06' });
-    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 5 janv. 2029' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Au plus tard le 5 janv. 2029' });
   });
 
   it('plaquettes mesurées juste au-dessus du repère : un contrôle au prochain passage, pas deux ans de tranquillité', () => {
@@ -157,11 +157,11 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     v.fait({ type: 'vidange', date: '2026-10-01', km: '39 000' });
     const autre = (v.app.creerVehicule({ marque: 'Renault', modele: 'Clio', miseEnCirculation: '10/03/2015' }) as { vehiculeId: string }).vehiculeId;
     v.app.declarerEntretien(autre, { type: 'ct-validite', date: '2027-03-10' });
-    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 févr. 2027' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Au plus tard le 9 févr. 2027' });
 
     // Trois mois plus tard : le premier contrôle de la 208 est passé de six jours. La date reste dite, avec la question.
     v.horloge.jour = '2027-02-15';
-    expect(v.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû avant le 9 févr. 2027', restant: 'déjà passé ?' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû au plus tard le 9 févr. 2027', restant: 'déjà passé ?' });
     expect(v.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 54 000 km ou octobre 2027' });
     // Le compteur a 92 jours : il est redemandé, et la valeur estimée n’est que proposée, jamais enregistrée.
     const km = v.actions().find((a) => a.id === 'kilometrage')!;
@@ -174,15 +174,15 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     // Six mois : le contrôle de la Clio est dépassé, celui de la 208 attend toujours une réponse.
     v.horloge.jour = '2027-05-15';
     const clio = () => v.app.tableauDeBord(autre).essentiel!.lignes.find((l) => l.cle === 'ct')!;
-    expect(clio()).toMatchObject({ statut: 'depasse', quand: 'À refaire maintenant', restant: 'dépassé depuis 2 mois' });
-    expect(v.ligne('ct')).toMatchObject({ quand: 'Dû avant le 9 févr. 2027' });
+    expect(clio()).toMatchObject({ statut: 'depasse', quand: 'À refaire maintenant', restant: 'en retard de 2 mois' });
+    expect(v.ligne('ct')).toMatchObject({ quand: 'Dû au plus tard le 9 févr. 2027' });
 
     // Un an : la vidange de la 208 est dépassée à la date (le compteur estimé n’y est pas encore), et dite sans faute de français.
     v.horloge.jour = '2027-11-15';
-    expect(v.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'dépassé depuis 45 jours' });
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'en retard de 45 jours' });
     expect(v.actions().find((a) => a.id === 'entretien-vidange')!.pourquoi).toContain('il y a 13 mois : au-delà du repère général');
     // Le contrôle déclaré passé remet la 208 d’aplomb pour deux ans.
     v.fait({ type: 'ct', date: '2027-11-10' });
-    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 nov. 2029' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Au plus tard le 9 nov. 2029' });
   });
 });

@@ -207,7 +207,7 @@ for (const schema of ['light', 'dark'] as const) {
     await page.reload();
     await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard/, { timeout: 30_000 });
     await controle('cockpit, un an plus tard');
-    await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange À faire maintenant dépassé depuis \d+ mois$/);
+    await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange À faire maintenant en retard de \d+ mois$/);
     await ligne('Contrôle technique').click();
     await controle('contrôle technique en retard');
     await page.keyboard.press('Escape');
