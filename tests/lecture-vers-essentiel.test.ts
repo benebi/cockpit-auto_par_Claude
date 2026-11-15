@@ -63,14 +63,14 @@ describe('du document lu aux rappels de l’essentiel', () => {
 
   it('procès-verbal en deux colonnes : la limite de validité est la bonne', async () => {
     const e = await essentielApres('PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nCentre : AUTO BILAN LYON  N° PV : 25104567\nDate du contrôle  12/03/2026\nRésultat  A - FAVORABLE\nLimite de validité  11/03/2028\nImmatriculation  GH-482-KT\nKilométrage relevé  80 480 km\n');
-    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Au plus tard le 11 mars 2028' });
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Jusqu’au 11 mars 2028' });
   });
 
   it('contrôle défavorable puis contre-visite favorable : la contre-visite lève l’échéance proche', async () => {
-    const defavorable = 'NORISKO\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate de visite : 20/10/2026   Nature : VTP\nN° immatriculation : GH-482-KT  Km compteur : 92 310\nRESULTAT : S - DEFAVORABLE POUR DEFAILLANCES MAJEURES\nContre-visite au plus tard le : 20/12/2026\n';
-    expect((await essentielApres(defavorable))('ct')).toMatchObject({ statut: 'bientot', quand: 'Contre-visite au plus tard le 20 déc. 2026' });
+    const defavorable = 'NORISKO\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate de visite : 20/10/2026   Nature : VTP\nN° immatriculation : GH-482-KT  Km compteur : 92 310\nRESULTAT : S - DEFAVORABLE POUR DEFAILLANCES MAJEURES\nContre-visite jusqu’au : 20/12/2026\n';
+    expect((await essentielApres(defavorable))('ct')).toMatchObject({ statut: 'bientot', quand: 'Contre-visite jusqu’au 20 déc. 2026' });
     const e = await essentielApres(defavorable, 'NORISKO AUTO\nPROCES-VERBAL DE CONTRE-VISITE\nContre-visite du 02/11/2026 suite au contrôle du 20/10/2026\nImmatriculation : GH-482-KT   Kilométrage : 92 410 km\nRESULTAT DE LA CONTRE-VISITE : A - FAVORABLE\nProchain contrôle technique à effectuer avant le 20/10/2028\n');
-    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Au plus tard le 20 oct. 2028' });
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Jusqu’au 20 oct. 2028' });
   });
 
   it('vidange facturée sans le mot : « Forfait entretien », « Huile 5W30 4,5 L »', async () => {
@@ -117,7 +117,7 @@ describe('du document lu aux rappels de l’essentiel', () => {
   });
   it('procès-verbal où le jour du contrôle est écrit « Date : … » : le dernier contrôle est bien celui du document', async () => {
     const e = await essentielApres('AUTOSUR\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nNature du contrôle : Visite technique périodique\nDate : 12/03/2026\nImmatriculation : GH-482-KT  Kilométrage : 80 480 km\nRésultat A\nProchain contrôle au plus tard le 12/03/2028\n');
-    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Au plus tard le 12 mars 2028', detail: 'Dernier contrôle le 12 mars 2026.' });
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Jusqu’au 12 mars 2028', detail: 'Dernier contrôle le 12 mars 2026.' });
   });
   it('ticket de centre auto : « 60% d’usure » n’est pas un remplacement, « AV 5 MM  AR 3 MM » donne bien la plus faible', async () => {
     const e = await essentielApres("FEU VERT\nTICKET FACTURE N° 004512\nLe 10/09/2026 à 16:42\nGH482KT  PEUGEOT 308  91200 KM\nFORFAIT VIDANGE CONFORT 5W30      79,90\nPLAQUETTES AV : 60% D'USURE\nPNEUS AV 5 MM  AR 3 MM\nTOTAL TTC                         79,90\n");
@@ -152,7 +152,7 @@ describe('du document lu aux rappels de l’essentiel', () => {
       app.cockpit.confirmerVehicule(id);
       return app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'ct')!;
     };
-    expect((await ct('14/03/2027')).quand.replace(/[\u00a0\u202f]/g, ' ')).toBe('Au plus tard le 14 mars 2027');
+    expect((await ct('14/03/2027')).quand.replace(/[\u00a0\u202f]/g, ' ')).toBe('Jusqu’au 14 mars 2027');
     expect((await ct('14/03/2025')).statut).toBe('inconnu');
   });
 
@@ -296,7 +296,7 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(lu('PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate du contrôle: 12/03/2026\nImmatriculation: GH-482-KT\nRésultat: FAV0RABLE\nValidité: 11/03/2028\n')).toEqual(attendu);
     expect(lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026  Résultat : A  Limite de validité : 11/03/2028\nGH-482-KT  91 450 km\n')).toEqual(attendu);
     // Le sens dangereux : « DEFAV0RABLE » ne devient jamais favorable, et « Validité : » ne prend pas la date de contre-visite.
-    const refuse = lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026\nGH-482-KT\nRésultat : S  DEFAV0RABLE\nValidité : limitée\nContre-visite au plus tard le 12/05/2026\n');
+    const refuse = lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026\nGH-482-KT\nRésultat : S  DEFAV0RABLE\nValidité : limitée\nContre-visite jusqu’au 12/05/2026\n');
     expect(refuse['ct.resultat']).toBe('defavorable_majeure');
     expect(refuse['ct.date_validite']).toBeUndefined();
   });

@@ -178,7 +178,7 @@ export function vueEssentiel(
       const statut: StatutEssentiel = e.joursRestants < 0 ? 'depasse' : e.joursRestants <= 60 || contreVisite ? 'bientot' : 'ok';
       lignes.push({
         ...base, statut,
-        quand: e.joursRestants < 0 ? 'À refaire maintenant' : `${contreVisite ? 'Contre-visite au plus tard' : 'Au plus tard'} le ${jourFr(e.date)}`,
+        quand: e.joursRestants < 0 ? 'À refaire maintenant' : `${contreVisite ? 'Contre-visite jusqu’au' : 'Jusqu’au'} ${jourFr(e.date)}`,
         restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : dureeFr(e.joursRestants),
         joursEstimes: e.joursRestants,
         detail: (e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous.' : 'Premier contrôle, calculé depuis la première immatriculation.'),

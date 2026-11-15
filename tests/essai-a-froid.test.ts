@@ -27,7 +27,7 @@ describe('essai à froid : corrections', () => {
     expect(app.tableauDeBord(id).echeances.filter((e) => /contrôle technique/i.test(e.libelle))).toEqual([]);
     // La date donnée ensuite reprend la main.
     app.declarerEntretien(id, { type: 'ct-validite', date: '2027-06-01' });
-    expect(ligne(app, id, 'ct').quand).toMatch(/^Au plus tard le 1er juin 2027|^Au plus tard le 1 juin 2027/);
+    expect(ligne(app, id, 'ct').quand).toMatch(/^Jusqu’au 1er juin 2027|^Jusqu’au 1 juin 2027/);
   });
 
   it('vidange inconnue : une seule consigne, dite pareil partout', () => {

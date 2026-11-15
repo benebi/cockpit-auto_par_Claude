@@ -16,7 +16,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const lignes = page.locator('.essentiel-ligne');
     await expect(lignes).toHaveCount(4);
     await expect(lignes.nth(0)).toContainText(/Vidange.*Vers .* km ou \S+ 20\d\d/s); // la démo suit la date du jour : pas de mois en dur
-    await expect(lignes.nth(1)).toContainText(/Contrôle technique.*Au plus tard le/s);
+    await expect(lignes.nth(1)).toContainText(/Contrôle technique.*Jusqu’au/s);
     await expect(lignes.nth(2)).toContainText(/Plaquettes de frein.*À changer bientôt/s);
     await expect(lignes.nth(3)).toContainText(/Pneus.*À changer bientôt/s);
     // Le début de la carte tient dans le premier écran.
@@ -361,7 +361,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-14`;
     await feuille.getByLabel('Date limite').fill(iso);
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
-    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Au plus tard le 14 \\S+ ${d.getFullYear()}`));
+    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Jusqu’au 14 \\S+ ${d.getFullYear()}`));
     await page.getByRole('button', { name: 'Annuler' }).click();
     await expect(ligne(page, 'Contrôle technique')).toContainText('À renseigner');
   });

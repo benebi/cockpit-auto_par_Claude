@@ -78,7 +78,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
         ))}
       </ul>
       {dansLeCalendrier(echeances).length > 0 && (
-        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Ces dates dans mon calendrier. Rappels prévus 4 semaines puis 2 semaines avant.</span></span></a>
+        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>
       )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} />}
     </section>
@@ -268,7 +268,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
       {dansLeCalendrier(echeances).some((l) => l.cle === ligne.cle) && (
         <a className="bouton feuille-bouton" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={18} /> Me prévenir dans mon calendrier</a>
       )}
-      <p className="petit muet essentiel-source">{ligne.cle === 'ct' ? 'Calculé selon la règle officielle du contrôle technique.' : essentiel.source}</p>
+      {usure && <p className="petit muet essentiel-source">{essentiel.source}</p>}
     </Feuille>
   );
 }
