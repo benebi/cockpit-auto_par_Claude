@@ -13,7 +13,7 @@ const horloge = () => new Date('2026-11-12T10:00:00Z');
 function appMemoire() {
   return new ApplicationCommune({
     journal: new JournalMemoire(horloge), coffre: new DepotMemoire(), donnees: new DepotMemoire(), instantanes: new DepotMemoire(),
-    lecteur: { pdf: async () => ['Facture Garage Exemple'], ocr: async () => { throw new Error("pas d'OCR"); } }, horloge, differer: () => {},
+    lecteur: { pdf: async () => ['Facture Garage Exemple, vidange du moteur et filtre à huile, total 89,90 euros'], ocr: async () => { throw new Error("pas d'OCR"); } }, horloge, differer: () => {},
   });
 }
 const get = (app: ApplicationCommune, chemin: string) => {
@@ -67,7 +67,7 @@ describe('route /api/coffre', () => {
 
   it("un import range l'original sous une extension admise seulement", async () => {
     const a = appMemoire();
-    await a.importer('facture.pdf', new TextEncoder().encode('%PDF-1.4 Facture du garage : vidange du moteur et filtre, total 89,90 euros TTC'));
+    await a.importer('facture.pdf', new TextEncoder().encode('%PDF-1.4 faux'));
     expect(a.coffre.noms().every((n) => /^[a-f0-9]{64}\.pdf$/.test(n))).toBe(true);
   });
 });
