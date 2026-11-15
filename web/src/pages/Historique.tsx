@@ -50,7 +50,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
         <div className="carte" style={{ paddingTop: 6, paddingBottom: 6 }}>
           {visibles.map((e) => {
             const annee = (e.date ?? '').slice(0, 4) || 'Sans date';
-            const entete = annee !== anneeCourante ? <h3 className="titre-mois">{annee}</h3> : null;
+            const entete = annee !== anneeCourante ? <h2 className="titre-mois">{annee}</h2> : null;
             anneeCourante = annee;
             const visiblesFaits = e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
             const resume = e.details.filter(Boolean).slice(0, 2).join(' · ') || (visiblesFaits.length ? `${visiblesFaits.length} information${visiblesFaits.length > 1 ? 's' : ''}` : e.type === 'carte_grise' ? 'Identité du véhicule' : '');
