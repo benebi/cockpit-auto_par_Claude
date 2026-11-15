@@ -286,6 +286,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       c.retablirLot(p[1]);
       return json(200, { ok: true });
     }
+    if (p[0] === 'lots' && p[1] && p[2] === 'autre-voiture') return json(200, c.autreVoiture(p[1]));
     if (p[0] === 'lots' && p[1] && p[2] === 'rattacher') {
       const corps = await corpsJson();
       c.rattacherLot(p[1], String(corps.vehiculeId));

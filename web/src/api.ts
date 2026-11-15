@@ -627,6 +627,7 @@ export const api = {
     return r;
   },
   retablirLot: (id: string) => post(`/lots/${id}/retablir`),
+  autreVoiture: (id: string) => post<ResultatImport & { lotsAnnules: string[] }>(`/lots/${id}/autre-voiture`),
   rattacherLot: (id: string, vehiculeId: string) => post(`/lots/${id}/rattacher`, { vehiculeId }),
   confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
   ignorer: (id: string) => post(`/assertions/${id}/ignorer`),
