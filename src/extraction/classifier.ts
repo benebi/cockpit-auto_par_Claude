@@ -75,8 +75,8 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
   ],
 };
 
-/** Une « facture pro forma » n'est pas une facture : les travaux qu'elle liste ne sont pas faits. */
-const PAS_UNE_FACTURE = /pro[- ]?forma|n.est pas une facture/;
+/** Une « facture pro forma » n'est pas une facture : les travaux qu'elle liste ne sont pas faits. Un avoir les annule. */
+const PAS_UNE_FACTURE = /pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit/;
 
 /** Seuil sous lequel le document reste « à classer » et ne produit aucun fait. */
 export const SEUIL_CLASSEMENT = 0.5;

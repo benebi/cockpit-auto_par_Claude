@@ -110,3 +110,48 @@ describe('prochaine révision mal lue', () => {
     expect(recos(facture('Prochaine révision : 215 500 km ou 02/01/2022'))).toHaveLength(1);
   });
 });
+
+describe('avoir et facture de concession', () => {
+  const avoir = `GARAGE DU CENTRE
+FACTURE D'AVOIR N° AV-2025-014
+Date : 20/03/2025
+Annule et remplace la facture F-2025-0412 du 10/03/2025
+Immatriculation : AB-123-CD
+Remplacement plaquettes de frein avant   -89,00
+Total TTC : -106,80 €
+`;
+  const concession = `RENAULT RETAIL GROUP
+FACTURE ATELIER N° 0458712        Page 1/2
+Date facture : 18/06/2025     Date OR : 16/06/2025     N° OR : 118452
+Client : M. PETIT ALAIN     Compte : 004512
+Véhicule : CLIO V TCE 90    Immat. : GH-482-KT   VIN : VF1RJA00268123457
+Date 1ère MEC : 12/04/2021    Km : 62 418
+Conseiller : D. MARTIN
+Code   Libellé   Tps   Qté   PU HT   Remise   Montant HT
+MO01   REVISION 60000 KM / 4 ANS   1,20   1   95,00      114,00
+7711   HUILE CASTROL 5W30 RN17   4,5   12,80      57,60
+8201   FILTRE A HUILE   1   11,20      11,20
+8660   FILTRE HABITACLE   1   24,50      24,50
+MO02   REMPLACEMENT LIQUIDE DE FREIN   0,60   1   95,00      57,00
+Total HT : 264,30    TVA 20,00 % : 52,86
+NET A PAYER TTC : 317,16 EUR
+Prochain entretien : 80 000 km ou 06/2026
+Prochain contrôle technique avant le 12/04/2027
+`;
+
+  it('une facture d’avoir annule des travaux : elle n’est pas lue comme une facture', () => {
+    expect(classer([avoir]).type).toBe('inconnu');
+  });
+
+  it('concession : codes article retirés des libellés, le conseiller n’est pas un conseil', () => {
+    expect(classer([concession]).type).toBe('facture');
+    const faits = extraire('facture', [concession]);
+    const libelles = (p: string) => faits.filter((f) => f.predicat === p).map((f) => (f.valeur as { libelle: string }).libelle);
+    expect(libelles('operation.realisee')).toEqual(['REVISION 60000 KM / 4 ANS', 'FILTRE A HUILE', 'FILTRE HABITACLE', 'REMPLACEMENT LIQUIDE DE FREIN']);
+    expect(libelles('recommandation.atelier')).toEqual(['Prochain entretien : 80 000 km ou 06/2026', 'Prochain contrôle technique avant le 12/04/2027']);
+    const un = (p: string) => faits.find((f) => f.predicat === p)?.valeur;
+    expect(un('document.date')).toMatchObject({ date: '2025-06-18' });
+    expect(un('odometre.releve')).toMatchObject({ nombre: 62418 });
+    expect(un('cout.facture')).toMatchObject({ centimes: 31716 });
+  });
+});

@@ -19,9 +19,11 @@ def coeffs_perspective(src, dst):
     b = np.array(src, dtype=float).reshape(8)
     return np.linalg.solve(a, b).tolist()
 
-def table(w, h, rng):
-    # Fond de table : bois sombre ou nappe grise, avec texture.
+def table(w, h, rng, claire=False):
+    # Fond de table : bois sombre ou nappe grise, avec texture ; `claire` : bureau blanc, bois clair ou drap.
     base = rng.choice([(92, 64, 44), (70, 70, 74), (150, 130, 110), (40, 44, 52)])
+    if claire:
+        base = rng.choice([(226, 222, 214), (205, 186, 160), (198, 202, 208)])
     y = np.linspace(0, 1, h)[:, None]
     x = np.linspace(0, 1, w)[None, :]
     veines = (np.sin(x * rng.uniform(20, 60) + np.sin(y * 7) * 2) * 10)
@@ -59,7 +61,7 @@ def photographier(propre, rng, scenario):
     dw, dh = doc.size
     marge = scenario.get('marge', (1.25, 1.2))
     W, H = int(dw * marge[0]), int(dh * marge[1])
-    fond = Image.fromarray(table(W, H, rng).astype(np.uint8))
+    fond = Image.fromarray(table(W, H, rng, scenario.get('table_claire', False)).astype(np.uint8))
     # Coins du document dans la photo : perspective plus ou moins forte.
     biais = scenario['biais']
     ox, oy = (W - dw) / 2, (H - dh) / 2
@@ -156,10 +158,12 @@ SCENARIOS.update({
     'ombre-plein-cadre': dict(biais=0.015, rotation=1, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2400, marge=(0.94, 0.95), ombre_nette=0.5),
     'ombre-forte': dict(biais=0.05, rotation=-3, eclairage=0.3, ombre=False, flou=0.8, bruit=6, cote=2200, ombre_nette=0.7),
     'doigt-pli-biais': dict(biais=0.08, rotation=5, eclairage=0.35, ombre=True, flou=0.9, bruit=6, cote=2000, doigt=True, pli=True, marge=(1.15, 1.12), qualite=45),
+    'table-claire': dict(biais=0.04, rotation=3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, table_claire=True),
+    'coupe': dict(biais=0.03, rotation=4, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, marge=(1.02, 1.0)),
     'tres-flou': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=2.6, bouge=5, bruit=6, cote=1800),
 })
 
-REELS = {'doigt', 'pli', 'ombre-nette', 'perspective', 'compresse', 'ombre-plein-cadre', 'ombre-forte', 'doigt-pli-biais'}
+REELS = {'doigt', 'pli', 'ombre-nette', 'perspective', 'compresse', 'ombre-plein-cadre', 'ombre-forte', 'doigt-pli-biais', 'table-claire', 'coupe'}
 
 if __name__ == '__main__':
     entree, sortie = sys.argv[1], sys.argv[2]

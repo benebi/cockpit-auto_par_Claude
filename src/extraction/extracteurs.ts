@@ -190,7 +190,7 @@ const A_VENIR = /^\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr
 function libelleOperation(ligne: string): string {
   let libelle = ligne
     .replace(/[|_—]+/g, ' ')
-    .replace(/^\W*(?:\d{5,}\s+)?/, '')
+    .replace(/^\W*(?:(?:\d{5,}|\d{4}(?=\s+\p{Lu}{3})|[A-Z]{1,3}\d{2,4})\s+)?/u, '')
     .replace(/(?:\s+\d{1,4}(?:[.,]\d{1,2})?\s*(?:€|eur|h)?)+\s*$/i, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -301,7 +301,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
     if (acq) faits.push(fait('facture.mention_acquittee', { type: 'texte', texte: acq.extrait }, acq, 0.9, dateDoc, 'declaration_tiers'));
     faits.push(...lignesOperations(pages, 'operation.realisee', dateDoc));
-    for (const t of chercherTout(pages, /(?:^|\n)[ \t|]*((?:prochaine?s?\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|contr[ôo]le\s+technique\s+[àa]\s+(?:pr[ée]voir|effectuer|passer))\s*[:.-]?\s*[^\n]+)/i)) {
+    for (const t of chercherTout(pages, /(?:^|\n)[ \t|]*((?:prochaine?s?\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseils?\b(?!\s+client)|pr[ée]conisation|contr[ôo]le\s+technique\s+[àa]\s+(?:pr[ée]voir|effectuer|passer))\s*[:.-]?\s*[^\n]+)/i)) {
       const libelle = (t.groupes[0] ?? '').trim();
       // « Prochaine révision à 2 150 km » sur une voiture qui en a 185 000 : chiffres perdus à la lecture, mieux vaut ne rien dire.
       const compteur = faits.find((f) => f.predicat === 'odometre.releve')?.valeur;
