@@ -188,7 +188,7 @@ const DIMENSION_PNEU = /\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b/i;
 const ABREVIATIONS: [RegExp, string][] = [[/\bplaq\b\.?/i, 'Plaquettes'], [/\bdisq\b\.?/i, 'Disques'], [/\bvid\b\.?/i, 'Vidange'], [/\bfilt\b\.?/i, 'Filtre']];
 
 const MOTS_OPERATIONS =
-  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|\bvid\.\s|huile\s+\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
+  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|\bvid\.\s|huile\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|entretien\s+p[ée]riodique|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
 
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
 const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|(?<!\b(?:sous|en) )garantie|r[èe]glement/i;
@@ -200,9 +200,9 @@ const USURE_RELEVEE = /\b(?:pneus?|plaquettes?)\b[^\n]*\d\s*mm\b/i;
 /** « Remplacement plaquettes AV refusé par le client », « Vidange non effectuée », « Montage pneus : reporté » : écrit sur la facture, mais pas fait. */
 const NON_FAIT = /refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
 /** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
-const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\bdevis\b/i;
+const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|\bdevis\b/i;
 /** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */
-const CONSEILLE = '(?:n[ée]cessaires?|conseill[ée]e?s?|recommand[ée]e?s?|pr[ée]conis[ée]e?s?)(?![a-zà-ÿ])';
+const CONSEILLE = '(?:conseillons|recommandons|pr[ée]conisons|n[ée]cessaires?|conseill[ée]e?s?|recommand[ée]e?s?|pr[ée]conis[ée]e?s?)(?![a-zà-ÿ])';
 const CONSEIL = new RegExp(`^\\W*(?:pr[ée]voir|penser\\s+[àa]|pensez\\s+[àa])(?![a-zà-ÿ])|${CONSEILLE}`, 'i');
 const PRIX_EN_FIN = /\d[.,]\d{2}\s*(?:€|eur)?\s*$/i;
 
@@ -342,7 +342,9 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     // Usure relevée par le garage : « pneus arrière à 3 mm », « plaquettes AV : 4 mm restants ». Une ligne facturée
     // (elle finit par un prix) décrit une pièce vendue, pas une mesure ; une dimension de pneu n'en est pas une non plus.
     for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
-      const ligne = avantColonne(t.groupes[0] ?? '');
+      // « PNEUS AV 5 MM  AR 3 MM » : le grand blanc sépare ici deux mesures, pas deux colonnes.
+      const entiere = (t.groupes[0] ?? '').trim();
+      const ligne = /\s{2,}[^\n]*\d\s*mm\b/i.test(entiere) ? entiere.replace(/\s{2,}/g, ' ') : avantColonne(entiere);
       if (!USURE_RELEVEE.test(ligne) || PRIX_EN_FIN.test(ligne) || /\d{3}\/\d{2}/.test(ligne)) continue;
       // Mesurés puis remplacés sur la même facture : l'usure relevée est celle des pièces déposées, plus celle de la voiture.
       const remplace = (mot: RegExp) => faits.some((f) => f.predicat === 'operation.realisee' && f.valeur.type === 'operation' && mot.test(f.valeur.libelle));
@@ -418,6 +420,11 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     const dates = datesSousEnTete(pages, /date\s+du\s*\|?\s*(?:contr[ôo]le|visite)|\bcontr[ôo]le\b[^\n]*\bcompteur\b/i);
     d = dates.sort((a, b) => (lireDate(b.groupes[0]) ?? '').localeCompare(lireDate(a.groupes[0]) ?? ''))[0] ?? null;
     confianceDate = 0.88;
+  }
+  if (!d) {
+    // « Contrôle effectué le 12/03/2026 », ou une ligne « Date : 12/03/2026 » seule : sur un procès-verbal, c'est le jour du contrôle.
+    d = chercher(pages, /contr[ôo]le\s+(?:effectu[ée]|r[ée]alis[ée])\s+le\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i) ?? chercher(pages, /(?:^|\n)[ \t]*date\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+    confianceDate = 0.85;
   }
   const dateCt = lireDate(d?.groupes[0]) ?? lireDate(chercher(pages, /\bdate\b[^\n\d]{0,24}?(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i)?.groupes[0]);
   if (d && dateCt) faits.push(fait('ct.date', { type: 'date', date: dateCt }, d, confianceDate, dateCt));

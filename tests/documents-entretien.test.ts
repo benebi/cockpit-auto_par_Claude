@@ -75,7 +75,7 @@ describe("facture d'entretien", () => {
 
   it("ne prend pas la raison sociale ni le prochain entretien pour une opération faite", () => {
     const colonnes = extraire('facture', [FACTURE_EN_COLONNES]);
-    expect(libelles(colonnes, 'operation.realisee')).toEqual(['Vidange moteur + remplacement filtre', 'CARTOUCHE FILTRE HUILE']);
+    expect(libelles(colonnes, 'operation.realisee')).toEqual(['Vidange moteur + remplacement filtre', 'Huile moteur 0W20 (litre)', 'CARTOUCHE FILTRE HUILE']);
     const cases = extraire('facture', [FACTURE_EN_CASES]);
     expect(libelles(cases, 'operation.realisee')).toEqual(['VIDANGE MOTEUR', 'Filtre à huile']);
   });

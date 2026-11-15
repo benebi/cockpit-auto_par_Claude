@@ -115,4 +115,30 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Travaux effectués :\n- vidange moteur et remplacement filtre à huile\n- montage de 2 pneus neufs à l'avant\nRemplacement plaquettes AV sous garantie 0,00\nForfait 420,00\nTotal TTC : 420,00 €\n`);
     for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut).toBe('ok');
   });
+  it('procès-verbal où le jour du contrôle est écrit « Date : … » : le dernier contrôle est bien celui du document', async () => {
+    const e = await essentielApres('AUTOSUR\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nNature du contrôle : Visite technique périodique\nDate : 12/03/2026\nImmatriculation : GH-482-KT  Kilométrage : 80 480 km\nRésultat A\nProchain contrôle au plus tard le 12/03/2028\n');
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 12 mars 2028', detail: 'Dernier contrôle le 12 mars 2026.' });
+  });
+  it('ticket de centre auto : « 60% d’usure » n’est pas un remplacement, « AV 5 MM  AR 3 MM » donne bien la plus faible', async () => {
+    const e = await essentielApres("FEU VERT\nTICKET FACTURE N° 004512\nLe 10/09/2026 à 16:42\nGH482KT  PEUGEOT 308  91200 KM\nFORFAIT VIDANGE CONFORT 5W30      79,90\nPLAQUETTES AV : 60% D'USURE\nPNEUS AV 5 MM  AR 3 MM\nTOTAL TTC                         79,90\n");
+    expect(e('vidange').statut).toBe('ok');
+    expect(e('plaquettes').statut).toBe('inconnu');
+    expect(e('pneus').detail).toMatch(/^3 mm au plus bas/);
+  });
+
+  it('« Nous vous conseillons : remplacement des 2 pneus arrière sous 3 mois » : un conseil, pas un changement', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Révision avec vidange 139,00\nNous vous conseillons : remplacement des 2 pneus arrière sous 3 mois\nTotal TTC : 139,00 €\n`);
+    expect(e('vidange').statut).toBe('ok');
+    expect(e('pneus').statut).toBe('inconnu');
+  });
+  it('facture de concession en codes : « CARTOUCHE FILTRE HUILE », « HUILE TOTAL QUARTZ INEO FIRST 0W30 » valent une vidange', async () => {
+    const e = await essentielApres('PEUGEOT - SOCIETE AUTOMOBILE DU RHONE\nFACTURE ATELIER N° 104512\nDate : 10/09/2026   OR n° 55120\nImmatriculation : GH-482-KT   Km : 91200\n1109CK   CARTOUCHE FILTRE HUILE              1    12,40\n9735K0   HUILE TOTAL QUARTZ INEO FIRST 0W30  4,25 76,50\nOP 4520  PLAQUETTES FREIN AV - REMPLACEMENT  T 0,80   68,00\nTOTAL TTC 388,56 EUR\n');
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+    expect(e('plaquettes').statut).toBe('ok');
+  });
+
+  it('huile de boîte ou de pont, même avec sa viscosité : pas une vidange moteur', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Huile de boîte TOTAL 75W80 2 L 38,00\nHuile pont arrière 80W90 24,00\nTotal TTC : 62,00 €\n`);
+    expect(e('vidange').statut).toBe('inconnu');
+  });
 });
