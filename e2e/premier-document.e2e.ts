@@ -360,12 +360,16 @@ test.describe('Sans aucun document', () => {
     const electrique = feuille.getByRole('group', { name: 'Énergie' }).getByRole('button', { name: 'Électrique' });
     await expect(electrique).toHaveAttribute('aria-pressed', 'true');
     await expect(feuille.getByText('Électrique : pas de vidange à suivre.')).toBeVisible();
-    // Le choix reste à la main de l'utilisateur, et un modèle qui existe aussi en thermique ne suppose rien.
+    // Zoe devenue Clio sans avoir touché l'énergie : plus rien n'est supposé.
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Clio');
+    await expect(electrique).toHaveAttribute('aria-pressed', 'false');
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Zoe');
+    await expect(electrique).toHaveAttribute('aria-pressed', 'true');
+    // Le choix reste à la main de l'utilisateur : retiré d'un toucher, il ne revient pas tout seul.
     await electrique.click();
     await expect(electrique).toHaveAttribute('aria-pressed', 'false');
-    await electrique.click();
-    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Clio');
-    await expect(electrique).toHaveAttribute('aria-pressed', 'true');
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Zoe ');
+    await expect(electrique).toHaveAttribute('aria-pressed', 'false');
     await feuille.getByRole('textbox', { name: 'Marque' }).fill('Tesla');
     await feuille.getByRole('button', { name: 'Model Y' }).click();
     await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();

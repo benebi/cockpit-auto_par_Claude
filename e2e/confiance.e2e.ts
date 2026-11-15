@@ -237,7 +237,7 @@ async function sauvegardeClio(page: Page, chemin: string) {
 test.describe('restaurer sur un téléphone qui n’est plus tout à fait neuf', () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name === 'iphone', 'La sauvegarde se télécharge sur Android seulement.'); });
 
-  test('démo essayée, ou voiture créée puis annulée : la sauvegarde s’installe sans question', async ({ page, browser }, info) => {
+  test('démo essayée : la sauvegarde s’installe sans question ; voiture créée puis annulée : un accord suffit', async ({ page, browser }, info) => {
     const chemin = cheminSimple(info, 'sauvegarde.zip');
     await sauvegardeClio(page, chemin);
     // Nouveau téléphone, où l'on a d'abord essayé la démo.
@@ -267,6 +267,8 @@ test.describe('restaurer sur un téléphone qui n’est plus tout à fait neuf',
     const restaurer = p3.getByRole('button', { name: /Restaurer ma sauvegarde/ });
     await expect(restaurer).toBeVisible();
     await choisirFichier(p3, restaurer, chemin);
+    // La voiture annulée a laissé une trace dans les documents : par prudence, la question est posée.
+    await p3.getByRole('dialog', { name: 'Remplacer ce qui est sur ce téléphone ?' }).getByRole('button', { name: 'Remplacer par la sauvegarde' }).click();
     await expect(p3.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
     await expect(p3.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
     // La page Sauvegarde ne prétend pas qu'aucune sauvegarde n'existe : celle qui vient de servir compte.
@@ -313,5 +315,50 @@ test.describe('restaurer sur un téléphone qui n’est plus tout à fait neuf',
     await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
     await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
     await neuf.close();
+  });
+
+  test('un document gardé sans véhicule n’est jamais effacé sans accord', async ({ page, browser }, info) => {
+    const chemin = cheminSimple(info, 'sauvegarde.zip');
+    await sauvegardeClio(page, chemin);
+    const autre = await browser.newContext({ ...info.project.use });
+    const p2 = await autre.newPage();
+    await ouvrir(p2);
+    await p2.getByRole('button', { name: /Charger un document/ }).click();
+    await choisirFichier(p2, p2.getByRole('dialog').getByRole('button', { name: /Choisir/ }).first(), texte('carte-grise.txt'));
+    await p2.getByRole('dialog').getByRole('button', { name: /Garder le document sans véhicule/ }).click({ timeout: 60_000 });
+    await expect(p2.getByRole('dialog')).toHaveCount(0);
+    await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer ma sauvegarde/ }), chemin);
+    const question = p2.getByRole('dialog', { name: 'Remplacer ce qui est sur ce téléphone ?' });
+    await expect(question).toContainText('un document ou une note');
+    await question.getByRole('button', { name: 'Garder ce qui est là' }).click();
+    await expect(p2.getByText('Tout est revenu')).toHaveCount(0);
+    await autre.close();
+  });
+
+  test('un fichier qui n’est pas une sauvegarde est refusé sans jamais proposer d’effacer', async ({ page }) => {
+    await creerMaVoiture(page);
+    await page.goto('/#/journal');
+    await choisirFichier(page, page.getByRole('button', { name: /Restaurer une sauvegarde/ }), texte('securite/xss.zip'));
+    await expect(page.getByText('Restauration refusée')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
+    // Sauvegarde protégée par mot de passe sur un téléphone qui a déjà une voiture : le mot de passe, puis la question.
+    await page.getByRole('button', { name: 'Avec un mot de passe' }).click();
+    const proteger = page.getByRole('dialog', { name: 'Protéger par un mot de passe' });
+    await proteger.locator('#mdp-nouveau').fill('garage-clio-2026');
+    await proteger.locator('#mdp-confirmation').fill('garage-clio-2026');
+    await proteger.getByRole('checkbox').check();
+    const [fichier] = await Promise.all([page.waitForEvent('download'), proteger.getByRole('button', { name: /Enregistrer la sauvegarde protégée/ }).click()]);
+    const chemin = path.join(tmpdir(), `cockpit-protegee-${Date.now()}.cockpit`);
+    await fichier.saveAs(chemin);
+    await expect(proteger).toHaveCount(0);
+    await choisirFichier(page, page.getByRole('button', { name: /Restaurer une sauvegarde/ }), chemin);
+    await page.getByRole('dialog', { name: 'Sauvegarde protégée' }).locator('#mdp-ouvrir').fill('garage-clio-2026');
+    await page.getByRole('dialog', { name: 'Sauvegarde protégée' }).getByRole('button', { name: 'Ouvrir et restaurer' }).click();
+    const question = page.getByRole('dialog', { name: 'Remplacer ce qui est sur ce téléphone ?' });
+    await expect(question).toContainText('RENAULT CLIO');
+    await question.getByRole('button', { name: 'Remplacer par la sauvegarde' }).click();
+    await expect(page.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
   });
 });

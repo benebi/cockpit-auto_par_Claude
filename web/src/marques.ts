@@ -87,7 +87,7 @@ function fautes(a: string, b: string, max: number): number {
 /**
  * Propositions pour ce qui est tapé : d'abord ce qui commence pareil, puis ce qui le contient ; rien de tapé = les plus courantes.
  * Si rien ne correspond, ce qui y ressemble à une faute de frappe près (« peugot », « renualt », « megan ») : une faute
- * à partir de quatre lettres, deux à partir de six, comparée au nom entier ou à son début.
+ * à partir de quatre lettres, deux à partir de six, comparée au nom entier.
  */
 export function proposer(liste: string[], saisie: string, max: number): string[] {
   const s = cle(saisie);
@@ -95,13 +95,13 @@ export function proposer(liste: string[], saisie: string, max: number): string[]
   const debut = liste.filter((x) => cle(x).startsWith(s));
   const dedans = liste.filter((x) => !cle(x).startsWith(s) && cle(x).includes(s));
   const exacts = [...debut, ...dedans];
-  if (exacts.length || s.length < 4) return exacts.slice(0, max);
+  // Une saisie avec des chiffres (« 1008 », « xc70 ») désigne un modèle précis : on ne propose pas ses voisins.
+  if (exacts.length || s.length < 4 || /\d/.test(s)) return exacts.slice(0, max);
   const tolere = s.length >= 6 ? 2 : 1;
-  const proches = liste
-    .map((x) => { const c = cle(x); return { x, d: Math.min(fautes(s, c, tolere), c.length > s.length ? fautes(s, c.slice(0, s.length), tolere) : tolere + 1) }; })
-    .filter((p) => p.d <= tolere);
+  const proches = liste.map((x) => ({ x, d: fautes(s, cle(x), tolere) })).filter((p) => p.d <= tolere);
   return proches.sort((a, b) => a.d - b.d).map((p) => p.x).slice(0, max);
 }
+
 export const NOMS_MARQUES = Object.keys(MARQUES);
 
 /** La marque connue qui correspond à ce qui est tapé (« renault », « RENAULT »), ou null. */
@@ -134,8 +134,6 @@ export function proposerVoitures(saisie: string, max: number): VoitureProposee[]
     const modeles = MARQUES[marque]!.filter((x) => cle(x).startsWith(reste));
     if (modeles.length) return modeles.slice(0, max).map((modele) => ({ marque, modele }));
   }
-  // Un nom de marque en cours de frappe (« re », « peu ») n'est pas un modèle : les marques proposées suffisent.
-  if (NOMS_MARQUES.some((m) => cle(m).startsWith(s))) return [];
   const exacts: VoitureProposee[] = [];
   const debuts: VoitureProposee[] = [];
   for (const marque of NOMS_MARQUES) for (const modele of MARQUES[marque]!) {
@@ -143,8 +141,11 @@ export function proposerVoitures(saisie: string, max: number): VoitureProposee[]
     if (c === s) exacts.push({ marque, modele });
     else if (c.startsWith(s)) debuts.push({ marque, modele });
   }
+  // Un nom de marque en cours de frappe (« re », « peu ») n'est pas un modèle : les marques proposées suffisent,
+  // sauf si c'est exactement un modèle (« c-hr » commence comme Chrysler, mais c'est une Toyota).
+  if (NOMS_MARQUES.some((m) => cle(m).startsWith(s))) return exacts.filter((v) => cle(v.marque) !== s).slice(0, max);
   const trouves = [...exacts, ...debuts];
-  if (trouves.length || s.length < 4) return trouves.slice(0, max);
+  if (trouves.length || s.length < 4 || /\d/.test(s)) return trouves.slice(0, max);
   // À une faute de frappe près (« megan », « sendero », « twigo »).
   const proches: (VoitureProposee & { d: number })[] = [];
   for (const marque of NOMS_MARQUES) for (const modele of MARQUES[marque]!) {
@@ -156,18 +157,20 @@ export function proposerVoitures(saisie: string, max: number): VoitureProposee[]
 
 /** Modèles qui n'existent qu'en électrique : l'énergie est alors connue sans la demander (pas de vidange à rappeler). */
 const TOUT_ELECTRIQUE: Record<string, string[] | true> = {
-  // Ni la R5 ni la R4 (les anciennes roulent à l'essence), ni les modèles à prolongateur d'autonomie.
-  Tesla: true, Polestar: true, Xpeng: true,
+  // Ni la R5, la R4, l'Ami ou la Topolino (les anciennes roulent à l'essence), ni les modèles qui existent aussi
+  // en hybride ou avec un prolongateur d'autonomie (i3, Mégane E-Tech, Atto 2, Polestar 1).
+  Tesla: true, Xpeng: true,
+  Polestar: ['Polestar 2', 'Polestar 3', 'Polestar 4'],
   Leapmotor: ['T03'],
-  Renault: ['Zoe', 'Mégane E-Tech', 'Scénic E-Tech', 'Twizy'],
+  Renault: ['Zoe', 'Scénic E-Tech', 'Twizy'],
   Peugeot: ['iOn'],
-  Citroën: ['Ami', 'C-Zero'],
+  Citroën: ['C-Zero'],
   Dacia: ['Spring'],
   Volkswagen: ['ID.3', 'ID.4', 'ID.5', 'ID.7', 'ID. Buzz', 'e-Up!'],
   Toyota: ['bZ4X'],
   Ford: ['Mustang Mach-E'],
-  Fiat: ['500e', 'Topolino'],
-  BMW: ['i3', 'iX1', 'i4', 'iX3', 'iX', 'i5'],
+  Fiat: ['500e'],
+  BMW: ['iX1', 'i4', 'iX3', 'iX', 'i5'],
   Mercedes: ['EQA', 'EQB', 'EQC', 'EQE'],
   Audi: ['Q4 e-tron', 'e-tron', 'Q6 e-tron'],
   Nissan: ['Leaf', 'Ariya'],
@@ -182,7 +185,7 @@ const TOUT_ELECTRIQUE: Record<string, string[] | true> = {
   Smart: ['#1', '#3'],
   Porsche: ['Taycan'],
   Jaguar: ['I-Pace'],
-  BYD: ['Dolphin', 'Atto 3', 'Seal', 'Atto 2'],
+  BYD: ['Dolphin', 'Atto 3', 'Seal'],
   Alpine: ['A290'],
   Abarth: ['600e'],
 };

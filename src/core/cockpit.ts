@@ -45,6 +45,10 @@ export interface ResultatImport {
   contradictions: string[];
   nbAppliques: number;
   nbProposes: number;
+  /** Note qui met plusieurs rappels à jour d'un coup : tous les lots créés, pour tout annuler d'un geste. */
+  lots?: string[];
+  /** Note comprise à un doute près : rien n'est appliqué, la question se pose en un geste. */
+  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string }[] };
   /** Vrai si la photo était trop floue pour être lue : l'interface peut proposer de la reprendre plutôt que de montrer une lecture pauvre. */
   photoIllisible?: boolean;
   /** Véhicule auquel le document est rattaché, tel qu'il est connu après l'import (pour le parcours du premier document). */
