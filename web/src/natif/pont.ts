@@ -46,6 +46,19 @@ export async function synchroniserNotifications(alertes: AlerteAPlanifier[], mai
   return plan.aProgrammer.length;
 }
 
+/** Numéro réservé à la notification d'essai : hors de la plage des alertes (plan.ts), donc jamais confondu avec une vraie. */
+const NUMERO_ESSAI = 0x7fffffff;
+/**
+ * Diagnostic : programme une notification d'essai dans quelques secondes, pour vérifier que ce téléphone les affiche
+ * (autorisation, mode « ne pas déranger », économie de batterie). Elle n'annonce aucune échéance.
+ */
+export async function essayerNotification(dansSecondes = 10): Promise<boolean> {
+  if (!(await demanderPermissionNative())) return false;
+  const n = (await module()).LocalNotifications;
+  await n.schedule({ notifications: [{ id: NUMERO_ESSAI, title: 'Essai de notification', body: 'Tout va bien : ce téléphone vous préviendra avant vos échéances.', schedule: { at: new Date(Date.now() + dansSecondes * 1000), allowWhileIdle: true } }] });
+  return true;
+}
+
 export async function annulerNotifications(): Promise<void> {
   const n = (await module()).LocalNotifications;
   const enAttente = (await n.getPending()).notifications;

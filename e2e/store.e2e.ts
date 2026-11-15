@@ -100,4 +100,19 @@ test.describe('application installée : notifications du téléphone', () => {
     await expect(page.locator('.toast', { hasText: 'Notifications non autorisées' })).toBeVisible();
     expect((await telephone(page)).enAttente).toHaveLength(0);
   });
+
+  test('diagnostic : « Essayer » programme une notification d’essai, que la reprogrammation des alertes n’annule pas', async ({ page }) => {
+    await installerTelephone(page, 'granted');
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    await page.evaluate(() => { location.hash = '#/agenda'; });
+    await page.getByRole('button', { name: 'Essayer' }).click();
+    await expect(page.locator('.toast', { hasText: 'Notification d’essai dans 10 secondes' })).toBeVisible();
+    const essai = (await telephone(page)).enAttente.find((n) => n.id === 0x7fffffff);
+    expect(essai?.title).toBe('Essai de notification');
+    const dans = new Date(essai!.schedule.at).getTime() - Date.now();
+    expect(dans).toBeGreaterThan(0);
+    expect(dans).toBeLessThan(11_000);
+  });
 });

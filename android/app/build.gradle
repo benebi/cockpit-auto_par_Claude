@@ -16,8 +16,26 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Signature de la version destinée à Google Play. La clé d'envoi appartient au propriétaire du projet : elle n'est
+    // jamais dans le dépôt. Ses coordonnées sont lues dans android/keystore.properties (ignoré par git) :
+    //   storeFile=/chemin/vers/cle-envoi.jks  storePassword=…  keyAlias=…  keyPassword=…
+    // Sans ce fichier, « bundleRelease » produit un paquet non signé.
+    def signatureProps = new Properties()
+    def signatureFichier = rootProject.file('keystore.properties')
+    if (signatureFichier.exists()) { signatureFichier.withInputStream { signatureProps.load(it) } }
+    signingConfigs {
+        if (signatureFichier.exists()) {
+            release {
+                storeFile file(signatureProps['storeFile'])
+                storePassword signatureProps['storePassword']
+                keyAlias signatureProps['keyAlias']
+                keyPassword signatureProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (signatureFichier.exists()) { signingConfig signingConfigs.release }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -39,5 +39,6 @@ export function planifier(alertes: AlerteAPlanifier[], enAttente: number[], main
     .filter((n, i, t) => i === 0 || t[i - 1]!.id !== n.id)
     .slice(0, PLAFOND);
   const voulues = new Set(aProgrammer.map((n) => n.id));
-  return { aAnnuler: enAttente.filter((id) => !voulues.has(id)), aProgrammer };
+  // Le numéro 0x7fffffff est celui de la notification d'essai (pont.ts) : jamais attribué, jamais annulé ici.
+  return { aAnnuler: enAttente.filter((id) => !voulues.has(id) && id !== 0x7fffffff), aProgrammer };
 }

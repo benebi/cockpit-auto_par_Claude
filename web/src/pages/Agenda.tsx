@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, BellOff, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
-import { estNatif } from '../natif/pont';
+import { essayerNotification, estNatif } from '../natif/pont';
 import { activerNotifications, desactiverNotifications, notificationsActives, permission } from '../notifications';
 import { api, APPAREIL, dateFr, type Rappel, type Vehicule } from '../api';
 import { useApp } from '../contexte';
@@ -136,7 +136,15 @@ function CarteNotifications() {
         </p>
       </div>
       {actives ? (
-        <button className="bouton" onClick={() => { desactiverNotifications(); setActives(false); }}><BellOff size={14} /> Désactiver</button>
+        <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {estNatif() && (
+            <button className="bouton discret" onClick={async () => {
+              const ok = await essayerNotification().catch(() => false);
+              notifier(ok ? { type: 'ok', titre: 'Notification d’essai dans 10 secondes', texte: 'Vous pouvez quitter l’application : elle arrivera quand même.' } : { type: 'attention', titre: 'Notification d’essai impossible', texte: 'Le téléphone a refusé ; vérifiez les réglages de notification.' });
+            }}><Bell size={14} /> Essayer</button>
+          )}
+          <button className="bouton" onClick={() => { desactiverNotifications(); setActives(false); }}><BellOff size={14} /> Désactiver</button>
+        </div>
       ) : (
         <button className="bouton primaire" disabled={p === 'denied'} onClick={async () => {
           const ok = await activerNotifications();
