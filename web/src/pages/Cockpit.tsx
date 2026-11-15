@@ -35,7 +35,10 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const essentielAffiche = d.confirme && !!d.essentiel && d.usage !== 'etude';
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a);
-  const echeances = essentielAffiche ? d.echeances.filter((e) => !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange)/.test(e.libelle)) : d.echeances;
+  // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
+  const echeances = d.echeances
+    .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange)/.test(e.libelle))
+    .filter((e) => !actif('contraventions') || !/^Amende /.test(e.libelle));
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
   const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a));
   const autres = d.autres.filter(utile);
