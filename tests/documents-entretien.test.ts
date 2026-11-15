@@ -115,7 +115,7 @@ const PV_DEFAVORABLE = `PROCES-VERBAL DE CONTROLE TECHNIQUE
 Date du contrôle : 26/09/2022 Nature du contrôle : visite technique périodique
 Immatriculation : TW-585-SB Kilométrage relevé : 140100
 Date de 1re mise en circulation : 14/09/2007 Marque : VOLKSWAGEN
-Résultat du contrôle : DÉFAVORABLE POUR Contre-visite au plus tard le :
+Résultat du contrôle : DÉFAVORABLE POUR Contre-visite jusqu’au :
 DÉFAILLANCES MAJEURES 26/11/2022
 Défaillances majeures
 1.1.13.a.2 Disque de frein avant gauche usé AV`;

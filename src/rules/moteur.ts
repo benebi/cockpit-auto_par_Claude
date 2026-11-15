@@ -537,7 +537,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     freins: R.freins ? vueFreins(etat, vehiculeId, R.freins) : null,
     ct: { echeance: echeanceCt, dispense: !!regime.dispense, manquant: manques.includes('Dernier procès-verbal de contrôle technique'), dernier: ct?.dateControlePeriodique ?? null, declare: !!validiteDeclaree, lu: !!validiteDeclaree && validiteLue, premierDu: premierCtDu },
     deuxRoues: profil.famille === 'deux_roues',
+    premiereImmatriculation: datePremiere,
   }) : null;
+
+  // Ce que « L'essentiel » affiche avec une date part aussi dans le calendrier : le contrôle conseillé des plaquettes et des pneus.
+  for (const l of essentiel?.lignes ?? []) {
+    if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: l.dateControle, joursRestants: jours(aujourdhui, l.dateControle) });
+  }
 
   // Le kilométrage n'est redemandé que s'il change une réponse : une échéance en kilomètres approche, ou le relevé est vraiment ancien.
   if (essentiel && km.dernier) {

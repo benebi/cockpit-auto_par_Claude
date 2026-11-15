@@ -80,3 +80,56 @@ describe('parcours d’entretien : profils types', () => {
     for (const p of profils) for (const l of p.t().essentiel!.lignes) expect(l.detail.length, `${l.cle} : ${l.detail}`).toBeLessThanOrEqual(120);
   });
 });
+
+/** Troisième essai à froid (15/11/2026) : ce que cinq nouveaux profils ont trouvé et qui ne doit pas revenir. */
+describe('troisième essai à froid : corrections', () => {
+  const dossiers: string[] = [];
+  afterAll(() => dossiers.forEach((d) => rmSync(d, { recursive: true, force: true })));
+  function voiture(creer: Record<string, unknown> = {}) {
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-froid3-'));
+    dossiers.push(dossier);
+    const app = new Application(dossier, () => new Date('2026-11-15T10:00:00Z'));
+    const id = (app.creerVehicule({ marque: 'Renault', modele: 'Kangoo', ...creer }) as { vehiculeId: string }).vehiculeId;
+    const ligne = (cle: string) => app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === cle)!;
+    return { app, id, ligne };
+  }
+
+  it('gros rouleur avec un seul relevé : le rythme moyen depuis la mise en circulation fait passer les kilomètres avant la date', () => {
+    const v = voiture({ km: '160 000', miseEnCirculation: '01/03/2019' });
+    v.app.declarerEntretien(v.id, { type: 'vidange', date: '2026-11-14', km: '160 000' });
+    expect(v.ligne('vidange').restant!.replace(/\s/g, ' ')).toBe('dans 15 000 km');
+    // Petit rouleur, même saisie : la date arrive d’abord.
+    const p = voiture({ km: '38 000', miseEnCirculation: '01/03/2019' });
+    p.app.declarerEntretien(p.id, { type: 'vidange', date: '2026-11-14', km: '38 000' });
+    expect(p.ligne('vidange').restant).toBe('dans 12 mois');
+  });
+
+  it('pneus mesurés à 3 mm : « à changer bientôt », avec l’endroit, jamais un contrôle « dans 12 mois »', () => {
+    const v = voiture();
+    v.app.declarerEntretien(v.id, { type: 'pneus-mesure', date: '2026-11-15', mm: '3', ou: 'avant' });
+    expect(v.ligne('pneus')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    expect(v.ligne('pneus').detail).toMatch(/^3 mm à l’avant/);
+  });
+
+  it('contrôle technique lu au mois sur la vignette : « Jusqu’à début mars 2027 », pas un jour que personne n’a lu', () => {
+    const v = voiture();
+    v.app.declarerEntretien(v.id, { type: 'ct-validite', date: '2027-03-01' });
+    expect(v.ligne('ct').quand).toBe('Jusqu’à début mars 2027');
+    v.app.declarerEntretien(v.id, { type: 'ct-validite', date: '2027-03-14' });
+    expect(v.ligne('ct').quand.replace(/\s/g, ' ')).toBe('Jusqu’au 14 mars 2027');
+  });
+
+  it('le calendrier contient ce que l’essentiel affiche avec une date, contrôles d’usure compris, et rien de passé', () => {
+    const v = voiture({ km: '60 000' });
+    v.app.declarerEntretien(v.id, { type: 'plaquettes', date: '2026-10-12', km: '59 000', ou: 'avant' });
+    v.app.declarerEntretien(v.id, { type: 'pneus-mesure', date: '2026-11-15', mm: '6', ou: 'tous' });
+    v.app.declarerEntretien(v.id, { type: 'ct-validite', date: '2026-06-19' });
+    const libelles = v.app.tableauDeBord(v.id).echeances.map((e) => e.libelle);
+    expect(libelles).toEqual(expect.arrayContaining(['Faire contrôler les plaquettes de frein', 'Faire contrôler les pneus']));
+    const ics = v.app.agenda(v.id).replace(/\r\n /g, '');
+    expect(ics).toMatch(/SUMMARY:Faire contrôler les pneus · [^\r\n]+ · vers le 15 novembre 2027/);
+    expect(ics).toMatch(/SUMMARY:Faire contrôler les plaquettes de frein/);
+    // Le contrôle technique, déjà dépassé, se lit dans l’appli : pas d’événement au passé dans le calendrier.
+    expect(ics).not.toMatch(/contrôle technique/i);
+  });
+});

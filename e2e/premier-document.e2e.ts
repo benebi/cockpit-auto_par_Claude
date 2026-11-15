@@ -64,7 +64,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('contrôle technique dépassé : la tuile du haut le dit, la ligne tient en peu de mots, le calendrier est proposé', async ({ page }) => {
+  test('contrôle technique dépassé : la tuile du haut le dit, la ligne tient en peu de mots, pas de rappel au passé', async ({ page }) => {
     await ouvrir(page);
     await chargerDepuisAccueil(page, [texte('carte-grise.txt'), texte('pv-ct-2025.txt')]);
     await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
@@ -75,9 +75,8 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(ct).toContainText(/en retard de/);
     // La tuile ne rassure pas à tort avec une date à venir.
     await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard\s*Contrôle technique/);
-    // Être prévenu hors de l'appli : le calendrier du téléphone.
-    const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Me prévenir/ }).click()]);
-    expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
+    // Rien n'est à venir : le calendrier n'est pas proposé pour une date déjà passée.
+    await expect(page.locator('.essentiel-prevenir')).toHaveCount(0);
   });
 
   test('« Aller à l’accueil » après la création mène au cockpit du véhicule', async ({ page }) => {

@@ -52,7 +52,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
   // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
   const echeances = d.echeances
-    .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange)/.test(e.libelle))
+    .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange|Faire contrôler les (pneus|plaquettes))/.test(e.libelle))
     .filter((e) => !actif('contraventions') || !/^Amende /.test(e.libelle));
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
   // Mode simple : un papier qui manque (attestation, carte grise) ne prend jamais la grande carte « à faire en premier » ;

@@ -17,8 +17,8 @@ test('un procès-verbal de contrôle technique : l’échéance du contrôle s�
   await expect(pret.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
   const connu = pret.locator('.suite-doc-connu');
   await expect(connu).toContainText('Contrôle technique');
-  // Selon le jour du test, le contrôle lu est encore valable (« Au plus tard le … ») ou déjà à refaire : dans les deux cas c'est dit.
-  await expect(connu).toContainText(/Au plus tard le \d{1,2} \S+ \d{4}|À refaire maintenant/);
+  // Selon le jour du test, le contrôle lu est encore valable (« Jusqu’au … ») ou déjà à refaire : dans les deux cas c'est dit.
+  await expect(connu).toContainText(/Jusqu’au \d{1,2} \S+ \d{4}|À refaire maintenant/);
   // Rien d'inventé : ni vidange, ni plaquettes, ni pneus ne sont annoncés à partir d'un procès-verbal.
   for (const absent of ['Vidange', 'Plaquettes', 'Pneus']) await expect(connu.getByText(absent)).toHaveCount(0);
   await expect(connu).toContainText('Pour le reste, répondez quand vous voulez');

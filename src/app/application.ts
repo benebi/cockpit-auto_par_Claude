@@ -512,6 +512,8 @@ export class ApplicationCommune {
       if (regime.dispense) throw new ErreurUtilisateur('Ce véhicule est dispensé de contrôle technique.');
       const max = ajouterMois(aujourdhui, regime.periodiciteMois);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(limite) || Number.isNaN(Date.parse(limite)) || limite < '1990-01-01') throw new ErreurUtilisateur('Indiquez la date limite écrite sur le timbre de la carte grise.');
+      const mise = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
+      if (mise && limite < mise) throw new ErreurUtilisateur(`Date à vérifier : la voiture a été mise en circulation le ${mise.split('-').reverse().join('/')}.`);
       if (limite > max) throw new ErreurUtilisateur(`Date trop lointaine : pour ce véhicule, un contrôle est valable ${regime.periodiciteMois / 12} ans au plus. Vérifiez l’année.`);
       return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique valable jusqu’au ${limite.split('-').reverse().join('/')}`, aujourdhui, null, [{ predicat: 'ct.date_validite', valeur: { type: 'date', date: limite } }]);
     }
@@ -900,7 +902,8 @@ export class ApplicationCommune {
     const horodatage = `${compact(this.cockpit.aujourdhui())}T000000Z`;
     const evts = ids.flatMap((id) => {
       const vue = this.tableauDeBord(id);
-      return vue.echeances.map((e) => {
+      // Un calendrier de rappels ne reçoit que ce qui est à venir : une échéance passée se lit dans l'appli.
+      return vue.echeances.filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         const uid = sha256Hex(`${id}|${e.libelle}|${e.date}`).slice(0, 24);
         return [
