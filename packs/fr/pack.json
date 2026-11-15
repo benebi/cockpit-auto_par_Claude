@@ -331,7 +331,7 @@
     "essentiel": {
       "nature": "conseil_preventif",
       "aVerifier": true,
-      "source": "Repères courants pour rappeler un contrôle : l'usure dépend de la conduite, seule une mesure la donne. Le carnet du constructeur fait toujours foi.",
+      "source": "L’usure dépend de votre conduite : seule une mesure la donne.",
       "bientotJours": 60,
       "bientotKm": 1500,
       "plaquettes": {

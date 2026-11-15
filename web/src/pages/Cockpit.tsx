@@ -77,13 +77,13 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             </button>
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
-              : (prochaine || actif('couts')) && <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
+              : (prochaine || actif('couts')) && <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.date.slice(0, 4) === String(new Date().getFullYear()) ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>
       )}
       {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
-      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} />}
+      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
       {LOCAL && !enDemo() && d.confirme && <RappelSauvegarde aller={aller} />}

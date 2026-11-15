@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { noterAvecRetour } from '../noter';
+import { lirePhrasesEntretien } from '../../../src/core/phraseEntretien.js';
 import { Check, NotebookPen, Plus, Undo2 } from 'lucide-react';
 import { api, dateFr, type PenseBete } from '../api';
 import { dateLongue } from './dates';
@@ -11,14 +13,14 @@ const VISIBLES = 4;
 function sousTitre(p: PenseBete) {
   if (p.origine === 'remarque') return `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''} · à signaler au prochain passage au garage`;
   const parts: string[] = [];
-  if (p.date) parts.push(p.joursRestants! < 0 ? `prévu le ${dateFr(p.date)}, dépassé de ${-p.joursRestants!} j` : p.joursRestants === 0 ? "prévu aujourd'hui" : `le ${dateFr(p.date)}, dans ${p.joursRestants} j`);
+  if (p.date) parts.push(p.joursRestants! < 0 ? `prévu le ${dateFr(p.date)}, dépassé de ${-p.joursRestants!} j` : p.joursRestants === 0 ? "prévu aujourd’hui" : `le ${dateFr(p.date)}, dans ${p.joursRestants} j`);
   if (p.km !== null) parts.push(p.kmRestants === null ? `à ${km(p.km)}` : p.kmRestants <= 0 ? `à ${km(p.km)}, atteint` : `à ${km(p.km)}, encore ${km(p.kmRestants)}`);
   return parts.join(' ou ') || (p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Sans date');
 }
 
 /**
  * Notes du véhicule, sur le cockpit : vos pense-bêtes (avec ou sans échéance) et les remarques
- * saisies dans « Noter » (« bruit en freinant »). Seul l'utilisateur les marque faites ; tout s'annule.
+ * saisies dans « Noter » (« bruit en freinant »). Seul l’utilisateur les marque faites ; tout s’annule.
  */
 export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   const { version, rafraichir, notifier } = useApp();
@@ -38,9 +40,13 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   const ajouter = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await api.noterPenseBete(vehiculeId, texte, date, kmCible);
+      // Un entretien dit en clair (« vidange faite hier ») est compris comme partout ailleurs : il met le rappel à jour. Le reste demeure un pense-bête.
+      if (!date && !kmCible && lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE'))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
+      else {
+        await api.noterPenseBete(vehiculeId, texte, date, kmCible);
+        notifier({ type: 'ok', titre: 'Note ajoutée', ...(date ? { texte: `Elle apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });
+      }
       fermerSaisie();
-      notifier({ type: 'ok', titre: 'Note ajoutée', ...(date ? { texte: `Elle apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });
       rafraichir();
     } catch (err) {
       notifier({ type: 'danger', titre: 'Note non enregistrée', texte: (err as Error).message });
@@ -94,7 +100,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
               </label>
             </>
           ) : (
-            <button type="button" className="lien petit" style={{ flex: '1 1 100%', textAlign: 'left' }} onClick={() => setEcheance(true)}>Me le rappeler à une date ou à un kilométrage</button>
+            <button type="button" className="bouton discret petit" style={{ flex: '1 1 100%', justifyContent: 'flex-start' }} onClick={() => setEcheance(true)}>Me le rappeler à une date ou à un kilométrage</button>
           )}
           <div className="ligne" style={{ gap: 8, flex: '1 1 100%' }}>
             <button className="bouton primaire" type="submit" disabled={!texte.trim()}><Check size={15} /> Enregistrer</button>

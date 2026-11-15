@@ -94,4 +94,10 @@ describe('décrire sa voiture : des propositions pertinentes', () => {
     expect(voitures('chr')).toEqual(['Toyota C-HR']);
     expect(voitures('is')).toEqual(['Lexus IS']);
   });
+
+  it('« citroen c4 picaso » : marque sûre, modèle à une faute près ; les chiffres ne sont jamais corrigés', () => {
+    expect(proposerVoitures('citroen c4 picaso', 3)).toEqual([{ marque: 'Citroën', modele: 'C4 Picasso' }]);
+    expect(proposerVoitures('renault megann', 3)[0]).toEqual({ marque: 'Renault', modele: 'Mégane' });
+    expect(proposerVoitures('peugeot 2009', 3)).toEqual([]);
+  });
 });

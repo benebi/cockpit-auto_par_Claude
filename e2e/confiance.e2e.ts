@@ -1,4 +1,4 @@
-import { test, expect, ouvrir, choisirFichier, texte } from './outils.js';
+import { test, expect, ouvrir, choisirFichier, texte, valider } from './outils.js';
 import type { Page, TestInfo } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,7 +19,7 @@ async function creerMaVoiture(page: Page) {
   await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
   const vidange = page.getByRole('dialog', { name: 'Vidange' });
   await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-  await vidange.getByRole('button', { name: 'C’est fait' }).click();
+  await valider(vidange);
   await page.getByRole('dialog', { name: 'Contrôle technique' }).getByRole('button', { name: 'Fermer' }).click();
 }
 

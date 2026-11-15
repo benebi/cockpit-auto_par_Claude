@@ -130,3 +130,17 @@ export async function partager(page: Page, fichiers: { nom: string; type: string
   return ailleurs;
 }
 
+
+/**
+ * Valide une feuille de « L'essentiel ». À la première réponse rien n'est présélectionné (un doigt pressé n'enregistre pas
+ * un entretien du jour jamais fait) : sans date choisie, on donne celle du jour, comme le ferait l'utilisateur.
+ */
+export async function valider(feuille: Locator) {
+  await expect(feuille).toBeVisible();
+  const date = feuille.locator('input[type=date]');
+  if (await date.count() && !(await date.first().inputValue())) {
+    const jour = await feuille.page().evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+    await date.first().fill(jour);
+  }
+  await feuille.getByRole('button', { name: /^(C’est fait|Enregistrer)$/ }).click();
+}

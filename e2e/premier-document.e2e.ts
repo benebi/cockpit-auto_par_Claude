@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte, selecteurOuChoix } from './outils.js';
+import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte, selecteurOuChoix, valider } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /** Donne un fichier à la tuile « Charger un document », qu'elle ouvre le sélecteur directement ou via un choix. */
@@ -52,7 +52,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     const vidange = page.getByRole('dialog', { name: 'Vidange' });
     await expect(vidange).toBeVisible();
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-    await vidange.getByRole('button', { name: 'C’est fait' }).click();
+    await valider(vidange);
     // La question suivante arrive ; on arrête là : le premier rappel est déjà affiché.
     const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
     await expect(ct).toBeVisible();
@@ -254,6 +254,34 @@ test.describe('Facture incomplète : la seule information manquante se complète
 });
 
 test.describe('Sans aucun document', () => {
+  test('premières questions : rien n’est présélectionné, et « Je ne sais pas » est accepté pour le contrôle technique', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    const vidange = page.getByRole('dialog', { name: 'Vidange' });
+    await expect(vidange.getByText('Question 1 sur 4')).toBeVisible();
+    await expect(vidange.getByRole('heading', { name: 'À quand remonte la dernière vidange ?' })).toBeVisible();
+    // Un doigt pressé sur le bouton principal n'enregistre rien : aucune date n'est choisie d'avance.
+    await expect(vidange.locator('input[type=date]')).toHaveValue('');
+    await vidange.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(vidange).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(0);
+    await vidange.getByRole('button', { name: 'Je ne sais pas' }).click();
+    const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
+    await expect(ct).toContainText('vignette du contrôle technique');
+    await ct.getByRole('button', { name: 'Je ne sais pas' }).click();
+    await expect(page.getByRole('dialog', { name: 'Plaquettes de frein' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const carte = page.locator('.carte-essentiel');
+    await expect(carte.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText('Au prochain passage au garage');
+    await expect(carte.locator('.essentiel-ligne', { hasText: 'Contrôle technique' })).toContainText('Date à vérifier');
+    // Aucune date : rien à mettre au calendrier, le lien ne s'affiche pas.
+    await expect(page.locator('.essentiel-prevenir')).toHaveCount(0);
+  });
+
   test('première minute : marque, modèle, quatre réponses, et le cockpit dit le prochain rendez-vous sans rien d’autre à lire', async ({ page }) => {
     await ouvrir(page);
     await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
@@ -266,7 +294,7 @@ test.describe('Sans aucun document', () => {
       await expect(question).toBeVisible();
       if (nom === 'Contrôle technique') { await question.getByRole('button', { name: /^Passer/ }).click(); continue; }
       await question.getByRole('button', { name: 'Il y a 6 mois' }).click();
-      await question.getByRole('button', { name: 'C’est fait' }).click();
+      await valider(question);
     }
     // Trois confirmations à la suite : une seule reste à l'écran, le cockpit n'est pas recouvert.
     await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(1);
@@ -303,7 +331,7 @@ test.describe('Sans aucun document', () => {
     await expect(vidange).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-    await vidange.getByRole('button', { name: 'C’est fait' }).click();
+    await valider(vidange);
     await page.getByRole('dialog', { name: 'Contrôle technique' }).getByRole('button', { name: 'Fermer' }).click();
     await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans \d+ mois/);
     await expect(page.getByRole('button', { name: /^Compteur.*85.000.*mettre à jour$/ })).toBeVisible();
