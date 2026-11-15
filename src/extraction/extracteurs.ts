@@ -302,7 +302,12 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     if (acq) faits.push(fait('facture.mention_acquittee', { type: 'texte', texte: acq.extrait }, acq, 0.9, dateDoc, 'declaration_tiers'));
     faits.push(...lignesOperations(pages, 'operation.realisee', dateDoc));
     for (const t of chercherTout(pages, /(?:^|\n)[ \t|]*((?:prochaine?s?\s+(?:r[ée]vision|vidange|entretien|visite|passage|ct\b|contr[ôo]le)|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|contr[ôo]le\s+technique\s+[àa]\s+(?:pr[ée]voir|effectuer|passer))\s*[:.-]?\s*[^\n]+)/i)) {
-      faits.push(fait('recommandation.atelier', { type: 'operation', libelle: (t.groupes[0] ?? '').trim() }, t, 0.75, dateDoc, 'declaration_tiers'));
+      const libelle = (t.groupes[0] ?? '').trim();
+      // « Prochaine révision à 2 150 km » sur une voiture qui en a 185 000 : chiffres perdus à la lecture, mieux vaut ne rien dire.
+      const compteur = faits.find((f) => f.predicat === 'odometre.releve')?.valeur;
+      const kmAnnonce = /^prochain/i.test(libelle) ? libelle.match(/(\d{1,3}(?:[\s\u00a0\u202f.]\d{3})+|\d{4,7})\s*km/i)?.[1]?.replace(/\D/g, '') : undefined;
+      if (kmAnnonce && compteur?.type === 'nombre' && Number(kmAnnonce) <= compteur.nombre) continue;
+      faits.push(fait('recommandation.atelier', { type: 'operation', libelle }, t, 0.75, dateDoc, 'declaration_tiers'));
     }
   } else {
     faits.push(...lignesOperations(pages, 'recommandation.atelier', dateDoc).map((f) => ({ ...f, nature: 'declaration_tiers' as const })));

@@ -97,3 +97,16 @@ describe('devis, pro forma et factures', () => {
     expect(un('vehicule.date_premiere_immatriculation')?.valeur).toMatchObject({ date: '2004-05-12' });
   });
 });
+
+describe('prochaine révision mal lue', () => {
+  const facture = (prochaine: string) => `GARAGE MARTIN\nFACTURE N° 12\nDate : 02/01/2021\nImmatriculation : EW-467-TE\nKilométrage : 185 462 km\nVidange moteur\nTotal TTC : 262,56 €\n${prochaine}\n`;
+  const recos = (t: string) => extraire('facture', [t]).filter((f) => f.predicat === 'recommandation.atelier');
+
+  it('un prochain kilométrage inférieur au compteur n’est pas proposé', () => {
+    expect(recos(facture('Prochaine révision2150 km ou 0/01/222'))).toHaveLength(0);
+  });
+
+  it('un prochain kilométrage plausible est gardé', () => {
+    expect(recos(facture('Prochaine révision : 215 500 km ou 02/01/2022'))).toHaveLength(1);
+  });
+});
