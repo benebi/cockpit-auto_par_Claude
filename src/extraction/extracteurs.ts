@@ -279,7 +279,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   faits.push(...kilometrage(pages, dateDoc));
   const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie|norauto|feu vert|midas|speedy|point s|euromaster|vulco|eurorepar|motrio|bosch car service)\b[^\n]{0,60})/i);
   if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: atelier.groupes[0].trim() }, atelier, 0.8, dateDoc));
-  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+payer|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:t\\.?t\\.?c\\.?|total|[àa]\\s+payer)|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
+  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+payer|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:estim[ée]\\s+)?(?:t\\.?t\\.?c\\.?|total|[àa]\\s+payer)|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
   let centimes = lireMontant(total?.groupes[0]);
   // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
   const ht = lireMontant(chercher(pages, new RegExp(`(?:total|montant)[ \\t]+h\\.?t\\.?[ \\t]*[:.]?[ \\t]*${MONTANT}`, 'i'))?.groupes[0]);

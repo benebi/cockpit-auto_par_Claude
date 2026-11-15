@@ -68,10 +68,15 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
   ],
   devis: [
     { motif: /devis\b/, poids: 0.6, titre: true },
+    // « Facture pro forma », « estimation des travaux » : une proposition de prix, rien n'a encore été fait.
+    { motif: /(?:factures? )?pro[- ]?forma|estimation des travaux/, poids: 0.7, titre: true },
     { motif: /validite|valable jusqu/, poids: 0.2 },
     { motif: /total\s+(ttc|net)/, poids: 0.2 },
   ],
 };
+
+/** Une « facture pro forma » n'est pas une facture : les travaux qu'elle liste ne sont pas faits. */
+const PAS_UNE_FACTURE = /pro[- ]?forma|n.est pas une facture/;
 
 /** Seuil sous lequel le document reste « à classer » et ne produit aucun fait. */
 export const SEUIL_CLASSEMENT = 0.5;
@@ -100,7 +105,7 @@ export function classer(pages: string[]): { type: TypeDocument; confiance: numbe
   if (/^"?date"?[;,]/.test(premiere) && /(litre|kwh|km|montant)/.test(premiere)) return { type: 'releve_csv', confiance: 0.95 };
   const entete = texte.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, LIGNES_EN_TETE);
   const scores = Object.entries(INDICES)
-    .map(([type, indices]) => ({ type: type as TypeDocument, confiance: scoreType(indices, texte, entete) }))
+    .map(([type, indices]) => ({ type: type as TypeDocument, confiance: type === 'facture' && PAS_UNE_FACTURE.test(texte) ? 0 : scoreType(indices, texte, entete) }))
     .sort((a, b) => b.confiance - a.confiance);
   const [meilleur, second] = [scores[0]!, scores[1]!];
   const net = meilleur.confiance >= 0.9 || meilleur.confiance - second.confiance >= ECART_MIN;

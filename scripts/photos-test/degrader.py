@@ -4,7 +4,7 @@ Perspective (prise de biais), rotation, papier posé sur une table, éclairage i
 flou de bougé ou de mise au point, bruit de capteur, compression JPEG, et parfois photo en paysage
 (document tourné de 90°). Déterministe (graine) pour que les tests restent stables.
 
-Usage : python3 degrader.py <dossier_propres> <dossier_sortie>
+Usage : python3 degrader.py <dossier_propres> <dossier_sortie> [nombre de scénarios tirés | noms séparés par des virgules]
 """
 import sys, os, random
 import numpy as np
@@ -45,6 +45,17 @@ def photographier(propre, rng, scenario):
         sx = np.clip(xx + dx, 0, w0 - 1).astype(int)
         sy = np.clip(yy + dy, 0, h0 - 1).astype(int)
         doc = Image.fromarray(a[sy, sx])
+    if scenario.get('pli'):
+        # Feuille pliée en trois puis dépliée : chaque volet reçoit la lumière autrement, les plis font un trait sombre.
+        a = np.asarray(doc, float)
+        h0 = a.shape[0]
+        for i, y0 in enumerate((0, h0 // 3, 2 * h0 // 3)):
+            a[y0:y0 + h0 // 3 + 1] *= (0.86, 1.0, 0.9)[(i + rng.randint(0, 2)) % 3]
+        for y0 in (h0 // 3, 2 * h0 // 3):
+            y0 += rng.randint(-20, 20)
+            for d, f in ((-3, 0.9), (-2, 0.78), (-1, 0.6), (0, 0.5), (1, 0.7), (2, 1.08), (3, 1.05)):
+                a[y0 + d] *= f
+        doc = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     dw, dh = doc.size
     marge = scenario.get('marge', (1.25, 1.2))
     W, H = int(dw * marge[0]), int(dh * marge[1])
@@ -74,7 +85,28 @@ def photographier(propre, rng, scenario):
         d.polygon([(x0, H), (x0 + 0.25 * W, 0.55 * H), (W, 0.5 * H), (W, H)], fill=110)
         ombre = np.asarray(ombre.filter(ImageFilter.GaussianBlur(60)), float) / 255
         lum = lum * (1 - ombre * 0.55)
+    if scenario.get('ombre_nette'):
+        # Ombre du téléphone ou du bras, au bord net, en travers de la feuille.
+        o = Image.new('L', (W, H), 0)
+        d = ImageDraw.Draw(o)
+        x0, x1 = rng.uniform(0.2, 0.5) * W, rng.uniform(0.5, 0.8) * W
+        d.polygon([(x0, H), (x0 + 0.05 * W, 0.45 * H), (x1, 0.4 * H), (x1 + 0.08 * W, H)], fill=255)
+        o = np.asarray(o.filter(ImageFilter.GaussianBlur(6)), float) / 255
+        lum = lum * (1 - o * scenario['ombre_nette'])
     a = a * lum[..., None]
+    if scenario.get('doigt'):
+        # Le pouce qui tient la feuille : il déborde sur le bas ou le côté du document.
+        o = Image.new('L', (W, H), 0)
+        d = ImageDraw.Draw(o)
+        if rng.random() < 0.5:
+            x0 = rng.uniform(0.25, 0.7) * W
+            d.rounded_rectangle([x0, H - 0.17 * H, x0 + 0.1 * W, H + 0.1 * H], radius=int(0.05 * W), fill=255)
+        else:
+            y0 = rng.uniform(0.35, 0.7) * H
+            d.rounded_rectangle([-0.1 * W, y0, 0.2 * W, y0 + 0.075 * H], radius=int(0.035 * H), fill=255)
+        o = np.asarray(o.filter(ImageFilter.GaussianBlur(4)), float)[..., None] / 255
+        peau = np.array(rng.choice([(214, 168, 140), (176, 124, 96), (120, 82, 62)]), float) * lum[..., None]
+        a = a * (1 - o) + peau * o
     if scenario.get('reflet'):
         # Reflet du flash ou d'une lampe sur un papier brillant.
         cx, cy = rng.uniform(0.3, 0.7) * W, rng.uniform(0.25, 0.6) * H
@@ -115,6 +147,12 @@ SCENARIOS.update({
     'basse-def': dict(biais=0.04, rotation=3, eclairage=0.2, ombre=False, flou=0.8, bruit=5, cote=1300),
     'nuit': dict(biais=0.05, rotation=-4, eclairage=0.6, ombre=True, flou=1.3, bruit=14, cote=2000),
     'plein-cadre': dict(biais=0.015, rotation=1, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2400, marge=(0.94, 0.95)),
+    # Défauts courants des vraies photos de téléphone.
+    'doigt': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, doigt=True, marge=(1.12, 1.1)),
+    'pli': dict(biais=0.04, rotation=-2, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, pli=True),
+    'ombre-nette': dict(biais=0.04, rotation=2, eclairage=0.3, ombre=False, flou=0.7, bruit=5, cote=2200, ombre_nette=0.5),
+    'perspective': dict(biais=0.13, rotation=-4, eclairage=0.3, ombre=False, flou=0.8, bruit=5, cote=2200, marge=(1.35, 1.3)),
+    'compresse': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=1500, qualite=28),
     'tres-flou': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=2.6, bouge=5, bruit=6, cote=1800),
 })
 
@@ -126,10 +164,12 @@ if __name__ == '__main__':
             continue
         propre = Image.open(os.path.join(entree, nom))
         tirage = random.Random(nom)
-        noms = list(SCENARIOS) if len(sys.argv) < 4 else tirage.sample(list(SCENARIOS), int(sys.argv[3]))
+        # Troisième argument : un nombre (tirage de N scénarios) ou une liste de noms séparés par des virgules.
+        choix = sys.argv[3] if len(sys.argv) > 3 else ''
+        noms = list(SCENARIOS) if not choix else tirage.sample(list(SCENARIOS), int(choix)) if choix.isdigit() else choix.split(',')
         for s in noms:
             params = SCENARIOS[s]
             rng = random.Random(f'{nom}-{s}')
             photo = photographier(propre, rng, params)
-            photo.save(os.path.join(sortie, f'{nom[:-4]}--{s}.jpg'), quality=rng.choice([72, 80, 86]))
+            photo.save(os.path.join(sortie, f'{nom[:-4]}--{s}.jpg'), quality=params.get('qualite') or rng.choice([72, 80, 86]))
     print('ok')
