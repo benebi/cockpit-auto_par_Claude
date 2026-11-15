@@ -199,8 +199,8 @@ const BIENTOT = '[àa] (?:surveiller|(?:remplacer|pr[ée]voir|changer|contr[ôo]
 const A_VENIR = new RegExp(`^\\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|observations?|remarques?)\\b|(?:^|[\\s,;:(])${BIENTOT}`, 'i');
 
 const USURE_RELEVEE = /\b(?:pneus?|plaquettes?)\b[^\n]*\d\s*mm\b/i;
-/** « Remplacement plaquettes AV refusé par le client », « Vidange non effectuée », « Montage pneus : reporté » : écrit sur la facture, mais pas fait. */
-const NON_FAIT = /refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
+/** « Remplacement plaquettes AV refusé par le client », « Vidange non effectuée », « Montage pneus : reporté », « Acompte sur commande de 4 pneus » : écrit sur la facture, mais pas fait. */
+const NON_FAIT = /\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
 /** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
 const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|\bdevis\b/i;
 /** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */

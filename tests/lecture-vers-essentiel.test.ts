@@ -161,4 +161,20 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const faits = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nVENDU LE 12/10/2026 A 14H30\nA GH-482-KT\nB 15/06/2018\nD.1 PEUGEOT\nD.3 308\nE VF3LBHZTHJS123456\n"]);
     expect(faits.find((f) => f.predicat === 'vehicule.plaque')?.valeur).toMatchObject({ texte: 'GH-482-KT' });
   });
+  it('relevé de compte et contrat de location : ils citent des factures sans en être, rien n’est affirmé', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    const releve = 'GARAGE DU LAC\nRELEVÉ DE COMPTE CLIENT au 30/09/2026\nFacture n° 30 du 10/09/2026   89,00\nFacture n° 31 du 20/09/2026  120,00\nSolde dû : 209,00 €\n';
+    const location = 'EUROPCAR\nCONTRAT DE LOCATION N° 77\nVéhicule GH-482-KT  Km départ 12 400\nFacture de location à suivre\n';
+    for (const t of [releve, location]) expect(classer([t]).type).not.toBe('facture');
+  });
+
+  it('facture d’acompte sur une commande de pneus : rien n’est encore monté', async () => {
+    const e = await essentielApres("GARAGE DU LAC\nFACTURE D'ACOMPTE N° 30 du 10/09/2026\nImmatriculation : GH-482-KT\nAcompte sur commande de 4 pneus neufs 100,00\nTotal TTC : 100,00 €\n");
+    expect(e('pneus').statut).toBe('inconnu');
+  });
+  it('devis d’assurance et constat amiable : ni devis de garage, ni attestation d’assurance', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    expect(classer(["MAIF\nDEVIS D'ASSURANCE AUTO\nVéhicule : PEUGEOT 308 GH-482-KT\nFormule Tous Risques : 612,00 € / an\nDevis valable 30 jours\n"]).type).not.toBe('devis');
+    expect(classer(["CONSTAT AMIABLE D'ACCIDENT AUTOMOBILE\nDate de l'accident 10/09/2026\nVéhicule A  GH-482-KT  Société d'assurance MAIF  N° de contrat 1234567\nAttestation d'assurance valable du 01/01/2026 au 31/12/2026\n"]).type).not.toBe('attestation_assurance');
+  });
 });

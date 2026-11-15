@@ -76,7 +76,11 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
 };
 
 /** Une « facture pro forma » n'est pas une facture : les travaux qu'elle liste ne sont pas faits. Un avoir les annule. */
-const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit/;
+/** Devis d'assurance : un devis, mais pas des travaux à faire sur la voiture. */
+const PAS_UN_DEVIS_DE_GARAGE = /devis d.assurance|devis assurance|formule tous risques|cotisation annuelle/;
+/** Constat amiable : il cite l'assurance et ses dates sans prouver que la voiture est assurée aujourd'hui. */
+const PAS_UNE_ATTESTATION = /constat amiable/;
+const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit|(?:^|\n)\s*(?:releve de (?:compte|factures)|contrat de location|lettre de relance)/;
 /** « Pro forma » seul ne compte que dans l'en-tête : les conditions générales d'une vraie facture peuvent le citer. */
 const PRO_FORMA = /pro[- ]?forma/;
 
@@ -107,8 +111,12 @@ export function classer(pages: string[]): { type: TypeDocument; confiance: numbe
   if (/^"?date"?[;,]/.test(premiere) && /(litre|kwh|km|montant)/.test(premiere)) return { type: 'releve_csv', confiance: 0.95 };
   // L'intitulé est en haut de la première page : les pages suivantes (conditions générales) n'ont pas d'en-tête.
   const entete = normaliser(pages[0] ?? '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, LIGNES_EN_TETE);
+  const exclu = (type: string) =>
+    (type === 'facture' && (PAS_UNE_FACTURE.test(texte) || entete.some((l) => PRO_FORMA.test(l)))) ||
+    (type === 'devis' && PAS_UN_DEVIS_DE_GARAGE.test(texte)) ||
+    (type === 'attestation_assurance' && PAS_UNE_ATTESTATION.test(texte));
   const scores = Object.entries(INDICES)
-    .map(([type, indices]) => ({ type: type as TypeDocument, confiance: type === 'facture' && (PAS_UNE_FACTURE.test(texte) || entete.some((l) => PRO_FORMA.test(l))) ? 0 : scoreType(indices, texte, entete) }))
+    .map(([type, indices]) => ({ type: type as TypeDocument, confiance: exclu(type) ? 0 : scoreType(indices, texte, entete) }))
     .sort((a, b) => b.confiance - a.confiance);
   const [meilleur, second] = [scores[0]!, scores[1]!];
   const net = meilleur.confiance >= 0.9 || meilleur.confiance - second.confiance >= ECART_MIN;
