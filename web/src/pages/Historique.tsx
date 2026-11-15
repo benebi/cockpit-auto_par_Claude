@@ -4,6 +4,7 @@ import { api, type EvenementHistorique } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
 import { Vide } from '../composants/communs';
+import { resumeEvenement, titreEvenement } from '../resume-evenement';
 
 const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 
@@ -34,7 +35,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
   const visibles = useMemo(() => {
     const f = FILTRES.find((x) => x.cle === filtre)!;
     const q = recherche.trim().toLowerCase();
-    return (evts ?? []).filter((e) => (!f.types.length || f.types.includes(e.type)) && (!q || JSON.stringify(e.assertions.map((a) => a.valeur)).toLowerCase().includes(q) || e.titre.toLowerCase().includes(q)));
+    return (evts ?? []).filter((e) => (!f.types.length || f.types.includes(e.type)) && (!q || JSON.stringify(e.assertions.map((a) => a.valeur)).toLowerCase().includes(q) || titreEvenement(e.titre, e.assertions).toLowerCase().includes(q)));
   }, [evts, filtre, recherche]);
 
   if (!evts) return <div className="vide">Chargement…</div>;
@@ -53,7 +54,8 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
             const entete = annee !== anneeCourante ? <h3 className="titre-mois">{annee}</h3> : null;
             anneeCourante = annee;
             const visiblesFaits = e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
-            const resume = e.details.filter(Boolean).slice(0, 2).join(' · ') || (visiblesFaits.length ? `${visiblesFaits.length} information${visiblesFaits.length > 1 ? 's' : ''}` : e.type === 'carte_grise' ? 'Identité du véhicule' : '');
+            const titre = titreEvenement(e.titre, visiblesFaits);
+            const resume = resumeEvenement(e.type, visiblesFaits, titre) || (e.type === 'carte_grise' ? 'Identité du véhicule' : '');
             const limite = ouverts.has(e.lotId) ? visiblesFaits.length : 12;
             return (
               <div key={e.lotId}>
@@ -62,7 +64,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
                   <summary>
                     <span className="ligne-liste-icone" aria-hidden="true">{ICONES[e.type] ?? <Receipt size={17} />}</span>
                     <span className="ligne-liste-corps">
-                      <span className="ligne-liste-titre" style={{ display: 'block' }}>{e.titre}</span>
+                      <span className="ligne-liste-titre" style={{ display: 'block' }}>{titre}</span>
                       <span className="ligne-liste-sous" style={{ display: 'block' }}>
                         {e.date ? jourFr(e.date) : 'Date inconnue'}{resume ? ` · ${resume}` : ''}
                       </span>
