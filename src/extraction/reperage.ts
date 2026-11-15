@@ -30,7 +30,7 @@ const VERS_CHIFFRE: Record<string, string> = { 'O': '0', 'D': '0', 'Q': '0', 'I'
 /** Étiquettes qui annoncent une plaque, juste avant elle (même ligne). */
 // Champ A de la carte grise : « A. », « A: », ou « A » suivi d'une espace juste avant la plaque.
 const ETIQUETTE_PLAQUE = /(immat\w*|plaque|n°\s*d.immatriculation|v[ée]hicule|(?:^|\n)\s*a[.:]|(?:^|\n)[ \t]*a[ \t]+$)[^\n]{0,40}$/i;
-const ETIQUETTE_VIN = /(\bvin\b|n°\s*de\s*s[ée]rie|num[ée]ro\s*de\s*s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification|(?:^|\n)\s*e[.:,]?)[^\n]{0,25}$/i;
+const ETIQUETTE_VIN = /(\bvin\b|n°\s*(?:de\s*)?s[ée]rie|num[ée]ro\s*(?:de\s*)?s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification|(?:^|\n)\s*e[.:,]?)[^\n]{0,25}$/i;
 
 function corriger(brut: string, attendu: 'lettre' | 'chiffre'): { texte: string; corrections: number } | null {
   let texte = '';
