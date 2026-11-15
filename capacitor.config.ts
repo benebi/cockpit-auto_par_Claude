@@ -14,8 +14,6 @@ const config: CapacitorConfig = {
   appName: 'Cockpit auto',
   webDir: 'web/dist-telephone',
   android: { allowMixedContent: false },
-  // iPhone : la vue web est décalée sous l'encoche et la barre d'état (à vérifier sur un vrai iPhone).
-  ios: { contentInset: 'always' },
   plugins: {
     LocalNotifications: { iconColor: '#1f4fd1' },
   },

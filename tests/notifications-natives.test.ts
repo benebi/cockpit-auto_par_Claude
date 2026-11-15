@@ -9,8 +9,9 @@ describe('notifications du téléphone (application installée)', () => {
   it('programme chaque alerte du cœur à 9 h, heure du téléphone, quatre puis deux semaines avant', () => {
     const plan = planifier(alertes([{ libelle: 'Contrôle technique', date: '2027-03-01' }]), [], matin);
     expect(plan.aProgrammer.map((n) => [n.at.getFullYear(), n.at.getMonth() + 1, n.at.getDate(), n.at.getHours()])).toEqual([[2027, 2, 1, HEURE_ALERTE], [2027, 2, 15, HEURE_ALERTE]]);
-    expect(plan.aProgrammer[0]!.title).toBe('Contrôle technique dans 4 semaines');
-    expect(plan.aProgrammer[1]!.title).toBe('Contrôle technique dans 2 semaines');
+    // Le libellé du délai appartient au cœur (« dans 4 semaines », avec ou sans deux-points selon sa version).
+    expect(plan.aProgrammer[0]!.title).toMatch(/^Contrôle technique( :)? dans 4 semaines$/);
+    expect(plan.aProgrammer[1]!.title).toMatch(/^Contrôle technique( :)? dans 2 semaines$/);
   });
 
   it("n'écrit jamais la plaque dans le texte (écran verrouillé)", () => {

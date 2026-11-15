@@ -77,7 +77,9 @@ et le CSS ne réserve le haut qu'en mode « web app installée ». Correction : 
 `viewport-fit=cover` (`scripts/store-android.mjs`, lancé par `store:preparer`, qui refuse la fabrication sinon ;
 `compat.js` le retire aussi à l'exécution). L'emballage réserve alors lui-même les deux bandes, sur toutes les
 versions, y compris en défilant ; elles prennent la couleur de fond de l'application (clair et sombre).
-iPhone : `ios.contentInset: 'always'`, non vérifié.
+iPhone : la page reste bord à bord et la barre du haut du thème porte elle-même la marge de la barre d'état
+(`env(safe-area-inset-top)`, PR 114) ; non vérifié sur un iPhone. Sur Android cette marge vaut 0 puisque l'emballage
+réserve déjà la bande : les deux ne se cumulent pas.
 
 Non vérifié à l'écran : l'émulateur Android démarre dans l'environnement de fabrication, mais sans accélération
 matérielle il ne répond pas assez pour afficher l'application. À faire dès que GitHub Actions revient : lancer
