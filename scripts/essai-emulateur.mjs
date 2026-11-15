@@ -1,0 +1,113 @@
+// Contrôle à l'écran de l'application Android dans un émulateur (ou un téléphone branché) :
+//   1. la vue web ne chevauche ni la barre d'état ni la barre de navigation du système ;
+//   2. l'application s'ouvre et la démonstration s'affiche ;
+//   3. la photo d'un contrôle technique est lue par le moteur embarqué ;
+//   4. « Me prévenir » fait apparaître la demande d'autorisation du système, puis des alertes sont programmées ;
+//   5. « Essayer » fait arriver une vraie notification.
+// Usage : node scripts/essai-emulateur.mjs chemin/vers/app-debug.apk [dossier des captures]
+// Prévu pour GitHub Actions (émulateur accéléré). JAMAIS ENCORE EXÉCUTÉ : l'environnement où il a été écrit n'a pas
+// d'accélération matérielle, l'émulateur n'y répond pas. La première exécution demandera sans doute des retouches.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { chromium } from '@playwright/test';
+
+const [apk, sortie = 'essai-emulateur'] = process.argv.slice(2);
+if (!apk) { console.error('Usage : node scripts/essai-emulateur.mjs app-debug.apk [dossier]'); process.exit(2); }
+mkdirSync(sortie, { recursive: true });
+const PAQUET = 'fr.cockpitauto.app';
+const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const adbBinaire = (...args) => execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024 });
+const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const capture = (nom) => writeFileSync(path.join(sortie, `${nom}.png`), adbBinaire('exec-out', 'screencap', '-p'));
+const echecs = [];
+const verifier = (condition, message) => { console.log(`${condition ? '✓' : '✘'} ${message}`); if (!condition) echecs.push(message); };
+async function jusqua(quoi, test, delaiMs = 60_000, pasMs = 1000) {
+  const fin = Date.now() + delaiMs;
+  for (;;) {
+    try { const r = await test(); if (r) return r; } catch { /* pas encore */ }
+    if (Date.now() > fin) throw new Error(`Délai dépassé : ${quoi}`);
+    await attendre(pasMs);
+  }
+}
+/** Arbre de l'écran vu par le système (fenêtres natives comprises : demande d'autorisation, notifications). */
+const ecran = () => { adb('shell', 'uiautomator', 'dump', '/sdcard/ecran.xml'); return adb('shell', 'cat', '/sdcard/ecran.xml'); };
+const bornes = (xml, motif) => { const m = new RegExp(`${motif}[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`).exec(xml); return m ? { g: +m[1], h: +m[2], d: +m[3], b: +m[4] } : null; };
+const toucher = (b) => adb('shell', 'input', 'tap', String(Math.round((b.g + b.d) / 2)), String(Math.round((b.h + b.b) / 2)));
+
+try {
+  adb('install', '-r', apk);
+  adb('shell', 'pm', 'clear', PAQUET);
+  adb('shell', 'am', 'start', '-n', `${PAQUET}/.MainActivity`);
+
+  // Pont de débogage de la vue web (activé dans la version d'essai) : Playwright pilote la vraie application.
+  const prise = await jusqua('vue web de l’application', () => /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat', '/proc/net/unix'))?.[1]);
+  adb('forward', 'tcp:9333', `localabstract:${prise}`);
+  const navigateur = await jusqua('connexion à la vue web', () => chromium.connectOverCDP('http://127.0.0.1:9333'));
+  const page = await jusqua('page de l’application', () => navigateur.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('https://localhost')));
+  console.log(`Moteur web : ${await page.evaluate(() => navigator.userAgent)}`);
+
+  // 2. Ouverture.
+  const demo = page.getByRole('button', { name: /voiture de démo/i });
+  await demo.waitFor({ timeout: 120_000 });
+  verifier(true, 'l’application s’ouvre sur l’accueil');
+  capture('1-accueil');
+
+  // 1. Barres du système : la vue web doit tenir entre les deux.
+  const fenetres = adb('shell', 'dumpsys', 'window');
+  const barre = (type) => { const m = new RegExp(`type=${type} frame=\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`).exec(fenetres); return m ? { h: +m[2], b: +m[4] } : null; };
+  const etat = barre('statusBars'); const navigation = barre('navigationBars');
+  const vue = bornes(ecran(), 'class="android.webkit.WebView"');
+  console.log('Barre d’état', etat, '· barre de navigation', navigation, '· vue web', vue);
+  verifier(!!vue && !!etat && vue.h >= etat.b, 'rien de l’application sous la barre d’état (heure, wifi)');
+  verifier(!!vue && (!navigation || vue.b <= navigation.h), 'rien de l’application sous la barre de navigation');
+  verifier(await page.evaluate(() => !/viewport-fit=cover/.test(document.querySelector('meta[name=viewport]')?.getAttribute('content') ?? '')), 'la page ne demande pas le bord à bord');
+
+  // 3. Lecture d'une photo par le moteur embarqué (le sélecteur de fichiers du système n'est pas pilotable : la photo
+  //    est remise directement au champ de l'application).
+  const photo = readFileSync(path.resolve(import.meta.dirname, '../tests/fixtures/photos/controle-technique--net.jpg')).toString('base64');
+  const debut = Date.now();
+  const remise = await page.evaluate(async (b64) => {
+    const champ = document.querySelector('input[type=file]');
+    if (!champ) return false;
+    const octets = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const transfert = new DataTransfer();
+    transfert.items.add(new File([octets], 'controle-technique.jpg', { type: 'image/jpeg' }));
+    champ.files = transfert.files;
+    champ.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }, photo);
+  verifier(remise, 'un champ de fichier existe sur l’accueil pour remettre la photo');
+  if (remise) {
+    const lu = await page.getByRole('dialog').filter({ hasText: /contrôle technique/i }).first().waitFor({ timeout: 240_000 }).then(() => true).catch(() => false);
+    verifier(lu, `la photo du contrôle technique est lue (${Math.round((Date.now() - debut) / 1000)} s)`);
+    capture('2-photo-lue');
+  }
+
+  // 4 et 5. Notifications, sur la voiture de démonstration (application repartie de zéro).
+  await page.reload();
+  await demo.waitFor({ timeout: 120_000 });
+  await demo.click();
+  await page.locator('.essentiel-prevenir').waitFor({ timeout: 60_000 });
+  capture('3-cockpit');
+  await page.locator('.essentiel-prevenir').click();
+  const autoriser = await jusqua('demande d’autorisation des notifications', () => bornes(ecran(), 'resource-id="com.android.permissioncontroller:id/permission_allow_button"'), 30_000).catch(() => null);
+  verifier(!!autoriser, '« Me prévenir » fait apparaître la demande d’autorisation du système');
+  if (autoriser) { capture('4-autorisation'); toucher(autoriser); }
+  await page.locator('.toast', { hasText: 'Rappels activés' }).waitFor({ timeout: 30_000 }).then(() => verifier(true, 'les rappels sont activés')).catch(() => verifier(false, 'les rappels sont activés'));
+  const programmees = (adb('shell', 'dumpsys', 'alarm').match(new RegExp(PAQUET, 'g')) ?? []).length;
+  verifier(programmees > 0, `des alertes sont programmées dans le téléphone (${programmees} mentions dans les alarmes du système)`);
+
+  await page.evaluate(() => { location.hash = '#/agenda'; });
+  await page.getByRole('button', { name: 'Essayer' }).click();
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); // application quittée : la notification doit arriver quand même
+  const recue = await jusqua('notification d’essai', () => /Essai de notification/.test(adb('shell', 'dumpsys', 'notification', '--noredact')), 90_000, 3000).then(() => true).catch(() => false);
+  verifier(recue, 'la notification d’essai arrive, application quittée');
+  adb('shell', 'cmd', 'statusbar', 'expand-notifications'); await attendre(1500); capture('5-notification');
+  await navigateur.close();
+} catch (e) {
+  verifier(false, `déroulement interrompu : ${e.message}`);
+  try { capture('echec'); } catch { /* écran indisponible */ }
+}
+if (echecs.length) { console.error(`\n${echecs.length} contrôle(s) en échec.`); process.exit(1); }
+console.log('\nTous les contrôles passent.');

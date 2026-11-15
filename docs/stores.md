@@ -85,6 +85,15 @@ Non vérifié à l'écran : l'émulateur Android démarre dans l'environnement d
 matérielle il ne répond pas assez pour afficher l'application. À faire dès que GitHub Actions revient : lancer
 l'application dans un émulateur accéléré et contrôler que la vue web ne chevauche aucune barre du système.
 
+### Contrôle à l'écran (émulateur) et captures
+
+- `scripts/essai-emulateur.mjs` + `.github/workflows/essai-ecran.yml` : lance le vrai APK dans un émulateur accéléré
+  et contrôle les barres du système, l'ouverture, la lecture d'une photo, la demande d'autorisation et l'arrivée d'une
+  notification. Écrit le 15/11/2026, **jamais encore exécuté** (GitHub Actions bloqué, pas d'accélération en local) :
+  prévoir des retouches à la première exécution.
+- `node scripts/store-captures.mjs dossier` : captures de fiche aux formats Google Play (1080 × 1920) et App Store
+  6,9 pouces (1290 × 2796), prises dans la version téléphone construite, voiture de démonstration.
+
 ## Tests
 
 - `tests/notifications-natives.test.ts` : le plan (dates, heure, plaque, annulation, plafond).
