@@ -126,6 +126,9 @@ test.describe("l'essentiel de l'entretien", () => {
     // Les montants de l'amende et leurs dates limites sont dans la carte « Contraventions », pas une seconde fois ici.
     await expect(cockpit.getByRole('heading', { name: 'Contraventions' })).toBeVisible();
     await expect(autres).not.toContainText(/Amende/);
+    // L'amende n'a pas non plus de carte d'action en double, et « Derniers ajouts » attend replié.
+    await expect(cockpit.locator('.action-principale, .action-secondaire').filter({ hasText: /contravention|amende/i })).toHaveCount(0);
+    if (page.viewportSize()!.width < 700) await expect(cockpit.locator('details.derniers-ajouts')).not.toHaveAttribute('open', '');
     await expect(autres).toContainText(/assurance/i);
     // Les rappels « pneus à faire vérifier » et « plaquettes » ne sont pas redits en cartes d'action.
     await expect(cockpit.locator('.action-principale, .action-secondaire').filter({ hasText: /Pneus? .*à faire vérifier|Plaquettes/ })).toHaveCount(0);

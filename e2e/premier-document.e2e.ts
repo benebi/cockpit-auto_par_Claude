@@ -97,6 +97,8 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
     // « Dernières informations ajoutées » / « Annuler » sont devenus « Derniers ajouts » / « Retirer ce qu'a apporté… ».
     const carte = page.locator('.carte', { hasText: /Dernières informations ajoutées|Derniers ajouts/ });
+    // Sur téléphone la carte est repliée : un toucher l'ouvre.
+    if (!(await carte.getByRole('button', { name: /^Annuler|^Retirer/ }).first().isVisible())) await carte.locator('summary').click();
     await carte.getByRole('button', { name: /^Annuler|^Retirer/ }).first().click();
     await page.getByRole('button', { name: /^(Oui|Confirmer|Annuler le document)/ }).click({ timeout: 1_500 }).catch(() => undefined);
     await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible();

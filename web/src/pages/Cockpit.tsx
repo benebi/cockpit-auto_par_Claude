@@ -34,7 +34,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   // sauf ce qui touche à la sécurité ou dont la date est dépassée : cela mérite d'être dit deux fois.
   const essentielAffiche = d.confirme && !!d.essentiel && d.usage !== 'etude';
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
-  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a);
+  // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
+  const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
+  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
   // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
   const echeances = d.echeances
     .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange)/.test(e.libelle))
@@ -84,6 +86,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </div>
       ))}
 
+      {amendes && <CarteContraventions vehiculeId={vehiculeId} />}
       {prioritaire ? (
         <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', alignItems: 'start' }}>
           <CarteAction action={prioritaire} principale />
@@ -92,7 +95,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {suivantes.length === 0 && <div className="carte vide">Aucune autre action.</div>}
           </div>
         </div>
-      ) : d.confirme ? (
+      ) : d.confirme && !amendes ? (
         <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l'instant d'après les documents connus.</h2></div></div>
       ) : null}
       {aVoir.length > 0 && (
@@ -108,7 +111,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </details>
       )}
 
-      {actif('contraventions') && <CarteContraventions vehiculeId={vehiculeId} />}
+      {actif('contraventions') && !amendes && <CarteContraventions vehiculeId={vehiculeId} />}
       <CarteStationnement vehiculeId={vehiculeId} />
 
       <div className="grille g4 cache-barre">
@@ -171,9 +174,11 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
       {d.usage !== 'etude' && <CartePenseBetes vehiculeId={vehiculeId} />}
 
       <div className="grille g2">
-        <div className="carte">
+        {/* Sur téléphone, replié : l'essentiel d'abord ; un toucher montre les derniers ajouts et permet de les retirer. */}
+        <details className="carte repli derniers-ajouts" open={!LOCAL}>
+          <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{d.dernieres.slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant'}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           {d.enAttente > 0 && actif('validation') && <button className="lien petit montre-barre" style={{ marginBottom: 10, textAlign: 'left' }} onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} lecture{d.enAttente > 1 ? 's' : ''} à vérifier, quand vous voulez</button>}
-          <div className="carte-titre"><h2><Clock size={16} /> Derniers ajouts</h2><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
+          <div style={{ textAlign: 'right', marginTop: 8 }}><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
           <ul className="liste">
             {d.dernieres.slice(0, 3).map((x) => (
               <li key={x.lotId}>
@@ -193,7 +198,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               </li>
             ))}
           </ul>
-        </div>
+        </details>
         {(d.manques.length > 0 || d.enAttente > 0 || d.ct?.defauts.some((x) => !x.clos && x.gravite !== 'mineure')) && <div className="carte cache-barre">
           <div className="carte-titre"><h2><ListChecks size={16} /> À compléter</h2>{d.enAttente > 0 && actif('validation') && <button className="bouton discret petit" onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} à valider, quand vous voulez</button>}</div>
           <ul className="liste">
