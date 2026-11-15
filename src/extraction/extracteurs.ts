@@ -435,7 +435,7 @@ const PERIODIQUE_DIT = /nature\s+du\s+contr[ôo]le\s*:(?![^\n]*(?:hors|non|volon
 
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
+  let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo6]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'));
   // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
   d ??= chercher(pages, new RegExp(String.raw`(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(${DATE_LONGUE})`, 'i'));
   let confianceDate = 0.95;
@@ -466,13 +466,15 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (res?.groupes[0]) {
     const [brute = '', ...dessous] = res.groupes[0].split('\n');
     // Libellé abîmé par la lecture (« Résultat du cor vre : A ») : on repart après les deux-points.
-    const surLaLigne = brute.replace(/^[^:|\n]{0,24}:/, '');
+    // Sauf quand la ligne commence déjà par le résultat : « A  Limite de validité : 11/03/2028 » porte un autre libellé plus loin.
+    const surLaLigne = /^\s*(?:\(?[ASR]\)?(?:\s|$)|d[ée]fav|fav|accept)/i.test(brute) ? brute : brute.replace(/^[^:|\n]{0,24}:/, '');
     // Code du procès-verbal : A = favorable, S = défavorable (défaillance majeure, contre-visite), R = défavorable (défaillance critique).
     const code = surLaLigne.replace(/^\s*À/, 'A').match(/^\s*\(?([ASR])\)?(?=\s*$|\s*[-–—:(|]|\s+(?:date|limite|prochain|contre|validit|nature)\b)/i)?.[1]?.toUpperCase();
     const lire = (brut: string): string | null => {
-      if (/d[ée]favorable[^\n]*critique/.test(brut)) return 'defavorable_critique';
-      if (/d[ée]favorable/.test(brut)) return 'defavorable_majeure';
-      if (/\bfavorable/.test(brut)) return 'favorable';
+      if (/d[ée]fav[o0]rable[^\n]*critique/.test(brut)) return 'defavorable_critique';
+      if (/d[ée]fav[o0]rable/.test(brut)) return 'defavorable_majeure';
+      // « FAV0RABLE » : un O lu zéro.
+      if (/\bfav[o0]rable/.test(brut)) return 'favorable';
       // Anciens procès-verbaux : « ACCEPTE (A) ».
       if (/\baccept[ée]/.test(brut)) return 'favorable';
       return null;
@@ -540,7 +542,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (limite && dateLimite && (!dateCt || (jours(dateCt, dateLimite) > 0 && jours(dateCt, dateLimite) <= 100))) {
     faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, 0.9, dateCt));
   }
-  const validite = dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|limite\s+de\s+validit[ée]|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
+  const validite = dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
   const dateValidite = lireDate(validite?.groupes[0]);
   // Validité : entre six mois et cinq ans après le contrôle (un an pour un utilitaire, deux pour une voiture, cinq pour une collection).
   if (validite && dateValidite && (!dateCt || (jours(dateCt, dateValidite) > 150 && jours(dateCt, dateValidite) <= 5 * 366))) {

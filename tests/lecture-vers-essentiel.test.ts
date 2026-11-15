@@ -276,6 +276,19 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(texte('vehicule.marque')).toBe('PEUGEOT');
   });
 
+  it('procès-verbal mal lu (« contr6le », « RésuItat », « FAV0RABLE », « Lirnite ») ou résultat et validité sur une même ligne : tout est retrouvé', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const lu = (texte: string) => Object.fromEntries(extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => [x.predicat, (x.valeur as { date?: string; texte?: string }).date ?? (x.valeur as { texte?: string }).texte]));
+    const attendu = { 'ct.date': '2026-03-12', 'ct.resultat': 'favorable', 'ct.date_validite': '2028-03-11' };
+    expect(lu('PROCES-VERBAL DE CONTROLE TECHNlQUE\nDate du contr6le : 12/03/2026\nlmmatriculation GH-482-KT  Kilornétrage 91 450 km\nRésuItat : FAVORABLE\nLirnite de validité : 11/03/2028\n')).toEqual(attendu);
+    expect(lu('PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate du contrôle: 12/03/2026\nImmatriculation: GH-482-KT\nRésultat: FAV0RABLE\nValidité: 11/03/2028\n')).toEqual(attendu);
+    expect(lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026  Résultat : A  Limite de validité : 11/03/2028\nGH-482-KT  91 450 km\n')).toEqual(attendu);
+    // Le sens dangereux : « DEFAV0RABLE » ne devient jamais favorable, et « Validité : » ne prend pas la date de contre-visite.
+    const refuse = lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026\nGH-482-KT\nRésultat : S  DEFAV0RABLE\nValidité : limitée\nContre-visite avant le 12/05/2026\n');
+    expect(refuse['ct.resultat']).toBe('defavorable_majeure');
+    expect(refuse['ct.date_validite']).toBeUndefined();
+  });
+
   it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
