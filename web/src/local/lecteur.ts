@@ -78,7 +78,7 @@ function moteurDePage(): Promise<LecteurDePage | null> {
         return { donnees: o.data as Float32Array, pas: o.dims[1]!, classes: o.dims[2]! };
       },
     };
-    return ((g) => lirePagePaddle(g, moteur, dictionnaire)) as LecteurDePage;
+    return ((g, options) => lirePagePaddle(g, moteur, dictionnaire, options)) as LecteurDePage;
   // Échec (réseau coupé pendant le premier téléchargement, appareil incapable) : tesseract lit cette photo,
   // et la suivante réessaiera le moteur principal.
   })().catch(() => { if (paddle === charge) paddle = null; return null; });

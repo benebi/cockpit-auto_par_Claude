@@ -306,14 +306,14 @@ export class Cockpit {
       if (contradictions.length) {
         explication = 'Mis en attente : ' + contradictions.join(' ');
       } else if (!v?.confirme) {
-        explication = "Rattaché au véhicule proposé, en attente de la confirmation de son identité.";
+        explication = "Rangé avec la voiture proposée, en attendant que vous confirmiez que c'est bien la vôtre.";
       } else {
         etatLot = 'applique';
         explication = vehiculeImpose
           ? vehiculeSuggere === vehiculeImpose && !plaques.length && !vins.length && document.type !== 'texte_libre'
-            ? 'Rattaché au véhicule affiché : le document ne porte ni plaque ni VIN.'
+            ? 'Rangé avec la voiture affichée : le document ne porte ni plaque ni numéro de série.'
             : 'Ajouté au véhicule.'
-          : `Rattaché automatiquement : ${plaques.length && id['vehicule.plaque']?.valeur && plaques.includes(id['vehicule.plaque'].valeur) ? `plaque ${plaques[0]}` : 'VIN'} identique, un seul véhicule candidat, aucune contradiction.`;
+          : `Rangé avec cette voiture : ${plaques.length && id['vehicule.plaque']?.valeur && plaques.includes(id['vehicule.plaque'].valeur) ? `la plaque ${plaques[0]} lue sur le document est la sienne` : 'le numéro de série lu sur le document est le sien'}.`;
       }
     }
 

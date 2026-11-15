@@ -1,6 +1,7 @@
 import type { ImageRgba } from '../../src/plateforme/png.js';
 import { qualitePhoto, redresserPhoto, type ConseilPhoto, type QualitePhoto } from '../../src/extraction/pretraitement.js';
 import { COTE_MAX, QUALITE_JPEG } from './photo-reglages';
+import { decoderPhoto } from './decodage';
 
 /** Réduit un canvas à rien : WebKit ne rend sa mémoire qu'ainsi (limite totale des canvas sur iPhone). */
 const liberer = (c: HTMLCanvasElement) => { c.width = c.height = 0; };
@@ -10,7 +11,7 @@ export async function imageDepuisOctets(octets: Uint8Array | Blob, coteMax = COT
   if (typeof createImageBitmap !== 'function') return null;
   try {
     const blob = octets instanceof Blob ? octets : new Blob([octets.slice().buffer]);
-    const img = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    const img = await decoderPhoto(blob, coteMax);
     const e = Math.min(1, coteMax / Math.max(img.width, img.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(img.width * e);

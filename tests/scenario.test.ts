@@ -76,7 +76,7 @@ describe('documents suivants', () => {
     const r = importer(c, 'pv-ct-2025.txt');
     expect(r.etat).toBe('applique');
     expect(r.vehiculeId).toBe(vehiculeId);
-    expect(r.explication).toContain('plaque GH-482-KT identique');
+    expect(r.explication).toContain('la plaque GH-482-KT lue sur le document est la sienne');
     const ct = vueDernierCt(c.etat(), vehiculeId)!;
     expect(ct.date).toBe('2025-01-14');
     expect(ct.resultat).toBe('defavorable_majeure');
