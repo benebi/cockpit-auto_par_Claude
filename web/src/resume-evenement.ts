@@ -3,9 +3,13 @@
  * Jamais de valeur nue (« 07/11/2026 », « 14 500,00 € ») : chaque valeur dit ce qu'elle est.
  * Rien n'est déduit : uniquement ce qui a été lu ou noté. Une amende n'est jamais présentée comme payée.
  */
-export interface FaitResume { predicat: string; libelle: string; valeur: string }
+export interface FaitResume { predicat: string; libelle: string; valeur: string; active?: boolean }
 
-const court = (t: string, max = 64) => (t.length <= max ? t : `${t.slice(0, t.lastIndexOf(' ', max)).replace(/[\s,;:(]+$/u, '')}…`);
+const court = (t: string, max = 64) => {
+  if (t.length <= max) return t;
+  const i = t.lastIndexOf(' ', max);
+  return `${t.slice(0, i > 0 ? i : max).replace(/[\s,;:(]+$/u, '')}…`;
+};
 const majuscule = (t: string) => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
 const VALEUR_NUE = /^[\d\s  .,/:-]+(€|km|%)?$/u;
 
@@ -17,7 +21,9 @@ export function titreEvenement(titre: string, faits: FaitResume[]): string {
 }
 
 export function resumeEvenement(type: string, faits: FaitResume[], titre = ''): string {
-  const toutes = (p: string) => faits.filter((a) => a.predicat === p).map((a) => a.valeur.trim()).filter(Boolean);
+  // Une valeur seulement proposée (pas encore retenue) reste marquée : elle n'est jamais présentée comme acquise.
+  const dit = (a: FaitResume) => `${a.valeur.trim()}${a.active === false ? ' (à vérifier)' : ''}`;
+  const toutes = (p: string) => faits.filter((a) => a.predicat === p && a.valeur.trim()).map(dit);
   const une = (p: string) => toutes(p)[0] ?? null;
   const joindre = (...morceaux: (string | null | false | undefined)[]) => morceaux.filter(Boolean).join(' · ');
   const km = une('odometre.releve');
@@ -57,5 +63,5 @@ export function resumeEvenement(type: string, faits: FaitResume[], titre = ''): 
   if (faits.some((a) => a.predicat === 'achat.prix')) return joindre(une('achat.prix') && `Prix d’achat : ${une('achat.prix')}`, km);
 
   // Cas général : les deux premières informations, étiquetées quand la valeur seule ne dit rien.
-  return faits.slice(0, 2).map((a) => (VALEUR_NUE.test(a.valeur.trim()) && a.predicat !== 'odometre.releve' && a.libelle !== titre ? `${a.libelle} : ${a.valeur.trim()}` : court(a.valeur.trim()))).join(' · ');
+  return faits.slice(0, 2).map((a) => (VALEUR_NUE.test(a.valeur.trim()) && a.predicat !== 'odometre.releve' && a.libelle !== titre ? `${a.libelle} : ${dit(a)}` : a.active === false ? dit(a) : court(a.valeur.trim()))).join(' · ');
 }
