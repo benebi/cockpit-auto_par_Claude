@@ -334,6 +334,11 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     centimes = ht + tva;
     const preuve = chercher(pages, /(?:total|montant)\s+h\.?t\.?[^\n]*/i)!;
     faits.push(fait(predicatCout, { type: 'montant', centimes, devise: 'EUR' }, preuve, 0.7, dateDoc));
+  } else {
+    // Facture écrite à la main : « Total   175 € », seul sur sa ligne, sans « TTC » ni centimes.
+    const simple = chercher(pages, /(?:^|\n)[ \t]*total[ \t]*[:.]?[ \t]*(\d{1,5}(?:[.,]\d{2})?)[ \t]*(?:€|euros?\b)/i);
+    const c = lireMontant(simple?.groupes[0]);
+    if (simple && c !== null && c > 0) faits.push(fait(predicatCout, { type: 'montant', centimes: c, devise: 'EUR' }, simple, 0.7, dateDoc));
   }
   if (!estDevis) {
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
@@ -710,7 +715,7 @@ export function extraire(type: TypeDocument, pagesLues: string[], aujourdhui?: s
     // Champ X.1 « Visite avant le … » : échéance du contrôle technique imprimée le jour où la carte a été éditée.
     // Encore à venir, elle est sûre (un contrôle passé depuis ne peut que la repousser) ; passée, elle a pu être
     // remplacée par un timbre collé dessus, donc on ne dit rien.
-    const x1 = chercher(pages, /(?:\bX\.?\s?1\b[^\n\d]{0,30}|\bvisite\s+avant\s+le\s+)(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+    const x1 = chercher(pages, new RegExp(String.raw`(?:\bX\.?\s?1\b[^\n\d]{0,30}|\bvisite\s+avant\s+le\s+)(${DATE_LONGUE})`, 'i'));
     const limite = lireDate(x1?.groupes[0]);
     if (x1 && limite && limite >= aujourdhui) faits.push(fait('ct.date_validite', { type: 'date', date: limite }, x1, 0.9, null));
   }

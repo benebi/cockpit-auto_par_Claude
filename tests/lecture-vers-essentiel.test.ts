@@ -212,6 +212,18 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(date(defavorable, 'ct.date_limite_contre_visite')).toBe('2026-05-12');
   });
 
+  it('carte grise : champ X.1 écrit « 12 / 01 / 2027 » lu ; facture manuscrite « Total 175 € » : montant proposé', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const carte = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nA GH-482-KT\nB 12/01/2019\nD.1 PEUGEOT\nD.3 308\nX.1 12 / 01 / 2027\n"], '2026-11-12');
+    expect(carte.find((x) => x.predicat === 'ct.date_validite')).toMatchObject({ valeur: { date: '2027-01-12' } });
+    const facture = extraire('facture', ['GARAGE MARTIN\nFacture n° 17\nle 3 oct 2026\nGH 482 KT   92000 kms\nvidange + filtres   95 €\nplaquettes AR   80 €\nTotal   175 €\nPayé espèces\n'], '2026-11-12');
+    expect(facture.find((x) => x.predicat === 'cout.facture')).toMatchObject({ valeur: { centimes: 17500 }, confiance: 0.7 });
+    expect(facture.find((x) => x.predicat === 'document.date')).toMatchObject({ valeur: { date: '2026-10-03' } });
+    // « Total HT 175 € » seul n'est pas un total à payer.
+    const ht = extraire('facture', ['GARAGE MARTIN\nFacture n° 17 du 03/10/2026\nvidange 95 €\nTotal HT 175 €\n'], '2026-11-12');
+    expect(ht.find((x) => x.predicat === 'cout.facture')).toBeUndefined();
+  });
+
   it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
