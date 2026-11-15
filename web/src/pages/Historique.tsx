@@ -58,7 +58,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
         <div className="carte" style={{ paddingTop: 6, paddingBottom: 6 }}>
           {visibles.map((e) => {
             const annee = (e.date ?? '').slice(0, 4) || 'Sans date';
-            const entete = annee !== anneeCourante ? <h3 className="titre-mois">{annee}</h3> : null;
+            const entete = annee !== anneeCourante ? <h2 className="titre-mois">{annee}</h2> : null;
             anneeCourante = annee;
             const visiblesFaits = faitsVisibles(e);
             const titre = titreEvenement(e.titre, visiblesFaits);
