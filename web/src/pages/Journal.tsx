@@ -3,7 +3,6 @@ import { ChevronDown, ScrollText } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../contexte';
 import { CarteSauvegarde, Instantanes, QuestionsSauvegarde } from '../composants/Sauvegarde';
-import { CarteSauvegarde, Instantanes } from '../composants/Sauvegarde';
 import { useModules } from '../modules';
 
 /** Page « Sauvegarde » : un gros bouton d'abord ; les copies automatiques et le journal technique sont repliés. */

@@ -7,16 +7,14 @@ import { useApp } from '../contexte';
 import { BadgeGravite, Delai } from '../composants/communs';
 import { PastilleCritair } from '../composants/Critair';
 import { CarteRappels } from '../composants/Rappels';
-import { useModules } from '../modules';
 
 /** Tous les véhicules d'un coup d'œil, triés par urgence de leur action prioritaire. */
 export function PageGarage({ choisir, importer, photographier }: { choisir: (id: string) => void; importer: () => void; photographier: () => void }) {
   const { version } = useApp();
-  const { profil } = useModules();
+  const { profil, actif } = useModules();
   // Mode simple : un papier qui manque n'est pas « la » chose à faire sur une voiture ; la ligne d'échéance suffit.
   const discret = (v: VehiculeGarage) => profil === 'simple' && LOCAL && v.prioritaire?.gravite === 'donnees' && /^Ajouter /.test(v.prioritaire.titre);
   // Mode Essentiel : une carte dit la voiture, son compteur et la prochaine chose à faire. L'argent et la consommation sont en Avancé.
-  const { actif } = useModules();
   const [liste, setListe] = useState<VehiculeGarage[] | null>(null);
   const [ajout, setAjout] = useState(false);
   const [aSupprimer, setASupprimer] = useState<{ id: string; nom: string } | null>(null);
@@ -65,7 +63,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
             ) : <div className="prioritaire-garage muet">Rien à faire d'après les documents connus.</div>}
             <div className="faits-garage petit">
               {v.kilometrage && <span><Gauge size={13} /> {kmFr(v.kilometrage.km)}</span>}
-              {v.prochaine && !memeJour(v) && <span><CalendarClock size={13} /> {v.prochaine.libelle} · {dateFr(v.prochaine.date)}</span>}
+              {v.prochaine && !(memeJour(v) && !discret(v)) && <span><CalendarClock size={13} /> {v.prochaine.libelle} · {dateFr(v.prochaine.date)}</span>}
               {actif('couts') && v.depenses12Mois > 0 && <span><Wallet size={13} /> {euros(v.depenses12Mois, 0)} sur 12 mois</span>}
               {actif('energie') && v.consommation && <span><Fuel size={13} /> {v.consommation.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} {v.consommation.unite}/100 km</span>}
             </div>
