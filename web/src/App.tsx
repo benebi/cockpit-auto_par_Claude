@@ -381,6 +381,8 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
       </div>
       <h1>Votre voiture,<br />sans la paperasse</h1>
       <p className="accueil-accroche">L’appli vous prévient à temps : vidange, contrôle technique, plaquettes, pneus.</p>
+      {/* L'indépendance est l'argument principal : dite en tête, en une phrase, à la place de la ligne du bas. */}
+      <p className="accueil-confiance"><span aria-hidden="true">🔒</span> Sans compte, sans publicité, rien à vendre. Tout reste sur {APPAREIL}.</p>
       <div className="accueil-tuiles">
         {appareilPhoto ? (
           <button className="accueil-tuile" onClick={photographier}>
@@ -411,7 +413,6 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
         </button>
         <BoutonRestaurer />
       </div>
-      <p className="accueil-confiance"><span aria-hidden="true">🔒</span> Tout reste sur {APPAREIL}. Rien n’est envoyé.</p>
     </main>
   );
 }

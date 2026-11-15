@@ -200,8 +200,9 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 /* Écran bas (téléphone couché, clavier ouvert) : les feuilles tiennent dans la hauteur visible et défilent. */
 .voile-feuille, .voile:has(> .feuille) { top: var(--vv-haut, 0px); bottom: auto; height: var(--vv-hauteur, 100%); }
 .feuille { max-height: calc(var(--vv-hauteur, 100dvh) - 8px); }
-/* Une notification affichée en haut : la feuille s'arrête dessous (elle garde au moins 60 % de l'écran, clavier ouvert compris). */
-@media (max-width: 820px) {
+/* Une notification affichée en haut : la feuille s'arrête dessous (elle garde au moins 60 % de l'écran).
+   Pas quand la hauteur manque (paysage, clavier ouvert) : là, le champ en cours de saisie passe avant tout. */
+@media (max-width: 820px) and (min-height: 481px) {
   body:has(.voile-feuille) .feuille { max-height: max(calc(var(--vv-hauteur, 100dvh) * 0.6), calc(var(--vv-hauteur, 100dvh) - 8px - var(--toasts-haut, 0px))); }
 }
 @media (max-height: 480px) {

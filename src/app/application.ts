@@ -1,3 +1,4 @@
+import { alertesEcheances, titreEcheance, type Alerte } from '../core/alertes.js';
 import { analyserEnergie } from '../core/energie.js';
 import { COMPOSANTS } from '../core/composants.js';
 import { vueBilan } from '../core/bilan.js';
@@ -839,6 +840,16 @@ export class ApplicationCommune {
       .sort((a, b) => a.date.localeCompare(b.date));
   }
 
+  /**
+   * Alertes à venir (quatre puis deux semaines avant chaque échéance datée), pour une voiture ou tout le garage.
+   * Rien n'est envoyé : c'est la liste qu'une application installée programme en notifications locales du téléphone.
+   */
+  alertes(vehiculeId?: string): Alerte[] {
+    const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
+    const aujourdhui = this.cockpit.aujourdhui();
+    return ids.flatMap((id) => { const vue = this.tableauDeBord(id); return alertesEcheances(id, vue.resume, vue.echeances, aujourdhui); }).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
   /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. Sans véhicule, tout le garage. */
   agenda(vehiculeId?: string): string {
     const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
@@ -852,8 +863,10 @@ export class ApplicationCommune {
         const uid = sha256Hex(`${id}|${e.libelle}|${e.date}`).slice(0, 24);
         return [
           'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
-          `SUMMARY:${echapper(`${e.libelle} · ${vue.resume}`)}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
-          'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-P14D', `DESCRIPTION:${echapper(e.libelle)}`, 'END:VALARM', 'END:VEVENT',
+          `SUMMARY:${echapper(titreEcheance(e, vue.resume))}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
+          // Deux alertes : quatre semaines avant (le temps de prendre rendez-vous), puis deux semaines avant.
+          ...alertesEcheances(id, vue.resume, [e]).flatMap((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:-P${a.joursAvant}D`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']),
+          'END:VEVENT',
         ].join('\r\n');
       });
     });

@@ -61,7 +61,7 @@ export function CarteEssentiel({ vehiculeId, essentiel }: { vehiculeId: string; 
         ))}
       </ul>
       {essentiel.lignes.some((l) => (l.cle === 'vidange' || l.cle === 'ct') && l.statut !== 'inconnu' && l.quand !== 'Dispensé') && (
-        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`}><CalendarPlus size={16} aria-hidden="true" /><span>Être prévenu à temps : ajouter ces dates à mon calendrier</span></a>
+        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Ces dates dans mon calendrier, avec une alerte 4 semaines puis 2 semaines avant.</span></span></a>
       )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} />}
     </section>

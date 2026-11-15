@@ -77,7 +77,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     // La tuile ne rassure pas à tort avec une date à venir.
     await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard\s*Contrôle technique/);
     // Être prévenu hors de l'appli : le calendrier du téléphone.
-    const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Être prévenu à temps/ }).click()]);
+    const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Me prévenir/ }).click()]);
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
   });
 

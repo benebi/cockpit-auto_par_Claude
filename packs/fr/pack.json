@@ -331,7 +331,7 @@
       "nature": "conseil_preventif",
       "aVerifier": true,
       "source": "Repères courants pour rappeler un contrôle : l'usure dépend de la conduite, seule une mesure la donne. Le carnet du constructeur fait toujours foi.",
-      "bientotJours": 45,
+      "bientotJours": 60,
       "bientotKm": 1500,
       "plaquettes": {
         "controleKm": 20000,

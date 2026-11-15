@@ -61,7 +61,10 @@ describe('agenda', () => {
     const ics = app.agenda(v);
     expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
     expect(ics).toContain('DTSTART;VALUE=DATE:20261127');
+    // Deux alertes, quatre puis deux semaines avant, et un titre qui dit quoi faire et avant quand.
+    expect(ics).toContain('TRIGGER:-P28D');
     expect(ics).toContain('TRIGGER:-P14D');
+    expect(ics).toMatch(/SUMMARY:[^\r\n]+ · avant le 27 novembre 2026\r\n/);
     expect(ics).not.toContain('VF3LBYHZ8KS512345');
   });
 });

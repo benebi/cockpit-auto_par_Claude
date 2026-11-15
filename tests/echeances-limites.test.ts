@@ -100,4 +100,23 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     avant.fait({ type: 'pneus-mesure', ou: 'avant', mm: '1,2' });
     expect(avant.actions().find((a) => a.id === 'pneus-minimum')!.titre).toBe('Pneus avant sous le minimum légal');
   });
+
+  it('alertes : quatre puis deux semaines avant chaque échéance, prêtes pour le calendrier comme pour une notification du téléphone', () => {
+    const v = voiture({ miseEnCirculation: '10/03/2015' });
+    v.fait({ type: 'ct-validite', date: '2027-01-01' });
+    const ct = v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01');
+    expect(ct.map((a) => [a.date, a.joursAvant])).toEqual([['2026-12-04', 28], ['2026-12-18', 14]]);
+    expect(ct[0]!.titre).toBe('Prochain contrôle technique · RENAULT CLIO · avant le 1er janvier 2027');
+    expect(ct[0]!.texte).toBe('Prochain contrôle technique dans 4 semaines');
+    expect(new Set(v.app.alertes(v.id).map((a) => a.id)).size).toBe(v.app.alertes(v.id).length);
+    // Le calendrier porte exactement les mêmes alertes et le même titre.
+    const ics = v.app.agenda(v.id);
+    expect(ics).toContain('SUMMARY:Prochain contrôle technique · RENAULT CLIO · avant le 1er janvier 2027');
+    expect(ics).toMatch(/TRIGGER:-P28D[\s\S]*TRIGGER:-P14D/);
+    // Une alerte dont le jour est passé n'est plus à programmer.
+    v.horloge.jour = '2026-12-10';
+    expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => a.joursAvant)).toEqual([14]);
+    v.horloge.jour = '2026-12-25';
+    expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01')).toEqual([]);
+  });
 });
