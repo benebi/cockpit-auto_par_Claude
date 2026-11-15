@@ -183,11 +183,12 @@ SCENARIOS.update({
 SCENARIOS.update({
     'loin': dict(biais=0.03, rotation=3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2600, marge=(2.6, 2.4)),
     'tres-loin': dict(biais=0.03, rotation=-3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=3000, marge=(3.6, 3.4)),
+    'minuscule': dict(biais=0.03, rotation=2, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=3000, marge=(5.0, 4.6)),
     'reflet-fort': dict(biais=0.05, rotation=-2, eclairage=0.2, ombre=False, flou=0.6, bruit=4, cote=2200, reflet=320),
     'penombre': dict(biais=0.04, rotation=2, eclairage=0.3, ombre=False, flou=0.8, bruit=10, cote=2200, penombre=0.3),
     'noir': dict(biais=0.04, rotation=2, eclairage=0.3, ombre=False, flou=0.8, bruit=12, cote=2200, penombre=0.15),
 })
-CONSEILS = {'loin', 'tres-loin', 'reflet-fort', 'penombre', 'noir'}
+CONSEILS = {'loin', 'tres-loin', 'minuscule', 'reflet-fort', 'penombre', 'noir'}
 
 REELS = {'doigt', 'pli', 'ombre-nette', 'perspective', 'compresse', 'ombre-plein-cadre', 'ombre-forte', 'doigt-pli-biais', 'table-claire', 'coupe', 'fond-charge', 'reflet-ombre'}
 
