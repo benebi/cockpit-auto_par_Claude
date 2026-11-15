@@ -138,6 +138,20 @@ test.describe('Hors ligne et service worker', () => {
   });
 });
 
+test('navigateur trop ancien : une explication remplace le « Chargement… » sans fin', async ({ page, erreurs }) => {
+  // Comme un iPhone resté avant iOS 15.4 : une fonction dont l'application a besoin manque.
+  await page.addInitScript(() => { (Array.prototype as { findLastIndex?: unknown }).findLastIndex = undefined; });
+  await page.goto('/');
+  await expect(page.getByRole('alert').filter({ hasText: 'Ce téléphone a besoin d’une mise à jour' })).toBeVisible();
+  await expect(page.locator('#racine')).toBeHidden();
+  erreurs.length = 0;
+});
+
+test('navigateur à jour : aucun message de mise à jour', async ({ page }) => {
+  await ouvrir(page);
+  await expect(page.locator('#navigateur-ancien')).toHaveCount(0);
+});
+
 test.describe('Bouton Retour d’Android', () => {
   test('ferme la feuille, puis le menu, sans changer la page ; une fermeture par × ne laisse pas d’entrée fantôme', async ({ page }) => {
     await entrerDemo(page);

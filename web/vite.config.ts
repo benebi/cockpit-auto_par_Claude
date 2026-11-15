@@ -64,7 +64,7 @@ function precache(): Plugin {
     },
     closeBundle() {
       const sw = path.join(sortie, 'sw.js');
-      const liste = ['/', '/manifest.webmanifest', '/icone.svg', '/icone-192.png', '/apple-touch-icon.png', ...fichiers.sort()];
+      const liste = ['/', '/compat.js', '/manifest.webmanifest', '/icone.svg', '/icone-192.png', '/apple-touch-icon.png', ...fichiers.sort()];
       // La version suit aussi le contenu de la page d'accueil et du moteur de lecture.
       const version = createHash('sha256').update(liste.join('\n')).update(readFileSync(path.join(sortie, 'index.html'))).update(JSON.stringify(empreintes)).digest('hex').slice(0, 12);
       const source = readFileSync(sw, 'utf8');
