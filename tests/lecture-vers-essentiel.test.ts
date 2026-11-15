@@ -141,4 +141,24 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Huile de boîte TOTAL 75W80 2 L 38,00\nHuile pont arrière 80W90 24,00\nTotal TTC : 62,00 €\n`);
     expect(e('vidange').statut).toBe('inconnu');
   });
+  it('carte grise : « X.1 VISITE AVANT LE … » encore à venir donne l’échéance du contrôle ; passée, la question reste posée', async () => {
+    const carte = (x1: string) => `RÉPUBLIQUE FRANÇAISE\nCERTIFICAT D'IMMATRICULATION\nA. GH-482-KT\nB. 15/03/2017\nD.1 RENAULT\nD.3 CLIO\nE. VF1RH000123456789\nI. 02/09/2021\nP.3 ES\nX.1 VISITE AVANT LE ${x1}\n`;
+    const ct = async (x1: string) => {
+      const dossier = mkdtempSync(join(tmpdir(), 'cockpit-lecture-'));
+      dossiers.push(dossier);
+      const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+      await app.importer('carte-grise.txt', new TextEncoder().encode(carte(x1)));
+      const id = app.vehicules()[0]!.id;
+      app.cockpit.confirmerVehicule(id);
+      return app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'ct')!;
+    };
+    expect((await ct('14/03/2027')).quand.replace(/[\u00a0\u202f]/g, ' ')).toBe('Avant le 14 mars 2027');
+    expect((await ct('14/03/2025')).statut).toBe('inconnu');
+  });
+
+  it('carte grise barrée « Vendu le … à 14H30 » : la plaque reste celle du champ A', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nVENDU LE 12/10/2026 A 14H30\nA GH-482-KT\nB 15/06/2018\nD.1 PEUGEOT\nD.3 308\nE VF3LBHZTHJS123456\n"]);
+    expect(faits.find((f) => f.predicat === 'vehicule.plaque')?.valeur).toMatchObject({ texte: 'GH-482-KT' });
+  });
 });

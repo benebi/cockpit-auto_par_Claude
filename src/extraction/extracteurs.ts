@@ -148,8 +148,10 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   }
   const i = chercher(pages, champ('I'));
   const dateDoc = lireDate(i?.groupes[0]) ?? dateB;
-  const a = chercher(pages, champ('A'));
-  // Plaque SIV (AB-123-CD) ou ancienne plaque FNI (3456 RS 29), toujours dans le champ A.
+  // Plaque SIV (AB-123-CD) ou ancienne plaque FNI (3456 RS 29), toujours dans le champ A. Une carte barrée
+  // (« Vendu le 12/10/2026 à 14H30 ») porte un autre « A » : la plaque au format actuel l'emporte sur toute autre lecture.
+  const candidatsA = chercherTout(pages, champ('A'));
+  const a = candidatsA.find((t) => normaliserPlaque(t.groupes[0] ?? '')) ?? candidatsA.find((t) => !/^\d{1,2}\s?h\s?\d{2}$/i.test((t.groupes[0] ?? '').trim()) && plaqueFni(t.groupes[0] ?? '')) ?? null;
   const plaque = a?.groupes[0] ? normaliserPlaque(a.groupes[0]) ?? plaqueFni(a.groupes[0]) : null;
   if (a && plaque) faits.push(fait('vehicule.plaque', { type: 'texte', texte: plaque }, a, 0.98, dateDoc));
   const e = chercher(pages, champ('E'));
@@ -669,6 +671,14 @@ const DATES_DU_DOCUMENT = new Set(['document.date', 'ct.date']);
 export function extraire(type: TypeDocument, pages: string[], aujourdhui?: string): FaitExtrait[] {
   const faits = extraireSelonType(type, pages);
   if (!aujourdhui) return faits;
+  if (type === 'carte_grise') {
+    // Champ X.1 « Visite avant le … » : échéance du contrôle technique imprimée le jour où la carte a été éditée.
+    // Encore à venir, elle est sûre (un contrôle passé depuis ne peut que la repousser) ; passée, elle a pu être
+    // remplacée par un timbre collé dessus, donc on ne dit rien.
+    const x1 = chercher(pages, /(?:\bX\.?\s?1\b[^\n\d]{0,30}|\bvisite\s+avant\s+le\s+)(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+    const limite = lireDate(x1?.groupes[0]);
+    if (x1 && limite && limite >= aujourdhui) faits.push(fait('ct.date_validite', { type: 'date', date: limite }, x1, 0.9, null));
+  }
   const fausses = new Set(faits.filter((f) => DATES_DU_DOCUMENT.has(f.predicat) && f.valeur.type === 'date' && f.valeur.date > aujourdhui).map((f) => (f.valeur as { date: string }).date));
   if (fausses.size === 0) return faits;
   return faits
