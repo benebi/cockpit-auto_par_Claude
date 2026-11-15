@@ -173,7 +173,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
   };
   return (
     <form className={`saisie-rapide ${className}`} onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
-      <input ref={champ} className="champ" data-focus-initial={autoFocus ? '' : undefined} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Une remarque, des km, un plein…" title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" autoFocus={autoFocus} />
+      <input ref={champ} className="champ" data-focus-initial={autoFocus ? '' : undefined} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder={LOCAL ? "Écrivez ici…" : "Une remarque, des km, un plein…"} title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" autoFocus={autoFocus} />
       {Reco && <button type="button" className={`bouton ${ecoute ? 'primaire' : ''}`} onClick={dicter} title="Dicter (utilise la reconnaissance vocale du navigateur)"><Mic size={15} /></button>}
       <button type="submit" className="bouton" aria-disabled={enCours || undefined}><Send size={15} /> Noter</button>
     </form>
@@ -713,7 +713,7 @@ export function App() {
       <input ref={entreeDocuments} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept={`application/pdf,.pdf,text/plain,.txt,text/csv,.csv${LOCAL ? ',application/zip,.zip,.cockpit' : ''}`} onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={entreePhoto} type="file" className="visuellement-cache" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(e) => { void lancerImport([...(e.target.files ?? [])], true); e.target.value = ''; }} />
       <input ref={entreeDossier} type="file" multiple className="visuellement-cache" tabIndex={-1} aria-hidden="true" onChange={(e) => { void lancerImport([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      {secours ? <EcranSecours raison={secours.raison} /> : vehicules === null ? <div className="vide">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
+      {secours ? <EcranSecours raison={secours.raison} /> : vehicules === null ? <div className="vide chargement" role="status">Chargement…</div> : !vehicules.length && page !== 'journal' && page !== 'validation' ? (
         <>
           <Accueil photographier={photographier} importer={() => (tactile ? setFeuilleCharger(true) : entree.current?.click())} importerDossier={choisirDossier} appareilPhoto={appareilPhoto} />
           {attente > 0 && <div style={{ textAlign: 'center' }}><button className="bouton" onClick={() => aller('validation')}><Inbox size={14} /> {attente} document{attente > 1 ? 's' : ''} en attente</button></div>}

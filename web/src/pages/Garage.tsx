@@ -22,7 +22,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
   useEffect(() => {
     api.garage().then(setListe).catch(() => setListe([]));
   }, [version]);
-  if (!liste) return <div className="vide">Chargement…</div>;
+  if (!liste) return <div className="vide chargement" role="status">Chargement…</div>;
   // La prochaine échéance n'est pas répétée quand c'est déjà la chose à faire affichée au-dessus (même jour).
   const memeJour = (v: VehiculeGarage) => !!v.prochaine && !!v.prioritaire && v.prioritaire.joursRestants !== null
     && v.prochaine.joursRestants === v.prioritaire.joursRestants;

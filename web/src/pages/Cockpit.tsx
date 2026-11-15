@@ -24,7 +24,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   useEffect(() => {
     api.cockpit(vehiculeId).then(setD).catch(() => setD(null));
   }, [vehiculeId, version]);
-  if (!d) return <div className="vide">Chargement…</div>;
+  if (!d) return <div className="vide chargement" role="status">Chargement…</div>;
 
 
   const k = d.kilometrage;

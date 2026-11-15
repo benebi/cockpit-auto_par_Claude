@@ -18,7 +18,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
     api.depenses(vehiculeId).then((x) => setD(x.energie)).catch(() => setD(null));
     api.historique(vehiculeId).then((h) => setDocs(Object.fromEntries(h.flatMap((e) => e.assertions.map((a) => [a.id, e.documentId ?? '']))))).catch(() => {});
   }, [vehiculeId, version]);
-  if (!d) return <div className="vide">Chargement…</div>;
+  if (!d) return <div className="vide chargement" role="status">Chargement…</div>;
   if (!d.pleins.length) {
     return (
       <Vide icone={<Fuel size={28} />} titre="Aucun plein ni recharge" texte="Tapez « plein 42 L 76,50 € à 88 500 km » ou « recharge 30 kWh 6,20 € maison », importez un ticket, ou un fichier CSV (date ; km ; litres ; montant ; complet)." />

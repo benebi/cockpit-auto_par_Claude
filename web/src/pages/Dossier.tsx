@@ -15,7 +15,7 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
     api.dossier(vehiculeId).then(setDocs).catch(() => setDocs([]));
     api.controle(vehiculeId).then(setControle).catch(() => setControle(null));
   }, [vehiculeId, version]);
-  if (!docs) return <div className="vide">Chargement…</div>;
+  if (!docs) return <div className="vide chargement" role="status">Chargement…</div>;
   const tactile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const groupes = [...new Set(docs.map((d) => d.type))];
 

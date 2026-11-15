@@ -89,7 +89,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
     api.depenses(vehiculeId).then(setD).catch(() => setD(null));
     api.historique(vehiculeId).then((h) => setDocs(Object.fromEntries(h.filter((e) => e.documentId).map((e) => [e.lotId, e.documentId!])))).catch(() => {});
   }, [vehiculeId, version]);
-  if (!d) return <div className="vide">Chargement…</div>;
+  if (!d) return <div className="vide chargement" role="status">Chargement…</div>;
   if (!d.lignes.length) return <Vide icone={<Wallet size={28} />} titre="Aucune dépense pour l’instant" texte="Photographiez une facture ou un ticket de carburant, ou notez « assurance 540 € » avec le bouton +." />;
 
   const annees = [...new Set(d.parAnCategorie.map((x) => x.annee))];

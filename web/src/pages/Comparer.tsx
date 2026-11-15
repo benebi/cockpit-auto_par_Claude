@@ -100,7 +100,7 @@ export function PageComparer({ vehicules, choisir }: { vehicules: Vehicule[]; ch
         </div>
       </div>
 
-      {choisis.length < 2 ? <div className="carte vide">Choisissez au moins deux véhicules.</div> : erreur ? <div className="carte vide">{erreur}</div> : !lignes ? <div className="vide">Chargement…</div> : (
+      {choisis.length < 2 ? <div className="carte vide">Choisissez au moins deux véhicules.</div> : erreur ? <div className="carte vide">{erreur}</div> : !lignes ? <div className="vide chargement" role="status">Chargement…</div> : (
         <div className="carte">
           <div className="tableau-defilant">
             <table className="tableau comparaison">

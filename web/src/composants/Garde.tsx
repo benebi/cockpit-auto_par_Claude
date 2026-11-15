@@ -17,7 +17,7 @@ export function GardeOnglet({ children }: { children: ReactNode }) {
     void demarrerOnglet().then(setEtat);
     return desabonner;
   }, []);
-  if (etat === 'attente') return <div className="vide">Chargement…</div>;
+  if (etat === 'attente') return <div className="vide chargement" role="status">Chargement…</div>;
   if (etat === 'ailleurs') {
     return (
       <main className="accueil ecran-ailleurs" role="alert">

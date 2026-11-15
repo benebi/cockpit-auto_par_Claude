@@ -285,3 +285,15 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 
 /* Doigts : un bouton réduit à une icône garde 44 px de large. */
 @media (pointer: coarse), (max-width: 720px) { .bouton.petit:not(:has(> :not(svg))) { min-width: 44px; justify-content: center; } }
+
+/* Finition visuelle. */
+/* Chargement : un petit cercle qui tourne au-dessus du mot, au lieu d'un texte nu. */
+.vide.chargement::before { content: ''; display: block; width: 22px; height: 22px; margin: 0 auto 10px; border-radius: 50%; border: 2.5px solid var(--bord); border-top-color: var(--accent); animation: tourne-chargement .8s linear infinite; }
+@keyframes tourne-chargement { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .vide.chargement::before { animation: none; } }
+@media (max-width: 820px) {
+  /* Menu : en mode Essentiel les groupes n'ont pas de titre, les lignes gardent toutes le même écart. */
+  .barre-laterale.ouverte .nav-groupe:not(:has(.nav-titre)) + .nav-groupe:not(:has(.nav-titre)) { margin-top: 2px; }
+  /* Sauvegarde : l'encadré de protection informe sans alarmer (plus de cadre orange dans la carte). */
+  .carte-sauvegarde .protection-donnees.alerte { border-color: var(--bord); background: var(--surface-2); }
+}

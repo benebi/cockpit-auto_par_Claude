@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, ClipboardCheck, FileText, Fuel, IdCard, MessageSquareText, Receipt, ScrollText, ShieldCheck, Stamp, Wrench } from 'lucide-react';
+import { ChevronDown, CircleDot, ClipboardCheck, Disc3, FileText, Fuel, Gauge, HandCoins, IdCard, MessageSquareText, Receipt, ScrollText, ShieldCheck, Stamp, Wallet, Wrench } from 'lucide-react';
 import { api, type EvenementHistorique } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
@@ -14,6 +14,11 @@ const ICONES: Record<string, ReactNode> = {
 };
 
 const faitsVisibles = (e: EvenementHistorique) => e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
+/** Une note rangée par l'appli (pneus, freins, dépense…) porte l'icône de son sujet, pas celle d'une note quelconque. */
+const ICONES_TITRE: Record<string, ReactNode> = {
+  Pneus: <CircleDot size={17} />, Freins: <Disc3 size={17} />, 'Dépense': <Wallet size={17} />, 'Plein ou recharge': <Fuel size={17} />, 'Kilométrage': <Gauge size={17} />,
+  'Paiement confirmé': <HandCoins size={17} />, 'Achat du véhicule': <HandCoins size={17} />, 'Valeur estimée': <HandCoins size={17} />,
+};
 
 const FILTRES: { cle: string; libelle: string; types: string[] }[] = [
   { cle: 'tout', libelle: 'Tout', types: [] },
@@ -40,7 +45,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
     return (evts ?? []).filter((e) => (!f.types.length || f.types.includes(e.type)) && (!q || JSON.stringify(e.assertions.map((a) => a.valeur)).toLowerCase().includes(q) || titreEvenement(e.titre, faitsVisibles(e)).toLowerCase().includes(q)));
   }, [evts, filtre, recherche]);
 
-  if (!evts) return <div className="vide">Chargement…</div>;
+  if (!evts) return <div className="vide chargement" role="status">Chargement…</div>;
   let anneeCourante = '';
   return (
     <div className="pile">
@@ -64,7 +69,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
                 {entete}
                 <details className="repli ligne-composant evenement">
                   <summary>
-                    <span className="ligne-liste-icone" aria-hidden="true">{ICONES[e.type] ?? <Receipt size={17} />}</span>
+                    <span className="ligne-liste-icone" aria-hidden="true">{ICONES_TITRE[titre] ?? ICONES_TITRE[e.titre] ?? ICONES[e.type] ?? <Receipt size={17} />}</span>
                     <span className="ligne-liste-corps">
                       <span className="ligne-liste-titre" style={{ display: 'block' }}>{titre}</span>
                       <span className="ligne-liste-sous" style={{ display: 'block' }}>
