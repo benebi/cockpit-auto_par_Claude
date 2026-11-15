@@ -31,7 +31,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
   // Deux retards : les pneus (sécurité) passent avant la vidange, comme dans « À faire en premier ».
   await expect(tuile).toContainText(/En retard\s*Pneus/);
   await expect(essentiel).toContainText('2 en retard, 2 à prévoir');
-  await expect(essentiel.getByRole('button', { name: /Vidange/ })).toContainText(/À faire maintenant.*dépassé depuis 12 mois/s);
+  await expect(essentiel.getByRole('button', { name: /Vidange/ })).toContainText(/À faire maintenant.*en retard de 12 mois/s);
   await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/dans (9|10) jours/);
   await expect(page.locator('.action-principale')).toContainText('Les 4 pneus sous le minimum légal');
   await expect(page.locator('.action-principale')).toContainText(/Votre mesure : 1,5 mm \(\d{2}\/\d{2}\/\d{4}\)\./);
@@ -83,7 +83,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await page.reload();
   await expect(tuiles).toContainText(/En retard\s*Contrôle technique/, { timeout: 30_000 });
   await expect(tuiles.locator('.tuile-compteur')).toContainText(/97\s000\s*km · il y a 6 mois · mettre à jour/);
-  await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/À refaire maintenant.*dépassé depuis 5 mois/s);
+  await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/À refaire maintenant.*en retard de 5 mois/s);
   // Le garage dit la même chose que le cockpit.
   await page.goto('/#/garage');
   await expect(page.locator('#contenu-principal')).toContainText(/Repasser le contrôle technique/);
@@ -93,7 +93,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await page.clock.install({ time: new Date(depart + 366 * 86_400_000) });
   await page.reload();
   const vidange = essentiel.getByRole('button', { name: /Vidange/ });
-  await expect(vidange).toContainText(/À faire maintenant.*dépassé depuis \d+ mois/s, { timeout: 30_000 });
-  await expect(vidange).not.toContainText(/dépassé de \d/);
+  await expect(vidange).toContainText(/À faire maintenant.*en retard de \d+ mois/s, { timeout: 30_000 });
+  await expect(vidange).not.toContainText(/en retard d.* km/);
   await expect(tuiles.locator('.tuile-compteur')).toContainText(/il y a 12 mois/);
 });

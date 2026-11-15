@@ -196,7 +196,7 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
   t = t.replace(/\b(sans|pas de|aucune) contre[- ]visite\b/g, 'favorable');
 
   // Date limite du contrôle technique : « ct ok jusqu'au 12 mars 2027 », « prochain ct avant le 12/03/2027 », « ct valable jusqu'en mars ».
-  if (/\bct\b/.test(t) && /\b(jusqu|valable|a refaire avant|a repasser avant|prochain ct|expire|limite)\b/.test(t)) {
+  if (/\bct\b/.test(t) && /\b(jusqu|valable|a refaire avant|a repasser avant|au plus tard|prochain ct|expire|limite)\b/.test(t)) {
     if (/\?|€|\b(devis|rdv|rendez|contre[- ]visite|defavorable|refuse?|peut[- ]etre|je crois|vidange|plaquettes|pneus)\b/.test(t) || AUTRES_ORGANES.test(t)) return null;
     const limite = lireDateFuture(t, aujourdhui);
     if (limite === null || limite === 'invalide' || limite.date <= aujourdhui) return null;

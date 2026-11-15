@@ -488,7 +488,7 @@ export class ApplicationCommune {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       const dire = (e: PhraseEntretien) => {
         const quand = e.date ? `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}` : 'aujourd’hui';
-        if (e.type === 'ct-validite') return `contrôle technique à refaire avant le ${jourFr(e.date!)}`;
+        if (e.type === 'ct-validite') return `contrôle technique à refaire au plus tard le ${jourFr(e.date!)}`;
         const fait = { vidange: 'vidange faite', ct: 'contrôle technique passé', plaquettes: `plaquettes${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changées`, pneus: `pneus${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changés` }[e.type];
         return `${fait} ${quand}${e.km ? ` à ${Number(e.km).toLocaleString('fr-FR')} km` : ''}`;
       };

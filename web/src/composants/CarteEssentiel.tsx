@@ -58,7 +58,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
         <span className="petit muet">{aFaire ? [enRetard ? `${enRetard} en retard` : '', aFaire - enRetard ? `${aFaire - enRetard} à prévoir` : ''].filter(Boolean).join(', ') : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
       {essentiel.prochain && <p className="essentiel-prochain">Prochain rendez-vous : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
-      {inconnues.length >= 3 && (
+      {inconnues.length >= 2 && (
         <button type="button" className="bouton primaire essentiel-commencer" onClick={commencer}>Répondre aux {inconnues.length} questions</button>
       )}
       <ul className="essentiel-lignes">
@@ -210,7 +210,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </>
         )}
         {usure && mode === 'mesure' && (
-          <label className="champ-etiquete">{ligne.cle === 'pneus' ? 'Profondeur des rainures, au plus bas (mm)' : 'Épaisseur de garniture, au plus bas (mm)'}
+          <label className="champ-etiquete">{ligne.cle === 'pneus' ? 'Profondeur des rainures, au plus bas (mm)' : 'Épaisseur restante des plaquettes, au plus bas (mm)'}
             <input className="champ" inputMode="decimal" required value={mm} placeholder={ligne.cle === 'pneus' ? 'Ex. 4,5' : 'Ex. 6'} onChange={(e) => setMm(e.target.value)} />
           </label>
         )}

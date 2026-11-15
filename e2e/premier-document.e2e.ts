@@ -72,7 +72,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await page.getByRole('dialog').getByRole('button', { name: /Oui, c’est ça|Terminé|Fermer/ }).first().click({ timeout: 3_000 }).catch(() => undefined);
     const ct = page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' });
     await expect(ct).toContainText('À refaire maintenant');
-    await expect(ct).toContainText(/dépassé depuis/);
+    await expect(ct).toContainText(/en retard de/);
     // La tuile ne rassure pas à tort avec une date à venir.
     await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard\s*Contrôle technique/);
     // Être prévenu hors de l'appli : le calendrier du téléphone.

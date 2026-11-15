@@ -82,6 +82,11 @@ export function dureeFr(jours: number): string {
   return jours < 0 ? `depuis ${t}` : `dans ${t}`;
 }
 
+/** Retard dit sans accord (« la vidange », « le contrôle ») : « en retard de 3 mois ». */
+export function retardFr(jours: number): string {
+  return `en retard ${dureeFr(-Math.abs(jours)).replace(/^depuis /, 'de ')}`;
+}
+
 interface Repere { km: number | null; date: string | null }
 
 /** Échéance « au premier des deux » : état, phrase et reste à parcourir. */
@@ -97,7 +102,7 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const kmDabord = km !== null && (jours === null || (km < 0 && !(estime && jours < 0)) || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
   const env = estime ? 'environ ' : '';
   // Échéance atteinte au kilomètre près : « maintenant », jamais « dans 0 km ».
-  const restant = kmDabord ? (km! < 0 ? `dépassé ${estime ? 'd’environ' : 'de'} ${kmRond(-km!)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(km!)}`) : jours !== null ? (jours < 0 ? `dépassé ${dureeFr(jours)}` : dureeFr(jours)) : null;
+  const restant = kmDabord ? (km! < 0 ? `en retard ${estime ? 'd’environ' : 'de'} ${kmRond(-km!)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(km!)}`) : jours !== null ? (jours < 0 ? retardFr(jours) : dureeFr(jours)) : null;
   const joursEstimes = kmEnJours !== null && (jours === null || kmEnJours < jours) ? Math.round(kmEnJours) : jours;
   return { statut, ou, restant, joursEstimes };
 }
@@ -173,16 +178,16 @@ export function vueEssentiel(
       const statut: StatutEssentiel = e.joursRestants < 0 ? 'depasse' : e.joursRestants <= 60 || contreVisite ? 'bientot' : 'ok';
       lignes.push({
         ...base, statut,
-        quand: e.joursRestants < 0 ? 'À refaire maintenant' : `${contreVisite ? 'Contre-visite avant' : 'Avant'} le ${jourFr(e.date)}`,
-        restant: e.joursRestants < 0 ? `dépassé ${dureeFr(e.joursRestants)}` : dureeFr(e.joursRestants),
+        quand: e.joursRestants < 0 ? 'À refaire maintenant' : `${contreVisite ? 'Contre-visite au plus tard' : 'Au plus tard'} le ${jourFr(e.date)}`,
+        restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : dureeFr(e.joursRestants),
         joursEstimes: e.joursRestants,
-        detail: (e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer avant le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous, telle qu’elle figure sur le timbre de la carte grise.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
+        detail: (e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous, telle qu’elle figure sur le timbre de la carte grise.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
       });
     } else if (d.ct.premierDu && !neSaitPas.has('ct')) {
       // La date du premier contrôle est passée et on ne sait pas s’il a eu lieu : on le demande, sans effacer la date ni crier au retard.
       lignes.push({
-        ...base, statut: 'inconnu', quand: `Dû avant le ${jourFr(d.ct.premierDu)}`, restant: 'déjà passé ?',
-        detail: `Le premier contrôle devait être passé avant le ${jourFr(d.ct.premierDu)}. S’il est fait, indiquez jusqu’à quand il est valable (la date est sur le timbre collé sur la carte grise) ; sinon, il est à passer sans attendre.`,
+        ...base, statut: 'inconnu', quand: `Dû au plus tard le ${jourFr(d.ct.premierDu)}`, restant: 'déjà passé ?',
+        detail: `Le premier contrôle devait être passé au plus tard le ${jourFr(d.ct.premierDu)}. S’il est fait, indiquez jusqu’à quand il est valable (la date est sur le timbre collé sur la carte grise) ; sinon, il est à passer sans attendre.`,
       });
     } else if (neSaitPas.has('ct')) {
       // « Je ne sais pas » : aucune date inventée, on dit seulement où la lire.

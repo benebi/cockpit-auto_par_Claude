@@ -33,7 +33,7 @@ describe("l’essentiel de l’entretien", () => {
     expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 101 100 km ou mai 2027' });
     expect(ligne('vidange')!.detail).toMatch(/86 120 km.*Repère courant : tous les 15 000 km ou 1 an/);
     expect(ligne('ct')).toMatchObject({ statut: 'ok' });
-    expect(ligne('ct')!.quand).toMatch(/^Avant le \d+ \S+ 2027$/);
+    expect(ligne('ct')!.quand).toMatch(/^Au plus tard le \d+ \S+ 2027$/);
     // Plaquettes arrière mesurées à 2,8 mm (repère 3 mm) ; pneu arrière gauche à 2,6 mm (repère 3 mm, minimum 1,6 mm).
     expect(ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
     expect(ligne('plaquettes')!.detail).toContain("2,8 mm à l’arrière");
@@ -78,7 +78,7 @@ describe("l’essentiel de l’entretien", () => {
     app.noter('4 pneus neufs aujourd’hui', id);
     expect(ligne('pneus')!.quand).toMatch(/^Contrôle/);
     app.noter('ct passé le 02/11/2026', id);
-    expect(ligne('ct')!.quand).toBe('Avant le 1er nov. 2028');
+    expect(ligne('ct')!.quand).toBe('Au plus tard le 1er nov. 2028');
     // Une remarque reste une remarque.
     expect(app.noter('bruit à l’avant en freinant', id).explication).toMatch(/Ajouté à vos notes/);
   });
@@ -163,7 +163,7 @@ describe("l’essentiel de l’entretien", () => {
 
   it('contrôle technique déclaré : l’échéance repart pour 2 ans', () => {
     app.declarerEntretien(id, { type: 'ct', date: '2026-11-10', km: '' });
-    expect(ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 9 nov. 2028' }); // veille de l’anniversaire, comme pour un procès-verbal lu
+    expect(ligne('ct')).toMatchObject({ statut: 'ok', quand: 'Au plus tard le 9 nov. 2028' }); // veille de l’anniversaire, comme pour un procès-verbal lu
     expect(ligne('ct')!.detail).toContain('10 nov. 2026');
   });
 });

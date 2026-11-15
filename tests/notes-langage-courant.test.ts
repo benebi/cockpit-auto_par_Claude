@@ -64,6 +64,7 @@ describe('notes en langage courant : ce qui est dit sans ambiguïté est appliqu
     ['contrôle technique valable jusqu’au 12 mars', 'ct-validite@2027-03-12'],
     ['prochain ct avant le 12/03/2028', 'ct-validite@2028-03-12'],
     ['ct à refaire avant le 5 décembre', 'ct-validite@2026-12-05'],
+    ['ct à refaire au plus tard le 5 décembre', 'ct-validite@2026-12-05'],
     ['date limite ct 12/03/2027', 'ct-validite@2027-03-12'],
     // Plaquettes.
     ['plaquettes changées hier', 'plaquettes@2026-11-11'],
@@ -196,7 +197,7 @@ describe('notes en langage courant : ce que l’application en fait', () => {
       ['vidange faite', 'vidange faite aujourd’hui ?', { type: 'vidange', date: '2026-11-12' }],
       ['révision faite hier à 95 900 km', 'vidange faite le 11/11/2026 à 95 900 km ?', { type: 'vidange', date: '2026-11-11', km: '95900' }],
       ['freins avant changés hier', 'plaquettes avant changées le 11/11/2026 ?', { type: 'plaquettes', ou: 'avant' }],
-      ['ct ok jusqu’en mars', 'contrôle technique à refaire avant le 01/03/2027 ?', { type: 'ct-validite', date: '2027-03-01' }],
+      ['ct ok jusqu’en mars', 'contrôle technique à refaire au plus tard le 01/03/2027 ?', { type: 'ct-validite', date: '2027-03-01' }],
     ] as const) {
       const r = app.noter(phrase, v);
       expect(r.etat, phrase).toBe('applique');

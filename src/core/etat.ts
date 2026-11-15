@@ -143,7 +143,7 @@ export const texteValeur = (a: Assertion): string => {
   if (a.predicat === 'ct.defaut_clos' && v.type === 'texte') return `Défaillance ${v.texte.split(':').at(-1)} réparée`;
   if (a.predicat === 'contravention.suite' && v.type === 'texte') return ({ payee: 'Amende payée', contestee: 'Avis contesté', conducteur_designe: 'Conducteur désigné' } as Record<string, string>)[v.texte.split(':')[0] ?? ''] ?? 'Suite indiquée';
   if (a.predicat === 'contravention.numero' && v.type === 'texte') return `Avis n° ••• ${v.texte.slice(-3)}`;
-  if (a.predicat === 'ct.date_limite_contre_visite' && v.type === 'date') return `Contre-visite avant le ${v.date.split('-').reverse().join('/')}`;
+  if (a.predicat === 'ct.date_limite_contre_visite' && v.type === 'date') return `Contre-visite au plus tard le ${v.date.split('-').reverse().join('/')}`;
   switch (v.type) {
     case 'texte':
       return v.texte;
