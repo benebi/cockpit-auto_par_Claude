@@ -68,3 +68,6 @@
 .nouvelle-voiture-plus legend { padding: 0 6px; font-size: 13px; color: var(--texte-2); }
 .nouvelle-voiture-plus .champ-etiquete { display: flex; flex-direction: column; gap: 6px; }
 .suite-doc-deja { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.questions-sauvegarde h3 { margin: 14px 0 6px; font-size: 15px; }
+.questions-sauvegarde p, .questions-sauvegarde ol { margin: 0; color: var(--texte-2); font-size: 14px; line-height: 1.5; }
+.questions-sauvegarde ol { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }

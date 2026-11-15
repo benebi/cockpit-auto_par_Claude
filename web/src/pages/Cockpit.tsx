@@ -10,6 +10,7 @@ import { Delai } from '../composants/communs';
 import { CarteAction } from '../composants/CarteAction';
 import { CarteEssentiel } from '../composants/CarteEssentiel';
 import { InviteInstaller } from '../composants/InviteInstaller';
+import { RappelSauvegarde } from '../composants/RappelSauvegarde';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
 import { FeuilleCompteur } from '../composants/FeuilleCompteur';
@@ -76,6 +77,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel vehiculeId={vehiculeId} essentiel={d.essentiel} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
+      {LOCAL && !enDemo() && d.confirme && <RappelSauvegarde aller={aller} />}
       {!d.confirme && (
         <div className="carte" style={{ borderColor: 'var(--attention)', background: 'var(--attention-doux)' }}>
           <div className="ligne-espacee">
