@@ -444,10 +444,20 @@ function AttenteMoteurLecture() {
   );
 }
 
+/** Vrai si l'application n'a encore rien enregistré sur ce téléphone (repères posés à la première écriture). */
+function jamaisServi(): boolean {
+  if (!LOCAL) return false;
+  try {
+    return ['cockpit.donnees', 'cockpit.debut', 'vehicule', 'derniere-sauvegarde'].every((c) => localStorage.getItem(c) === null) && !/[?&]recu=/.test(location.search);
+  } catch { return false; }
+}
+
 export function App() {
   const { version, rafraichir, notifier } = useApp();
   const { actif, profil } = useModules();
-  const [vehicules, setVehicules] = useState<Vehicule[] | null>(null);
+  // Toute première ouverture sur ce téléphone : rien n'y a jamais été enregistré, l'accueil s'affiche sans attendre
+  // le moteur de données (encore en téléchargement sur un réseau lent). Sinon, on attend de savoir quelles voitures montrer.
+  const [vehicules, setVehicules] = useState<Vehicule[] | null>(() => (jamaisServi() ? [] : null));
   const [vehiculeId, setVehiculeId] = useState<string | undefined>(() => {
     try { return localStorage.getItem('vehicule') ?? undefined; } catch { return undefined; }
   });

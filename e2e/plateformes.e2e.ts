@@ -117,6 +117,65 @@ test.describe('Hors ligne et service worker', () => {
     await context.setOffline(false);
   });
 
+  test('première ouverture sur un réseau lent : un écran de démarrage tout de suite, puis l’accueil sans attendre le moteur de données', async ({ page, context, request }) => {
+    // La page seule (3 Ko) suffit à dire où l'on est : nom, phrase, et ce qui se passe si l'attente dure.
+    const html = await (await request.get('/')).text();
+    expect(html).toMatch(/<style>[^<]*\.demarrage/);
+    expect(html).toContain('Votre voiture vous prévient à temps.');
+    expect(html).toContain('Première ouverture : l’appli s’installe sur cet appareil.');
+    // Le script principal traîne : l'écran de démarrage est affiché, lisible, et annonce le chargement.
+    let lacherScript = () => {};
+    const scriptRetenu = new Promise<void>((r) => { lacherScript = r; });
+    await context.route(/\/assets\/index-[^/]+\.js$/, async (route) => { await scriptRetenu; await route.continue(); });
+    // Le moteur de données (le plus gros morceau après l'interface) n'arrive pas encore.
+    let lacherMoteur = () => {};
+    const moteurRetenu = new Promise<void>((r) => { lacherMoteur = r; });
+    await context.route(/\/assets\/moteur-[^/]+\.js$/, async (route) => { await moteurRetenu; await route.continue(); });
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect(page.locator('.demarrage-nom')).toHaveText('Cockpit auto');
+    await expect(page.locator('.demarrage').getByRole('status')).toHaveText('Chargement…');
+    await expect(page.locator('.demarrage-lent')).toHaveCSS('opacity', '1', { timeout: 10_000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    lacherScript();
+    // L'interface est là, pas encore le moteur : l'accueil s'affiche, et l'on peut déjà décrire sa voiture.
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Votre voiture', { timeout: 30_000 });
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    // La création attend le moteur sans rien perdre : le bouton patiente, puis les questions arrivent.
+    await expect(feuille.getByRole('button', { name: 'Créer ma voiture' })).toBeDisabled();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('dialog', { name: 'Vidange' })).toHaveCount(0);
+    lacherMoteur();
+    await expect(page.getByRole('dialog', { name: 'Vidange' })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'C’est fait' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans 1 an|dans 12 mois/);
+  });
+
+  test('ouverture suivante sur un réseau lent : l’accueil vide n’est jamais montré à qui a déjà une voiture', async ({ page, context }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+    let lacher = () => {};
+    const retenu = new Promise<void>((r) => { lacher = r; });
+    await context.route(/\/assets\/moteur-[^/]+\.js$/, async (route) => { await retenu; await route.continue(); });
+    await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); });
+    await page.reload({ waitUntil: 'commit' });
+    await expect(page.locator('#racine .vide', { hasText: 'Chargement…' })).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(800);
+    await expect(page.getByRole('button', { name: /Décrire ma voiture/ })).toHaveCount(0);
+    lacher();
+    await expect(page.locator('.carte-essentiel')).toBeVisible({ timeout: 30_000 });
+  });
+
   test('sans réseau et sans moteur de lecture, une photo est refusée avec une explication claire', async ({ page, context, browserName, erreurs }) => {
     test.skip(browserName === 'webkit', 'Le WebKit de Playwright ne laisse pas couper le réseau du service worker.');
     await context.route('**/ocr/**', (r) => r.abort());

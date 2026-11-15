@@ -24,13 +24,35 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="theme-color" content="#1f4fd1" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0e131c" media="(prefers-color-scheme: dark)" />
+    <!-- Écran de démarrage : dessiné avec la page seule, sans attendre ni le style ni le script (réseau lent). -->
+    <style>
+      html { background: #f4f6fa; color: #172033; }
+      .demarrage { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 460px; margin: 0 auto; padding: 22vh 24px 24px; text-align: center; }
+      .demarrage-nom { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 6px; color: #1f4fd1; }
+      .demarrage-phrase { font-size: 17px; margin: 0 0 28px; color: #4f5a6e; }
+      .demarrage .vide { padding: 0; color: #4f5a6e; }
+      .demarrage-lent { font-size: 14px; margin: 18px 0 0; color: #4f5a6e; opacity: 0; animation: demarrage-paraitre 0.4s 4s forwards; }
+      @keyframes demarrage-paraitre { to { opacity: 1; } }
+      @media (prefers-color-scheme: dark) {
+        html { background: #0e131c; color: #e8ecf4; }
+        .demarrage-nom { color: #6f95ff; }
+        .demarrage-phrase, .demarrage .vide, .demarrage-lent { color: #b3bccb; }
+      }
+    </style>
     <link rel="icon" href="/icone.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
     <!-- Affiché dès que la page et son style sont arrivés, avant le script (réseau lent) ; remplacé par l'application. -->
-    <div id="racine"><div class="vide" role="status">Chargement…</div></div>
+    <div id="racine">
+      <div class="demarrage">
+        <p class="demarrage-nom">Cockpit auto</p>
+        <p class="demarrage-phrase">Votre voiture vous prévient à temps.</p>
+        <div class="vide" role="status">Chargement…</div>
+        <p class="demarrage-lent">Première ouverture : l’appli s’installe sur cet appareil. Ensuite, elle s’ouvre tout de suite, même sans réseau.</p>
+      </div>
+    </div>
     <noscript><p style="font: 16px/1.5 system-ui; margin: 24px">Cockpit automobile a besoin de JavaScript pour fonctionner.</p></noscript>
     <script src="/compat.js"></script>
     <script type="module" src="/src/main.tsx"></script>
