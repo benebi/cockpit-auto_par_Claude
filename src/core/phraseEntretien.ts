@@ -229,6 +229,8 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
         if ((sujet !== 'vidange' && sujet !== 'ct') || !d || voisins.includes(sujet)) return null;
         doute = true;
       }
+      // « pneus neufs samedi », « plaquettes à changer lundi » : samedi dernier ou samedi prochain ? Un adjectif ou un infinitif ne le dit pas.
+      if (/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|prevue?s?|rdv|rendez)\b/.test(t) && !/\bderniere?\b/.test(t) && /\b(neufs?|neuves?|changer|remplacer|refaire|prevue?s?|rdv|rendez)\b/.test(x) && !/\b(faite?s?|changee?s?|remplacee?s?|effectuee?s?|refaite?s?|montee?s?|poses?|posee?s?)\b/.test(x)) doute = true;
       if (!d) { if (lues.length > 1) return null; doute = true; }
       if (d?.approx) doute = true;
       const avant = /\bavant\b/.test(x.replace(/\bavant[- ]hier\b/g, ''));

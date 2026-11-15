@@ -89,7 +89,6 @@ async function parcours(page: Page, controle: Controle) {
   await expect(vidange).toBeVisible();
   await controle(page, 'question vidange');
   await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-  await valider(vidange);
   await expect(page.getByRole('dialog', { name: 'Contrôle technique' })).toBeVisible();
   await controle(page, 'question contrôle technique');
   await fenetre.getByRole('button', { name: /Passer/ }).click();
@@ -182,7 +181,6 @@ for (const schema of ['light', 'dark'] as const) {
     // Vidange il y a six mois, réglage du rappel ouvert.
     const vidange = page.getByRole('dialog', { name: 'Vidange' });
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-    await valider(vidange);
     await expect(page.getByRole('dialog', { name: 'Contrôle technique' })).toBeVisible();
     await fenetre.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
     await controle('contrôle technique, date saisie');

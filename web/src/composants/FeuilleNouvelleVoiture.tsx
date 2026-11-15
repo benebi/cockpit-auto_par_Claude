@@ -101,6 +101,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
           </fieldset>
         )}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
+        {marque.trim() && !modele.trim() && <p className="petit muet" style={{ margin: 0 }}>Il manque le modèle : touchez une proposition ou écrivez-le.</p>}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !marque.trim() || !modele.trim()}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} Créer ma voiture
         </button>

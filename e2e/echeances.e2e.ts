@@ -12,7 +12,6 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
 
   // Vidange il y a deux ans : la première réponse remplace le message « Voiture créée » et son bouton « Annuler ».
   await feuille.getByRole('button', { name: 'Il y a 2 ans' }).click();
-  await valider(feuille);
   await expect(page.getByText('Voiture créée')).toHaveCount(0);
   // Contrôle technique : date limite dans dix jours.
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique' })).toBeVisible();
@@ -31,7 +30,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
   const essentiel = page.locator('.carte-essentiel');
   // Deux retards : les pneus (sécurité) passent avant la vidange, comme dans « À faire en premier ».
   await expect(tuile).toContainText(/En retard\s*Pneus/);
-  await expect(essentiel).toContainText('4 à prévoir');
+  await expect(essentiel).toContainText('2 en retard, 2 à prévoir');
   await expect(essentiel.getByRole('button', { name: /Vidange/ })).toContainText(/À faire maintenant.*dépassé depuis 12 mois/s);
   await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/dans (9|10) jours/);
   await expect(page.locator('.action-principale')).toContainText('Les 4 pneus sous le minimum légal');
@@ -39,7 +38,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
 
   // Pneus changés : il reste la vidange en retard.
   await essentiel.getByRole('button', { name: /Pneus/ }).click();
-  await feuille.locator('button[type=submit]').click();
+  await valider(feuille);
   await expect(feuille).toHaveCount(0);
   await expect(tuile).toContainText(/En retard\s*Vidange/);
   await expect(page.getByText('Les 4 pneus sous le minimum légal')).toHaveCount(0);
@@ -61,9 +60,9 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await feuille.locator('input').nth(1).fill('Clio');
   await feuille.getByRole('button', { name: /Créer/ }).first().click();
   // Vidange il y a six mois à 90 000 km, contrôle technique valable encore quarante jours, compteur du jour 97 000 km.
-  await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
+  // Le compteur d'abord : la puce de date enregistre la réponse d'un toucher.
   await feuille.getByLabel(/Compteur/).fill('90000');
-  await valider(feuille);
+  await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
   await feuille.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
   await feuille.getByRole('button', { name: 'Enregistrer' }).click();
@@ -87,7 +86,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/À refaire maintenant.*dépassé depuis 5 mois/s);
   // Le garage dit la même chose que le cockpit.
   await page.goto('/#/garage');
-  await expect(page.locator('#contenu-principal')).toContainText(/Faire le contrôle technique au plus tard le/);
+  await expect(page.locator('#contenu-principal')).toContainText(/Repasser le contrôle technique/);
   await page.goto('/#/cockpit');
 
   // Un an plus tard : la vidange est dépassée à la date (sûre) ; le kilométrage, seulement estimé, n'est pas affirmé.

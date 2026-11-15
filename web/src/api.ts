@@ -47,6 +47,8 @@ export interface LigneEssentiel {
   restant: string | null;
   detail: string;
   repere?: { mois: number | null; km: number | null; personnel: boolean };
+  /** Réponse « Je ne sais pas » : la ligne ne réclame plus, sans date inventée. */
+  sansReponse?: true;
 }
 export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string }
 

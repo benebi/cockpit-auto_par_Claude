@@ -19,7 +19,6 @@ async function creerMaVoiture(page: Page) {
   await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
   const vidange = page.getByRole('dialog', { name: 'Vidange' });
   await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
-  await valider(vidange);
   await page.getByRole('dialog', { name: 'Contrôle technique' }).getByRole('button', { name: 'Fermer' }).click();
 }
 

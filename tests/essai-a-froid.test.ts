@@ -55,4 +55,45 @@ describe('essai à froid : corrections', () => {
     for (const [marque, modele] of [['Peugeot', 'e-208'], ['Citroën', 'ë-C4'], ['Volkswagen', 'e-Golf'], ['Peugeot', 'E-2008']]) expect(toutElectrique(marque!, modele!), modele).toBe(true);
     for (const [marque, modele] of [['Nissan', 'e-Power'], ['Renault', 'E-Tech'], ['Peugeot', '208']]) expect(toutElectrique(marque!, modele!), modele).toBe(false);
   });
+
+  it('compteur : un chiffre en trop (153 200 devenu 1 532 000) n’est pas avalé sans question', () => {
+    const { app, id } = neuve();
+    app.noter('148 000 km', id);
+    const r = app.noter('1 532 000 km', id);
+    expect(r.etat).not.toBe('applique');
+    expect(r.contradictions?.[0] ?? '').toContain('Un chiffre en trop');
+    expect(app.noter('150 500 km', id).etat).toBe('applique');
+  });
+
+  it('« pneus neufs samedi » : samedi dernier ou samedi prochain ? Rien n’est appliqué sans un « Oui »', () => {
+    const { app, id } = neuve();
+    const r = app.noter('pneus neufs samedi', id);
+    expect(r.lots ?? []).toEqual([]);
+    expect(r.proposition?.question ?? '').toContain('pneus');
+    expect(app.noter('pneus neufs le 3/11', id).lots?.length).toBe(1);
+  });
+
+  it('un procès-verbal défavorable n’est jamais effacé par une carte grise scannée ensuite ; seule une déclaration de l’utilisateur l’emporte', () => {
+    const { app, id } = neuve();
+    app.declarerEntretien(id, { type: 'ct', date: '2025-01-10' });
+    app.declarerEntretien(id, { type: 'ct-validite', date: '2027-09-30' });
+    expect(app.tableauDeBord(id).echeances.find((e) => /contrôle technique/i.test(e.libelle))?.date).toBe('2027-09-30');
+  });
+
+  it('contrôle technique dépassé : le titre ne demande pas de le faire « au plus tard » à une date passée', () => {
+    const { app, id } = neuve();
+    app.declarerEntretien(id, { type: 'ct', date: '2023-06-19' });
+    const tb = app.tableauDeBord(id);
+    const action = [tb.prioritaire, ...tb.suivantes, ...tb.autres].find((a) => a?.id === 'ct-periodique');
+    expect(action?.titre).toMatch(/^Repasser le contrôle technique/);
+  });
+
+  it('pneus : 1,59 mm est sous le minimum légal (jamais arrondi à 1,6), et « Arrière » ne devient pas « arrière gauche »', () => {
+    const { app, id } = neuve();
+    app.declarerEntretien(id, { type: 'pneus-mesure', date: '2026-11-15', ou: 'arriere', mm: '1,59' });
+    const l = ligne(app, id, 'pneus');
+    expect(l).toMatchObject({ statut: 'depasse', quand: 'À changer maintenant' });
+    expect(l.detail).toContain('1,5 mm à l’arrière,');
+    expect(l.detail).not.toContain('gauche');
+  });
 });
