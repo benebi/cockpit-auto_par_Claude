@@ -179,6 +179,17 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
  * Journal de pleins en CSV (export d'une application de suivi ou tableur).
  * Colonnes reconnues : date ; km ; litres|kwh ; montant ; complet ; carburant.
  */
+/**
+ * Mesures d'usure qu'un garage écrit sur sa facture (« pneus arrière à 3 mm », « plaquettes AV : 4 mm ») : profondeur
+ * des pneus et épaisseur des plaquettes seulement, les deux qui décident d'un remplacement.
+ */
+export function mesuresConstatees(ligne: string, base: Omit<FaitExtrait, 'predicat' | 'valeur' | 'confiance'>): FaitExtrait[] {
+  const t = normaliser(ligne);
+  return [...extrairePneus(t, base), ...extraireFreins(t, base)]
+    .filter((f) => (f.valeur.type === 'pneu' && f.valeur.mesure === 'profondeur') || (f.valeur.type === 'frein' && f.valeur.element === 'plaquettes'))
+    .map((f) => ({ ...f, confiance: 0.85 }));
+}
+
 export function extraireCsvEnergie(texte: string): FaitExtrait[] {
   const lignes = texte.split(/\r?\n/).filter((l) => l.trim());
   const entete = lignes[0];

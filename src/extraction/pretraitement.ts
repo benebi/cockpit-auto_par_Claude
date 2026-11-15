@@ -110,6 +110,35 @@ export function detecterFeuille(g: Gris): Quadrilatere | null {
   const { largeur: l, hauteur: h } = p;
   const lisse = flou(p.px, l, h, 2);
   const seuil = seuilOtsu(lisse);
+  const feuille = feuilleAuSeuil(lisse, l, h, echelle, seuil);
+  if (feuille) return feuille;
+  // Ombre au bord net (le téléphone, le bras) en travers de la feuille : le papier à l'ombre passe du côté sombre et la zone
+  // claire n'a plus la forme d'une feuille. Un second seuil, parmi les sombres, sépare le papier à l'ombre de la table.
+  const sombres = lisse.filter((v) => v <= seuil);
+  if (sombres.length < lisse.length * 0.1) return null;
+  const seuilOmbre = seuilOtsu(sombres);
+  return seuilOmbre < seuil - 8 ? feuilleAuSeuil(lisse, l, h, echelle, seuilOmbre) : null;
+}
+
+/** Part de chaque côté du quadrilatère (le pire, et le tour entier) qui longe le contour de la zone claire, à 2 px près. */
+function suiviDuContour(q: Point[], contour: Point[], l: number, h: number): { pire: number; tour: number } {
+  const bord = new Uint8Array(l * h);
+  for (const c of contour) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const x = c.x + dx, y = c.y + dy;
+    if (x >= 0 && y >= 0 && x < l && y < h) bord[y * l + x] = 1;
+  }
+  let suivis = 0, total = 0, pire = 1;
+  for (let i = 0; i < 4; i++) {
+    const a = q[i]!, b = q[(i + 1) % 4]!, n = Math.max(1, Math.round(dist(a, b)));
+    let suivi = 0;
+    for (let k = 0; k <= n; k++) suivi += bord[Math.round(a.y + ((b.y - a.y) * k) / n) * l + Math.round(a.x + ((b.x - a.x) * k) / n)]!;
+    pire = Math.min(pire, suivi / (n + 1));
+    suivis += suivi; total += n + 1;
+  }
+  return { pire, tour: suivis / total };
+}
+
+function feuilleAuSeuil(lisse: Float32Array, l: number, h: number, echelle: number, seuil: number): Quadrilatere | null {
   // Le papier doit nettement se détacher du fond.
   let clair = 0, sombre = 0, nClair = 0;
   for (let i = 0; i < lisse.length; i++) if (lisse[i]! > seuil) { clair += lisse[i]!; nClair++; } else sombre += lisse[i]!;
@@ -176,7 +205,14 @@ export function detecterFeuille(g: Gris): Quadrilatere | null {
   const [tl, tr, br, bl] = [0, 1, 2, 3].map((i) => coins[(depart + i) % 4]!);
   const quad = [tl!, tr!, br!, bl!].map((c) => ({ x: (c.x + 0.5) / echelle, y: (c.y + 0.5) / echelle })) as Quadrilatere;
   // La zone doit être bien remplie par le quadrilatère (sinon ce n'est pas une feuille).
-  if (aireQuad(quad) * echelle * echelle < tailleMax * 0.85 || aireQuad(quad) * echelle * echelle > tailleMax * 1.25) return null;
+  const rapport = (aireQuad(quad) * echelle * echelle) / tailleMax;
+  if (rapport < 0.85 || rapport > 2.2) return null;
+  if (rapport > 1.25) {
+    // Zone claire entamée par une ombre nette (le téléphone, le bras) : les quatre coins sont encore au soleil.
+    // C'est bien une feuille si le contour de la zone suit presque tout le tour du quadrilatère.
+    const s = suiviDuContour([tl!, tr!, br!, bl!], contour, l, h);
+    return s.pire >= 0.25 && s.tour >= 0.7 ? quad : null;
+  }
   // Un coin de la feuille dans l'ombre (photo de nuit, lampe d'un seul côté) sort de la zone claire : le coin trouvé est alors
   // celui de l'ombre, et le bord droit ou bas du texte serait coupé. Les bords droits encore visibles donnent le vrai coin.
   const parBords = coinsParLesBords(contour, lisse, l, h, [tl!, tr!, br!, bl!], Math.sqrt(tailleMax));
@@ -347,9 +383,14 @@ export function estimerAngle(g: Gris, ecartMax = 20): number {
   const { largeur: l, hauteur: h } = p;
   const fond = flou(p.px, l, h, 12);
   const xs: number[] = [], ys: number[] = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
+  // Un trait d'écriture est mince : il a du papier clair de part et d'autre. La lisière d'une ombre nette ou d'un aplat sombre
+  // n'en a que d'un côté ; elle ne compte pas, sinon son long bord droit déciderait de l'angle à la place du texte.
+  const D = 5;
+  for (let y = D; y < h - D; y++) for (let x = D; x < l - D; x++) {
     const k = y * l + x;
-    if (p.px[k]! < fond[k]! * 0.75) { xs.push(x - l / 2); ys.push(y - h / 2); }
+    if (p.px[k]! >= fond[k]! * 0.75) continue;
+    const clair = p.px[k]! * 1.25 + 8;
+    if ((p.px[k - D]! > clair && p.px[k + D]! > clair) || (p.px[k - D * l]! > clair && p.px[k + D * l]! > clair)) { xs.push(x - l / 2); ys.push(y - h / 2); }
   }
   if (xs.length < 200) return 0;
   // Échantillon pour garder un calcul rapide sur téléphone.
@@ -360,8 +401,13 @@ export function estimerAngle(g: Gris, ecartMax = 20): number {
     const a = (deg * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a);
     hist.fill(0);
     for (let i = 0; i < xs.length; i += pas) hist[Math.round(-xs[i]! * s + ys[i]! * c) + diag]!++;
+    // Un long trait droit (bord d'une ombre nette, pli de la feuille, filet de tableau) remplit une seule case à ras bord et
+    // ferait passer une page droite pour une page en paysage : chaque case est plafonnée, le texte, lui, en remplit beaucoup.
+    let somme = 0, pleines = 0;
+    for (let i = 0; i < hist.length; i++) if (hist[i]!) { somme += hist[i]!; pleines++; }
+    const plafond = (4 * somme) / Math.max(1, pleines);
     let t = 0;
-    for (let i = 0; i < hist.length; i++) t += hist[i]! * hist[i]!;
+    for (let i = 0; i < hist.length; i++) { const v = Math.min(hist[i]!, plafond); t += v * v; }
     return t;
   };
   let meilleur = 0, sMax = -1;

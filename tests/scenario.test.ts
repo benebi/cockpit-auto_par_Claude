@@ -111,8 +111,10 @@ describe('documents suivants', () => {
   });
 
   it('met en attente un kilométrage incohérent au lieu de l\'appliquer', () => {
-    const { c, vehiculeId } = vehiculeConfirme();
+    const { c, vehiculeId, avancer } = vehiculeConfirme();
     importer(c, 'facture-vidange.txt');
+    // La facture est datée du 01/06/2026 : elle est ajoutée le lendemain (une date de document à venir est écartée).
+    avancer('2026-06-02T09:00:00Z');
     const r = importer(c, 'facture-km-incoherent.txt');
     expect(r.etat).toBe('en_attente');
     expect(r.contradictions[0]).toContain('Kilométrage incohérent');

@@ -1,0 +1,118 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { Application } from '../src/serveur/application.js';
+
+/**
+ * Du document lu jusqu'à « L'essentiel » : ce qu'une facture ou un procès-verbal change, ou ne doit pas changer,
+ * aux quatre rappels (vidange, contrôle technique, plaquettes, pneus). Documents fictifs.
+ */
+const dossiers: string[] = [];
+afterAll(() => dossiers.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+async function essentielApres(...documents: string[]) {
+  const dossier = mkdtempSync(join(tmpdir(), 'cockpit-lecture-'));
+  dossiers.push(dossier);
+  const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+  await app.importer('carte-grise.txt', new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', 'carte-grise.txt'))));
+  const id = app.vehicules()[0]!.id;
+  app.cockpit.confirmerVehicule(id);
+  for (const [i, d] of documents.entries()) await app.importer(`document-${i}.txt`, new TextEncoder().encode(d), id);
+  const lignes = app.tableauDeBord(id).essentiel!.lignes;
+  return (cle: string) => {
+    const l = lignes.find((x) => x.cle === cle)!;
+    return { statut: l.statut, quand: l.quand.replace(/[  ]/g, ' '), detail: l.detail.replace(/[  ]/g, ' ') };
+  };
+}
+
+const entete = (n: number, date: string, km: string) => `GARAGE DU LAC\nFACTURE N° ${n} du ${date}\nImmatriculation : GH-482-KT  Kilométrage : ${km} km\n`;
+
+describe('du document lu aux rappels de l’essentiel', () => {
+  it('vidange de boîte et appoint d’huile : le rappel de vidange reste à renseigner', async () => {
+    const e = await essentielApres(`${entete(12, '10/09/2026', '91 200')}Vidange boîte de vitesses automatique 189,00\nAppoint huile moteur 1L 14,00\nTotal TTC : 203,00 €\n`);
+    expect(e('vidange').statut).toBe('inconnu');
+  });
+
+  it('vidange facturée : prochaine échéance calculée ; la facture la plus récente compte, quel que soit l’ordre d’ajout', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Vidange moteur 89,00\nTotal TTC : 89,00 €\n`, `${entete(11, '02/02/2025', '70 100')}Vidange moteur 85,00\nTotal TTC : 85,00 €\n`);
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+  });
+
+  it('devis et avoir : rien n’est fait, aucun rappel ne bouge', async () => {
+    const e = await essentielApres(
+      'SPEEDY\nDEVIS N° D-55871\nEtabli le 03/06/2026\nGH-482-KT - 84 300 km\nForfait vidange 89,00\nRemplacement plaquettes avant 129,00\n4 pneus MICHELIN 205/55 R16 420,00\nTotal TTC 638,00 €\n',
+      "GARAGE DU LAC\nFACTURE D'AVOIR N° AV-12 du 10/09/2026\nImmatriculation : GH-482-KT  Kilométrage : 91 200 km\nVidange moteur -89,00\nTotal TTC : -89,00 €\n",
+    );
+    for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut, cle).toBe('inconnu');
+  });
+
+  it('« plaquettes à 40 %, à surveiller » : la vidange est comptée, pas un changement de plaquettes', async () => {
+    const e = await essentielApres('FEU VERT\nFACTURE N° 2026/118834  du 24/05/2026\nGH-482-KT - 82 455 kms\nForfait vidange 5W30 79,00\nContrôle gratuit 35 points : plaquettes AV à 40 %, à surveiller\nTOTAL TTC   79,00 EUR\n');
+    expect(e('vidange').statut).toBe('ok');
+    expect(e('plaquettes').statut).toBe('inconnu');
+  });
+
+  it('usure relevée par le garage : les plaquettes à 2 mm sont à changer, sans être notées comme changées', async () => {
+    const e = await essentielApres(`${entete(31, '10/09/2026', '91 200')}Vidange moteur 89,00\nPlaquettes AV : 2 mm restants\nPneus arrière à 3 mm, à remplacer prochainement\nTotal TTC : 89,00 €\n`);
+    expect(e('plaquettes').statut).not.toBe('ok');
+    expect(e('plaquettes').detail).toMatch(/2 mm/);
+    expect(e('plaquettes').detail).not.toMatch(/Changées/);
+    expect(e('pneus').detail).toMatch(/3 mm/);
+  });
+
+  it('procès-verbal en deux colonnes : la limite de validité est la bonne', async () => {
+    const e = await essentielApres('PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nCentre : AUTO BILAN LYON  N° PV : 25104567\nDate du contrôle  12/03/2026\nRésultat  A - FAVORABLE\nLimite de validité  11/03/2028\nImmatriculation  GH-482-KT\nKilométrage relevé  80 480 km\n');
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 11 mars 2028' });
+  });
+
+  it('contrôle défavorable puis contre-visite favorable : la contre-visite lève l’échéance proche', async () => {
+    const defavorable = 'NORISKO\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate de visite : 20/10/2026   Nature : VTP\nN° immatriculation : GH-482-KT  Km compteur : 92 310\nRESULTAT : S - DEFAVORABLE POUR DEFAILLANCES MAJEURES\nContre-visite avant le : 20/12/2026\n';
+    expect((await essentielApres(defavorable))('ct')).toMatchObject({ statut: 'bientot', quand: 'Contre-visite avant le 20 déc. 2026' });
+    const e = await essentielApres(defavorable, 'NORISKO AUTO\nPROCES-VERBAL DE CONTRE-VISITE\nContre-visite du 02/11/2026 suite au contrôle du 20/10/2026\nImmatriculation : GH-482-KT   Kilométrage : 92 410 km\nRESULTAT DE LA CONTRE-VISITE : A - FAVORABLE\nProchain contrôle technique à effectuer avant le 20/10/2028\n');
+    expect(e('ct')).toMatchObject({ statut: 'ok', quand: 'Avant le 20 oct. 2028' });
+  });
+
+  it('vidange facturée sans le mot : « Forfait entretien », « Huile 5W30 4,5 L »', async () => {
+    const e = await essentielApres('RENAULT MINUTE\nFACTURE N° 77 du 10/09/2026\nImmat GH-482-KT  Km 91 200\nForfait entretien Renault 2 ans / 30 000 km 219,00\nHuile 5W30 RN17 4,5 L 58,00\nTotal TTC 277,00 €\n');
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+  });
+
+  it('compteur et prochaine vidange sur la même ligne : le compteur du jour est gardé', async () => {
+    const e = await essentielApres('GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nImmatriculation : GH-482-KT\nKilométrage : 91 200 km   Prochaine vidange à 106 200 km\nVidange moteur 89,00\nTotal TTC : 89,00 €\n');
+    expect(e('vidange').detail).toMatch(/à 91 200 km/);
+  });
+
+  it('facture datée dans l’avenir (année mal lue) : la vidange est gardée sans date, jamais datée d’un jour à venir', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2028', '91 200')}Vidange moteur 89,00\nTotal TTC : 89,00 €\n`);
+    expect(e('vidange').detail).toMatch(/à 91 200 km/);
+    expect(e('vidange').detail).not.toMatch(/2028/);
+    expect(e('vidange').quand).not.toMatch(/2029/);
+  });
+  it('conseils datés en bas de facture (« à remplacer avant l’hiver », « à changer dans les 5 000 km ») : rien n’est changé', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Vidange moteur 89,00\nPneus arrière à remplacer avant l'hiver\nPlaquettes AV à changer dans les 5 000 km\nPlaquettes AR à remplacer d'ici 6 mois\nTotal TTC : 89,00 €\n`);
+    expect(e('vidange').statut).toBe('ok');
+    expect(e('pneus').statut).toBe('inconnu');
+    expect(e('plaquettes').statut).toBe('inconnu');
+  });
+
+  it('libellés abrégés : « Vid. moteur + FH », « Remplt plaq. frein AV »', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Remplt plaq. frein AV 54,90\nVid. moteur + FH 79,00\nTotal TTC : 133,90 €\n`);
+    expect(e('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 106 200 km ou septembre 2027' });
+    expect(e('plaquettes').detail).toMatch(/Changées le 10 sept\. 2026/);
+  });
+  it('travaux refusés, reportés ou seulement chiffrés par devis : écrits sur la facture, mais pas faits', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Géométrie 79,00\nRemplacement plaquettes AV refusé par le client\nVidange non effectuée à la demande du client\nMontage pneus neufs : reporté\nDevis remis pour remplacement de 2 pneus AV\nTotal TTC : 79,00 €\n`);
+    for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut).toBe('inconnu');
+  });
+
+  it('constats et conseils sans prix (« Plaquettes : RAS », « usés à 50 % », « nécessaire », « Prévoir… ») : rien n’est changé', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Géométrie 79,00\nPlaquettes : RAS\nPlaquettes AV usées à 70 %\nPneus AR usés à 50 %\nRemplacement des pneus avant nécessaire\nVidange conseillée dans 2 000 km\nPrévoir remplacement plaquettes arrière\nTotal TTC : 79,00 €\n`);
+    for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut).toBe('inconnu');
+  });
+
+  it('travaux listés sans prix sous un forfait, ou pris sous garantie : ils sont faits', async () => {
+    const e = await essentielApres(`${entete(30, '10/09/2026', '91 200')}Travaux effectués :\n- vidange moteur et remplacement filtre à huile\n- montage de 2 pneus neufs à l'avant\nRemplacement plaquettes AV sous garantie 0,00\nForfait 420,00\nTotal TTC : 420,00 €\n`);
+    for (const cle of ['vidange', 'plaquettes', 'pneus']) expect(e(cle).statut).toBe('ok');
+  });
+});

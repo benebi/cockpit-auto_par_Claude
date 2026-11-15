@@ -107,7 +107,7 @@ export class Cockpit {
       extension: extensionDe(entree.nom),
     };
     this.journal.ajouter({ type: 'document', document });
-    let faits = type === 'texte_libre' ? extraireTexteLibre(entree.pages.join('\n'), this.aujourdhui()) : extraire(type, entree.pages);
+    let faits = type === 'texte_libre' ? extraireTexteLibre(entree.pages.join('\n'), this.aujourdhui()) : extraire(type, entree.pages, this.aujourdhui());
     // Quel que soit le document (même non reconnu), une plaque ou un VIN lisible identifie le véhicule.
     if (type !== 'texte_libre' && type !== 'releve_csv' && !faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) {
       faits = [...faits, ...detecterVehicule(entree.pages)];
@@ -136,7 +136,7 @@ export class Cockpit {
     for (const l of lots) this.journal.ajouter({ type: 'lot_etat', lotId: l.id, etat: 'annule', motif: `Document reclassé : ${type}.` });
     const document: DocumentRecu = { ...doc, type, confianceType: 1 };
     this.journal.ajouter({ type: 'document', document });
-    let faits = extraire(type, doc.pages);
+    let faits = extraire(type, doc.pages, this.aujourdhui());
     if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule(doc.pages)];
     const ocr = doc.confianceOcr !== undefined;
     if (ocr) {

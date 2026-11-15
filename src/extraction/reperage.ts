@@ -30,7 +30,21 @@ const VERS_CHIFFRE: Record<string, string> = { 'O': '0', 'D': '0', 'Q': '0', 'I'
 /** Étiquettes qui annoncent une plaque, juste avant elle (même ligne). */
 // Champ A de la carte grise : « A. », « A: », ou « A » suivi d'une espace juste avant la plaque.
 const ETIQUETTE_PLAQUE = /(immat\w*|plaque|n°\s*d.immatriculation|v[ée]hicule|(?:^|\n)\s*a[.:]|(?:^|\n)[ \t]*a[ \t]+$)[^\n]{0,40}$/i;
-const ETIQUETTE_VIN = /(\bvin\b|n°\s*de\s*s[ée]rie|num[ée]ro\s*de\s*s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification|(?:^|\n)\s*e[.:,]?)[^\n]{0,25}$/i;
+const ETIQUETTE_VIN = /(\bvin\b|n°\s*(?:de\s*|dans\s*la\s*)?s[ée]rie(?:\s*du\s*type)?|num[ée]ro\s*(?:de\s*)?s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification|(?:^|\n)\s*e[.:,]?)[^\n]{0,25}$/i;
+
+/**
+ * Mise en page en tableau : l'étiquette est dans la ligne d'en-tête, juste au-dessus de la valeur
+ * (« Immatriculation   Date 1ère mise en circulation » puis « EK-209-PD   15/06/2016 »).
+ * La ligne d'en-tête ne porte elle-même aucune valeur (pas de suite de trois chiffres).
+ */
+function etiquetteAuDessus(texte: string, debut: number, etiquette: RegExp): boolean {
+  const finLigne = texte.lastIndexOf('\n', debut - 1);
+  if (finLigne < 0) return false;
+  const ligne = texte.slice(texte.lastIndexOf('\n', finLigne - 1) + 1, finLigne);
+  return etiquette.test(ligne) && !/\d{3}/.test(ligne);
+}
+const ENTETE_PLAQUE = /immat\w*|\bplaque\b/i;
+const ENTETE_VIN = /\bvin\b|n°\s*(?:de\s*|dans\s*la\s*)?s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification/i;
 
 function corriger(brut: string, attendu: 'lettre' | 'chiffre'): { texte: string; corrections: number } | null {
   let texte = '';
@@ -55,7 +69,10 @@ export function repererPlaques(pages: string[]): Candidat[] {
   pages.forEach((texte, p) => {
     // Trois groupes 2-3-2 de caractères alphanumériques (ou confusables), séparés par tiret, espace, point ou rien.
     const motif = /(?:(?<![\p{L}\p{N}])|(?<=\p{Ll})(?=[A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2}(?![\p{L}\p{N}])))([\p{L}\p{N}|]{2})(\s?[-–—.]\s?|\s)?([\p{L}\p{N}|]{3})(\s?[-–—.]\s?|\s)?([\p{L}\p{N}|]{2})(?![\p{L}\p{N}])/gu;
-    for (const m of texte.matchAll(motif)) {
+    // Recherche à chaque position : un faux départ (« Immat FT » lu comme 2-3-2) ne doit pas avaler le début de la vraie plaque.
+    const trouves: RegExpExecArray[] = [];
+    for (let m = motif.exec(texte); m; m = motif.exec(texte)) { trouves.push(m); motif.lastIndex = m.index + 1; }
+    for (const m of trouves) {
       const [extrait, g1, s1, g2, s2, g3] = m as unknown as [string, string, string | undefined, string, string | undefined, string];
       // Collée à un mot en minuscules (étiquette mal lue : « vécAD-643-JR ») : seule une plaque écrite sans faute, avec ses tirets, est acceptée.
       const collee = /\p{Ll}/u.test(texte[(m.index ?? 0) - 1] ?? '');
@@ -73,7 +90,7 @@ export function repererPlaques(pages: string[]): Candidat[] {
       if (!tirets && !majuscules) continue;
       if (!tirets && !s1 !== !s2 && !/[-–—]/.test((s1 ?? "") + (s2 ?? ""))) continue;
       const debut = m.index ?? 0;
-      const etiquete = ETIQUETTE_PLAQUE.test(texte.slice(Math.max(0, debut - 60), debut));
+      const etiquete = ETIQUETTE_PLAQUE.test(texte.slice(Math.max(0, debut - 60), debut)) || etiquetteAuDessus(texte, debut, ENTETE_PLAQUE);
       let confiance = tirets ? 0.86 : s1 ? 0.74 : 0.68;
       if (etiquete) confiance += 0.11;
       confiance -= corrections * 0.12;
@@ -148,7 +165,7 @@ export function repererVins(pages: string[]): Candidat[] {
       const chiffres = (vin.match(/\d/g) ?? []).length;
       if (chiffres < 4 || chiffres === 17 || !/[A-Z]/.test(vin) || corrections > 2) continue;
       const debut = m.index ?? 0;
-      const etiquete = ETIQUETTE_VIN.test(texte.slice(Math.max(0, debut - 40), debut));
+      const etiquete = ETIQUETTE_VIN.test(texte.slice(Math.max(0, debut - 40), debut)) || etiquetteAuDessus(texte, debut, ENTETE_VIN);
       // Les 4 derniers caractères sont des chiffres chez la plupart des constructeurs.
       const finNumerique = /\d{4}$/.test(vin);
       if (!etiquete && !finNumerique) continue;
