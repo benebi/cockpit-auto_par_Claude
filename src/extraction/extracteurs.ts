@@ -175,7 +175,7 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
 }
 
 const MOTS_OPERATIONS =
-  /vidange|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|liquide de frein|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
+  /vidange|filtre|plaquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
 
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
 const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|garantie|r[èe]glement/i;
@@ -585,7 +585,8 @@ function extraireAvisFps(pages: string[]): FaitExtrait[] {
   const MONTANT = '(\\d{1,4}(?:[.,]\\d{2})?)\\s*(?:€|eur(?:os)?)';
   const somme = (motif: RegExp) => { const t = chercher(pages, motif); const c = lireMontant(t?.groupes[0]); return t && c !== null && c > 0 ? { t, c } : null; };
   const minore = somme(new RegExp(`(?:montant|forfait|tarif)?[^\\n\\d]{0,30}minor[ée][^\\n]{0,50}?${MONTANT}`, 'i'));
-  const fps = somme(new RegExp(`(?:montant (?:du |de l.)?|forfait )(?:forfait )?(?:de )?(?:post[- ]?stationnement|fps|à payer|dû)(?!\\s*minor)[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  // Tolère un « forfait de » mal lu (feuille froissée) : « Montant du foait d post-stationnemen: 35,00 € ».
+  const fps = somme(new RegExp(`(?:montant|forfait)\\b(?:(?!minor)[^\\n\\d]){0,25}?(?:post[- ]?station\\w*|fps|à payer|dû)(?!\\s*minor)[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
   if (fps) faits.push(fait('stationnement.montant', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, 0.88, dateDoc, 'declaration_tiers'));
   if (minore && (!fps || minore.c < fps.c)) faits.push(fait('stationnement.montant_minore', { type: 'montant', centimes: minore.c, devise: 'EUR' }, minore.t, 0.88, dateDoc, 'declaration_tiers'));
   faits.push(...identifiants(pages, dateDoc));

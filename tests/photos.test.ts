@@ -38,6 +38,32 @@ describe('prétraitement des photos', () => {
   });
 });
 
+describe('feuille dont un coin est dans l\'ombre', () => {
+  const coins = [{ x: 80, y: 90 }, { x: 500, y: 70 }, { x: 540, y: 720 }, { x: 100, y: 740 }];
+  /** Feuille claire sur table sombre ; `ombre` assombrit le papier vers le coin bas droit. */
+  function photo(ombre: boolean) {
+    const l = 600, h = 800, px = new Uint8Array(l * h).fill(40);
+    const dedans = (x: number, y: number) => coins.every((a, i) => { const b = coins[(i + 1) % 4]!; return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) >= 0; });
+    for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
+      if (!dedans(x, y)) continue;
+      const t = ombre ? Math.min(1, Math.max(0, (x + y - 800) / 250)) : 0;
+      px[y * l + x] = Math.round(225 - 150 * t);
+    }
+    return { largeur: l, hauteur: h, px };
+  }
+
+  it('retrouve le vrai coin par les bords droits de la feuille', () => {
+    const q = detecterFeuille(photo(true))!;
+    expect(q).not.toBeNull();
+    q.forEach((c, i) => expect(Math.hypot(c.x - coins[i]!.x, c.y - coins[i]!.y), `coin ${i}`).toBeLessThan(14));
+  });
+
+  it('ne change rien à une feuille bien éclairée', () => {
+    const q = detecterFeuille(photo(false))!;
+    q.forEach((c, i) => expect(Math.hypot(c.x - coins[i]!.x, c.y - coins[i]!.y), `coin ${i}`).toBeLessThan(8));
+  });
+});
+
 describe('lecture de vraies photos de documents', () => {
   for (const p of PHOTOS) {
     it(`${p.fichier} : type, plaque${p.vin ? ' et VIN' : ''}`, async () => {
