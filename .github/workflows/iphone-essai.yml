@@ -25,6 +25,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # App Store : envoi compilé avec le SDK d'iOS 26 au moins (Xcode 26), exigé depuis le 28/04/2026 ; Capacitor 8
+      # le demande aussi. On prend le plus récent Xcode 26 de l'image, sinon l'échec le dit clairement.
+      - name: Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then echo "::error::Aucun Xcode 26 sur cette image (passer à runs-on: macos-26)"; exit 1; fi
+          sudo xcode-select -s "$X" && xcodebuild -version
       - name: Version téléphone copiée dans le projet iPhone
         run: npm run build:telephone && npx cap sync ios
       - name: Compilation pour le simulateur
