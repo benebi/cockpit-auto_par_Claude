@@ -206,14 +206,17 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       // Utilitaire léger : contrôle pollution complémentaire un an après chaque contrôle.
       const pollution = pollutionUtilitaire(profil, R.ct_periodique, ct.dateControlePeriodique);
       // Fenêtre passée : rien ne dit s'il a été fait, et aucun procès-verbal ne peut plus le prouver ici. On n'affirme pas un retard : le prochain rendez-vous est le contrôle technique.
-      if (pollution && pollution.fin < prochain && pollution.fin >= aujourdhui) {
+      // « contrôle pollution fait » noté depuis ce contrôle technique : l'utilisateur le dit, on le croit, le rappel se retire.
+      const pollutionDite = assertionsDe(etat, vehiculeId, 'observation.symptome').some((a) => a.valeur.type === 'texte' && (a.enregistreeLe ?? '').slice(0, 10) >= ct.dateControlePeriodique!
+        && /pollution/i.test(a.valeur.texte) && /\b(faite?|pass[ée]e?|effectu[ée]e?|ok|valid[ée]e?)\b/i.test(a.valeur.texte) && !/\b(pas|à faire|a faire|faut|rdv|rendez)\b/i.test(a.valeur.texte));
+      if (pollution && pollution.fin < prochain && pollution.fin >= aujourdhui && !pollutionDite) {
         const r = jours(aujourdhui, pollution.fin);
         echeances.push({ libelle: `Contrôle pollution complémentaire (à partir du ${dateFr(pollution.debut)})`, date: pollution.fin, joursRestants: r });
         if (r <= R.ct_periodique.rappelJoursAvant) {
           actions.push({
             id: 'ct-pollution', titre: `Faire le contrôle pollution complémentaire entre le ${dateFr(pollution.debut)} et le ${dateFr(pollution.fin)}`,
             pourquoi: `Utilitaire léger : un contrôle antipollution complémentaire est dû dans les 2 mois qui précèdent la fin d'un délai d'un an après le contrôle du ${dateFr(ct.dateControlePeriodique)}.`,
-            fermeture: 'Un procès-verbal de contrôle complémentaire.', gravite: 'legal', nature: 'regle_officielle',
+            fermeture: 'Un procès-verbal de contrôle complémentaire, ou la note « contrôle pollution fait ».', gravite: 'legal', nature: 'regle_officielle',
             source: pollution.source, echeance: pollution.fin, joursRestants: r, effort: 3,
           });
         }

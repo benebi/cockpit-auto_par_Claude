@@ -501,6 +501,19 @@ export class ApplicationCommune {
       const lotId = this.noterPenseBete(cible, texte, rdv, '');
       return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Noté, avec un rappel pour le ${rdv.split("-").reverse().join("/")}.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
     }
+    // « rdv garage annulé » : le rappel de ce rendez-vous se retire, s'il n'y en a qu'un ; sinon on dit où le retirer.
+    if (!lue && cible && /\b(rdv|rendez[- ]vous)\b.*\b(annule|reporte|decommande)/.test(plat(texte))) {
+      const rdvs = vuePenseBetes(etat, cible, aujourdhui).filter((p) => p.origine === 'note' && !p.fait && p.date && p.date >= aujourdhui && /\b(rdv|rendez[- ]vous|prevue?s?|reservee?s?)\b/.test(plat(p.texte)));
+      const mots = (x: string) => plat(x).split(/[^a-z]+/).filter((m) => m.length >= 4 && !/^(rendez|vous|annule\w*|reporte\w*|decommande\w*)$/.test(m));
+      const vises = rdvs.filter((p) => mots(texte).every((m) => mots(p.texte).includes(m)));
+      const r = this.cockpit.noter(texte, vehiculeId, true);
+      if (vises.length === 1) {
+        this.cockpit.annulerLot(vises[0]!.lotId);
+        return { ...r, explication: `Ajouté à vos notes. Le rappel du ${vises[0]!.date!.split('-').reverse().join('/')} est retiré.` };
+      }
+      if (rdvs.length) return { ...r, explication: 'Ajouté à vos notes. Pour retirer le rappel de ce rendez-vous, touchez-le dans vos notes.' };
+      return r;
+    }
     const refus = !lue && cible ? dateRefusee(texte, aujourdhui) : null;
     if (refus) {
       return { ...this.cockpit.noter(texte, vehiculeId, true), explication: refus === 'future' ? 'Ajouté à vos notes. La date est dans le futur : aucun rappel n’est modifié. Redites-le une fois que c’est fait.' : 'Ajouté à vos notes. Cette date n’existe pas : aucun rappel n’est modifié. Vérifiez le jour et le mois.' };
@@ -547,6 +560,12 @@ export class ApplicationCommune {
         // Seulement ce que cette note a créé : une saisie identique plus ancienne, rendue telle quelle, reste en place.
         for (const l of lots) if (!dejaLa.has(l)) this.cockpit.annulerLot(l);
         throw err;
+      }
+      // Le prix dit avec l'entretien (« vidange faite hier 189 € ») est gardé comme dépense, annulable avec le reste.
+      if (/\d ?(?:€|eur\b|euros?\b)/i.test(texte)) {
+        const d = this.cockpit.noter(texte, cible, true);
+        if (d.lotId && d.type === 'texte_libre' && this.cockpit.etat().lots.get(d.lotId) && [...this.cockpit.etat().assertions.values()].some((a) => a.lotId === d.lotId && a.predicat === 'cout.depense')) lots.push(d.lotId);
+        else if (d.lotId) this.cockpit.annulerLot(d.lotId);
       }
       const lignes = this.tableauDeBord(cible).essentiel?.lignes ?? [];
       const explication = phrases.entretiens.map((e) => {

@@ -680,3 +680,52 @@ describe('sixième essai à froid : notes dictées', () => {
     expect(ligne('vidange').detail).toMatch(/à 124.800 km/);
   });
 });
+
+describe('sixième essai à froid : reste', () => {
+  const creer = (corps: Record<string, unknown> = {}, jour = '2026-11-16') => {
+    let maintenant = new Date(`${jour}T10:00:00Z`);
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid6r-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Skoda', modele: 'Octavia', energie: 'GO', km: '124000', miseEnCirculation: '2021-09-09', ...corps });
+    return { app, vehiculeId, t: () => app.tableauDeBord(vehiculeId), le: (j: string) => { maintenant = new Date(`${j}T10:00:00Z`); } };
+  };
+
+  it('« rdv garage annulé » retire le rappel du rendez-vous', () => {
+    const { app, vehiculeId } = creer();
+    app.noter('rdv garage jeudi 8h', vehiculeId);
+    expect(app.penseBetes(vehiculeId).filter((p) => p.date).length).toBe(1);
+    expect(app.noter('rdv garage annulé', vehiculeId).explication).toBe('Ajouté à vos notes. Le rappel du 19/11/2026 est retiré.');
+    expect(app.penseBetes(vehiculeId).filter((p) => p.date).length).toBe(0);
+  });
+
+  it('deux rendez-vous : celui que la note nomme est retiré, sinon rien n’est retiré d’office', () => {
+    const { app, vehiculeId } = creer();
+    app.noter('rdv garage jeudi 8h', vehiculeId);
+    app.noter('rdv pneus le 15', vehiculeId);
+    expect(app.noter('rdv annulé', vehiculeId).explication).toMatch(/touchez-le dans vos notes/);
+    expect(app.penseBetes(vehiculeId).filter((p) => p.date).length).toBe(2);
+    app.noter('rdv pneus annulé', vehiculeId);
+    expect(app.penseBetes(vehiculeId).filter((p) => p.date).map((p) => p.date)).toEqual(['2026-11-19']);
+  });
+
+  it('entretien dit avec son prix : le rappel est mis à jour et la dépense gardée, les deux annulables', () => {
+    const { app, vehiculeId, t } = creer();
+    const r = app.noter('vidange faite hier 189 euros', vehiculeId);
+    expect(r.explication).toMatch(/^Vidange : c’est noté au 15\/11\/2026/);
+    expect(t().depenses.totalCentimes).toBe(18900);
+    expect(t().kilometrage.releves.length).toBe(1);
+    for (const l of r.lots ?? []) app.cockpit.annulerLot(l);
+    expect(t().depenses.totalCentimes).toBe(0);
+    expect(t().essentiel!.lignes.find((l) => l.cle === 'vidange')!.statut).toBe('inconnu');
+  });
+
+  it('utilitaire dans sa fenêtre pollution : la note « contrôle pollution fait » retire le rappel', () => {
+    const { app, vehiculeId, t } = creer({ marque: 'Citroën', modele: 'Berlingo', miseEnCirculation: '2019-05-03', utilitaire: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-12-20' });
+    expect(t().echeances.some((e) => /pollution/i.test(e.libelle))).toBe(true);
+    app.noter('contrôle pollution pas encore fait', vehiculeId);
+    expect(t().echeances.some((e) => /pollution/i.test(e.libelle))).toBe(true);
+    app.noter('contrôle pollution fait le 10/11/2026', vehiculeId);
+    expect(t().echeances.some((e) => /pollution/i.test(e.libelle))).toBe(false);
+    expect(t().essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).toBe('Jusqu’au 19 déc. 2027');
+  });
+});
