@@ -214,13 +214,15 @@ export function vueEssentiel(
   etat: Etat, vehiculeId: string, aujourdhui: string, R: ReglesEssentiel,
   d: { entretien: VueEntretien; pneus: VuePneus | null; freins: VueFreins | null; km: VueKilometrage; ct: { echeance: EcheanceCt | null; dispense: boolean; manquant: boolean; dernier: string | null; declare?: boolean; /** La date limite vient d’un document lu, pas d’une réponse de l’utilisateur. */ lu?: boolean; /** Date à laquelle le premier contrôle devait être passé, quand elle est dépassée et qu’aucun contrôle n’est connu. */ premierDu?: string | null }; deuxRoues: boolean; /** Sert à estimer le rythme annuel quand un seul relevé de compteur est connu. */ premiereImmatriculation?: string | null },
 ): VueEssentiel {
-  const kmActuel = d.km.estimationAujourdhui ?? d.km.dernier?.km ?? null;
-  // Au-delà d’un mois sans relevé, le compteur du jour est une estimation d’après le rythme observé : on le dit dans les phrases.
-  const estime = d.km.estimationAujourdhui != null && !!d.km.dernier && d.km.dernier.ageJours > 30 && d.km.estimationAujourdhui !== d.km.dernier.km;
   // Un seul relevé : le rythme moyen depuis la mise en circulation (voiture d’au moins un an) dit déjà si les kilomètres arriveront avant la date.
   const ageJours = d.premiereImmatriculation && d.km.dernier ? joursEntre(d.premiereImmatriculation, d.km.dernier.date) : 0;
   const rythmeMoyen = ageJours >= 365 && d.km.dernier!.km > 0 ? d.km.dernier!.km / ageJours : null;
   const rythme = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : rythmeMoyen;
+  // Un relevé vieux de plus d’un mois n’est plus le compteur du jour : il avance au rythme connu (observé, dit, sinon moyen), et on le dit.
+  const avance = d.km.estimationAujourdhui == null && d.km.dernier && d.km.dernier.ageJours > 30 && rythme ? Math.round(d.km.dernier.km + rythme * d.km.dernier.ageJours) : null;
+  const kmActuel = d.km.estimationAujourdhui ?? avance ?? d.km.dernier?.km ?? null;
+  // Au-delà d’un mois sans relevé, le compteur du jour est une estimation d’après le rythme : on le dit dans les phrases.
+  const estime = kmActuel !== null && !!d.km.dernier && d.km.dernier.ageJours > 30 && kmActuel !== d.km.dernier.km;
   const lignes: LigneEssentiel[] = [];
   // « Je ne sais pas » est une réponse : on la retient, et on le dit au lieu d’inventer une échéance.
   const neSaitPas = new Set(assertionsDe(etat, vehiculeId, 'entretien.historique_inconnu').map((a) => texteValeur(a)));

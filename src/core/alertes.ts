@@ -3,7 +3,7 @@
  * puis deux semaines avant ; contre-visite, papiers et paiements suivent leur propre rythme (voir `avancesPour`). Fonction pure, sans horloge ni interface : le fichier de calendrier s'en sert aujourd'hui,
  * et une application installée depuis un store y branchera les notifications locales du téléphone.
  */
-export interface EcheanceDatee { libelle: string; date: string; /** Date estimée d'après le rythme de roulage (échéance en kilomètres) : dite « vers le ». */ estimee?: boolean; /** Échéance tirée d'une réponse « à peu près » : dite au mois, sans jour. */ auMois?: boolean }
+export interface EcheanceDatee { libelle: string; date: string; /** Date estimée d'après le rythme de roulage (échéance en kilomètres) : dite « vers le ». */ estimee?: boolean; /** Échéance tirée d'une réponse « à peu près » : dite au mois, sans jour. */ auMois?: boolean; /** Kilométrage visé, dit avec la date : « à 173 500 km ». */ km?: number }
 
 export interface Alerte {
   /** Stable pour une même voiture, une même échéance et une même avance : sert à ne pas programmer deux fois la même. */
@@ -52,7 +52,9 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
     : /contrôle technique|contre-visite/i.test(e.libelle) ? ` · au plus tard le ${jourLong(e.date)}`
     : ` · avant le ${jourLong(e.date)}`;
   // « (repère courant) » sert à l'écran de réglage, pas dans une notification.
-  return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · ${voiture}${quand}`;
+  // « à 70 000 km ou avant le 10 juillet » : le premier des deux ; une date estimée d'après le rythme découle des kilomètres (« à 173 500 km, vers le … »).
+  const km = e.km ? ` · à ${e.km.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} km${quand ? (e.estimee ? ',' : ' ou') : ''}` : '';
+  return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · ${voiture}${km}${km ? quand.replace(/^ · /, ' ') : quand}`;
 }
 
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);

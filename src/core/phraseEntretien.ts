@@ -89,10 +89,10 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
     // « il y a 2 ans » ne dit pas le jour : à confirmer. « il y a 3 jours », « il y a 2 semaines » le disent assez.
     return { date: d, approx: flou || !/^(jour|semaine)/.test(m[2]!) };
   }
-  // « lundi », « lundi dernier » : le dernier lundi passé (jamais aujourd'hui, qui se dit « aujourd'hui » ou « ce matin »).
-  if ((m = t.match(new RegExp(`\\b(${JOURS.join('|')})(?: dernier| passe)?\\b`)))) {
+  // « lundi » : le dernier lundi passé, ou aujourd'hui si l'on est lundi (« plaquettes changées vendredi », écrit le vendredi soir) ; « lundi dernier » : celui de la semaine d'avant.
+  if ((m = t.match(new RegExp(`\\b(${JOURS.join('|')})( dernier| passe)?\\b`)))) {
     const cible = JOURS.indexOf(m[1]!);
-    const ecart = ((new Date(`${aujourdhui}T00:00:00Z`).getUTCDay() - cible + 7) % 7) || 7;
+    const ecart = ((new Date(`${aujourdhui}T00:00:00Z`).getUTCDay() - cible + 7) % 7) || (m[2] ? 7 : 0);
     return precise(jour(aujourdhui, ecart));
   }
   // À peu près : la semaine dernière, le mois dernier, l'an dernier, « en mars », « début novembre ».
@@ -136,6 +136,10 @@ function lireDateFuture(t: string, aujourdhui: string): DateLue | null | 'invali
     const a = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
     const d = new Date(Date.UTC(a, Number(m[2]) - 1, Number(m[1])));
     return d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[1]) ? { date: iso(d), approx: false } : 'invalide';
+  }
+  // « jusqu'au 12/2027 », comme sur la vignette : le mois et l'année, sans jour. Par prudence le 1er, à confirmer.
+  if ((m = t.match(/(?<![\d./-])(\d{1,2})[/.-](20\d{2})(?![./-]?\d)/)) && Number(m[1]) >= 1 && Number(m[1]) <= 12) {
+    return { date: `${m[2]}-${m[1]!.padStart(2, '0')}-01`, approx: true };
   }
   const prochain = (j: number, mois: number): string | null => {
     const an = Number(aujourdhui.slice(0, 4));
@@ -471,6 +475,19 @@ export function compteurDit(texte: string): number | null {
   if (t.length > 60 || !/\b(compteur|kilometrage|odometre)\b/.test(t) || /\b(vidange|ct|controle|plaquettes?|pneus?|freins?|faux|pas|vers|environ|a|quand|prochaine?|dans)\b|\?/.test(t)) return null;
   const nombres = t.match(/\d[\d ]{2,8}/g)?.map((x) => Number(x.replace(/ /g, ''))) ?? [];
   return nombres.length === 1 && nombres[0]! >= 100 && nombres[0]! <= 2_000_000 ? nombres[0]! : null;
+}
+
+/**
+ * « je roule environ 25000 km par an », « 25 000 km/an », « je fais 15k par an » : le rythme annuel dit par l'utilisateur.
+ * Une question, une autre voiture ou un passé lointain (« avant je faisais ») ne déclarent rien.
+ */
+export function kmParAnDit(texte: string): number | null {
+  const t = aplatir(texte).replace(/\b(\d{1,3}) ?k\b/g, '$1000').replace(/\bkm ?\/ ?an\b/g, 'km par an');
+  if (t.length > 80 || /\?|\b(faisais|roulais|avant|combien|ancienne|autre|moto|femme|mari)\b/.test(t)) return null;
+  const m = t.match(/(\d{1,3}(?: ?\d{3})?) ?(?:km|kilometres?|bornes)? ?(?:par an|a l annee|par annee|chaque annee|l an)\b/);
+  if (!m) return null;
+  const n = Number(m[1]!.replace(/ /g, ''));
+  return n >= 1000 && n <= 150_000 ? n : null;
 }
 
 export function lirePhraseEntretien(texte: string, aujourdhui: string): PhraseEntretien | null {

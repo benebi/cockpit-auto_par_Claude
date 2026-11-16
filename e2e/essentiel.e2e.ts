@@ -84,7 +84,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const feuille = page.getByRole('dialog', { name: 'Plaquettes de frein' });
     await feuille.getByRole('radio', { name: 'Avant et arrière' }).click();
     await valider(feuille);
-    await expect(page.locator('.essentiel-prochain')).toHaveText(/^Prochain rendez-vous : (vidange|contrôle technique), dans .+\.$/);
+    await expect(page.locator('.essentiel-prochain')).toHaveText(/^Prochain entretien : (vidange|contrôle technique), dans .+\.$/);
     await expect(page.locator('.carte-essentiel .badge.attention, .carte-essentiel .badge.danger')).toHaveCount(0);
   });
 

@@ -81,7 +81,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
         <h2 id="titre-essentiel">L’essentiel</h2>
         <span className="petit muet">{aFaire ? [enRetard ? `${enRetard} en retard` : '', aFaire - enRetard ? `${aFaire - enRetard} à prévoir` : ''].filter(Boolean).join(', ') : essentiel.lignes.every((l) => l.statut === 'ok') ? 'Tout est à jour' : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
-      {essentiel.prochain && <p className="essentiel-prochain">Prochain rendez-vous : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
+      {essentiel.prochain && <p className="essentiel-prochain">Prochain entretien : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
       {inconnues.length >= 2 && (
         <button type="button" className="bouton primaire essentiel-commencer" onClick={commencer}>Répondre aux {inconnues.length} questions</button>
       )}
@@ -205,6 +205,9 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     return () => { window.clearTimeout(t); document.body.style.pointerEvents = ''; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [ou, setOu] = useState<'avant' | 'arriere' | 'tous'>(ligne.cle === 'plaquettes' ? 'avant' : 'tous');
+  // Première réponse (« il y a 2 ans ») : demander « avant ou arrière » ne change pas le rappel. Rien n’est supposé, l’essieu reste inconnu.
+  const sansOu = usure && unToucher && mode === 'fait';
+  const kmAvant = unToucher && mode === 'fait' && ligne.cle !== 'ct';
   // Contrôle technique sans date connue : une seule question, la date limite écrite sur le timbre de la carte grise.
   const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && !/Dernier contrôle/.test(ligne.detail) ? 'limite' : 'passe');
   const limite = ligne.cle === 'ct' && ctMode === 'limite';
@@ -255,7 +258,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setErreur('');
     try {
       const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
-      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...(mode === 'fait' && (vite ? vite.approx : datePuce === date && date !== aujourdhui) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
+      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...(mode === 'fait' && (vite ? vite.approx : datePuce === date && date !== aujourdhui) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
@@ -319,7 +322,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {usure && (
           <>
             <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés']]} />
-            <Segments nom="Où" valeur={ou} changer={setOu} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />
+            {!sansOu && <Segments nom="Où" valeur={ou} changer={setOu} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />}
           </>
         )}
         {usure && mode === 'mesure' && (
@@ -329,6 +332,12 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         )}
         {ligne.cle === 'ct' && (
           <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setErreur(''); if (v === 'limite') setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
+        )}
+        {kmAvant && (
+          // Le compteur d’abord : une puce enregistre d’un toucher, le kilométrage doit déjà être là.
+          <label className="champ-etiquete">Compteur ce jour-là, si vous l’avez (km)
+            <input className="champ" inputMode="numeric" value={km} placeholder="Facultatif" onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+          </label>
         )}
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
@@ -362,7 +371,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
           </label>
-          {ligne.cle !== 'ct' && (
+          {ligne.cle !== 'ct' && !kmAvant && (
             <label className="champ-etiquete">Compteur (km)
               <input className="champ" inputMode="numeric" value={km} placeholder={date === aujourdhui ? environ : 'Facultatif'} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
               <span className="date-lisible">{!kmTouche && km && date === aujourdhui ? 'Dernier relevé connu' : km ? '' : 'Pour un rappel plus juste'}</span>
