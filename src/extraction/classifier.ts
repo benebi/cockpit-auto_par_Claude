@@ -84,7 +84,7 @@ const PAS_UN_DEVIS_DE_GARAGE = /devis d.assurance|devis assurance|formule tous r
 const PAS_UNE_CARTE_GRISE = /declaration de cession|certificat de cession|cerfa\s*(?:n\S{0,2}\s*)?15776/;
 /** Constat amiable : il cite l'assurance et ses dates sans prouver que la voiture est assurée aujourd'hui. */
 const PAS_UNE_ATTESTATION = /constat amiable/;
-const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir\s?n\s?[°o*º.]|total[^\n]{0,15}\ba\s+rembourser|note de credit|(?:^|\n)\s*(?:releve de (?:compte|factures)|contrat de location|lettre de relance|rappel de (?:facture|paiement)|(?:premiere |deuxieme |derniere )?relance\b|mise en demeure)/;
+const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir\s?n\s?[°o*º.]\s?(?=(?:[a-z]{1,3}[\s-]?)?\d)|total[^\n]{0,15}\ba\s+rembourser|note de credit|(?:^|\n)\s*(?:releve de (?:compte|factures)|contrat de location|lettre de relance|rappel de (?:facture|paiement)|(?:premiere |deuxieme |derniere )?relance\b|mise en demeure)/;
 /** « Pro forma » seul ne compte que dans l'en-tête : les conditions générales d'une vraie facture peuvent le citer. */
 const PRO_FORMA = /pro[- ]?forma/;
 

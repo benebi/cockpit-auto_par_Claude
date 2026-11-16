@@ -41,3 +41,11 @@ describe('factures d’autres ateliers', () => {
     expect(classer([COMMANDE]).type).toBe('inconnu');
   });
 });
+
+describe('avoir : seulement le titre suivi de son numéro', () => {
+  it('« nous avoir notifié », « avoir noté » en pied de page n’écartent pas une vraie facture', () => {
+    const t = 'GARAGE DU PONT\nFACTURE N° 2026-0412\nDate : 03/03/2026  Immat. FB-224-QM  Km 98 450\nVidange huile 5W30  64,90\nFiltre à huile  14,50\nTotal TTC  79,40 €\nMerci de nous avoir notifié tout changement d’adresse. Nous espérons avoir noté vos remarques.';
+    expect(classer([t]).type).toBe('facture');
+    expect(classer(['GARAGE DU PONT\nAVOIR N° AV-2026-0007\nTotal TTC à rembourser  -20,00 €']).type).toBe('inconnu');
+  });
+});
