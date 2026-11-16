@@ -1282,7 +1282,12 @@ export class ApplicationCommune {
         nbActions: (d.prioritaire ? 1 : 0) + d.suivantes.length + d.autres.length,
         prochaine,
         // « L'essentiel » en retard (vidange au kilométrage estimé, CT…) : la carte du garage le dit comme l'accueil.
-        enRetard: (d.essentiel?.lignes ?? []).filter((l) => l.statut === 'depasse').map((l) => ({ libelle: l.libelle, restant: l.restant })),
+        // Même ordre que la tuile « En retard » du cockpit : d'abord ce que dit « À faire en premier », puis pneus, plaquettes, CT, vidange.
+        enRetard: (() => {
+          const premier = ([[/^ct-/, 'ct'], [/^pneus-/, 'pneus'], [/^freins-plaquettes/, 'plaquettes'], [/^entretien-vidange/, 'vidange']] as const).find(([r]) => r.test(d.prioritaire?.id ?? ''))?.[1];
+          const rang = (cle: string) => (cle === premier ? -1 : ['pneus', 'plaquettes', 'ct', 'vidange'].indexOf(cle));
+          return (d.essentiel?.lignes ?? []).filter((l) => l.statut === 'depasse').sort((x, y) => rang(x.cle) - rang(y.cle)).map((l) => ({ libelle: l.libelle, restant: l.restant }));
+        })(),
         depenses12Mois: dep.lignes.filter((l) => l.statut !== 'devis' && (l.date ?? '') >= ilYAUnAn).reduce((s, l) => s + l.centimes, 0),
         consommation: d.energie.consommation[0] ?? null,
         enAttente: d.enAttente,
