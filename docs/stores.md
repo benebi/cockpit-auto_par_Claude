@@ -182,7 +182,7 @@ système, nom et version de l'application, identifiant, durées, codes d'erreur
 (https://developers.google.com/ml-kit/android-data-disclosure). Cela contredit « rien n'est envoyé » et devrait être
 déclaré sur Google Play. Il n'est donc **pas embarqué** sur Android : `android.includePlugins` dans
 `capacitor.config.ts` (liste fermée : tout nouveau module Capacitor doit y être ajouté pour exister sur Android) et
-`SCANNER_ANDROID = false` dans `pont.ts`. Décision du propriétaire du projet, demandée le 16/11/2026. Le scanner
+`SCANNER_ANDROID = false` dans `pont.ts`. Le propriétaire du projet a choisi le 16/11/2026 de le garder coupé (« rien n'est envoyé » d'abord). Le scanner
 de Google ne fonctionne pas dans un émulateur : à essayer sur un vrai téléphone s'il est activé.
 
 ### « Partager vers Cockpit » (Android, 16/11/2026)

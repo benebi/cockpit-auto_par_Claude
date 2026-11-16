@@ -109,8 +109,9 @@ export function ecouterRetour() {
 /**
  * Scanner de documents de Google (ML Kit) sur Android : coupé. Il lit sur le téléphone, mais envoie à Google des
  * mesures d'usage (modèle du téléphone, version de l'application, identifiant d'installation), ce qui contredit
- * « rien n'est envoyé » et devrait être déclaré sur Google Play. Pour l'activer : passer ceci à vrai ET retirer le
- * module de la liste `android.includePlugins` de capacitor.config.ts. Décision du propriétaire du projet.
+ * « rien n'est envoyé » et devrait être déclaré sur Google Play. Ben a choisi le 16/11/2026 de le garder coupé.
+ * Pour l'activer un jour : passer ceci à vrai ET retirer le
+ * module de la liste `android.includePlugins` de capacitor.config.ts.
  */
 const SCANNER_ANDROID = false;
 let scannerEnPanne = false;
