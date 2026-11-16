@@ -47,3 +47,22 @@ describe('application installable', () => {
     expect(html).not.toMatch(/https?:\/\//);
   });
 });
+
+describe('lecture sur plusieurs cœurs', () => {
+  it('la page est isolée (COOP/COEP) pour que le moteur OCR puisse calculer sur plusieurs fils', () => {
+    const h = readFileSync('web/public/_headers', 'utf8');
+    expect(h).toMatch(/Cross-Origin-Opener-Policy: same-origin/);
+    expect(h).toMatch(/Cross-Origin-Embedder-Policy: require-corp/);
+  });
+
+  it('plusieurs fils seulement sur une page isolée, et pas encore sur Safari', async () => {
+    const { filsDeCalcul } = await import('../web/src/local/fils.js');
+    const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    expect(filsDeCalcul({ isole: true, coeurs: 8, agent: android })).toBe(4);
+    expect(filsDeCalcul({ isole: true, coeurs: 4, agent: android })).toBe(2);
+    expect(filsDeCalcul({ isole: true, coeurs: 1, agent: android })).toBe(1);
+    expect(filsDeCalcul({ isole: false, coeurs: 8, agent: android })).toBe(1);
+    expect(filsDeCalcul({ isole: true, coeurs: 6, agent: iphone })).toBe(1);
+  });
+});

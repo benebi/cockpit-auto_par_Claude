@@ -7,6 +7,7 @@ import type { Gris } from '../../../src/extraction/pretraitement.js';
 import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js';
 import { imageDepuisOctets } from '../photo';
 import { chargerPdfjs } from '../pdf';
+import { filsDeCalcul } from './fils';
 
 /**
  * Lecture des documents dans le navigateur du téléphone : pdf.js pour le texte des PDF ; pour les photos,
@@ -47,12 +48,13 @@ let modeActuel: ModeLecture | null = null;
  * (l'interface reste fluide pendant la lecture). Null si l'appareil ne peut pas le charger : tesseract lit alors seul.
  */
 let paddle: Promise<LecteurDePage | null> | null = null;
+
 let liberationPaddle: (() => void) | null = null;
 function moteurDePage(): Promise<LecteurDePage | null> {
   paddle ??= (async () => {
     const ort = await import('onnxruntime-web/wasm');
     ort.env.wasm.wasmPaths = '/ocr/paddle/';
-    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.numThreads = filsDeCalcul();
     ort.env.wasm.proxy = true;
     const octets = async (f: string) => {
       const r = await fetch(`/ocr/paddle/${f}`);
