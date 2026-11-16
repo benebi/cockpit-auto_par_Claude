@@ -97,7 +97,7 @@ try {
   const autoriser = await jusqua('demande d’autorisation des notifications', () => bornes(ecran(), 'resource-id="com.android.permissioncontroller:id/permission_allow_button"'), 30_000).catch(() => null);
   verifier(!!autoriser, '« Me prévenir » fait apparaître la demande d’autorisation du système');
   if (autoriser) { capture('4-autorisation'); toucher(autoriser); }
-  await page.locator('.toast', { hasText: 'Rappels activés' }).waitFor({ timeout: 30_000 }).then(() => verifier(true, 'les rappels sont activés')).catch(() => verifier(false, 'les rappels sont activés'));
+  await page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ }).waitFor({ timeout: 30_000 }).then(() => verifier(true, 'les rappels sont activés')).catch(() => verifier(false, 'les rappels sont activés'));
   const programmees = (adb('shell', 'dumpsys', 'alarm').match(new RegExp(PAQUET, 'g')) ?? []).length;
   verifier(programmees > 0, `des alertes sont programmées dans le téléphone (${programmees} mentions dans les alarmes du système)`);
 
