@@ -14,7 +14,8 @@ interface Indice {
 
 const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_csv'>, Indice[]> = {
   carte_grise: [
-    { motif: /certificat d.immatriculation|certif\w* d.imma\w*|\w*ficat d.immatricul\w*/, poids: 0.6, titre: true },
+    // « CERTIFICAT DTMMATRICULATION », « CERTFICAT D'MMATRICUATION » : l'intitulé abîmé par une photo très floue.
+    { motif: /certificat d.immatriculation|certif\w* d.imma\w*|\w*ficat d.immatricul\w*|\bcert\w{0,6}cat d.?[a-z]?m{1,2}atric\w*/, poids: 0.6, titre: true },
     { motif: /(^|\s)d\.1\b/, poids: 0.15 },
     { motif: /(^|\s)e[.:,]?\s+[a-z0-9]{17}\b/, poids: 0.15 },
     { motif: /(^|\s)c\.1\b/, poids: 0.1 },
@@ -22,9 +23,10 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /(?:(?:^|\s)(?:d\.[123]|c\.[13]|j\.[1-3]|p\.[1-6]|v\.[79]|f\.[12]|s\.1)\b[\s\S]*){3}/, poids: 0.35 },
   ],
   pv_ct: [
-    { motif: /(?:proces[- ]verbal de )?(?:controle technique|contr\w{0,3}le techn\w*)/, poids: 0.4, titre: true },
+    // « CONTRÔLE TECINIQUE », « TECHINIQUE », « TECHNIQU » : l'intitulé abîmé par une photo très floue.
+    { motif: /(?:proces[- ]?ver[a-z]{0,2}al de )?(?:controle technique|contr\w{0,3}le techn\w*|controle tec\w{0,2}ni\w*)/, poids: 0.4, titre: true },
     { motif: /date du controle|kilometrage releve|visite technique|centre de controle|agrement/, poids: 0.2 },
-    { motif: /proces[- ]verbal/, poids: 0.3, titre: true },
+    { motif: /proces[- ]?ver[a-z]{0,2}al\b/, poids: 0.3, titre: true },
     { motif: /defaillances?/, poids: 0.2 },
     { motif: /contre[- ]visite/, poids: 0.1 },
     { motif: /proces[- ]verbal de contre[- ]visite/, poids: 0.3 },

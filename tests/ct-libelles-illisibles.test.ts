@@ -31,3 +31,14 @@ describe('contrôle technique : date du contrôle tronquée par un reflet', () =
     expect(lu(extraire('pv_ct', [t.replace('27/03/20', '27/03/2022')]), 'ct.date')?.date).toBe('2022-03-27');
   });
 });
+
+describe('intitulé abîmé par une photo très floue', () => {
+  it('« PROCESVERBAL DE CONTRÔLE TECINIQUE », « CERTIFICAT DTMMATRICULATION » gardent leur type', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    expect(classer(['PROCESVERBAL DE CONTRÔLE TECINIQUE\n-\n']).type).toBe('pv_ct');
+    expect(classer(['CERTIFICAT DTMMATRICULATION\nCE\nBIRM\n']).type).toBe('carte_grise');
+    expect(classer(["CERTFICAT D'MMATRICUATION\n8  9\n"]).type).toBe('carte_grise');
+    // Une simple mention dans le corps d'un courrier n'en fait pas un procès-verbal.
+    expect(classer(['AUTO BILAN DES COTEAUX\nAnse, le 02/01/2026\nObjet : votre prochain controle tecinique\n']).type).not.toBe('pv_ct');
+  });
+});
