@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { jourLocal } from '../jour';
 import { Bell, BellOff, BellRing, CalendarPlus } from 'lucide-react';
 import { api, dateFr, type Rappel } from '../api';
 import { useApp } from '../contexte';
@@ -20,7 +21,7 @@ export function useNotificationsRappels() {
   const { version } = useApp();
   useEffect(() => {
     if (!notificationsPossibles() || Notification.permission !== 'granted' || lire(CLE_ACTIF) !== '1') return;
-    const jour = new Date().toISOString().slice(0, 10);
+    const jour = jourLocal();
     if (lire(CLE_DERNIER) === jour) return;
     api.rappels().then((r) => {
       const proches = r.filter((x) => x.joursRestants <= HORIZON_NOTIFICATION);
