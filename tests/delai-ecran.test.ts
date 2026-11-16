@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateEcheance, delaiFr, nomEcheance } from '../web/src/delai.js';
+import { dateEcheance, delaiFr, nomEcheance, insecable } from '../web/src/delai.js';
 
 /** Garage, agenda et notes disent un délai comme le cockpit (essais à froid des 15 et 16/11/2026). */
 describe('délai dit à l’écran', () => {
@@ -28,5 +28,6 @@ describe('délai dit à l’écran', () => {
     expect(nomEcheance('Note : rdv garage')).toBe('rdv garage');
     expect(nomEcheance('Amende minorée (90 €)')).toBe('Amende minorée (90\u00a0€)');
     expect(nomEcheance('Courroie à 120 000 km')).toBe('Courroie à 120 000\u00a0km');
+    expect(insecable('Valeur : 11 500,00 € · Plaquettes : 6 mm · 2,4 bar')).toBe('Valeur : 11 500,00\u00a0€ · Plaquettes : 6\u00a0mm · 2,4\u00a0bar');
   });
 });

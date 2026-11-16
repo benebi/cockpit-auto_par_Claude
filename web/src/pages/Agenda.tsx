@@ -58,7 +58,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
       <div className="ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <p className="second" style={{ margin: 0 }}>
           {enRetard.length > 0 && <><strong>{enRetard.length} échéance{enRetard.length > 1 ? 's' : ''} dépassée{enRetard.length > 1 ? 's' : ''}</strong> · </>}
-          {prochain ? <>À venir : {nomEcheance(prochain.libelle)}, {dateEcheance(prochain)} ({plaque(prochain.vehiculeId)})</> : 'Aucune échéance à venir.'}
+          {prochain ? <>À venir : {nomEcheance(prochain.libelle)}, {dateEcheance(prochain)} (<span className="sans-coupure">{plaque(prochain.vehiculeId)}</span>)</> : 'Aucune échéance à venir.'}
         </p>
         <a className="bouton petit" href="/api/agenda.ics" title="Fichier .ics à ouvrir avec votre agenda"><CalendarPlus size={13} /> Ajouter à mon agenda</a>
       </div>
