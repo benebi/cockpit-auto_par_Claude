@@ -722,5 +722,6 @@ export const api = {
 
 export const euros = (centimes: number, decimales = 2) =>
   (centimes / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales });
-export const dateFr = (iso: string | null | undefined) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date inconnue');
+// « 1er nov. 2026 » et non « 1 nov. 2026 » : le premier du mois s'écrit avec l'ordinal.
+export const dateFr = (iso: string | null | undefined) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/^1 /, '1er ') : 'date inconnue');
 export const kmFr = (km: number) => `${Math.round(km).toLocaleString('fr-FR')} km`;
