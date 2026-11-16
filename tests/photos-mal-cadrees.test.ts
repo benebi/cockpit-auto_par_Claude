@@ -27,3 +27,10 @@ describe('deux papiers sur une même photo', () => {
     expect(classer([t]).type).toBe('attestation_assurance');
   });
 });
+
+describe('véhicule de prêt', () => {
+  it('la plaque du véhicule de courtoisie ne fait pas de la facture deux papiers', () => {
+    const t = 'GARAGE DU PONT\nFACTURE N° 2026-0412 du 03/03/2026\nVéhicule FM-512-JC  Km 98 450\nVéhicule de courtoisie prêté : GB-301-KT (2 jours)\nVidange huile 5W30  64,90\nTotal TTC  64,90 €';
+    expect(classer([t]).type).toBe('facture');
+  });
+});

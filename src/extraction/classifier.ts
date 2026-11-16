@@ -121,6 +121,8 @@ const PLAQUE_SIV = new RegExp(String.raw`\b(${L2})(?:-([\dog]{3})[- ]|[ ]([\dog]
 const distinctes = (a: string, b: string) => [...a].filter((c, i) => c !== b[i]).length >= 2;
 /** « Total TTC 98,00 » : le total d'une facture. */
 const TOTAL_TTC = /(?:^|\n|\s{2})total\s+t\.?t\.?c\.?\s*[:.]?\s*(\d{1,3}(?:[ .]?\d{3})*[.,]\d{2})/g;
+/** Véhicule prêté pendant les travaux : sa plaque est citée sur la facture. */
+const VEHICULE_PRETE = /\b(?:pret|courtoisie|remplacement|location)\b[^\n]*$/;
 /** Plusieurs véhicules sur une même attestation : seul cas où des plaques différentes vont ensemble. */
 const PLUSIEURS_VEHICULES_PERMIS = /\bflotte\b|v[ée]hicules? assur[ée]s|liste des v[ée]hicules/;
 
@@ -128,7 +130,10 @@ export function classer(pages: string[]): { type: TypeDocument; confiance: numbe
   const texte = normaliser(pages.join('\n'));
   // Deux plaques différentes sur la photo : deux papiers côte à côte (une facture et une attestation, deux factures). Ses dates,
   // montants et kilométrages se mélangeraient : rien n'est classé, l'utilisateur choisit.
-  const plaques = [...new Set([...texte.matchAll(PLAQUE_SIV)].map((m) => `${m[1]}${m[2] ?? m[3]}${m[4]}`))];
+  // La plaque d'un véhicule de prêt (« véhicule de courtoisie AB-123-CD ») n'est pas celle d'un second papier.
+  const plaques = [...new Set([...texte.matchAll(PLAQUE_SIV)]
+    .filter((m) => !VEHICULE_PRETE.test(texte.slice(Math.max(0, m.index - 40), m.index)))
+    .map((m) => `${m[1]}${m[2] ?? m[3]}${m[4]}`))];
   if (plaques.some((a, i) => plaques.slice(i + 1).some((b) => distinctes(a, b))) && !PLUSIEURS_VEHICULES_PERMIS.test(texte)) return { type: 'inconnu', confiance: 0 };
   // Même chose quand la seconde plaque est illisible : deux « Total TTC » de montants différents, deux factures.
   const totaux = new Set([...texte.matchAll(TOTAL_TTC)].map((m) => m[1]!.replace(/[\s.]/g, '').replace(',', '.')));
