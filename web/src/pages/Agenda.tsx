@@ -99,7 +99,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
       <CarteNotifications />
 
       <div className="carte">
-        <div className="carte-titre"><h2>Échéances de {nomMois(courant)}</h2><span className="muet petit">{duMois.length}</span></div>
+        <div className="carte-titre"><h2>Échéances de {nomMois(courant)}</h2></div>
         {!duMois.length && <p className="muet" style={{ margin: 0 }}>Rien ce mois-ci.</p>}
         <ul className="liste">
           {duMois.map((r) => (
