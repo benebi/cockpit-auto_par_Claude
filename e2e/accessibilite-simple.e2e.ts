@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix, valider } from './outils.js';
+import { test, expect, ouvrir, entrerDemo, choisirFichier, texte, selecteurOuChoix, valider } from './outils.js';
 
 /**
  * Accessibilité du mode simple, sur le parcours d'un nouvel utilisateur (les pages de la démo en profil complet
@@ -225,5 +225,32 @@ for (const schema of ['light', 'dark'] as const) {
     await choisirFichier(page, page.getByRole('button', { name: /Restaurer une sauvegarde/ }), texte('securite/demo.zip'));
     await expect(page.getByRole('dialog', { name: 'Remplacer ce qui est sur ce téléphone ?' })).toBeVisible();
     await controle('restauration, remplacement demandé');
+  });
+}
+
+/**
+ * La démo en mode simple : un garage rempli montre ce que le parcours d'un nouvel utilisateur ne montre pas
+ * (contravention, notes, recommandations, trois voitures, historique long, agenda chargé).
+ */
+for (const schema of ['light', 'dark'] as const) {
+  test(`démo en mode simple, thème ${schema === 'light' ? 'clair' : 'sombre'} : contrastes, noms, zones tactiles, tailles de texte et ordre de lecture`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.emulateMedia({ colorScheme: schema, reducedMotion: 'reduce' });
+    const controle = async (ecran: string) => { await controleComplet(page, ecran); await controleOrdre(page, ecran); };
+    await entrerDemo(page);
+    for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
+    for (const cle of ['cockpit', 'garage', 'agenda', 'historique', 'validation', 'personnaliser']) {
+      await page.goto(`/#/${cle}`);
+      await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });
+      await controle(`démo, page ${cle}`);
+    }
+    // Contravention : « Déjà réglée » et le détail des montants ouverts.
+    await page.goto('/#/cockpit');
+    await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });
+    const pv = page.locator('.carte', { has: page.getByRole('heading', { name: /Contraventions/ }) }).first();
+    await pv.getByRole('button', { name: 'Déjà réglée' }).click();
+    await pv.getByText('Montants, délais, contester').click();
+    await page.locator('.pourquoi-action summary').first().click();
+    await controle('démo, cockpit, détails ouverts');
   });
 }
