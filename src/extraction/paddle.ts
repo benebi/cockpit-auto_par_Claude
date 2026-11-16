@@ -200,12 +200,23 @@ export function resserrer(c: Gris, mode: 'encre' | 'coeur' = 'encre'): { image: 
     // La découpe peut aussi contenir le bas de la ligne du dessus, le haut de celle du dessous ou un filet ondulé : ils sont
     // moins encrés et séparés du cœur. Autour du cœur, on ne garde que la place des hampes, accents et jambages.
     const lisse = (y: number) => (rangees[Math.max(0, y - 1)]! + rangees[y]! + rangees[Math.min(c.hauteur - 1, y + 1)]!) / 3;
-    let sommet = 0;
-    for (let y = 1; y < c.hauteur; y++) if (lisse(y) > lisse(sommet)) sommet = y;
-    const plein = lisse(sommet);
-    y0 = sommet; y1 = sommet;
-    while (y0 > 0 && lisse(y0 - 1) >= plein * 0.3) y0--;
-    while (y1 < c.hauteur - 1 && lisse(y1 + 1) >= plein * 0.3) y1++;
+    let sommet = 0, plein = 0;
+    for (let essai = 0; essai < 3; essai++) {
+      sommet = 0;
+      for (let y = 1; y < c.hauteur; y++) if (lisse(y) > lisse(sommet)) sommet = y;
+      plein = lisse(sommet);
+      y0 = sommet; y1 = sommet;
+      while (y0 > 0 && lisse(y0 - 1) >= plein * 0.3) y0--;
+      while (y1 < c.hauteur - 1 && lisse(y1 + 1) >= plein * 0.3) y1++;
+      // Une bande mince collée au bord de la découpe est le bas de la ligne du dessus ou le haut de celle du dessous
+      // (petit libellé serré contre sa valeur dans une case) : elle est plus encrée que la valeur, mais ce n'est pas elle.
+      // On l'efface et on cherche de nouveau, tant qu'il reste de l'encre ailleurs.
+      const auBord = y0 === 0 || y1 === c.hauteur - 1;
+      let dedans = 0;
+      for (let y = y0; y <= y1; y++) dedans += rangees[y]!;
+      if (!auBord || y1 - y0 + 1 > c.hauteur * 0.3 || total - dedans < total * 0.25) break;
+      for (let y = Math.max(0, y0 - 1); y <= Math.min(c.hauteur - 1, y1 + 1); y++) rangees[y] = 0;
+    }
     const autour = Math.ceil((y1 - y0 + 1) * 0.7);
     const haut = Math.max(0, y0 - autour), bas = Math.min(c.hauteur - 1, y1 + autour);
     // Hampes et jambages : rangées encrées qui touchent le cœur, sans blanc entre elles et lui.
