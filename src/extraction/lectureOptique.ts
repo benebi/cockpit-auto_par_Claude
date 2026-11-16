@@ -2,7 +2,7 @@ import type { MotOcr } from '../core/types.js';
 import type { ImageRgba } from '../plateforme/png.js';
 import { ETIQUETTE_CLE, fusionnerLectures, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
 import { nettoyerLecture, repererPlaques, repererVins } from './reperage.js';
-import { demiTour, effacerFilets, imagePourOcr, redresserPhoto, versGris, zoomer, type Gris, type PhotoRedressee, type VersOrigine } from './pretraitement.js';
+import { demiTour, effacerFilets, imagePourOcr, qualitePhoto, redresserPhoto, versGris, zoomer, type Gris, type PhotoRedressee, type VersOrigine } from './pretraitement.js';
 
 /** Moteur de reconnaissance propre à la plateforme (tesseract.js sous Node ou dans le navigateur). */
 export type Reconnaisseur = (image: Gris, mode: ModeLecture) => Promise<ResultatTesseract>;
@@ -67,12 +67,29 @@ export function confianceSelonLisibilite(page: { confiance: number; lisibilite?:
   return page.lisibilite === undefined ? page.confiance : page.confiance * Math.min(1, page.lisibilite / 0.9);
 }
 
-export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur, options: { redressee?: boolean; lirePage?: LecteurDePage | null } = {}): Promise<LecturePhoto> {
+/**
+ * Confiance de page au plus égale à ceci quand la photo n'est pas nette (« limite » ou « floue » avant toute lecture) :
+ * aucune valeur n'en est alors appliquée d'office (0,6 / 0,95 × 0,97 × 0,95 < 0,6), toutes sont proposées. Sur une photo
+ * floue, un chiffre mal lu ne se voit pas dans la confiance moyenne des lignes (« 96420 » lu « 96429 », affirmé).
+ * Mesuré : aucune photo nette, sombre ou de nuit n'est dite « limite » (voir scripts/photos-test/README.md).
+ */
+export const CONFIANCE_PHOTO_PAS_NETTE = 0.6;
+
+const plafonnee = (lu: LecturePhoto, n: number | undefined): LecturePhoto =>
+  n !== undefined && qualitePhoto(n) !== 'nette' && lu.confiance > CONFIANCE_PHOTO_PAS_NETTE ? { ...lu, confiance: CONFIANCE_PHOTO_PAS_NETTE } : lu;
+
+/** `nettete` : netteté de la photo d'origine, mesurée par l'interface avant de la redresser (version téléphone). */
+export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur, options: { redressee?: boolean; lirePage?: LecteurDePage | null; nettete?: number } = {}): Promise<LecturePhoto> {
   // Photo déjà redressée par l'interface (version téléphone) : on ne refait pas ce travail coûteux, la page est lue telle quelle.
   const r: PhotoRedressee = options.redressee ? { image: photo, versOrigine: (x, y) => ({ x, y }), feuille: null, angle: 0 } : redresserPhoto(photo);
-  if (options.lirePage) {
+  const n = options.nettete ?? r.nettete;
+  return plafonnee(await lireLaPhoto(photo, r, reconnaitre, options.lirePage ?? null), n);
+}
+
+async function lireLaPhoto(photo: ImageRgba, r: PhotoRedressee, reconnaitre: Reconnaisseur, lirePage: LecteurDePage | null): Promise<LecturePhoto> {
+  if (lirePage) {
     // Le moteur de page peut manquer (appareil trop ancien, mémoire) : la lecture par tesseract ci-dessous prend alors le relais.
-    try { return await lireAvecMoteurDePage(photo, r, options.lirePage); } catch { /* relais */ }
+    try { return await lireAvecMoteurDePage(photo, r, lirePage); } catch { /* relais */ }
   }
   // Deux lectures de chaque sens essayé : découpage automatique sur la page sans filets (titres, cases),
   // et bloc unique sur la page telle quelle (photo floue). Chacune rattrape ce que l'autre a perdu.

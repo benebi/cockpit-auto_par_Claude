@@ -46,6 +46,9 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'ct.nature': { libelle: 'Nature du contrôle', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   'ct.centre': { libelle: 'Centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
   'ct.defaut': { libelle: 'Défaillance constatée', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
+  // Depuis 2026, le contrôle consulte les rappels graves des constructeurs (airbags Takata) : « arret_immediat » pour un
+  // rappel « stop drive » non réparé (défaillance critique), « rappel_grave » pour une simple mention sur le procès-verbal.
+  'ct.rappel_constructeur': { libelle: 'Rappel du constructeur signalé au contrôle', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   'ct.date_limite_contre_visite': { libelle: 'Date limite de contre-visite', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   // « Prochain contrôle avant le … » d'un procès-verbal favorable : la date du procès-verbal fait foi.
   'ct.date_validite': { libelle: 'Prochain contrôle à faire avant le', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
