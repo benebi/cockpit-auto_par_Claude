@@ -596,6 +596,10 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   let resSansLibelle: Trouvaille | null = null;
   if (!resultatLu) {
     resSansLibelle = chercher(pages, /(?:^|\n)[ \t|]*(?:(A)\s*[-–—]\s*FAV[O0]RABLE|([SR])\s*[-–—]\s*D[ÉE]FAV[O0]RABLE([^\n]*))/);
+    // Une légende des codes (« A - FAVORABLE  S - DÉFAVORABLE …  R - … », sur une ou plusieurs lignes) cite les trois :
+    // dès que deux codes différents sont écrits ainsi, rien ne dit lequel est le résultat, on s'abstient.
+    const codes = new Set([...pages.join('\n').matchAll(/(?:^|\n|[ \t]{2,}|\|)[ \t]*([ASR])\s*[-–—]\s*(?:D[ÉE])?FAV[O0]RABLE/g)].map((m) => m[1]));
+    if (codes.size > 1) resSansLibelle = null;
     const g = resSansLibelle?.groupes;
     if (g?.[0]) resultatLu = 'favorable';
     else if (g?.[1]) resultatLu = g[1] === 'R' || /critique/i.test(g[2] ?? '') ? 'defavorable_critique' : 'defavorable_majeure';

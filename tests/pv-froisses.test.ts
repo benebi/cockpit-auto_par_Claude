@@ -70,4 +70,13 @@ describe('un résultat en toutes lettres ne dépend pas d’une date réparée v
     expect(date(f, 'ct.date_limite_contre_visite')).toBe('2025-12-07');
     expect(fait(f, 'ct.date_limite_contre_visite')!.confiance).toBeLessThan(0.6);
   });
+
+  it('légende des codes imprimée (A, S, R) sans libellé de résultat lisible : aucun résultat affirmé', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const corps = 'PROCES-VERBAL DE CONTROLE TECHNIQUE\nImmatriculation GH-482-KT\nDate du contrôle : 12/03/2026\nKilométrage : 92000 km\n';
+    const resultat = (t: string) => extraire('pv_ct', [t], '2026-11-12').find((x) => x.predicat === 'ct.resultat');
+    expect(resultat(corps + 'A - FAVORABLE   S - DEFAVORABLE (défaillance majeure)   R - DEFAVORABLE (défaillance critique)\n')).toBeUndefined();
+    expect(resultat(corps + 'Codes :\nA - FAVORABLE\nS - DÉFAVORABLE pour défaillance majeure\nR - DÉFAVORABLE pour défaillance critique\n')).toBeUndefined();
+    expect(resultat(corps + 'S - DÉFAVORABLE pour défaillance majeure\n')?.valeur).toMatchObject({ texte: 'defavorable_majeure' });
+  });
 });
