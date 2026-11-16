@@ -577,6 +577,7 @@ export const api = {
   garage: () => requete<VehiculeGarage[]>('/garage'),
   comparer: (ids: string[]) => requete<LigneComparaison[]>(`/comparaison?ids=${ids.map(encodeURIComponent).join(',')}`),
   instantanes: () => requete<Instantane[]>('/instantanes'),
+  alertes: () => requete<{ id: string; vehiculeId: string; date: string; echeance: string; joursAvant: number; titre: string; texte: string }[]>('/alertes'),
   rappels: (horizon?: number) => requete<Rappel[]>(`/rappels${horizon ? `?horizon=${horizon}` : ''}`),
   rechercher: (q: string) => requete<ResultatRecherche[]>(`/recherche?q=${encodeURIComponent(q)}`),
   analyseEnergie: (id: string) => requete<AnalyseEnergie>(`/vehicules/${id}/energie`),

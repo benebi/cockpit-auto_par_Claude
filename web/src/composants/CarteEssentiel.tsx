@@ -1,3 +1,4 @@
+import { estNatif } from '../natif/pont';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
 import { api, LOCAL, type Essentiel, type LigneEssentiel } from '../api';
@@ -98,7 +99,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
         ))}
       </ul>
       {dansLeCalendrier(echeances).length > 0 && (
-        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>
+        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> {estNatif() ? 'Une notification sur ce téléphone, 4 puis 2 semaines avant.' : 'Dans mon calendrier, 4 puis 2 semaines avant.'}</span></span></a>
       )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} />}
     </section>

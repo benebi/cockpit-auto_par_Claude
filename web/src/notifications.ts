@@ -1,5 +1,10 @@
 import { api } from './api';
 import { aNotifier, type EtatNotifications } from './notifications-regles';
+import { annulerNotifications, demanderPermissionNative, ecouterNotifications, estNatif, lirePermissionNative, permissionNative, synchroniserNotifications } from './natif/pont';
+
+// Application installée (stores) : les notifications sont programmées dans le téléphone lui-même, à partir des
+// alertes du cœur (quatre puis deux semaines avant chaque échéance). Elles arrivent application fermée, sans serveur.
+// Dans un navigateur, rien ne change : notification du navigateur, seulement quand l'application est ouverte.
 
 const CLE_ACTIVE = 'cockpit:notifications';
 const CLE_ETAT = 'cockpit:notifications-etat';
@@ -7,12 +12,18 @@ const CLE_ETAT = 'cockpit:notifications-etat';
 const lire = (cle: string) => { try { return localStorage.getItem(cle); } catch { return null; } };
 const ecrire = (cle: string, v: string | null) => { try { if (v === null) localStorage.removeItem(cle); else localStorage.setItem(cle, v); } catch { /* stockage indisponible : rien à retenir */ } };
 
-export const notificationsPossibles = () => typeof window !== 'undefined' && 'Notification' in window;
-export const permission = (): NotificationPermission | 'indisponible' => (notificationsPossibles() ? Notification.permission : 'indisponible');
-export const notificationsActives = () => notificationsPossibles() && Notification.permission === 'granted' && lire(CLE_ACTIVE) === 'oui';
+export const notificationsPossibles = () => estNatif() || (typeof window !== 'undefined' && 'Notification' in window);
+export const permission = (): NotificationPermission | 'indisponible' => (estNatif() ? permissionNative() : notificationsPossibles() ? Notification.permission : 'indisponible');
+export const notificationsActives = () => permission() === 'granted' && lire(CLE_ACTIVE) === 'oui';
 
 export async function activerNotifications(): Promise<boolean> {
   if (!notificationsPossibles()) return false;
+  if (estNatif()) {
+    if (!(await demanderPermissionNative())) return false;
+    ecrire(CLE_ACTIVE, 'oui');
+    await verifierEcheances();
+    return true;
+  }
   const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (p !== 'granted') return false;
   ecrire(CLE_ACTIVE, 'oui');
@@ -23,10 +34,18 @@ export async function activerNotifications(): Promise<boolean> {
 export function desactiverNotifications() {
   ecrire(CLE_ACTIVE, null);
   ecrire(CLE_ETAT, null);
+  if (estNatif()) void annulerNotifications().catch(() => undefined);
 }
 
 /** Compare les échéances aux notifications déjà montrées, et affiche les nouvelles. Tout reste sur cet ordinateur. */
 export async function verifierEcheances() {
+  if (estNatif()) {
+    ecouterNotifications();
+    // L'autorisation peut avoir été retirée dans les réglages du téléphone : on la relit avant de programmer.
+    if ((await lirePermissionNative()) !== 'granted' || lire(CLE_ACTIVE) !== 'oui') return;
+    await synchroniserNotifications(await api.alertes());
+    return;
+  }
   if (!notificationsActives()) return;
   let etat: EtatNotifications = {};
   try { etat = JSON.parse(lire(CLE_ETAT) ?? '{}') as EtatNotifications; } catch { etat = {}; }

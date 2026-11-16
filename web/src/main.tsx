@@ -1,3 +1,4 @@
+import { ecouterRetour, estNatif } from './natif/pont';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
@@ -24,7 +25,8 @@ if (LOCAL) {
   prechargerMoteurLecture();
 }
 suivreClavier();
-if (import.meta.env.PROD || LOCAL) enregistrerServiceWorker(LOCAL ? '/sw.js?local=1' : '/sw.js');
+ecouterRetour();
+if (import.meta.env.PROD || LOCAL) enregistrerServiceWorker(LOCAL ? (estNatif() ? '/sw.js?local=1&natif=1' : '/sw.js?local=1') : '/sw.js');
 
 // Clavier virtuel : la hauteur réellement visible est exposée en CSS (--vv-hauteur, --vv-haut), pour que les fenêtres
 // centrées tiennent au-dessus du clavier, sur iPhone comme sur Android.

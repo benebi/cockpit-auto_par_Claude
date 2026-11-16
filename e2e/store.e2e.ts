@@ -1,0 +1,198 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import type { Page } from '@playwright/test';
+import { test, expect, entrerDemo, ouvrir, photo } from './outils.js';
+
+/**
+ * Application installée depuis un store (emballage Capacitor) : les rappels deviennent des notifications programmées
+ * dans le téléphone. Le vrai pont JavaScript de Capacitor Android est chargé dans la page ; seul le côté système
+ * (le module natif de notifications) est simulé : il retient ce que l'application lui demande de programmer.
+ */
+const pont = readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
+
+interface Programmee { id: number; title: string; body: string; schedule: { at: string }; extra: { cle: string; vehiculeId: string } }
+interface Telephone { permission: string; enAttente: Programmee[]; demandes: number; minimisations: number }
+
+async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true) {
+  await page.addInitScript(({ pont, permission, accorde }) => {
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '' };
+    const w = window as unknown as { __telephone: typeof tel; androidBridge: unknown; Capacitor: { fromNative(r: unknown): void; PluginHeaders: unknown } };
+    w.__telephone = tel;
+    const methodes: Record<string, (o: { notifications?: { id: number }[] }) => unknown> = {
+      checkPermissions: () => ({ display: tel.permission }),
+      requestPermissions: () => { tel.demandes++; tel.permission = accorde ? 'granted' : 'denied'; return { display: tel.permission }; },
+      getPending: () => ({ notifications: tel.enAttente }),
+      schedule: (o) => { for (const n of o.notifications ?? []) { tel.enAttente = tel.enAttente.filter((x) => x.id !== n.id); tel.enAttente.push(n); } return { notifications: (o.notifications ?? []).map((n) => ({ id: n.id })) }; },
+      cancel: (o) => { const ids = new Set((o.notifications ?? []).map((n) => n.id)); tel.enAttente = tel.enAttente.filter((x) => !ids.has(x.id)); return {}; },
+    };
+    w.androidBridge = {
+      postMessage(message: string) {
+        const m = JSON.parse(message) as { callbackId: string; pluginId: string; methodName: string; options: { notifications?: { id: number }[]; eventName?: string } };
+        // Module « App » du système : il prévient la page quand le bouton Retour d'Android est pressé.
+        if (m.pluginId === 'App') {
+          if (m.methodName === 'addListener' && m.options.eventName === 'backButton') tel.ecouteRetour = m.callbackId;
+          if (m.methodName === 'minimizeApp') { tel.minimisations++; setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'minimizeApp', success: true, data: {} }), 5); }
+          return;
+        }
+        if (m.pluginId !== 'LocalNotifications' || !methodes[m.methodName]) return;
+        const data = methodes[m.methodName]!(m.options);
+        setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data }), 5);
+      },
+    };
+    (0, eval)(pont);
+    const entete = (name: string, noms: string[]) => ({ name, methods: [...noms, 'addListener', 'removeListener'].map((n) => ({ name: n, rtype: n.endsWith('Listener') ? 'callback' : 'promise' })) });
+    w.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['minimizeApp'])];
+    // Pression du bouton Retour d'Android, telle que le système l'annonce à la page (avec « peut-on revenir en arrière ? »).
+    (w as unknown as { __retour: () => boolean }).__retour = () => {
+      if (!tel.ecouteRetour) return false;
+      const canGoBack = (window as unknown as { navigation: { canGoBack: boolean } }).navigation.canGoBack;
+      w.Capacitor.fromNative({ callbackId: tel.ecouteRetour, pluginId: 'App', methodName: 'addListener', success: true, save: true, data: { canGoBack } });
+      return true;
+    };
+  }, { pont, permission, accorde });
+}
+const telephone = (page: Page) => page.evaluate(() => (window as unknown as { __telephone: Telephone }).__telephone);
+
+// Le serveur de test applique la CSP du site, qui interdit eval : le pont est injecté par le test, pas par le site.
+test.use({ bypassCSP: true });
+
+test.describe('application installée : notifications du téléphone', () => {
+  test('rien n’est demandé ni programmé à l’ouverture', async ({ page }) => {
+    await installerTelephone(page);
+    await entrerDemo(page);
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+    const tel = await telephone(page);
+    expect(tel.demandes).toBe(0);
+    expect(tel.enAttente).toHaveLength(0);
+  });
+
+  test('« Me prévenir » demande l’autorisation puis programme les alertes, 4 puis 2 semaines avant, à 9 h, sans plaque', async ({ page }) => {
+    await installerTelephone(page);
+    await entrerDemo(page);
+    // Le lien dit ce qu'il fait ici : une notification du téléphone, pas un fichier de calendrier.
+    await expect(page.locator('.essentiel-prevenir')).toContainText('Une notification sur ce téléphone');
+    await expect(page.locator('.essentiel-prevenir')).not.toContainText('calendrier');
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    const tel = await telephone(page);
+    expect(tel.demandes).toBe(1);
+    expect(tel.enAttente.length).toBeGreaterThan(0);
+    for (const n of tel.enAttente) {
+      // Délai et tournure viennent du cœur : « dans 4 semaines », « demain »… puis la voiture et la date.
+      expect(n.title).toMatch(/ (dans \d+ (semaines|jours)|demain|aujourd’hui)$/);
+      expect(n.body).toMatch(/ · (avant le|jusqu’au|le) \d/);
+      expect(n.body).not.toMatch(/[A-Z]{2}-\d{3}-[A-Z]{2}/);
+      const quand = new Date(n.schedule.at);
+      expect(quand.getTime()).toBeGreaterThan(Date.now());
+      expect(await page.evaluate((iso) => new Date(iso).getHours(), n.schedule.at)).toBe(9);
+      expect(Number.isInteger(n.id) && n.id > 0 && n.id < 2 ** 31).toBe(true);
+    }
+    expect(new Set(tel.enAttente.map((n) => n.id)).size).toBe(tel.enAttente.length);
+  });
+
+  test('une échéance qui change est reprogrammée : l’ancienne alerte est annulée, jamais de doublon', async ({ page }) => {
+    await installerTelephone(page, 'granted');
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    const avant = (await telephone(page)).enAttente;
+    await page.locator('.essentiel-ligne', { hasText: 'Vidange' }).click();
+    // La feuille a changé de forme d'une version de l'interface à l'autre : « C'est fait », ou le raccourci « Aujourd'hui ».
+    const feuille = page.getByRole('dialog', { name: 'Vidange' });
+    await expect(feuille).toBeVisible();
+    const cestFait = feuille.getByRole('button', { name: 'C’est fait' });
+    if (await cestFait.count()) await cestFait.click();
+    else await feuille.getByRole('button', { name: 'Aujourd’hui' }).click(); // raccourci : enregistre et ferme
+    await expect(feuille).toHaveCount(0);
+    // La vidange vient d'être faite : ses alertes partent à l'an prochain.
+    await expect.poll(async () => (await telephone(page)).enAttente.filter((n) => /^Vidange/.test(n.title)).map((n) => new Date(n.schedule.at).getTime()).sort()[0] ?? 0).toBeGreaterThan(Date.now() + 300 * 86_400_000);
+    const apres = (await telephone(page)).enAttente;
+    expect(apres.filter((n) => /^Vidange/.test(n.title))).toHaveLength(2);
+    expect(new Set(apres.map((n) => n.extra.cle)).size).toBe(apres.length);
+    const clesAvant = avant.filter((n) => /^Vidange/.test(n.title)).map((n) => n.extra.cle);
+    for (const cle of clesAvant) expect(apres.map((n) => n.extra.cle)).not.toContain(cle);
+  });
+
+  test('autorisation refusée : rien n’est programmé, et c’est dit', async ({ page }) => {
+    await installerTelephone(page, 'prompt', false);
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: 'Notifications non autorisées' })).toBeVisible();
+    expect((await telephone(page)).enAttente).toHaveLength(0);
+  });
+
+  test('diagnostic : « Essayer » programme une notification d’essai, que la reprogrammation des alertes n’annule pas', async ({ page }) => {
+    await installerTelephone(page, 'granted');
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    await page.evaluate(() => { location.hash = '#/agenda'; });
+    await page.getByRole('button', { name: 'Essayer' }).click();
+    await expect(page.locator('.toast', { hasText: 'Notification d’essai dans 10 secondes' })).toBeVisible();
+    const essai = (await telephone(page)).enAttente.find((n) => n.id === 0x7fffffff);
+    expect(essai?.title).toBe('Essai de notification');
+    const dans = new Date(essai!.schedule.at).getTime() - Date.now();
+    expect(dans).toBeGreaterThan(0);
+    expect(dans).toBeLessThan(11_000);
+  });
+});
+
+test.describe('application installée : bouton Retour d’Android', () => {
+  const retour = (page: Page) => page.evaluate(() => (window as unknown as { __retour: () => boolean }).__retour());
+
+  test('il ferme la feuille, revient à l’écran précédent, puis met l’application en arrière-plan', async ({ page }) => {
+    await installerTelephone(page);
+    await entrerDemo(page);
+    await expect.poll(async () => !!((await telephone(page)) as unknown as { ecouteRetour: string }).ecouteRetour).toBe(true);
+    // Une feuille ouverte : Retour la ferme, sans changer d'écran.
+    await page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const adresse = page.url();
+    expect(await retour(page)).toBe(true);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(page.url()).toBe(adresse);
+    // Un autre écran : Retour revient au précédent.
+    await page.evaluate(() => { location.hash = '#/agenda'; });
+    await expect(page).toHaveURL(/#\/agenda/);
+    await retour(page);
+    await expect(page).toHaveURL(adresse);
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+    // Plus rien derrière : en quelques pressions l'application passe en arrière-plan, sans page blanche ni boucle.
+    let pressions = 0;
+    while ((await telephone(page)).minimisations === 0 && pressions < 8) { await retour(page); await page.waitForTimeout(250); pressions++; }
+    expect((await telephone(page)).minimisations).toBeGreaterThan(0);
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+  });
+});
+
+/**
+ * Application iPhone : la vue web embarquée n'a pas de service worker, donc personne ne relaie les adresses /api/….
+ * L'image de l'original doit quand même s'afficher (demandée au moteur de la page, rendue par une adresse locale).
+ * Simulé ici : service worker interdit et plateforme annoncée « ios » ; ce n'est pas un iPhone.
+ */
+test.describe('application iPhone : sans service worker', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('l’original d’un document lu s’affiche', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.addInitScript(() => {
+      const w = window as unknown as { webkit: unknown; Capacitor: unknown };
+      w.webkit = { messageHandlers: { bridge: { postMessage() { /* rien : aucun module du système ici */ } } } };
+      w.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+    });
+    await ouvrir(page);
+    await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
+    const b64 = readFileSync(photo('controle-technique--net.jpg')).toString('base64');
+    await page.evaluate((b64) => {
+      const champ = document.querySelector('input[type=file]') as HTMLInputElement;
+      const transfert = new DataTransfer();
+      transfert.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'controle-technique.jpg', { type: 'image/jpeg' }));
+      champ.files = transfert.files;
+      champ.dispatchEvent(new Event('change', { bubbles: true }));
+    }, b64);
+    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
+    const image = page.locator('.image-preuve img').first();
+    await expect(image).toHaveAttribute('src', /^blob:/, { timeout: 30_000 });
+    await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  });
+});

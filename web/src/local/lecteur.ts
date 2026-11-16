@@ -1,3 +1,4 @@
+import { plateformeNative } from '../natif/pont';
 import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { lirePhoto, type LecteurDePage } from '../../../src/extraction/lectureOptique.js';
 import { dictionnairePaddle, lirePagePaddle, type MoteurPaddle } from '../../../src/extraction/paddle.js';
@@ -91,9 +92,12 @@ function ocrPret(): Promise<Travailleur> {
   travailleur ??= import('tesseract.js').then(({ createWorker }) =>
     createWorker('fra', 1, {
       workerPath: '/ocr/worker.min.js',
-      corePath: '/ocr/',
+      // Application installée : un seul cœur est embarqué (les autres variantes sont retirées du paquet, voir
+      // scripts/store-android.mjs) ; le moteur principal exige déjà le même jeu d'instructions (SIMD).
+      corePath: plateformeNative() ? '/ocr/tesseract-core-simd-lstm.wasm.js' : '/ocr/',
       langPath: '/ocr/',
-      gzip: true,
+      // Le paquet Android décompresse les fichiers .gz à la fabrication : le modèle y est embarqué sans ce suffixe.
+      gzip: plateformeNative() !== 'android',
       workerBlobURL: false,
       // Modèle gardé par le navigateur (IndexedDB) après le premier chargement.
       cacheMethod: 'write',

@@ -12,7 +12,9 @@ export const IOS = typeof navigator !== 'undefined'
   && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 export const installee = () =>
-  (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
+  // Application venue d'un store (emballage Capacitor) : elle est installée par définition.
+  (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true
+  || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
   || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 export interface EtatProtection {
