@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { jourLocal } from '../jour';
 import { Bell, BellOff, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { activerNotifications, desactiverNotifications, notificationsActives, permission } from '../notifications';
 import { api, APPAREIL, dateFr, type Rappel, type Vehicule } from '../api';
@@ -14,7 +15,7 @@ const nomMois = (cle: string) => new Date(`${cle}-15T12:00:00Z`).toLocaleDateStr
 export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choisir: (id: string, page: string) => void }) {
   const { version } = useApp();
   const [rappels, setRappels] = useState<Rappel[] | null>(null);
-  const [aujourdhui, setAujourdhui] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [aujourdhui, setAujourdhui] = useState<string>(jourLocal());
   const [mois, setMois] = useState<string | null>(null);
   useEffect(() => {
     api.rappels(730).then(setRappels).catch(() => setRappels([]));

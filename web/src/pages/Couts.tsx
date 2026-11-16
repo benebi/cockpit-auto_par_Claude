@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { jourLocal } from '../jour';
 import { BadgeCheck, CircleHelp, Droplets, Fuel, Landmark, Package, ParkingMeter, Plus, Receipt, ShieldCheck, Wallet, Wrench, Stamp } from 'lucide-react';
 import { api, euros, type Depenses } from '../api';
 import { useApp } from '../contexte';
@@ -23,7 +24,7 @@ function BadgePaiement({ p }: { p: string }) {
 function FormulairePaiement({ vehiculeId, montantInitial, fermer }: { vehiculeId: string; montantInitial: string; fermer: () => void }) {
   const { notifier, rafraichir } = useApp();
   const [montant, setMontant] = useState(montantInitial);
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(jourLocal());
   const [justificatif, setJustificatif] = useState('');
   // Vraie fenêtre : Échap la ferme, le focus y reste, les lecteurs d'écran l'annoncent.
   // Fonction stable : le dialogue ne se réinstalle pas (et ne déplace pas le focus) à chaque rendu de la page.
