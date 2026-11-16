@@ -582,7 +582,12 @@ describe('sixième essai à froid', () => {
     const { app, vehiculeId, t, le } = creer({ marque: 'Citroën', modele: 'Berlingo', energie: 'GO', km: '176000', miseEnCirculation: '2019-05-03', utilitaire: true });
     app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-04-28' });
     expect(t().echeances.some((e) => /pollution/i.test(e.libelle))).toBe(false);
+    // Quinzième essai : rien n'est affirmé, mais la question est posée (un oubli se paie comme un contrôle manquant).
+    const pollution = [t().prioritaire, ...t().suivantes, ...t().autres].filter((a) => a && /pollution/i.test(a.titre));
+    expect(pollution.map((a) => a!.titre)).toEqual(['Contrôle pollution complémentaire : était-il fait avant le 27/04/2026 ?']);
+    const fait = app.noter('contrôle pollution fait', vehiculeId);
     expect(JSON.stringify([t().prioritaire, t().suivantes, t().autres])).not.toMatch(/pollution/i);
+    app.cockpit.annulerLot(fait.lotId!);
     app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-10-20', remplace: true });
     le('2027-09-01');
     expect(t().echeances.some((e) => /pollution/i.test(e.libelle))).toBe(true);
@@ -1380,5 +1385,79 @@ describe('quatorzième essai : notes dictées', () => {
     expect(lu('jai remis les pneus hiver sur la twingo ils sont a 6 mm partout et les plaquettes jen sais rien')).toEqual([['pneu.mesure', 'tous', 6]]);
     expect(lu('plaquettes avant 4 mm, pneus arriere 3 mm')).toEqual([['pneu.mesure', 'arriere', 3], ['frein.mesure', 'avant', 4]]);
     expect(lu('reste 4 mm de plaquettes à l’arrière')).toEqual([['frein.mesure', 'arriere', 4]]);
+  });
+});
+
+describe('quinzième essai : artisan à utilitaire, retraitée à faible kilométrage', () => {
+  const nouvelle = (jour: string, voiture: Record<string, unknown>) => {
+    let maintenant = `${jour}T10:00:00`;
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid15-')), () => new Date(maintenant));
+    const { vehiculeId } = app.creerVehicule(voiture as never);
+    const ligne = (cle: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === cle)!;
+    return { app, vehiculeId, ligne, le: (j: string) => { maintenant = `${j}T10:00:00`; } };
+  };
+
+  it('le kilométrage du carnet daté d’après la moyenne ne fausse pas le rythme d’aujourd’hui', () => {
+    const { app, vehiculeId, le } = nouvelle('2026-11-16', { marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '112000', miseEnCirculation: '2019-03-01' });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', km: '98000', dateParKm: true });
+    le('2027-01-16');
+    app.noter('117000 km', vehiculeId);
+    const rythme = app.tableauDeBord(vehiculeId).kilometrage.rythmeJournalier! * 365;
+    // 5 000 km en 61 jours : environ 30 000 km par an, pas les 16 000 de la moyenne depuis 2019.
+    expect(rythme).toBeGreaterThan(28000);
+    expect(rythme).toBeLessThan(32000);
+  });
+
+  it('« ct ok le 12/09 » un an après un contrôle du 12/09 : la question est posée, rien n’est remplacé', () => {
+    const { app, vehiculeId, ligne } = nouvelle('2026-11-16', { marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '112000', miseEnCirculation: '2019-03-01' });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-09-12' });
+    const r = app.noter('ct ok le 12/09', vehiculeId);
+    expect(r.proposition?.question).toBe('Vous aviez déjà noté un contrôle technique le 12/09/2025. En noter un nouveau le 12/09/2026 ?');
+    expect(r.proposition?.entretiens[0]).not.toHaveProperty('remplace');
+    expect(ligne('ct').quand).toBe('Jusqu’au 11 sept. 2027');
+  });
+
+  it('« contre visite ok ce matin » enregistre la contre-visite, sans rappel du jour', () => {
+    const { app, vehiculeId, ligne, le } = nouvelle('2027-09-10', { marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '140000', miseEnCirculation: '2019-03-01' });
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2027-09-10' });
+    le('2027-10-05');
+    const r = app.noter('contre visite ok ce matin', vehiculeId);
+    expect(r.explication).toMatch(/^Contre-visite du 05\/10\/2027 notée/);
+    expect(ligne('ct').quand).toBe('Jusqu’au 9 sept. 2029');
+    expect(app.tableauDeBord(vehiculeId).echeances.some((e) => /contre visite ok/i.test(e.libelle))).toBe(false);
+  });
+
+  it('abréviations : « ojd », « auj », « ce jour »', () => {
+    expect(lire('plaquette ar changé ojd a 112000')?.entretiens).toEqual([{ type: 'plaquettes', date: J, km: '112000', ou: 'arriere' }]);
+    expect(lire('plaquette ar changé auj a 112000')?.entretiens[0]?.date).toBe(J);
+    expect(lire('pneu ar changé 117000 ce jour')?.entretiens[0]?.date).toBe(J);
+  });
+
+  it('contrôle avec contre-visite passée depuis, sans sa date : valable deux ans à partir du contrôle', () => {
+    const { app, vehiculeId, ligne } = nouvelle('2026-11-16', { marque: 'Peugeot', modele: '208', energie: 'ES', km: '57000', miseEnCirculation: '2014-04-01' });
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2025-10-01' });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-10-01', cvPassee: true, remplace: true });
+    expect(ligne('ct')).toMatchObject({ quand: 'Jusqu’au 30 sept. 2027' });
+    expect(ligne('ct').statut).not.toBe('depasse');
+  });
+
+  it('pneus arrière à 2,5 mm : le rappel dit l’essieu et la mesure ; plaquettes avant seules : l’arrière n’est pas dit bon', () => {
+    const { app, vehiculeId, ligne } = nouvelle('2026-12-16', { marque: 'Peugeot', modele: '208', energie: 'ES', km: '58000', miseEnCirculation: '2014-04-01' });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-12-02', ou: 'arriere', mm: '2,5' });
+    expect(app.tableauDeBord(vehiculeId).echeances.find((e) => /^Changer les pneus/.test(e.libelle))?.libelle).toBe('Changer les pneus (arrière, 2,5 mm mesurés)');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-12-02', ou: 'avant', mm: '7' });
+    expect(ligne('plaquettes').detail).toMatch(/^7 mm à l’avant \(arrière non mesuré\)/);
+  });
+
+  it('une note dictée longue est gardée entière ; « 58 000 environ » est un kilométrage', async () => {
+    const { lireKmSaisi } = await import('../src/app/application.js');
+    expect(lireKmSaisi('58 000 environ')).toBe(58000);
+    expect(lireKmSaisi('~58000')).toBe(58000);
+    expect(lireKmSaisi('à peu près 58 000')).toBe(58000);
+    expect(lireKmSaisi('je sais plus')).toBe(false);
+    const { app, vehiculeId } = nouvelle('2026-11-16', { marque: 'Peugeot', modele: '208', energie: 'ES', km: '57000', miseEnCirculation: '2014-04-01' });
+    const longue = 'bon alors le garagiste m’a dit que les pneus arrière sont à surveiller, '.repeat(4);
+    app.noterPenseBete(vehiculeId, longue, '', '');
+    expect(JSON.stringify(app.penseBetes(vehiculeId))).toContain(longue.trim().replace(/’/g, '’'));
   });
 });

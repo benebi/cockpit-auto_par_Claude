@@ -3,6 +3,7 @@ import { kmDuLot, type VueEntretien } from './composants.js';
 import { estRemplacementPneus, type VuePneus } from './pneus.js';
 import type { VueFreins } from './freins.js';
 import type { VueKilometrage } from './vues.js';
+import { DECLARATION_APPROX } from './vues.js';
 
 /**
  * L’essentiel de l’entretien : quand faire la vidange, le contrôle technique, les plaquettes et les pneus.
@@ -41,6 +42,8 @@ export interface LigneEssentiel {
   dateControle?: string;
   /** Usure mesurée « à changer » : date du rappel (la mesure, plus un mois si l'on est encore au-dessus du minimum). Elle part au calendrier. */
   dateChangement?: string;
+  /** Ce qui est à changer, dit au rappel : l'essieu et la mesure (« arrière, 2,5 mm mesurés »). Sans lui, on ferait changer les quatre pneus. */
+  aChangerDit?: string;
   /** L’utilisateur a répondu « Je ne sais pas » : la ligne ne réclame plus, mais la prochaine réponse reste une première réponse. */
   sansReponse?: true;
   /** La réponse était « il y a environ … » : aucun jour n’est affiché, l’échéance se dit au mois et « vers ». */
@@ -113,8 +116,7 @@ export function retardFr(jours: number): string {
 
 interface Repere { km: number | null; date: string | null; approx?: boolean; origine?: boolean }
 
-/** Réponse donnée à peu près (« il y a 6 mois ») : le texte de la déclaration dit « vers novembre 2025 », jamais un jour. */
-export const DECLARATION_APPROX = /^Déclaré par vous : .* vers [a-zéû]+ \d{4}\b/;
+export { DECLARATION_APPROX };
 export function estApprox(etat: Etat, lotId: string): boolean {
   return DECLARATION_APPROX.test(etat.lots.get(lotId)?.explication ?? '');
 }
@@ -150,6 +152,8 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   return { statut, ou: ouDit, restant, joursEstimes, aCeRythme };
 }
 
+/** « arrière, » devant la mesure ; rien pour « tous ». */
+const nomEssieu = (p: string) => (p && p !== 'tous' ? `${p.replace('arriere', 'arrière').replace('_', ' ')}, ` : '');
 const position = (p: string) => ({ avant: "à l’avant", arriere: "à l’arrière", tous: '', avant_gauche: "à l’avant gauche", avant_droit: "à l’avant droit", arriere_gauche: "à l’arrière gauche", arriere_droit: "à l’arrière droit" } as Record<string, string>)[p] ?? '';
 const controleSeul = (t: string) => /contr[ôo]le|v[ée]rif|mesure|niveau/i.test(t) && !/remplac|chang|neu[fv]|montage|pose|fourniture/i.test(t);
 
@@ -330,6 +334,7 @@ export function vueEssentiel(
       lignes.push({
         ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer', restant: null,
         ...(pire.date ? { dateChangement: sousMinimum ? pire.date : ajouterMois(pire.date, 1) } : {}),
+        aChangerDit: `${nomEssieu(pire.essieu)}${mmFr(pire.valeur)} mesurés`,
         detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}. Repère : à changer à ${mmFr(conseil)} ou moins.`.replace(/ ,/, ','),
       });
     } else if (pire && pire.valeur < conseil + (R.plaquettes.margeMm ?? 0)) {
@@ -339,7 +344,10 @@ export function vueEssentiel(
         detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : proche du repère de ${mmFr(conseil)}. Faites mesurer au prochain passage au garage.`.replace(/ ,/, ','),
       });
     } else if (pire) {
-      const texte = mesures.map((m) => `${mmFr(m.valeur)} ${position(m.essieu)}`.trim()).join(', ');
+      // Un seul essieu mesuré : l'autre n'est pas déclaré bon pour autant.
+      const essieuxMesures = new Set(mesures.map((m) => m.essieu.split('_')[0]));
+      const autre = !(R.plaquettes.surveillance && pire.valeur < R.plaquettes.surveillance.mm) && essieuxMesures.size === 1 && !essieuxMesures.has('tous') ? (essieuxMesures.has('avant') ? ' (arrière non mesuré)' : ' (avant non mesuré)') : '';
+      const texte = `${mesures.map((m) => `${mmFr(m.valeur)} ${position(m.essieu)}`.trim()).join(', ')}${autre}`;
       // 4 mm : encore bon, mais à 1 mm du repère. Pas deux ans de tranquillité annoncés : un contrôle rapproché.
       const s = R.plaquettes.surveillance;
       const proche = !!s && pire.valeur < s.mm;
@@ -371,6 +379,7 @@ export function vueEssentiel(
       lignes.push({
         ...base, statut: sous ? 'depasse' : 'bientot', quand: sous ? 'À changer maintenant' : 'À changer bientôt', restant: null,
         ...(pire.profondeur!.date ? { dateChangement: sousLegal ? pire.profondeur!.date : ajouterMois(pire.profondeur!.date, 1) } : {}),
+        aChangerDit: `${tous ? '' : nomEssieu(ou)}${mmFr(pire.profondeur!.mm)} mesurés`,
         detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sousLegal ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
       });
     } else if (pire) {

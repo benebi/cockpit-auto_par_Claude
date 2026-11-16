@@ -421,7 +421,7 @@ export class ApplicationCommune {
     this.verifierVehicule(vehiculeId);
     const t = texte.replace(/\s+/g, ' ').trim();
     if (!t) throw new ErreurUtilisateur('Écrivez le pense-bête.');
-    if (t.length > 140) throw new ErreurUtilisateur('Pense-bête trop long (140 caractères au plus).');
+    if (t.length > LONGUEUR_NOTE) throw new ErreurUtilisateur(`Note trop longue (${LONGUEUR_NOTE} caractères au plus) : coupez-la en deux notes.`);
     const d = date.trim();
     if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d)))) throw new ErreurUtilisateur('Date invalide.');
     const k = km.replace(/[\s.]/g, '');
@@ -608,7 +608,8 @@ export class ApplicationCommune {
         return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: [{ type: 'ct-defavorable', date: ct.dateControlePeriodique, km: '', ou: 'tous' }] } };
       }
     }
-    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
+    // « contre visite ok ce matin » : une contre-visite passée, pas un rendez-vous pour aujourd'hui.
+    const rdv = !lue && cible && texte.trim().length <= 140 && !contreVisiteDite(texte, aujourdhui) ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
     if (rdv && cible) {
       const lotId = this.noterPenseBete(cible, texte, rdv.date, '');
       const jour = rdv.date === aujourdhui ? 'aujourd’hui' : `pour ${jourSemaine(rdv.date)}`;
@@ -688,13 +689,18 @@ export class ApplicationCommune {
     const phrases = aGarder && !(aGarder.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? aGarder : null;
     // Un contrôle technique déjà noté à une autre date, à moins d'un an : lequel est le bon ? La question est posée, rien n'est remplacé d'office.
     const autreCt = phrases && cible ? phrases.entretiens.filter((e) => e.type === 'ct' && e.date).map((e) => {
-      const connu = [...etat.assertions.values()].filter((a) => a.vehiculeId === cible && estActive(etat, a) && a.predicat === 'ct.date' && a.dateEffet && a.dateEffet !== e.date && Math.abs(Date.parse(a.dateEffet) - Date.parse(e.date!)) < 365 * 86_400_000).map((a) => a.dateEffet!).sort().at(-1);
+      const connu = [...etat.assertions.values()].filter((a) => a.vehiculeId === cible && estActive(etat, a) && a.predicat === 'ct.date' && a.dateEffet && a.dateEffet !== e.date && Math.abs(Date.parse(a.dateEffet) - Date.parse(e.date!)) <= 400 * 86_400_000).map((a) => a.dateEffet!).sort().at(-1);
       return connu ? { e, connu } : null;
     }).find(Boolean) : null;
     if (autreCt && phrases && phrases.entretiens.length === 1) {
       const r = this.cockpit.noter(texte, vehiculeId, true);
-      const question = `Vous aviez noté un contrôle technique le ${jourFr(autreCt.connu)}. Le remplacer par le ${jourFr(autreCt.e.date!)} ?`;
-      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: [{ type: 'ct', date: autreCt.e.date!, km: '', ou: 'tous', remplace: true }] } };
+      // « ct ok le 12/09 » sans l'année, un contrôle connu le 12/09 de l'an passé : c'est sans doute lui, puisqu'un contrôle se passe tous les deux ans.
+      // Plusieurs mois après le contrôle connu, la nouvelle date n'en est pas la correction : on demande s'il y en a eu un autre, l'ancien reste.
+      const nouveau = autreCt.connu < autreCt.e.date! && Date.parse(autreCt.e.date!) - Date.parse(autreCt.connu) > 120 * 86_400_000
+        ? `Vous aviez déjà noté un contrôle technique le ${jourFr(autreCt.connu)}. En noter un nouveau le ${jourFr(autreCt.e.date!)} ?`
+        : null;
+      const question = nouveau ?? `Vous aviez noté un contrôle technique le ${jourFr(autreCt.connu)}. Le remplacer par le ${jourFr(autreCt.e.date!)} ?`;
+      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: [{ type: 'ct', date: autreCt.e.date!, km: '', ou: 'tous', ...(nouveau ? {} : { remplace: true }) }] } };
     }
     // « ct valable jusqu’au 4/11/2027 » alors qu’un contrôle connu dit autre chose : la question est posée, rien n’est écrasé en silence.
     const validiteDite = phrases && cible && phrases.entretiens.length === 1 && phrases.entretiens[0]!.type === 'ct-validite' ? phrases.entretiens[0]!.date! : null;
@@ -843,7 +849,7 @@ export class ApplicationCommune {
     if (['mise-en-circulation', 'utilitaire', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
     // « Fait le » moins de deux mois après un contrôle défavorable : c'est sa contre-visite, qui ne repousse pas la validité.
     // (Sauf « Non, un nouveau contrôle », dit sur la fiche.) Sans cela, le contrôle d'origine serait remplacé et la validité fausse.
-    if (String(corps.type) === 'ct' && corps.nouveau !== true && /^\d{4}-\d{2}-\d{2}$/.test(String(corps.date ?? ''))) {
+    if (String(corps.type) === 'ct' && corps.nouveau !== true && corps.cvPassee !== true && /^\d{4}-\d{2}-\d{2}$/.test(String(corps.date ?? ''))) {
       const etat = this.cockpit.etat();
       const initial = this.controleAvant(vehiculeId, String(corps.date));
       const lotsInitial = initial ? [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && estActive(etat, a) && a.predicat === 'ct.date' && a.dateEffet === initial).map((a) => a.lotId) : [];
@@ -990,6 +996,15 @@ export class ApplicationCommune {
         break;
       }
       case 'ct':
+        if (corps.cvPassee === true) {
+          // Contrôle avec contre-visite, la contre-visite passée depuis sans date retenue : la validité part de ce contrôle, rien n'est en attente.
+          texte = `Contrôle technique passé ${quand}, contre-visite passée ensuite`;
+          faits = [
+            { predicat: 'ct.date', valeur: { type: 'date', date } },
+            { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'contre_visite_passee' } },
+          ];
+          break;
+        }
         texte = `Contrôle technique passé ${quand}`;
         // « Fait le » : passé sans contre-visite, d'après vous. Le résultat n'a pas été lu sur un procès-verbal : il ne se dit pas « Favorable ».
         faits = [
@@ -1761,8 +1776,12 @@ export function lireDateSaisie(saisie: string): string | null | false {
 }
 
 /** Kilométrage tapé : « 85000 », « 85 000 », « 85.000 km », « 85k ». Vide → null ; illisible → false. */
+/** Longueur d'une note : de quoi dicter un compte rendu de garage, sans couper la phrase. */
+export const LONGUEUR_NOTE = 600;
+
 export function lireKmSaisi(saisie: string): number | null | false {
-  const t = saisie.trim().toLowerCase();
+  // « 58 000 environ », « ~58000 », « à peu près 58 000 » : le nombre est gardé, un compteur se donne toujours à peu près.
+  const t = saisie.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(?:~|environ|env\.?|a peu pres|vers|a|au moins)\s*|\s*(?:environ|env\.?|a peu pres|~|\?)$/g, '').trim();
   if (!t) return null;
   const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
   if (milliers && !milliers[2]) return Number(milliers[1]) <= 2000 ? Number(milliers[1]) * 1000 : false;

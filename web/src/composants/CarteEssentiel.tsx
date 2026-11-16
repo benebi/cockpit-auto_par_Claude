@@ -254,11 +254,12 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     if (an && mois) changerDate(`${an}-${String(mois).padStart(2, '0')}-01`);
   };
   const [questionCv, setQuestionCv] = useState('');
+  const [questionCvPassee, setQuestionCvPassee] = useState('');
   /** « Vidange à 135 000 km » lu sur le carnet, sans date : le kilométrage suffit, la date s’estime d’après les relevés. */
   const parKm = question && mode === 'fait' && !dateSaisie && kmTouche && /\d{3}/.test(km);
   /** Contrôle « Fait le » avec une contre-visite demandée : défavorable, la contre-visite est à passer dans les deux mois. */
   const [cvDemandee, setCvDemandee] = useState(false);
-  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau') => {
+  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau' | 'cv-passee' | 'cv-attente') => {
     e?.preventDefault();
     const date = vite?.date ?? dateSaisie;
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
@@ -269,6 +270,12 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
       setQuestionCv(date);
       return;
     }
+    // Contre-visite demandée il y a plus de deux mois : elle a sans doute été passée depuis. On le demande, plutôt que d'annoncer un contrôle à refaire.
+    if (ligne.cle === 'ct' && !limite && cvDemandee && !nature && date && Date.parse(date) + 62 * 86_400_000 < Date.parse(aujourdhui)) {
+      setErreur('Ce contrôle date de plus de deux mois. La contre-visite a-t-elle été passée depuis ?');
+      setQuestionCvPassee(date);
+      return;
+    }
     if (limite && date && date < aujourdhui && !perime) {
       setPasseConfirmee(date);
       setErreur('Cette date est déjà passée. Est-ce le jour où le contrôle a été fait ?');
@@ -277,8 +284,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setEnCours(true);
     setErreur('');
     try {
-      const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : ligne.cle === 'ct' && cvDemandee ? 'ct-defavorable' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
-      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, ...(parKm && !vite && !date ? { dateParKm: true } : {}), ...(nature === 'nouveau' ? { nouveau: true } : {}), km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...(mode === 'fait' && (vite ? vite.approx : datePuce === date && date !== aujourdhui) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
+      const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : ligne.cle === 'ct' && cvDemandee && nature !== 'cv-passee' ? 'ct-defavorable' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
+      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, ...(parKm && !vite && !date ? { dateParKm: true } : {}), ...(nature === 'nouveau' ? { nouveau: true } : {}), ...(nature === 'cv-passee' ? { cvPassee: true } : {}), km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...(mode === 'fait' && (vite ? vite.approx : datePuce === date && date !== aujourdhui) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
@@ -393,7 +400,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {ligne.cle === 'ct' && !limite && (
           // Avant les puces : une puce enregistre d'un toucher, la contre-visite doit déjà être dite.
           <label className="essentiel-case">
-            <input type="checkbox" checked={cvDemandee} disabled={enCours} onChange={(e) => { setCvDemandee(e.target.checked); setErreur(''); setQuestionCv(''); }} />
+            <input type="checkbox" checked={cvDemandee} disabled={enCours} onChange={(e) => { setCvDemandee(e.target.checked); setErreur(''); setQuestionCv(''); setQuestionCvPassee(''); }} />
             <span>Une contre-visite a été demandée</span>
           </label>
         )}
@@ -426,6 +433,12 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="bouton" disabled={enCours} onClick={() => { setQuestionCv(''); void enregistrer(null, undefined, false, 'contre-visite'); }}>Oui, c’est la contre-visite</button>
             <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCv(''); void enregistrer(null, undefined, false, 'nouveau'); }}>Non, un nouveau contrôle</button>
+          </div>
+        )}
+        {!limite && cvDemandee && questionCvPassee !== '' && questionCvPassee === date && erreur && (
+          <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="bouton" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-passee'); }}>Oui, elle est passée</button>
+            <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-attente'); }}>Non, pas encore</button>
           </div>
         )}
         {limite && passeConfirmee !== '' && passeConfirmee === date && erreur && (

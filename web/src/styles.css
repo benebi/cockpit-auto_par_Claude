@@ -574,6 +574,7 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 
 /* Pense-bêtes */
 .form-pense-bete { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.champ.champ-note { min-height: 4.5em; resize: vertical; line-height: 1.4; font: inherit; }
 .liste-pense-betes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
 .liste-pense-betes li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--bord); border-radius: 10px; }
 .liste-pense-betes li.du { border-color: var(--attention); background: var(--attention-doux); }

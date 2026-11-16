@@ -194,6 +194,22 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Contrôle technique')).toContainText(/Contre-visite jusqu’au/);
   });
 
+  test('contre-visite demandée il y a cinq mois : la question est posée, « Oui, elle est passée » donne la validité, sans contrôle à refaire', async ({ page }) => {
+    await ligne(page, 'Contrôle technique').click();
+    const feuille = page.getByRole('dialog');
+    await feuille.getByRole('radio', { name: 'Fait le' }).click();
+    await feuille.getByLabel('Une contre-visite a été demandée').check();
+    const d = new Date(); d.setMonth(d.getMonth() - 5); d.setDate(10);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-10`;
+    await feuille.locator('input[type="date"]').fill(iso);
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toContainText('La contre-visite a-t-elle été passée depuis ?');
+    await feuille.getByRole('button', { name: 'Oui, elle est passée' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Jusqu’au 9 \\S+ ${d.getFullYear() + 2}`));
+    await expect(ligne(page, 'Contrôle technique')).not.toContainText('à refaire');
+  });
+
   test('stockage du téléphone plein : la réponse n’est pas confirmée à tort, le message dit quoi faire, et tout remarche ensuite', async ({ page, erreurs }) => {
     const avant = await ligne(page, 'Vidange').innerText();
     // Le téléphone refuse d'écrire, comme quand son espace est plein.

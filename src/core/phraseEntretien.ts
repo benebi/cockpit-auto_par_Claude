@@ -81,7 +81,7 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
   }
   if (/\bavant[- ]hier\b/.test(t)) return precise(jour(aujourdhui, 2));
   if (/\bhier\b/.test(t)) return precise(jour(aujourdhui, 1));
-  if (/\b(aujourd ?hui|ce matin|cet apres[- ]midi|cet aprem|ce midi|ce soir|tout a l heure|a l instant)\b/.test(t)) return precise(aujourdhui);
+  if (/\b(aujourd ?hui|auj|ajd|ojd|aujd|ce jour|ce matin|cet apres[- ]midi|cet aprem|ce midi|ce soir|tout a l heure|a l instant)\b/.test(t)) return precise(aujourdhui);
   if ((m = t.match(new RegExp(`\\b(?:environ |a peu pres |vers )?(?:il y a|y a|ya|voila|ca fait) (?:environ |a peu pres )?(\\d{1,3}|${Object.keys(NOMBRES).join('|')}) (jours?|semaines?|mois|ans?|annees?)\\b`)))) {
     const n = NOMBRES[m[1]!] ?? Number(m[1]);
     const flou = /environ|a peu pres/.test(m[0]!);

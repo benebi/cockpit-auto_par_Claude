@@ -9,6 +9,9 @@ import { useApp } from '../contexte';
 import { ressembleASymptome } from '../../../src/core/symptome.js';
 import { useModules } from '../modules';
 
+/** Comme côté application (LONGUEUR_NOTE) : une note dictée tient en entier. */
+const LONGUEUR_NOTE = 600;
+
 const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
 const VISIBLES = 4;
 
@@ -102,7 +105,12 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
       {saisie ? (
         <form className="form-pense-bete" style={{ marginTop: ouverts.length ? 12 : 0 }} onSubmit={ajouter}>
           <label className="champ-etiquete" style={{ flex: '2 1 220px' }}>Votre note
-            <input className="champ" autoFocus value={texte} maxLength={140} required placeholder="Ex. bruit à l’avant en freinant, racheter du lave-glace" onChange={(e) => setTexte(e.target.value)} />
+            {/* Plusieurs lignes : une note dictée se relit en entier avant d'être enregistrée. */}
+            <textarea className="champ champ-note" autoFocus rows={3} value={texte} maxLength={LONGUEUR_NOTE} required placeholder="Ex. bruit à l’avant en freinant, racheter du lave-glace" enterKeyHint="send"
+              // Entrée envoie la note, comme dans une messagerie : une note n'a pas besoin de retour à la ligne.
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
+              onChange={(e) => setTexte(e.target.value)} />
+            {texte.length > LONGUEUR_NOTE - 60 && <span className="date-lisible">{LONGUEUR_NOTE - texte.length} caractères restants</span>}
           </label>
           {echeance ? (
             <>
