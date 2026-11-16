@@ -126,7 +126,7 @@ function CarteNotifications() {
   return (
     <div className="carte ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
       <div style={{ flex: '1 1 320px' }}>
-        <h2 className="ligne" style={{ margin: 0, fontSize: 15 }}>{actives ? <Bell size={16} /> : <BellOff size={16} />} Me prévenir sur {APPAREIL}</h2>
+        <h2 className="ligne" style={{ margin: 0, fontSize: 15 }}>{actives ? <Bell size={16} /> : <BellOff size={16} />} Notifications sur {APPAREIL}</h2>
         <p className="second petit" style={{ margin: '4px 0 0' }}>
           {estNatif()
             ? (p === 'denied'
