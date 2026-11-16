@@ -115,7 +115,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
         if (l.km !== null) setMiles(l.km);
       } else if (l.km !== null && dernier && l.km < dernier.km) setAide(`Lu : ${l.km.toLocaleString('fr-FR')}, moins que votre dernier relevé : sans doute le compteur journalier. Affichez le total et reprenez la photo, ou tapez-le.`);
       else if (l.km !== null) { setKm(l.km.toLocaleString('fr-FR')); setAide(`Lu sur la photo : ${l.km.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }
-      else if (plausibles(l.candidats).length) { setCandidats(plausibles(l.candidats).slice(0, 3)); setAide(plausibles(l.candidats).length === 1 ? 'Est-ce bien le compteur total ? Touchez-le pour le reprendre.' : 'Lequel est le compteur total ?'); }
+      else if (plausibles(l.candidats).length) { setCandidats(plausibles(l.candidats).slice(0, 3)); setAide(plausibles(l.candidats).length === 1 ? 'Est-ce bien le compteur total ? Touchez-le pour le reprendre.' : 'Lequel est le compteur total ?'); }
       else setAide(l.raison === 'journalier_seul' ? 'C’est le compteur journalier : affichez le total (kilométrage complet) et reprenez la photo, ou tapez-le.' : l.raison === 'flou' ? 'Photo floue : reprenez-la de plus près, ou tapez le chiffre.' : 'Aucun kilométrage lu : tapez-le ci-dessous.');
     } catch {
       setAide('La photo n’a pas pu être lue : tapez le chiffre ci-dessous.');

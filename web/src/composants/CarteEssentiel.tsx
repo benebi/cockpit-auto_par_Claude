@@ -261,13 +261,13 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
     // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.
     if (ligne.cle === 'ct' && !limite && !vite && !nature && ligne.dernierControle && date > ligne.dernierControle && Date.parse(date) - Date.parse(ligne.dernierControle) <= 62 * 86_400_000) {
-      setErreur(`Vous aviez noté un contrôle le ${dateLongue(ligne.dernierControle).toLowerCase()}. Est-ce sa contre-visite ?`);
+      setErreur(`Vous aviez noté un contrôle le ${dateLongue(ligne.dernierControle).toLowerCase()}. Est-ce sa contre-visite ?`);
       setQuestionCv(date);
       return;
     }
     if (limite && date && date < aujourdhui && !perime) {
       setPasseConfirmee(date);
-      setErreur('Cette date est déjà passée. Est-ce le jour où le contrôle a été fait ?');
+      setErreur('Cette date est déjà passée. Est-ce le jour où le contrôle a été fait ?');
       return;
     }
     setEnCours(true);
@@ -318,7 +318,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     }
   };
 
-  const titreAction = ligne.cle === 'vidange' ? (ligne.statut === 'inconnu' || ligne.sansReponse ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ? Dites quand.') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
+  const titreAction = ligne.cle === 'vidange' ? (ligne.statut === 'inconnu' || ligne.sansReponse ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ? Dites quand.') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
   return (
     <Feuille titre={ligne.libelle} fermer={fermer}>
       {etape && <p className="petit muet etape-question">Question {etape.n} sur {etape.total}</p>}
