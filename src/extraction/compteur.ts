@@ -137,6 +137,9 @@ export function interpreterCompteur(lues: PageOcr | PageOcr[], options: { preced
   return analyser(lues, options).lecture;
 }
 
+/** Écart au dernier relevé au-delà duquel une lecture n'est plus vraisemblable (kilomètres). */
+const BOND_INVRAISEMBLABLE = 100_000;
+
 function analyser(lues: PageOcr | PageOcr[], options: { precedent?: number | null }): { lecture: LectureCompteur; meilleur: Candidat | null } {
   const pages = Array.isArray(lues) ? lues : [lues];
   const texteTotal = sansAccents(pages.map((p) => p.texte).join('\n'));
@@ -151,8 +154,11 @@ function analyser(lues: PageOcr | PageOcr[], options: { precedent?: number | nul
   let liste = [...parValeur.values()];
   const precedent = options.precedent ?? null;
   if (precedent !== null) {
-    // Un compteur ne recule pas : une valeur plus basse que le dernier relevé passe après les autres.
-    liste = [...liste.filter((c) => c.valeur >= precedent), ...liste.filter((c) => c.valeur < precedent)];
+    // Un compteur ne recule pas : une valeur plus basse que le dernier relevé passe après les autres. Il ne bondit pas non
+    // plus de centaines de milliers de kilomètres (dixième du rouleau lu comme un chiffre : 578 314 pour 57 831) :
+    // une valeur vraisemblable passe devant.
+    const rang = (v: number) => (v < precedent ? 2 : v - precedent > BOND_INVRAISEMBLABLE ? 1 : 0);
+    liste = [...liste].sort((a, b) => rang(a.valeur) - rang(b.valeur));
   }
   const unite: 'km' | 'mi' = liste[0]?.unite ?? (enMiles ? 'mi' : 'km');
   if (!liste.length) {
@@ -173,7 +179,7 @@ function analyser(lues: PageOcr | PageOcr[], options: { precedent?: number | nul
     confiance = Math.min(confiance, PROPOSE);
     raison = 'ambigu';
   }
-  if (precedent !== null && meilleur.valeur < precedent) confiance = Math.min(confiance, PROPOSE);
+  if (precedent !== null && (meilleur.valeur < precedent || meilleur.valeur - precedent > BOND_INVRAISEMBLABLE)) confiance = Math.min(confiance, PROPOSE);
   // Lu avec son libellé collé : jamais affirmé. Mesuré : la lecture en négatif fait la même erreur (« oD73033 » pour
   // « ODO 173033 », le 1 avalé par le D), elle ne peut donc pas confirmer.
   if (meilleur.colle) confiance = Math.min(confiance, PROPOSE);

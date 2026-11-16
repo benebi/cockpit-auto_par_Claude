@@ -68,6 +68,15 @@ describe('relevé du compteur : le total, jamais autre chose', () => {
     expect(interpreterCompteur(p, { precedent: 99500 }).km).toBeNull();
   });
 
+  it('un bond invraisemblable depuis le dernier relevé (dixième du rouleau compté) n’est que proposé, la valeur vraisemblable en tête', () => {
+    const avecUnite = page([['578314 km', 500, 640, 400]]);
+    expect(interpreterCompteur(avecUnite).km).toBe(578314);
+    expect(interpreterCompteur(avecUnite, { precedent: 57000 }).km).toBeNull();
+    const nu = interpreterCompteur(page([['578314', 500, 640, 400]]), { precedent: 57000 });
+    expect(nu.km).toBeNull();
+    expect(nu.candidats[0]).toBe(57831);
+  });
+
   it('chiffre de tête peut-être sauté : lettre collée devant (« oDd73033 »), ou morceau lu sans assurance', () => {
     expect(interpreterCompteur(page([['oDd73033 km', 700, 500, 240]])).km).toBeNull();
     expect(interpreterCompteur(page([['23276 km', 700, 500, 220, 0.72]])).km).toBeNull();
