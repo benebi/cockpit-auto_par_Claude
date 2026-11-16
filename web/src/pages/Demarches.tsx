@@ -144,7 +144,7 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
       <div className="grille g3">
         {autres.map((d) => (
           <div key={d.id} className="carte">
-            <h2 style={{ marginTop: 0, fontSize: 15 }}>{d.titre}</h2>
+            <h2 style={{ marginTop: 0, fontSize: '0.9375rem' }}>{d.titre}</h2>
             <p className="second petit">{d.resume}</p>
             <ul className="petit muet" style={{ paddingLeft: 18, margin: '0 0 12px' }}>
               {d.etapes.map((e) => <li key={e.id}>{e.titre}{e.statut === 'verifiee' ? ' ✓' : ''}</li>)}

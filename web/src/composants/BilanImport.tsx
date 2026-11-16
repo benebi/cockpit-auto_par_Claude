@@ -94,7 +94,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
       <div className="suite-doc bilan-import">
         <span className="suite-doc-icone"><AlertCircle size={34} /></span>
         <h2 id="titre-import">Photo trop floue</h2>
-        <p className="suite-doc-texte" style={{ fontSize: 15 }}>Je n’ai pas pu la lire. Reprenez-la de plus près, bien à plat, avec de la lumière.</p>
+        <p className="suite-doc-texte" style={{ fontSize: '0.9375rem' }}>Je n’ai pas pu la lire. Reprenez-la de plus près, bien à plat, avec de la lumière.</p>
         <div className="suite-doc-actions">
           <button type="button" className="bouton primaire grand" onClick={() => void reprendre('cockpit:photographier')} data-focus-initial><Camera size={18} /> Reprendre la photo</button>
           <button type="button" className="bouton grand" onClick={() => void reprendre('cockpit:saisie')}>Saisir à la main</button>
@@ -125,10 +125,10 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
       {seul ? (
         <>
           {seul.etat === 'range' && !phrase && lus && <Essentiel lus={lus} />}
-          {seul.etat === 'a_voir' && <p className="suite-doc-texte" style={{ fontSize: 15 }}>{lisible(seul.r!.contradictions.join(' ') || seul.r!.explication)}</p>}
+          {seul.etat === 'a_voir' && <p className="suite-doc-texte" style={{ fontSize: '0.9375rem' }}>{lisible(seul.r!.contradictions.join(' ') || seul.r!.explication)}</p>}
           {seul.etat === 'a_voir' && <p className="petit second" style={{ margin: 0 }}>Le document est gardé. Rien n’est bloqué : vous pourrez y revenir dans « À valider ».</p>}
           {(seul.etat === 'echec' || seul.etat === 'ignore') && <p className="petit second" style={{ margin: 0, overflowWrap: 'anywhere' }}>{seul.s.nom}</p>}
-          {seul.etat === 'echec' && <p className="suite-doc-texte" style={{ fontSize: 15 }}>{seul.s.erreur ?? 'La lecture n’a rien donné.'}</p>}
+          {seul.etat === 'echec' && <p className="suite-doc-texte" style={{ fontSize: '0.9375rem' }}>{seul.s.erreur ?? 'La lecture n’a rien donné.'}</p>}
           {seul.etat === 'inconnu' && (
             <>
               <p className="petit second" style={{ margin: 0 }}>Je n’ai pas reconnu ce document. Dites-le d’un geste, il sera relu comme tel.</p>

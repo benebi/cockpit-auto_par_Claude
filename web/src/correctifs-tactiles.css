@@ -10,7 +10,7 @@
 
 /* Écran tactile : Safari iOS agrandit toute la page quand on touche un champ de moins de 16 px. */
 @media (pointer: coarse) {
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea { font-size: 16px; }
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea { font-size: 1rem; }
   /* Bascule de thème du menu : boutons de 24 px de haut, trop petits pour un doigt. */
   .bascule-theme button { min-height: 44px; min-width: 44px; }
 }
@@ -70,7 +70,7 @@
   .barre-mobile button { overflow: hidden; padding-left: 0; padding-right: 0; min-width: 0; }
   .vue-dessus { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); }
   .roue { width: auto; max-width: 100%; min-width: 0; overflow-wrap: anywhere; text-align: center; }
-  .roue-valeur { font-size: 16px; }
+  .roue-valeur { font-size: 1rem; }
 }
 
 /* Cibles tactiles de 44 px hors de <main> : dialogues, menu, onglets du panneau document, flèches de l'agenda. */

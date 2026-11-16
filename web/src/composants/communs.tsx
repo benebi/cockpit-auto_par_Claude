@@ -57,7 +57,7 @@ export function Vide({ icone, titre, texte, children }: { icone?: ReactNode; tit
   return (
     <div className="vide">
       {icone}
-      <h2 style={{ color: 'var(--texte-2)', margin: '8px 0 4px', fontSize: 16 }}>{titre}</h2>
+      <h2 style={{ color: 'var(--texte-2)', margin: '8px 0 4px', fontSize: '1rem' }}>{titre}</h2>
       {texte && <p style={{ margin: '0 0 12px' }}>{texte}</p>}
       {children}
     </div>

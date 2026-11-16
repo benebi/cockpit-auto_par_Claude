@@ -26,7 +26,7 @@ export function CarteBudget({ vehiculeId }: { vehiculeId: string }) {
       <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 2fr)', alignItems: 'start' }}>
         <div>
           <div className="etiquette petit muet">Total prévu, postes chiffrés</div>
-          <div style={{ fontSize: 30, fontWeight: 650, margin: '4px 0 2px' }}>{euros(b.totalCentimes, 0)}</div>
+          <div style={{ fontSize: '1.875rem', fontWeight: 650, margin: '4px 0 2px' }}>{euros(b.totalCentimes, 0)}</div>
           <div className="petit second" style={{ marginBottom: 14 }}>
             soit {euros(Math.round(b.totalCentimes / 12), 0)} par mois{b.nbNonChiffres ? `, plus ${b.nbNonChiffres} poste${b.nbNonChiffres > 1 ? 's' : ''} non chiffré${b.nbNonChiffres > 1 ? 's' : ''}` : ''}
           </div>

@@ -15,7 +15,7 @@ const PAGES = ['garage', 'cockpit', 'agenda', 'historique', 'entretien', 'couts'
 /** Les écrans du mode Essentiel, vérifiés aussi avec tous leurs replis ouverts (les couleurs du thème sombre sont contrôlées par accessibilite.e2e.ts). */
 const ESSENTIEL = ['garage', 'cockpit', 'agenda', 'historique', 'journal', 'personnaliser', 'validation'];
 
-const TAILLES: { nom: string; largeur: number; hauteur: number; texte?: number }[] = [
+const TAILLES: { nom: string; largeur: number; hauteur: number; texte?: number; racine?: number }[] = [
   { nom: 'très petit (320×568)', largeur: 320, hauteur: 568 },
   { nom: 'petit Android (360×640)', largeur: 360, hauteur: 640 },
   { nom: 'iPhone SE (375×667)', largeur: 375, hauteur: 667 },
@@ -24,6 +24,8 @@ const TAILLES: { nom: string; largeur: number; hauteur: number; texte?: number }
   { nom: 'texte agrandi 130 % (360×740)', largeur: 360, hauteur: 740, texte: 130 },
   { nom: 'texte agrandi 150 % (412×915)', largeur: 412, hauteur: 915, texte: 150 },
   { nom: 'paysage (667×375)', largeur: 667, hauteur: 375 },
+  // Taille du texte réglée dans le système (iPhone : Dynamic Type ; navigateur : taille de police) : la base passe de 16 à 20 px.
+  { nom: 'taille du système 125 % (375×667)', largeur: 375, hauteur: 667, racine: 125 },
 ];
 
 /** Défauts d'affichage de ce qui est à l'écran (page entière, ou fenêtre ouverte si `racine` est donné). */
@@ -112,6 +114,7 @@ for (const t of TAILLES) {
     test.use({ viewport: { width: t.largeur, height: t.hauteur } });
     test.beforeEach(async ({ page }) => {
       // Texte agrandi dans les réglages du téléphone : Chrome Android grossit tout le texte de la page.
+      if (t.racine) await page.addInitScript((pct) => { const s = document.createElement('style'); s.textContent = `html{font-size:${pct}%}`; document.addEventListener('DOMContentLoaded', () => document.head.append(s)); }, t.racine);
       if (t.texte) await page.addInitScript((pct) => { const s = document.createElement('style'); s.textContent = `html{-webkit-text-size-adjust:${pct}%;text-size-adjust:${pct}%}`; document.addEventListener('DOMContentLoaded', () => document.head.append(s)); }, t.texte);
     });
 

@@ -66,7 +66,7 @@ export function EcranSecours({ raison }: { raison: string | null }) {
   return (
     <div className="accueil" role="alert" aria-labelledby="titre-secours">
       <div className="carte" style={{ maxWidth: 560, margin: '24px auto', textAlign: 'left' }}>
-        <h1 id="titre-secours" className="ligne" style={{ gap: 8, fontSize: 22 }}><AlertTriangle size={22} aria-hidden="true" /> Données illisibles</h1>
+        <h1 id="titre-secours" className="ligne" style={{ gap: 8, fontSize: '1.375rem' }}><AlertTriangle size={22} aria-hidden="true" /> Données illisibles</h1>
         <p className="second">
           Les données enregistrées sur cet appareil ne se relisent plus correctement, peut-être après la restauration d’une sauvegarde abîmée
           ou une écriture interrompue. Rien n’est modifié tant que vous ne choisissez pas.
