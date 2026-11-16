@@ -308,7 +308,9 @@ propriétaire du projet ; ⬜ reste à faire. Exigences datées vérifiées en l
 - 👤 Adresse publique de la politique de confidentialité (texte prêt : `politique-de-confidentialite-brouillon.md`).
 - 👤 Adresse de contact affichée sur les fiches ; statut au sens du DSA (professionnel ou non).
 - 👤 Icône : choisir A, B ou C, puis `npm run store:icone -- <lettre>` (toutes tailles, écrans de lancement) ✅ prêt.
-- ✅ Captures aux formats exigés, barres du système affichées (`node scripts/store-captures.mjs`).
+- ✅ Captures aux formats exigés, barres du système affichées, textes de l'application installée (pont Capacitor
+  simulé : « Une notification sur ce téléphone ») et dates en français (`node scripts/store-captures.mjs`) ; refaites
+  le 16/11 au soir sur l'assemblage de toutes les branches, premier thème.
 - 🧪 Notifications locales programmées, toucher → bonne voiture, reprogrammées au redémarrage (module système).
 - 🧪 Raccourcis de l'icône, « Partager vers Cockpit » (Android), « Ouvrir dans Cockpit » (iPhone).
 - ✅ Aucune requête vers l'extérieur, données gardées à la réouverture, lecture hors connexion (`store:essai-emballage`).
