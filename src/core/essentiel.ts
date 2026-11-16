@@ -15,7 +15,7 @@ export interface ReglesEssentiel {
   source: string;
   bientotJours: number;
   bientotKm: number;
-  plaquettes: { controleKm: number; controleMois: number; minimumMm: number; /** Au-dessus du repère de remplacement, marge où l’on conseille un contrôle au prochain passage plutôt qu’une échéance lointaine. */ margeMm?: number };
+  plaquettes: { controleKm: number; controleMois: number; minimumMm: number; /** Au-dessus du repère de remplacement, marge où l’on conseille un contrôle au prochain passage plutôt qu’une échéance lointaine. */ margeMm?: number; /** En dessous, la mesure est bonne mais l’usure avance : contrôle rapproché (mois, km) plutôt que deux ans. */ surveillance?: { mm: number; mois: number; km: number } };
   pneus: { controleKm: number; controleMois: number };
 }
 
@@ -328,7 +328,10 @@ export function vueEssentiel(
       });
     } else if (pire) {
       const texte = mesures.map((m) => `${mmFr(m.valeur)} ${position(m.essieu)}`.trim()).join(', ');
-      lignes.push(ligneControle(base, { date: pire.date, km: kmDuLot(etat, vehiculeId, etat.assertions.get(pire.assertionId)?.lotId ?? '') }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : bon, à changer à ${mmFr(conseil)}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+      // 4 mm : encore bon, mais à 1 mm du repère. Pas deux ans de tranquillité annoncés : un contrôle rapproché.
+      const s = R.plaquettes.surveillance;
+      const proche = !!s && pire.valeur < s.mm;
+      lignes.push(ligneControle(base, { date: pire.date, km: kmDuLot(etat, vehiculeId, etat.assertions.get(pire.assertionId)?.lotId ?? '') }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : ${proche ? 'à suivre' : 'bon'}, à changer à ${mmFr(conseil)}`, proche ? { ...R.plaquettes, controleKm: s!.km, controleMois: s!.mois } : R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else if (change) {
       lignes.push(ligneControle(base, change.depart, change.origine, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else {

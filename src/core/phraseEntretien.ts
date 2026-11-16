@@ -191,6 +191,8 @@ export interface PhrasesEntretien {
   doute: boolean;
   /** Vrai : aucune date lue alors que la phrase contient autre chose (« au printan », « chez Midas en 2O24 ») : ne surtout pas proposer « aujourd'hui ». */
   dateIllisible?: boolean;
+  /** « pneus avant hier » : avant-hier, ou l'essieu avant hier. La question le dit. */
+  avantHier?: boolean;
   /** La date limite dite ne correspond pas à la date de la visite (deux ans moins un jour) : l'une des deux est fausse. */
   ecartCt?: { dite: string; attendue: string };
 }
@@ -285,7 +287,9 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
   const dateFloue = /\b(vers|autour|entre|apres|aux alentours|environ|a peu pres)\b|\bavant l[ea]s?\b| ou /.test(t);
   // Un seul pneu, deux pneus sans dire lesquels, un côté : ce n'est pas le train entier, à confirmer.
   const pneuSeul = /\bpneu\b/.test(aplatir(texte)) || /\b(un|1|2|deux|3|trois) pneus\b|\b(droite?|gauche)\b/.test(t);
-  let doute = voitureNommee || dateFloue;
+  // « changé les pneus avant hier » : avant-hier, ou les pneus avant hier ? Les deux se lisent : jamais appliqué sans un oui.
+  const avantHierAmbigu = /\b(pneus|plaquettes) avant hier\b/.test(corriger(aplatir(texte.replace(/avant-hier/gi, 'avanthier'))));
+  let doute = voitureNommee || dateFloue || avantHierAmbigu;
   for (let i = 0; i < morceaux.length; i++) {
     const x = morceaux[i]!;
     let sujets = SUJETS.filter(([, r]) => r.test(x)).map(([s]) => s);
@@ -319,7 +323,7 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
   // Sans date lue : « vidange faite » peut vouloir dire aujourd'hui ; « vidange faite au printan » sûrement pas.
   const sansDate = entretiens.some((e) => !e.date);
   const reste = t.replace(/\b\d[\d .]*km\b/g, ' ').replace(MOTS_NEUTRES, ' ').replace(/[^a-z ]/g, ' ').split(' ').filter((m) => m.length >= 3);
-  return { entretiens, doute, ...(sansDate && reste.length ? { dateIllisible: true } : {}) };
+  return { entretiens, doute, ...(sansDate && reste.length ? { dateIllisible: true } : {}), ...(avantHierAmbigu ? { avantHier: true } : {}) };
 }
 
 /** Une phrase, un seul entretien, sans aucun doute ; null sinon. (Lecture stricte, gardée pour les appels simples.) */

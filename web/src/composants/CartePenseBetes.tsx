@@ -47,7 +47,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
     envoi.current = true;
     try {
       // Un entretien dit en clair (« vidange faite hier ») est compris comme partout ailleurs : il met le rappel à jour. Le reste demeure un pense-bête.
-      if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null)) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
+      if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null || /\b(pneus?|plaquettes?|freins?)\b.*\d(?:[.,]\d+)? ?mm\b|\bcontre[- ]?visite\b/i.test(texte))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       else {
         await api.noterPenseBete(vehiculeId, texte, date, kmCible);
         notifier({ type: 'ok', titre: 'Note ajoutée', ...(date ? { texte: `Elle apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });

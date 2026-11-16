@@ -476,14 +476,18 @@ export class ApplicationCommune {
     const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const nomsDe = (v: string) => ['vehicule.marque', 'vehicule.modele'].flatMap((p) => plat(String(identite(etat, v, true)[p]?.valeur ?? '')).split(/[^a-z0-9]+/)).filter((m) => m.length >= 2);
     const motsNote = new Set(plat(texte).split(/[^a-z0-9]+/));
-    const nommees = comprise && cible ? [...etat.vehicules.keys()].filter((v) => v !== cible && nomsDe(v).some((m) => motsNote.has(m) && !nomsDe(cible).includes(m))) : [];
-    if (nommees.length === 1 && !nomsDe(cible!).some((m) => motsNote.has(m))) {
+    // Toute note est concernée (« zoé : pneus avant 3,5 mm » n'est pas un entretien fait, mais une mesure qui doit aller sur la Zoé).
+    // Seuls comptent les mots propres à chaque voiture : « Renault » ne distingue pas une Clio d'une Zoé.
+    // Un nom tout en chiffres (« 308 ») ne compte que pour un entretien : « j'ai fait 308 km » ne parle pas de la Peugeot.
+    const nomme = (m: string) => motsNote.has(m) && (!!comprise || !/^\d+$/.test(m));
+    const nommees = cible && etat.vehicules.size > 1 ? [...etat.vehicules.keys()].filter((v) => v !== cible && nomsDe(v).some((m) => nomme(m) && !nomsDe(cible).includes(m))) : [];
+    if (nommees.length === 1 && !nomsDe(cible!).some((m) => motsNote.has(m) && !nomsDe(nommees[0]!).includes(m))) {
       // Une seule autre voiture est nommée, et pas celle-ci : la note va chez elle, et on le dit. La voiture étant nommée, rien n'est appliqué sans un oui.
       const r = this.noter(texte, nommees[0]!);
       const nom = ['vehicule.marque', 'vehicule.modele'].map((p) => String(identite(etat, nommees[0]!, true)[p]?.valeur ?? '')).filter(Boolean).join(' ');
-      return { ...r, explication: `Pour ${nom || 'votre autre voiture'} : ${r.explication.replace(/^Ajouté à vos notes\. /, 'ajouté à ses notes. ')}`, ...(r.proposition ? { proposition: { ...r.proposition, question: `${nom} : ${r.proposition.question.replace(/^Mettre/, 'mettre')}` } } : {}) };
+      return { ...r, explication: `Pour ${nom || 'votre autre voiture'} : ${r.explication.replace(/^Ajouté à vos notes\. /, 'ajouté à ses notes. ').replace(/^./, (c) => c.toLowerCase())}`, ...(r.proposition ? { proposition: { ...r.proposition, question: `${nom} : ${r.proposition.question.replace(/^Mettre/, 'mettre')}` } } : {}) };
     }
-    if (nommees.length) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
+    if (nommees.length && comprise) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
     const lue = comprise;
     // « j'ai 72500 au compteur » : c'est un relevé, enregistré comme tel et dit en clair.
     const releve = !lue && cible ? compteurDit(texte) : null;
@@ -664,7 +668,7 @@ export class ApplicationCommune {
       };
       const question = phrases.ecartCt && phrases.entretiens.length === 1
         ? `Un contrôle passé le ${jourFr(phrases.entretiens[0]!.date!)} est valable jusqu’au ${jourFr(phrases.ecartCt.attendue)}, pas le ${jourFr(phrases.ecartCt.dite)}. Vérifiez la vignette du pare-brise. Noter le contrôle du ${jourFr(phrases.entretiens[0]!.date!)} ?`
-        : `Mettre à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
+        : `${phrases.avantHier ? '« Avant hier » se lit de deux façons. Si c’était avant-hier, avant et arrière : ' : ''}${phrases.avantHier ? 'mettre' : 'Mettre'} à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
       return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.date ?? aujourdhui, km: e.km, ou: e.ou })) } };
     }
     return r;
@@ -813,7 +817,7 @@ export class ApplicationCommune {
         faits = essieux.map((e) => op(`Remplacement des plaquettes de frein ${nom(e)}`));
         break;
       case 'plaquettes-mesure': {
-        const v = mm(15);
+        const v = mm(20);
         texte = `Plaquettes de frein${lieu} : ${v.toLocaleString('fr-FR')} mm mesurés ${quand}`;
         faits = [{ predicat: 'frein.mesure', valeur: { type: 'frein', element: 'plaquettes', essieu: ou, valeur: v, unite: 'mm' } }];
         break;

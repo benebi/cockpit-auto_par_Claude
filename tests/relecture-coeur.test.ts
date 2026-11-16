@@ -599,7 +599,7 @@ describe('sixième essai à froid', () => {
   it('plaquettes mesurées au-dessus du repère : la fiche dit que c’est bon', () => {
     const { app, vehiculeId, ligne } = creer();
     app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-11-10', mm: '5', ou: 'avant' });
-    expect(ligne('plaquettes').detail).toMatch(/5 mm à l’avant, mesuré le 10 nov\. 2026 : bon, à changer à 3 mm\./);
+    expect(ligne('plaquettes').detail).toMatch(/5 mm à l’avant, mesuré le 10 nov\. 2026 : à suivre, à changer à 3 mm\./);
     expect(ligne('plaquettes').detail.length).toBeLessThanOrEqual(120);
   });
 
@@ -802,10 +802,10 @@ describe('septième lot : rendez-vous, validité du contrôle, projets de pneus'
     expect([...app.cockpit.etat().assertions.values()].filter((a) => a.lotId === fait.lotId).map((a) => a.predicat)).toContain('pneu.montage');
   });
 
-  it('mesures invraisemblables refusées : 11 mm de pneu, 16 mm de plaquettes', () => {
+  it('mesures invraisemblables refusées : 11 mm de pneu, 21 mm de plaquettes', () => {
     const { app, vehiculeId } = creer();
     expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: J, mm: '11', ou: 'tous' })).toThrow(/0 à 10/);
-    expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: J, mm: '16', ou: 'avant' })).toThrow(/0 à 15/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: J, mm: '21', ou: 'avant' })).toThrow(/0 à 20/);
     expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: J, mm: '8', ou: 'tous' })).not.toThrow();
   });
 });
@@ -912,5 +912,45 @@ describe('septième essai à froid : contre-visite et validité du contrôle', (
     app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-10-20', remplace: true });
     app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-11-04' });
     expect(app.noter('contrôle technique le 20/10/2026', vehiculeId).explication).not.toMatch(/déjà à jour/);
+  });
+});
+
+describe('septième essai à froid : mesures et deux voitures', () => {
+  const garage = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid7m-')), () => new Date('2026-11-16T10:00:00Z'));
+    const clio = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'GO', km: '156000', miseEnCirculation: '2017-04-02' }).vehiculeId;
+    const zoe = app.creerVehicule({ marque: 'Renault', modele: 'Zoe', energie: 'EL', km: '48000', miseEnCirculation: '2020-06-01' }).vehiculeId;
+    const ligne = (v: string, cle: string) => app.tableauDeBord(v).essentiel!.lignes.find((l) => l.cle === cle)!;
+    return { app, clio, zoe, ligne };
+  };
+
+  it('une mesure qui nomme l’autre voiture va sur elle, même avec la marque commune', () => {
+    const { app, clio, zoe, ligne } = garage();
+    for (const t of ['zoé : pneus avant 3,5 mm', 'Renault Zoe pneus arrière 4 mm']) {
+      const r = app.noter(t, clio);
+      expect(r.vehiculeId).toBe(zoe);
+      expect(r.explication).toMatch(/^Pour RENAULT ZOE : ajouté/);
+    }
+    expect(ligne(clio, 'pneus').statut).toBe('inconnu');
+    expect(ligne(zoe, 'pneus').detail).toMatch(/3,5/);
+    // « 308 km » ne parle pas d'une voiture nommée 308.
+    expect(app.noter('Renault Clio pneus avant 5 mm', clio).vehiculeId).toBe(clio);
+  });
+
+  it('« changé les pneus avant hier » : deux lectures, une question', () => {
+    const { app, clio } = garage();
+    const r = app.noter('changé les pneus avant hier', clio);
+    expect(r.proposition?.question).toMatch(/^« Avant hier » se lit de deux façons/);
+    expect(app.noter('pneus changés avant-hier', clio).proposition).toBeUndefined();
+  });
+
+  it('plaquettes à 4 mm : à surveiller, contrôle dans 6 mois, pas dans 2 ans', () => {
+    const { app, clio, ligne } = garage();
+    app.declarerEntretien(clio, { type: 'plaquettes-mesure', date: '2026-11-15', mm: '4', ou: 'avant' });
+    const l = ligne(clio, 'plaquettes');
+    expect(l.detail).toMatch(/à suivre, à changer à 3 mm/);
+    expect(l.quand).toMatch(/mai 2027/);
+    app.declarerEntretien(clio, { type: 'plaquettes-mesure', date: '2026-11-16', mm: '8', ou: 'avant', remplace: true });
+    expect(ligne(clio, 'plaquettes').detail).toMatch(/: bon, à changer à 3 mm/);
   });
 });
