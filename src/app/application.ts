@@ -467,10 +467,12 @@ export class ApplicationCommune {
     if (phrases && cible && !phrases.doute && phrases.entretiens.every((e) => e.date)) {
       // Tout est dit sans ambiguïté : appliqué d'un bloc (si l'un est refusé, rien n'est gardé), et annulable.
       const lots: string[] = [];
+      const dejaLa = new Set(this.cockpit.etat().lots.keys());
       try {
         for (const e of phrases.entretiens) lots.push(this.declarerEntretien(cible, { type: e.type, date: e.date, km: e.km, ou: e.ou }));
       } catch (err) {
-        for (const l of lots) this.cockpit.annulerLot(l);
+        // Seulement ce que cette note a créé : une saisie identique plus ancienne, rendue telle quelle, reste en place.
+        for (const l of lots) if (!dejaLa.has(l)) this.cockpit.annulerLot(l);
         throw err;
       }
       const lignes = this.tableauDeBord(cible).essentiel?.lignes ?? [];
@@ -481,7 +483,7 @@ export class ApplicationCommune {
       }).join(' ');
       return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
     }
-    const r = this.cockpit.noter(texte, vehiculeId);
+    const r = this.cockpit.noter(texte, vehiculeId, !!phrases);
     // Dit en clair plutôt que de laisser croire à un rappel mis à jour.
     if (lue && !phrases) return { ...r, explication: 'Ajouté à vos notes. Une voiture électrique n’a pas de vidange : aucun rappel n’est modifié.' };
     // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
@@ -522,7 +524,7 @@ export class ApplicationCommune {
       if (limite > max) throw new ErreurUtilisateur(`Date trop lointaine : pour ce véhicule, un contrôle est valable ${regime.periodiciteMois / 12} ans au plus. Vérifiez l’année.`);
       return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique valable jusqu’au ${limite.split('-').reverse().join('/')}`, aujourdhui, null, [{ predicat: 'ct.date_validite', valeur: { type: 'date', date: limite } }]);
     }
-    // Le téléphone donne sa date locale : juste après minuit, elle a un jour d'avance sur l'horloge UTC de l'application.
+    // En mode serveur, le téléphone peut avoir un jour d'avance sur l'horloge de l'application (fuseau) : demain est toléré.
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     const date = String(corps.date ?? '').trim() || aujourdhui;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
@@ -1273,7 +1275,7 @@ export function lireKmSaisi(saisie: string): number | null | false {
   const t = saisie.trim().toLowerCase();
   if (!t) return null;
   const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
-  if (milliers && !milliers[2]) return Number(milliers[1]) * 1000;
+  if (milliers && !milliers[2]) return Number(milliers[1]) <= 2000 ? Number(milliers[1]) * 1000 : false;
   const brut = t.replace(/[\s.\u202f\u00a0]/g, '').replace(/kms?$/, '');
   // Au-delà de 2 millions de kilomètres, c'est une faute de frappe : rien n'est enregistré.
   return /^\d{1,7}$/.test(brut) && Number(brut) <= 2_000_000 ? Number(brut) : false;

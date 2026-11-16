@@ -13,7 +13,7 @@ import { masquerVin, type FaitExtrait } from '../extraction/outils.js';
 export const SEUIL_LECTURE_ACCEPTEE = 0.6;
 
 /** Date lisible dans les messages : « 12 nov. 2026 ». */
-const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/^1 /, '1er ');
 
 export interface EntreeDocument {
   nom: string;
@@ -169,7 +169,7 @@ export class Cockpit {
   }
 
   /** Saisie en langage naturel (« 87 452 km », « vibration au freinage »). */
-  noter(texte: string, vehiculeId?: string): ResultatImport {
+  noter(texte: string, vehiculeId?: string, sansCompteur = false): ResultatImport {
     const etat = this.etat();
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
     const document: DocumentRecu = {
@@ -179,7 +179,7 @@ export class Cockpit {
       recuLe: this.horloge().toISOString(),
     };
     this.journal.ajouter({ type: 'document', document });
-    const faits = extraireTexteLibre(texte, this.aujourdhui());
+    const faits = extraireTexteLibre(texte, this.aujourdhui(), sansCompteur);
     const r = this.appliquer(document, faits, 'texte_libre', cible);
     // Une simple remarque rejoint les notes du cockpit : on le dit, plutôt que de la laisser perdue dans l'historique.
     if (r.etat === 'applique' && faits.every((f) => f.predicat === 'observation.symptome')) {
@@ -822,7 +822,12 @@ export class Cockpit {
     // Deux touchers de suite sur la même réponse : une seule entrée, pas un doublon dans l'historique.
     const explication = `Déclaré par vous : ${texte}.`;
     const dernier = [...this.etat().lots.values()].filter((l) => l.vehiculeId === vehiculeId).at(-1);
-    if (dernier && dernier.etat === 'applique' && dernier.explication === explication) return dernier.id;
+    if (dernier && dernier.etat === 'applique' && dernier.explication === explication) {
+      // Seulement un vrai double toucher : même réponse, à l'instant, et toujours en vigueur (ni corrigée ni annulée depuis).
+      const siennes = [...this.etat().assertions.values()].filter((a) => a.lotId === dernier.id);
+      const instant = this.horloge().getTime();
+      if (siennes.length && siennes.every((a) => (a.statut === 'confirmee' || a.statut === 'auto_appliquee') && Math.abs(instant - Date.parse(a.enregistreeLe)) < 10_000)) return dernier.id;
+    }
     return this.declarer(vehiculeId, 'entretien', texte, `Déclaré par vous : ${texte}.`, [
       ...faits.map((f) => ({ ...f, nature: 'declaration_utilisateur' as const, dateEffet: date })),
       ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' }, nature: 'declaration_utilisateur' as const, dateEffet: date }] : []),

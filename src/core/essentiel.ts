@@ -130,7 +130,7 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     restant: atteint ? null : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
-    ...(cible.date && cible.date >= aujourdhui ? { dateControle: cible.date } : {}),
+    ...(cible.date && cible.date >= aujourdhui && !(atteint && cible.date > ajouterMois(aujourdhui, 1)) ? { dateControle: cible.date } : {}),
     detail: `${origine}. Repère : un contrôle tous les ${kmFr(r.controleKm)} ou ${r.controleMois} mois.`,
   };
 }

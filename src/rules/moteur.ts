@@ -141,8 +141,10 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   const lotsCt = new Set(assertionsDe(etat, vehiculeId, 'ct.date').map((a) => a.lotId));
   const rang = (lot: string) => etat.ordreLots.indexOf(lot);
   const dernierRangCt = Math.max(-1, ...[...lotsCt].map(rang));
+  // Un vieux contrôle ajouté après coup (ancien procès-verbal retrouvé) ne raccourcit pas une validité déclarée plus lointaine.
+  const finCtConnu = ctConnu ? ctConnu.dateValidite ?? echeanceAnniversaire(ctConnu.dateControlePeriodique, regime.periodiciteMois) : '';
   const validiteSeule = assertionsDe(etat, vehiculeId, 'ct.date_validite').filter((a) => !lotsCt.has(a.lotId))
-    .sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe) || rang(a.lotId) - rang(b.lotId)).filter((a) => !ctConnu || (a.nature === 'declaration_utilisateur' && rang(a.lotId) > dernierRangCt)).at(-1);
+    .sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe) || rang(a.lotId) - rang(b.lotId)).filter((a) => !ctConnu || (a.nature === 'declaration_utilisateur' && (rang(a.lotId) > dernierRangCt || (a.valeur.type === 'date' && a.valeur.date > finCtConnu)))).at(-1);
   const ct = validiteSeule ? null : ctConnu;
   const validiteDeclaree = validiteSeule?.valeur.type === 'date' ? validiteSeule.valeur.date : null;
   let premierCtDu: string | null = null;

@@ -21,10 +21,14 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const { actif, profil } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
   const [compteur, setCompteur] = useState(false);
+  // La voiture affichée est toujours celle des réponses : au changement de voiture, l'ancien tableau disparaît et une réponse tardive est ignorée.
+  const [pour, setPour] = useState(vehiculeId);
   useEffect(() => {
-    api.cockpit(vehiculeId).then(setD).catch(() => setD(null));
+    let perime = false;
+    api.cockpit(vehiculeId).then((r) => { if (!perime) { setD(r); setPour(vehiculeId); } }).catch(() => { if (!perime) setD(null); });
+    return () => { perime = true; };
   }, [vehiculeId, version]);
-  if (!d) return <div className="vide">Chargement…</div>;
+  if (!d || pour !== vehiculeId) return <div className="vide">Chargement…</div>;
 
 
   const k = d.kilometrage;
@@ -99,7 +103,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               <div className="second">{d.resume}. Confirmez une seule fois : les documents suivants seront rangés avec elle tout seuls.</div>
             </div>
             <button className="bouton primaire" onClick={async () => { await api.confirmerVehicule(vehiculeId); notifier({ type: 'ok', titre: 'Véhicule confirmé' }); rafraichir(); }}>
-              Confirmer l'identité
+              Confirmer l’identité
             </button>
           </div>
         </div>
@@ -121,7 +125,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           </div>
         </div>
       ) : d.confirme && !amendes && !essentielAffiche ? (
-        <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l'instant d'après les documents connus.</h2></div></div>
+        <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l’instant d’après les documents connus.</h2></div></div>
       ) : null}
       {aVoir.length > 0 && (
         <details className="carte repli montre-barre">
@@ -161,7 +165,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           <div className="etiquette"><Fuel size={14} /> Consommation réelle</div>
           <div className="valeur">{conso ? `${conso.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${conso.unite}` : '—'}<span className="muet" style={{ fontSize: 13 }}>{conso ? ' /100 km' : ''}</span></div>
           <div className="sous">{conso ? `${conso.methode === 'plein_a_plein' ? 'plein-à-plein' : 'approximation'} sur ${kmFr(conso.kmMesures)}` : 'Ajoutez des pleins ou recharges'}</div>
-          {d.energie.coutParCentKm !== null && <div className="sous muet">{euros(d.energie.coutParCentKm)} d'énergie /100 km</div>}
+          {d.energie.coutParCentKm !== null && <div className="sous muet">{euros(d.energie.coutParCentKm)} d’énergie /100 km</div>}
         </div>
       </div>
 

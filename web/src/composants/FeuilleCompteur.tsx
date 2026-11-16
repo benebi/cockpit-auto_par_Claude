@@ -48,7 +48,7 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
       </p>
       <form className="feuille-formulaire" onSubmit={enregistrer}>
         <label className="champ-etiquete">Kilométrage affiché aujourd’hui
-          <input className="champ" inputMode="numeric" autoFocus data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => setKm(e.target.value.replace(/\D/g, '').slice(0, 7))} />
+          <input className="champ" inputMode="numeric" autoFocus data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10))} />
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !valeur}>

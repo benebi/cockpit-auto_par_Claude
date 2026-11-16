@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
-import { api, type Essentiel, type LigneEssentiel } from '../api';
+import { api, LOCAL, type Essentiel, type LigneEssentiel } from '../api';
+import { IOS } from '../protection';
+import { EVENEMENT_FICHIER_PRODUIT } from '../telechargement';
 import { useApp } from '../contexte';
 import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
@@ -35,7 +37,20 @@ function dansLeCalendrier(echeances: Echeances): { cle: 'vidange' | 'ct' | 'plaq
 /** Le téléchargement est silencieux : on dit ce qui vient de se passer, ce que le fichier contient et quoi en faire. */
 function direRappels(echeances: Echeances, notifier: ReturnType<typeof useApp>['notifier']) {
   const noms = dansLeCalendrier(echeances).map((x) => x.nom);
-  notifier({ type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Dans vos téléchargements. Ouvrez-le pour ajouter ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} à votre calendrier.` });
+  const liste = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0];
+  // Sur iPhone le fichier passe par la feuille de partage : rien n'arrive dans les téléchargements.
+  const dire = () => notifier(IOS
+    ? { type: 'ok', titre: 'Fichier de rappels prêt', texte: `Ouvrez-le avec Calendrier pour ajouter ${liste}.` }
+    : { type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Dans vos téléchargements. Ouvrez-le pour ajouter ${liste} à votre calendrier.` });
+  if (!LOCAL) return dire();
+  // Sur le téléphone, le fichier est préparé dans la page : on n'annonce rien avant qu'il existe vraiment.
+  const surFichier = (e: Event) => {
+    if (!(e as CustomEvent<{ chemin: string }>).detail.chemin.endsWith('/agenda.ics')) return;
+    window.removeEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
+    dire();
+  };
+  window.addEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
+  window.setTimeout(() => window.removeEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier), 60_000);
 }
 
 export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances }) {
@@ -228,7 +243,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </label>
         )}
         {ligne.cle === 'ct' && (
-          <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
+          <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setErreur(''); if (v === 'limite') setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
         )}
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">

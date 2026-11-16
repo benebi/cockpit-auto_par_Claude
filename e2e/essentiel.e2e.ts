@@ -114,7 +114,8 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect.poll(() => ligne(page, 'Vidange').innerText()).toBe(avant);
   });
 
-  test('l’échéance s’ajoute au calendrier du téléphone', async ({ page }) => {
+  test('l’échéance s’ajoute au calendrier du téléphone', async ({ page }, info) => {
+    test.skip(info.project.name === 'iphone', 'Sur iPhone le fichier passe par la feuille de partage, sans téléchargement : Android seulement.');
     await ligne(page, 'Contrôle technique').click();
     const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('dialog').getByRole('link', { name: 'Me prévenir dans mon calendrier' }).click()]);
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
@@ -160,7 +161,8 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Vidange')).toContainText('dans 12 mois');
   });
 
-  test('« Me prévenir » dit ce qui vient de se passer et ce que le fichier contient', async ({ page }) => {
+  test('« Me prévenir » dit ce qui vient de se passer et ce que le fichier contient', async ({ page }, info) => {
+    test.skip(info.project.name === 'iphone', 'Sur iPhone le fichier passe par la feuille de partage, sans téléchargement : Android seulement.');
     const [fichier] = await Promise.all([page.waitForEvent('download'), page.locator('.essentiel-prevenir').click()]);
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
     const message = page.locator('.toast', { hasText: 'Fichier de rappels téléchargé' });
@@ -310,7 +312,8 @@ test.describe("l'essentiel de l'entretien", () => {
     await feuille.getByLabel(/Kilométrage affiché/).fill('50000');
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille.getByRole('alert')).toContainText(/incohérent|vérif/i);
-    await feuille.getByLabel(/Kilométrage affiché/).fill('97 500');
+    // Les dixièmes du compteur ne deviennent pas un chiffre de plus.
+    await feuille.getByLabel(/Kilométrage affiché/).fill('97 500,4');
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille).toHaveCount(0);
     await expect(tuile).toContainText(/97.500/);

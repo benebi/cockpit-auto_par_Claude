@@ -26,7 +26,7 @@ describe("rappels d'entretien personnalisés", () => {
     expect(v.statut).toBe('a_jour');
     const e = app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'));
     expect(e).toMatchObject({ date: '2026-11-20', joursRestants: 8 });
-    expect(app.agenda(id)).toContain('Vidange et filtre à huile (votre rappel)');
+    expect(app.agenda(id)).toContain('Vidange et filtre à huile');
   });
 
   it("signale un rappel dépassé comme le vôtre, sans parler du carnet constructeur", () => {

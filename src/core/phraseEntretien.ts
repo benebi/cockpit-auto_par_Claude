@@ -72,7 +72,11 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
     if (!courte && d && d < moisAvant(aujourdhui, 6)) return null;
     return precise(d);
   }
-  if (courte && (m = t.match(/\b(\d{1,2})\/(\d{1,2})\b/))) return precise(sansAnnee(aujourdhui, Number(m[1]), Number(m[2])));
+  if (courte && (m = t.match(/\b(?:(le|du|au) )?(\d{1,2})\/(\d{1,2})\b/))) {
+    // « le 3/11 » est une date ; « 3/4 » tout seul peut être un niveau ou une fraction : à confirmer.
+    const d = sansAnnee(aujourdhui, Number(m[2]), Number(m[3]));
+    return d && !m[1] ? environ(d) : precise(d);
+  }
   if (/\bavant[- ]hier\b/.test(t)) return precise(jour(aujourdhui, 2));
   if (/\bhier\b/.test(t)) return precise(jour(aujourdhui, 1));
   if (/\b(aujourd ?hui|ce matin|cet apres[- ]midi|cet aprem|ce midi|ce soir|tout a l heure|a l instant)\b/.test(t)) return precise(aujourdhui);
@@ -80,7 +84,8 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
     const n = NOMBRES[m[1]!] ?? Number(m[1]);
     const flou = /environ|a peu pres/.test(m[0]!);
     const d = m[2]!.startsWith('jour') ? jour(aujourdhui, n) : m[2]!.startsWith('semaine') ? jour(aujourdhui, 7 * n) : moisAvant(aujourdhui, m[2] === 'mois' ? n : 12 * n);
-    return { date: d, approx: flou };
+    // « il y a 2 ans » ne dit pas le jour : à confirmer. « il y a 3 jours », « il y a 2 semaines » le disent assez.
+    return { date: d, approx: flou || !/^(jour|semaine)/.test(m[2]!) };
   }
   // « lundi », « lundi dernier » : le dernier lundi passé (jamais aujourd'hui, qui se dit « aujourd'hui » ou « ce matin »).
   if ((m = t.match(new RegExp(`\\b(${JOURS.join('|')})(?: dernier| passe)?\\b`)))) {
@@ -158,7 +163,7 @@ function lireDateFuture(t: string, aujourdhui: string): DateLue | null | 'invali
 const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
 const corriger = (t: string) => t
   .replace(/\b(vidanges?|videnges?|vidnages?|vidages?|vidanje|vindange|vidang|vidange moteur|changement d huile|huile moteur changee?|huile changee?)\b/g, (x) => (/huile.*changee?$/.test(x) ? 'vidange faite' : 'vidange'))
-  .replace(/\bc\.? ?t\.?(?= |$)|\bcontr?o?l?e?s? ?te\w*\b|\bcontrole tech\b/g, 'ct')
+  .replace(/\bc\.? ?t\.?(?= |$)|\bcontr?o?l?l?es? ?te(?:ch|hc|c)\w*\b/g, 'ct')
   .replace(/\bplaquet+es?\b|\bplaquetes?\b|\bplaqettes?\b|\bplaquettes de freins?\b|\bplaquettes freins?\b/g, 'plaquettes')
   .replace(/\b(pneux?|pnues?|pneumatiques?|pneus)\b/g, 'pneus')
   // Mois abrégés, seulement là où ils ne peuvent être que des mois (« 3 nov », « fin sept », « en oct »).
@@ -195,10 +200,10 @@ const FAIT: Record<Sujet, RegExp> = {
   pneus: /\b(changee?s?|changer|remplacee?s?|remplacer|neufs?)\b/,
 };
 const AUTRES_ORGANES = /\b(disques?|courroie|batterie|filtres?|embrayage|amortisseurs?|bougies?|essuie|ampoules?|clim\w*|liquide|geometrie|parallelisme)\b/;
-const PAS_FAIT = /\?|\b(a faire|a prevoir|a changer|a remplacer|a refaire|a voir|a controler|prevoir|prevue?s?|bientot|faut|faudra|faudrait|devis|rdv|rendez|pas|jamais|prochaine?s?|penser|rappel|demain|dans \d+|doi[ts]|devrai[ts]?|vais|va|usee?s?|bruit|voyant|contre[- ]visite|defavorable|refuse?|hiver|pneus? (?:d )?ete|permut|peut[- ]etre|je crois|\d+(?:[.,]\d+)? ?(?:mm|€|eur|euros?|bar|l))\b/;
+const PAS_FAIT = /\?|\b(a faire|a prevoir|a changer|a remplacer|a refaire|a voir|a controler|prevoir|prevue?s?|bientot|faut|faudra|faudrait|devis|rdv|rendez|pas|jamais|prochaine?s?|penser|rappel|demain|dans \d+|doi[ts]|devrai[ts]?|vais|va|usee?s?|bruit|voyant|contre[- ]visite|defavorable|refuse?|hiver|pneus? (?:d )?ete|permut|peut[- ]etre|je crois|non|annulee?s?|reportee?s?|ratee?s?|recalee?s?|echec|defaillances?|majeure?s?|critiques?|defauts?|\d+(?:[.,]\d+)? ?(?:mm|€|eur|euros?|bar|l))\b/;
 
 function lireKm(t: string): string {
-  const sansDates = t.replace(/(?<![\d./-])\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?(?![./-]?\d)/g, ' ').replace(new RegExp(`\\b(\\d{1,2}|1er) (${RE_MOIS})( \\d{4})?\\b`, 'g'), ' ').replace(new RegExp(`\\b(${RE_MOIS}) \\d{4}\\b`, 'g'), ' ');
+  const sansDates = t.replace(/\b(il y a|y a|depuis|tous les|toutes les|dans) (\d[\d .]*) ?km\b/g, ' ').replace(/(?<![\d./-])\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?(?![./-]?\d)/g, ' ').replace(new RegExp(`\\b(\\d{1,2}|1er) (${RE_MOIS})( \\d{4})?\\b`, 'g'), ' ').replace(new RegExp(`\\b(${RE_MOIS}) \\d{4}\\b`, 'g'), ' ');
   const m = sansDates.match(/\b(\d{1,3}(?:[ .]\d{3})+|\d{3,7}) ?km\b/) ?? sansDates.match(/\ba (\d{1,3}(?: \d{3})+|\d{4,6})\b(?! ?(?:h|€|eur|mm|jours?|mois|ans?))/);
   return m ? m[1]!.replace(/[ .]/g, '') : '';
 }
@@ -211,14 +216,19 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
   let t = corriger(aplatir(texte));
   if (t.length > 160) return null;
   // « sans contre-visite », « pas de contre-visite » : un contrôle favorable, pas une négation.
-  t = t.replace(/\b(sans|pas de|aucune) contre[- ]visite\b/g, 'favorable');
+  t = t.replace(/\b(sans|pas de|aucune?) (contre[- ]visite|defaillances?(?: majeures?| critiques?)?|defauts?)\b/g, 'favorable');
 
   // Date limite du contrôle technique : « ct ok jusqu'au 12 mars 2027 », « prochain ct avant le 12/03/2027 », « ct valable jusqu'en mars ».
   if (/\bct\b/.test(t) && /\b(jusqu|valable|a refaire avant|a repasser avant|au plus tard|prochain ct|expire|limite)\b/.test(t)) {
     if (/\?|€|\b(devis|rdv|rendez|contre[- ]visite|defavorable|refuse?|peut[- ]etre|je crois|vidange|plaquettes|pneus)\b/.test(t) || AUTRES_ORGANES.test(t)) return null;
-    const limite = lireDateFuture(t, aujourdhui);
-    if (limite === null || limite === 'invalide' || limite.date <= aujourdhui) return null;
-    return { entretiens: [{ type: 'ct-validite', date: limite.date, approx: limite.approx, km: '', ou: 'tous' }], doute: limite.approx };
+    // La date limite est celle qui suit « jusqu’au », « avant le »… : « ct passé le 3 novembre, valable 2 ans » donne la date de la visite, pas la limite.
+    const apres = t.slice(t.search(/\b(jusqu|valable|a refaire avant|a repasser avant|au plus tard|prochain ct|expire|limite)/));
+    const visite = /\b(passee?|faits?|effectuee?) (le |du |au )?(\d|hier|avant[- ]hier|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)/.test(t);
+    const limite = lireDateFuture(apres, aujourdhui) ?? (visite ? null : lireDateFuture(t, aujourdhui));
+    if (limite === 'invalide' || (limite === null && !visite) || (limite !== null && limite.date <= aujourdhui)) return null;
+    if (limite !== null) return { entretiens: [{ type: 'ct-validite', date: limite.date, approx: limite.approx, km: '', ou: 'tous' }], doute: limite.approx };
+    // Aucune date limite dite, mais la date de la visite l'est : c'est un contrôle passé, lu comme tel ci-dessous.
+    t = t.replace(/[,;]? ?\b(valable|jusqu)\b.*$/, '');
   }
 
   if (PAS_FAIT.test(t) || /€/.test(t) || AUTRES_ORGANES.test(t)) return null;

@@ -59,7 +59,7 @@ export function alertesEcheances(vehiculeId: string, voiture: string, echeances:
         id: `${vehiculeId}|${e.libelle}|${e.date}|${joursAvant}`,
         vehiculeId, date: reculer(e.date, joursAvant), echeance: e.date, joursAvant,
         titre: titreEcheance(e, voiture),
-        texte: `${e.libelle} : ${delai(joursAvant)}`,
+        texte: `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : ${delai(joursAvant)}`,
       });
       if (!aPartirDe) return avances.map(une);
       const reste = joursEntre(aPartirDe, e.date);

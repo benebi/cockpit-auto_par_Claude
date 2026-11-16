@@ -587,8 +587,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
 }
 
 /** Saisie en langage naturel : voir langage.ts. */
-export function extraireTexteLibre(texte: string, aujourdhui: string): FaitExtrait[] {
-  return extraireLangageNaturel(texte, aujourdhui);
+export function extraireTexteLibre(texte: string, aujourdhui: string, sansCompteur = false): FaitExtrait[] {
+  return extraireLangageNaturel(texte, aujourdhui, sansCompteur);
 }
 
 /** Ticket de station ou reçu de recharge. */
