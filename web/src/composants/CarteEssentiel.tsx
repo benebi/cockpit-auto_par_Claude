@@ -405,7 +405,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             </label>
           )}
         </div>
-        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : 'Si vous n’avez que le mois, indiquez le 1er. Contre-visite : photographiez plutôt le procès-verbal.'}</p>}
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : 'Si vous n’avez que le mois, indiquez le 1er. Avec une contre-visite : indiquez d’abord la date du contrôle, puis celle de la contre-visite.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {!limite && questionCv !== '' && questionCv === date && erreur && (
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>

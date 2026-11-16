@@ -456,14 +456,16 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
   const avant = t.slice(0, i);
   const apres = t.slice(i + 'contrevisite'.length);
   if (/\b(defavorable|refusee?|ratee?|echec|ko|recalee?|a passer|a faire|a prendre|a repasser|prevue?|rdv|rendez|demain|prochaine?|dans \d|avant le|jusqu|pas|non|peut[- ]etre|pense|crois)\b/.test(apres)) return null;
-  const precise = (x: string) => { const d = lireDate(x, aujourdhui, false); return d && d !== 'invalide' && !d.approx && d.date <= aujourdhui ? d.date : null; };
+  // « contre visite faite 05/03 », « ct fait 12/02 » : le jour et le mois juste après « fait », c'est une date (comme « le 05/03 »).
+  const precise = (x: string) => { const y = x.replace(/\b(faite?s?|ok|passee?s?|effectuee?s?) (\d{1,2}\/\d{1,2})\b(?!\/)/, '$1 le $2'); const d = lireDate(y, aujourdhui, /\ble \d{1,2}\/\d{1,2}\b/.test(y)); return d && d !== 'invalide' && !d.approx && d.date <= aujourdhui ? d.date : null; };
   const controle = /\bct\b/.test(avant) ? precise(avant) : null;
   const contreVisite = precise(apres);
   // « contre-visite le 3 décembre » tout court : passée ou à venir ? Seul un mot qui dit qu'elle est faite, ou la date du contrôle, le dit.
   const faite = /\b(ok|favorable|passee?|faite?|validee?|reussie|bonne|effectuee?)\b/.test(apres) || !!controle;
   if (contreVisite) return !faite || (controle && controle >= contreVisite) ? null : { controle, contreVisite };
   // « ct le 20 octobre avec contre-visite » : le contrôle est daté, la contre-visite reste à passer.
-  if (controle && /\b(avec|et|plus)( une)?$/.test(avant.trim())) return { controle, contreVisite: null };
+  // « ct fait 12/02/2027 contre visite » : la contre-visite nommée à la fin, sans date, est aussi celle qui reste à passer.
+  if (controle && (/\b(avec|et|plus)( une)?$/.test(avant.trim()) || !apres.trim())) return { controle, contreVisite: null };
   return null;
 }
 

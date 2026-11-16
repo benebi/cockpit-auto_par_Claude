@@ -855,6 +855,9 @@ export class ApplicationCommune {
       // Deux relevés le même jour : le plus élevé est le bon (le premier a été corrigé depuis).
       const tous = vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves;
       for (const r of tous.filter((x) => !tous.some((y) => y.date === x.date && y.km > x.km))) {
+        // Le même compteur deux mois plus tard (ou plus) : la voiture n'aurait pas roulé, c'est souvent l'année qui est fausse (15/10/2025 pour 15/10/2026).
+        const memeKmPlusTard = r.date > date && r.km === km && Date.parse(r.date) - Date.parse(date) > 60 * 86_400_000;
+        if (memeKmPlusTard) throw new ErreurUtilisateur(`Date à vérifier : ${km.toLocaleString('fr-FR')} km sont déjà notés le ${r.date.split('-').reverse().join('/')}. Le même compteur à cette date-ci voudrait dire que la voiture n’a pas roulé entre les deux. Vérifiez l’année.`);
         if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
           throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Si c’est ce relevé qui est faux, corrigez-le d’abord dans « Compteur ».`);
         }
@@ -1056,6 +1059,9 @@ export class ApplicationCommune {
     if (date === false || (date && (date > demain || date < '1900-01-01'))) throw new ErreurUtilisateur('Date de 1re mise en circulation invalide : par exemple 15/03/2019.');
     const km = lireKmSaisi(propre(corps.km));
     if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
+    // 1 870 000 pour 187 000 : un zéro de trop. Plus d'un million de km, ou bien plus que 200 000 km par an depuis la mise en circulation, n'est pas un compteur.
+    const ans = date ? Math.max(1, (Date.parse(aujourdhui) - Date.parse(date)) / (365.25 * 86_400_000)) : null;
+    if (km !== null && (km > 1_000_000 || (ans !== null && km > 200_000 * ans + 100_000))) throw new ErreurUtilisateur(`Kilométrage à vérifier : ${km.toLocaleString('fr-FR')} km${ans !== null ? ` pour une voiture de ${Math.round(ans)} an${Math.round(ans) > 1 ? 's' : ''}` : ''}, un chiffre en trop ?`);
     const texteSeul = (texte: string) => ({ type: 'texte' as const, texte });
     const faits: { predicat: string; valeur: Valeur }[] = [
       { predicat: 'vehicule.marque', valeur: texteSeul(marque) },

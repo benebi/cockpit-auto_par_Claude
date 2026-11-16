@@ -56,7 +56,10 @@ test.describe('relever le compteur', () => {
       await selecteur.setFiles(photo(nom));
     };
     await donner('compteur-lcd.png');
-    await expect(feuille.getByRole('status')).toContainText(/Lu sur la photo : 173.033 km/, { timeout: 120_000 });
+    // Affirmé (« Lu sur la photo ») ou seulement proposé (libellé collé au chiffre) : dans les deux cas, un toucher au plus remplit le champ.
+    await expect(feuille.getByRole('status')).toContainText(/Lu sur la photo : 173.033 km|compteur total/, { timeout: 120_000 });
+    const puce = feuille.getByRole('button', { name: /^173.033 km$/ });
+    if (await puce.count()) await puce.click();
     await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue(/173.033/);
     // 77 000 km de plus en trois semaines : refusé sur place, rien n'est gardé.
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();

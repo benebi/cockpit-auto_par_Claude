@@ -50,7 +50,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const ordreRetard = ['pneus', 'plaquettes', 'ct', 'vidange'];
   const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => ordreRetard.indexOf(a.cle) - ordreRetard.indexOf(b.cle))[0] : undefined;
   // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
-  const bientotKm = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && / km$/.test(l.restant ?? '')) : undefined;
+  // Une usure mesurée « à changer » passe aussi avant une échéance datée lointaine : c'est elle, l'urgence.
+  const bientotKm = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand))) : undefined;
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
@@ -87,7 +88,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : bientotKm
-              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">Bientôt</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant}</span></div>
+              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">Bientôt</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
               : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
@@ -191,7 +192,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             ))}
             {ctAMontrer && (
               <li>
-                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Sans contre-visite' : 'Défavorable'}</span></div>
+                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Passé' : 'Défavorable'}</span></div>
                 <div className="muet petit">{dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
@@ -222,7 +223,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                       try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
                       const retablissable = !r?.vehiculesRetires?.length;
-                      notifier({ type: 'ok', titre: 'Retiré', texte: 'Ce que cet ajout avait apporté n’est plus pris en compte. Le document reste gardé.', ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
+                      notifier({ type: 'ok', titre: 'Retiré', texte: `Ce que cet ajout avait apporté n’est plus pris en compte.${/^(Kilométrage|Entretien fait|Voiture décrite|Note|Observation|Rappel|Contrôle technique$)/.test(x.titre) ? '' : ' Le document reste gardé.'}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
                       rafraichir();
                     }}><Undo2 size={13} /> Retirer</button>
                   )}

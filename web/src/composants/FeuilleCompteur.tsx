@@ -106,7 +106,8 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     if (!fichier) return;
     setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]); setMiles(null); setEnMiles(false); setKm('');
     try {
-      const l = await lecteur.lireCompteur(fichier, { precedent: dernier?.km ?? null });
+      // Une lecture qui n'aboutit pas (moteur bloqué, téléphone lent) ne laisse pas tourner la roue sans fin : au bout d'une minute, on tape le chiffre.
+      const l = await Promise.race([lecteur.lireCompteur(fichier, { precedent: dernier?.km ?? null }), new Promise<never>((_, refuser) => setTimeout(() => refuser(new Error('délai')), 60_000))]);
       if (l.unite === 'mi') {
         // Converti seulement sur demande : le chiffre lu reste visible, et la conversion se choisit d'un toucher.
         setAide(`${l.km !== null ? `Lu : ${l.km.toLocaleString('fr-FR')} miles. ` : ''}Ce compteur semble être en miles.${l.km !== null ? '' : ' Tapez le chiffre affiché, puis convertissez-le, ou tapez directement des kilomètres.'}`);
