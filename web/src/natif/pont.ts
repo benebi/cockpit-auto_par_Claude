@@ -105,3 +105,63 @@ export function ecouterRetour() {
     else void m.App.minimizeApp();
   })).catch(() => { retourEcoute = false; });
 }
+
+/**
+ * Scanner de documents de Google (ML Kit) sur Android : coupé. Il lit sur le téléphone, mais envoie à Google des
+ * mesures d'usage (modèle du téléphone, version de l'application, identifiant d'installation), ce qui contredit
+ * « rien n'est envoyé » et devrait être déclaré sur Google Play. Pour l'activer : passer ceci à vrai ET retirer le
+ * module de la liste `android.includePlugins` de capacitor.config.ts. Décision du propriétaire du projet.
+ */
+const SCANNER_ANDROID = false;
+let scannerEnPanne = false;
+/**
+ * Vrai quand l'application installée peut ouvrir le scanner de documents du système (VisionKit sur iPhone, qui ne
+ * transmet rien). Il trouve les bords de la page, redresse la perspective et recadre : le moteur de lecture reçoit
+ * une page nette au lieu d'une photo de travers. Tout se passe sur le téléphone.
+ */
+export const scannerDisponible = () => !scannerEnPanne && (plateformeNative() === 'ios' || (SCANNER_ANDROID && plateformeNative() === 'android'));
+
+/** Erreur du scanner qui veut dire « pas ici » (téléphone sans services Google, émulateur, module absent). */
+const indisponible = (message: string) => /not ?(supported|available|implemented)|unavailable|unimplemented|play services|emulator|simulator/i.test(message);
+
+/**
+ * Ouvre le scanner du système. Rend les pages scannées (JPEG), une liste vide si la personne a refermé le scanner,
+ * ou null s'il ne peut pas servir sur ce téléphone : l'appelant ouvre alors l'appareil photo ordinaire. Après un
+ * échec, le scanner n'est plus proposé jusqu'à la prochaine ouverture de l'application.
+ */
+export async function scannerDocument(maintenant = new Date()): Promise<File[] | null> {
+  let chemins: string[];
+  try {
+    const m = await import('@capgo/capacitor-document-scanner');
+    // Le module natif n'est jamais la valeur d'une promesse (voir plus haut) : on garde le résultat, pas le module.
+    const r = await m.DocumentScanner.scanDocument({
+      // Une page à la fois sur Android : le scanner se referme dès la page validée (un geste de moins).
+      // L'iPhone (VisionKit) laisse prendre plusieurs pages : toutes sont gardées, chacune lue comme un document.
+      ...(plateformeNative() === 'android' ? { maxNumDocuments: 1 } : {}),
+      // Pas de filtre ni de « nettoyage » : le moteur de lecture préfère la page telle quelle, simplement redressée.
+      scannerMode: m.ScannerMode.Base,
+      croppedImageQuality: 95,
+      responseType: m.ResponseType.ImageFilePath,
+    });
+    if (r.status === 'cancel') return [];
+    chemins = r.scannedImages ?? [];
+  } catch (e) {
+    const message = (e as Error)?.message ?? String(e);
+    if (/cancel/i.test(message)) return [];
+    scannerEnPanne = true;
+    if (!indisponible(message)) console.warn('Scanner de documents', message);
+    return null;
+  }
+  const versAdresse = (chemin: string) => {
+    const c = capacitor() as (CapacitorGlobal & { convertFileSrc?: (p: string) => string }) | undefined;
+    return c?.convertFileSrc ? c.convertFileSrc(chemin) : chemin;
+  };
+  const jour = maintenant.toISOString().slice(0, 10);
+  const pages = await Promise.all(chemins.map(async (chemin, i) => {
+    const reponse = await fetch(versAdresse(chemin));
+    if (!reponse.ok) throw new Error(`Page scannée illisible (${reponse.status})`);
+    const blob = await reponse.blob();
+    return new File([blob], `scan-${jour}${chemins.length > 1 ? `-${i + 1}` : ''}.jpg`, { type: 'image/jpeg', lastModified: maintenant.getTime() });
+  }));
+  return pages;
+}

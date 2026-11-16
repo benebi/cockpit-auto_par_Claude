@@ -11,11 +11,17 @@ import { test, expect, entrerDemo, ouvrir, photo } from './outils.js';
 const pont = readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
 
 interface Programmee { id: number; title: string; body: string; schedule: { at: string }; extra: { cle: string; vehiculeId: string } }
-interface Telephone { permission: string; enAttente: Programmee[]; demandes: number; minimisations: number }
+interface Telephone { permission: string; enAttente: Programmee[]; demandes: number; minimisations: number; scans: number; optionsScan: Record<string, unknown> | null }
 
-async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true) {
-  await page.addInitScript(({ pont, permission, accorde }) => {
-    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '' };
+/**
+ * Scanner de documents du système simulé : « page » rend la photo donnée comme une page scannée, « annule » imite la
+ * personne qui referme le scanner, « absent » un téléphone sans services Google (le module répond « non disponible »).
+ */
+type Scanner = { page: string } | 'annule' | 'absent';
+
+async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true, scanner: Scanner = 'absent', plateforme: 'android' | 'ios' = 'android') {
+  await page.addInitScript(({ pont, permission, accorde, scanner, plateforme }) => {
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown };
     const w = window as unknown as { __telephone: typeof tel; androidBridge: unknown; Capacitor: { fromNative(r: unknown): void; PluginHeaders: unknown } };
     w.__telephone = tel;
     const methodes: Record<string, (o: { notifications?: { id: number }[] }) => unknown> = {
@@ -25,13 +31,23 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
       schedule: (o) => { for (const n of o.notifications ?? []) { tel.enAttente = tel.enAttente.filter((x) => x.id !== n.id); tel.enAttente.push(n); } return { notifications: (o.notifications ?? []).map((n) => ({ id: n.id })) }; },
       cancel: (o) => { const ids = new Set((o.notifications ?? []).map((n) => n.id)); tel.enAttente = tel.enAttente.filter((x) => !ids.has(x.id)); return {}; },
     };
-    w.androidBridge = {
-      postMessage(message: string) {
-        const m = JSON.parse(message) as { callbackId: string; pluginId: string; methodName: string; options: { notifications?: { id: number }[]; eventName?: string } };
+    // Même pont JavaScript sur les deux systèmes : il parle à Android par `androidBridge`, à l'iPhone par `webkit`.
+    const systeme = {
+      postMessage(message: string | object) {
+        const m = (typeof message === 'string' ? JSON.parse(message) : message) as { callbackId: string; pluginId: string; methodName: string; options: { notifications?: { id: number }[]; eventName?: string } };
         // Module « App » du système : il prévient la page quand le bouton Retour d'Android est pressé.
         if (m.pluginId === 'App') {
           if (m.methodName === 'addListener' && m.options.eventName === 'backButton') tel.ecouteRetour = m.callbackId;
           if (m.methodName === 'minimizeApp') { tel.minimisations++; setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'minimizeApp', success: true, data: {} }), 5); }
+          return;
+        }
+        if (m.pluginId === 'DocumentScanner' && m.methodName === 'scanDocument') {
+          tel.scans++;
+          tel.optionsScan = m.options;
+          const reponse = scanner === 'absent'
+            ? { success: false, error: { message: 'Document scanner is not available on this device' } }
+            : { success: true, data: scanner === 'annule' ? { status: 'cancel' } : { status: 'success', scannedImages: [`data:image/jpeg;base64,${scanner.page}`] } };
+          setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, ...reponse }), 5);
           return;
         }
         if (m.pluginId !== 'LocalNotifications' || !methodes[m.methodName]) return;
@@ -39,9 +55,11 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
         setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data }), 5);
       },
     };
+    if (plateforme === 'ios') (w as unknown as { webkit: unknown }).webkit = { messageHandlers: { bridge: systeme } };
+    else w.androidBridge = systeme;
     (0, eval)(pont);
     const entete = (name: string, noms: string[]) => ({ name, methods: [...noms, 'addListener', 'removeListener'].map((n) => ({ name: n, rtype: n.endsWith('Listener') ? 'callback' : 'promise' })) });
-    w.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['minimizeApp'])];
+    w.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['minimizeApp']), entete('DocumentScanner', ['scanDocument'])];
     // Pression du bouton Retour d'Android, telle que le système l'annonce à la page (avec « peut-on revenir en arrière ? »).
     (w as unknown as { __retour: () => boolean }).__retour = () => {
       if (!tel.ecouteRetour) return false;
@@ -49,7 +67,7 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
       w.Capacitor.fromNative({ callbackId: tel.ecouteRetour, pluginId: 'App', methodName: 'addListener', success: true, save: true, data: { canGoBack } });
       return true;
     };
-  }, { pont, permission, accorde });
+  }, { pont, permission, accorde, scanner, plateforme });
 }
 const telephone = (page: Page) => page.evaluate(() => (window as unknown as { __telephone: Telephone }).__telephone);
 
@@ -194,5 +212,71 @@ test.describe('application iPhone : sans service worker', () => {
     const image = page.locator('.image-preuve img').first();
     await expect(image).toHaveAttribute('src', /^blob:/, { timeout: 30_000 });
     await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * Application iPhone : « Photographier » ouvre le scanner de documents du système (VisionKit : bords trouvés, page
+ * redressée). La page scannée est lue comme une photo ; s'il ne peut pas servir, l'appareil photo ordinaire prend le
+ * relais. Android n'embarque pas le scanner de Google (ML Kit envoie des mesures d'usage à Google, voir
+ * docs/stores.md) : l'appareil photo s'ouvre directement. Pont Capacitor réel, système simulé ; ce n'est pas un iPhone.
+ */
+test.describe('application installée : scanner de documents du système', () => {
+  const photographier = async (page: Page) => {
+    await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
+    // Accueil vide : la première tuile ouvre l'appareil photo.
+    await page.locator('.accueil-tuile').first().click();
+  };
+  const compterChoix = (page: Page) => {
+    const compte = { n: 0 };
+    page.on('filechooser', (c) => { compte.n++; void c.setFiles([]).catch(() => undefined); });
+    return compte;
+  };
+
+  test('iPhone : la page scannée est lue comme un document photographié', async ({ page }) => {
+    test.setTimeout(240_000);
+    const b64 = readFileSync(photo('controle-technique--net.jpg')).toString('base64');
+    await installerTelephone(page, 'prompt', true, { page: b64 }, 'ios');
+    await ouvrir(page);
+    const choix = compterChoix(page);
+    await photographier(page);
+    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    const tel = await telephone(page);
+    expect(tel.scans).toBe(1);
+    // Sans filtre ni « nettoyage », rendue en fichier ; plusieurs pages permises sur iPhone.
+    expect(tel.optionsScan).toMatchObject({ scannerMode: 'base', responseType: 'imageFilePath' });
+    expect(tel.optionsScan).not.toHaveProperty('maxNumDocuments');
+    expect(choix.n).toBe(0);
+  });
+
+  test('iPhone : scanner refermé, rien n’est importé et l’appareil photo ordinaire ne s’ouvre pas', async ({ page }) => {
+    await installerTelephone(page, 'prompt', true, 'annule', 'ios');
+    await ouvrir(page);
+    const choix = compterChoix(page);
+    await photographier(page);
+    await expect.poll(async () => (await telephone(page)).scans).toBe(1);
+    await page.waitForTimeout(500);
+    expect(choix.n).toBe(0);
+    await expect(page.locator('.accueil')).toBeVisible();
+  });
+
+  test('iPhone : scanner indisponible, l’appareil photo ordinaire prend le relais et le scanner n’est plus redemandé', async ({ page }) => {
+    await installerTelephone(page, 'prompt', true, 'absent', 'ios');
+    await ouvrir(page);
+    const choix = compterChoix(page);
+    await photographier(page);
+    await expect.poll(() => choix.n).toBe(1);
+    await page.locator('.accueil-tuile').first().click();
+    await expect.poll(() => choix.n).toBe(2);
+    expect((await telephone(page)).scans).toBe(1);
+  });
+
+  test('Android : l’appareil photo s’ouvre directement, le scanner de Google n’est jamais appelé', async ({ page }) => {
+    await installerTelephone(page, 'prompt', true, { page: '' }, 'android');
+    await ouvrir(page);
+    const choix = compterChoix(page);
+    await photographier(page);
+    await expect.poll(() => choix.n).toBe(1);
+    expect((await telephone(page)).scans).toBe(0);
   });
 });
