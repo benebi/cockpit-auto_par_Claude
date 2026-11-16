@@ -57,7 +57,7 @@ describe('note sur une intervention passée : ce que l’application en fait', (
     expect(r.explication).toContain('ajoutez la date');
     expect(ligne('vidange').statut).toBe('inconnu');
     // Le même kilométrage avec une date, même vague, se propose.
-    expect(app.noter('vidange faite en mars à 150 000 km', id).explication.replace(/[\u00a0\u202f]/g, ' ')).toContain('vidange faite vers le 15/03/2026 à 150 000 km ?');
+    expect(app.noter('vidange faite en mars à 150 000 km', id).explication.replace(/[\u00a0\u202f]/g, ' ')).toContain('vidange faite vers mars 2026 à 150 000 km ?');
   });
 
   it('« il y a longtemps » : une simple note, aucune date proposée', () => {

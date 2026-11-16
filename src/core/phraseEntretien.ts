@@ -81,7 +81,7 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
   }
   if (/\bavant[- ]hier\b/.test(t)) return precise(jour(aujourdhui, 2));
   if (/\bhier\b/.test(t)) return precise(jour(aujourdhui, 1));
-  if (/\b(aujourd ?hui|ce matin|cet apres[- ]midi|cet aprem|ce midi|ce soir|tout a l heure|a l instant)\b/.test(t)) return precise(aujourdhui);
+  if (/\b(aujourd ?hui|auj|ajd|ojd|aujd|ce jour|ce matin|cet apres[- ]midi|cet aprem|ce midi|ce soir|tout a l heure|a l instant)\b/.test(t)) return precise(aujourdhui);
   if ((m = t.match(new RegExp(`\\b(?:environ |a peu pres |vers )?(?:il y a|y a|ya|voila|ca fait) (?:environ |a peu pres )?(\\d{1,3}|${Object.keys(NOMBRES).join('|')}) (jours?|semaines?|mois|ans?|annees?)\\b`)))) {
     const n = NOMBRES[m[1]!] ?? Number(m[1]);
     const flou = /environ|a peu pres/.test(m[0]!);
@@ -170,7 +170,7 @@ const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(
 const corriger = (t: string) => t
   .replace(/\b(vidanges?|videnges?|vidnages?|vidages?|vidanje|vindange|vidang|vidange moteur|changement d huile|huile moteur changee?|huile changee?)\b/g, (x) => (/huile.*changee?$/.test(x) ? 'vidange faite' : 'vidange'))
   .replace(/\bc\.?t\.?(?= |$)|\bcontr?o?l?l?es? ?te(?:ch|hc|c)\w*\b/g, 'ct')
-  .replace(/\bplaquet+es?\b|\bplaquetes?\b|\bplaqettes?\b|\bplaquettes de freins?\b|\bplaquettes freins?\b/g, 'plaquettes')
+  .replace(/\bplaquet+es?\b|\bplaquetes?\b|\bplaqettes?\b|\bplakett?es?\b|\bplaquettes de freins?\b|\bplaquettes freins?\b/g, 'plaquettes')
   .replace(/\b(pneux?|pnues?|pneumatiques?|pneus)\b/g, 'pneus')
   // Mois abrégés, seulement là où ils ne peuvent être que des mois (« 3 nov », « fin sept », « en oct »).
   .replace(/\b(\d{1,2}|1er|debut|fin|mi|en) (janv|fevr?|avr|juil|sept|oct|nov|dec)\b\.?/g, (_, a: string, m: string) => `${a} ${({ janv: 'janvier', fev: 'fevrier', fevr: 'fevrier', avr: 'avril', juil: 'juillet', sept: 'septembre', oct: 'octobre', nov: 'novembre', dec: 'decembre' } as Record<string, string>)[m]}`)
@@ -187,6 +187,12 @@ const corriger = (t: string) => t
 export function dateDite(texte: string, aujourdhui: string): string | null {
   const d = lireDate(aplatir(texte), aujourdhui, false);
   return d === 'invalide' || d === null || d.approx || d.date > aujourdhui ? null : d.date;
+}
+
+/** Date dite dans une note, même au mois (« garage en mars ») : celle d'une mesure rapportée. Null si rien de passé n'est dit. */
+export function dateMesureDite(texte: string, aujourdhui: string): { date: string; approx: boolean } | null {
+  const d = lireDate(corriger(aplatir(texte)), aujourdhui);
+  return d === 'invalide' || d === null || d.date >= aujourdhui ? null : { date: d.date, approx: !!d.approx };
 }
 
 export interface PhrasesEntretien {
@@ -308,6 +314,8 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
       if (!dit && !suivant) {
         // Sans verbe : « vidange hier », « ct le 3/11 ». Très probablement fait, à confirmer ; jamais pour plaquettes ou pneus (mesure ? usure ?).
         if ((sujet !== 'vidange' && sujet !== 'ct') || !d || voisins.includes(sujet)) return null;
+        // « ct en juin » : le mois seul, sans verbe ni année, se lit aussi bien comme l'échéance à venir. Rien n'est proposé.
+        if (sujet === 'ct' && /\b(?:en|au mois de|debut|fin|mi) (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b(?! \d)/.test(t) && !/\bdernier\b/.test(t)) return null;
         doute = true;
       }
       // « pneus neufs samedi », « plaquettes à changer lundi » : samedi dernier ou samedi prochain ? Un adjectif ou un infinitif ne le dit pas.
@@ -455,6 +463,11 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
   const i = t.indexOf('contrevisite');
   const avant = t.slice(0, i);
   const apres = t.slice(i + 'contrevisite'.length);
+  // « ct pas bon le 2 novembre, contre visite à faire » : le contrôle est daté, la contre-visite reste à passer.
+  if (/^[ ,.;:-]*(?:est |reste )?a (?:faire|passer|prendre|repasser)\b/.test(apres) && /\bct\b/.test(avant) && !/\?/.test(t)) {
+    const d = lireDate(avant, aujourdhui);
+    if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
+  }
   if (/\b(defavorable|refusee?|ratee?|echec|ko|recalee?|a passer|a faire|a prendre|a repasser|prevue?|rdv|rendez|demain|prochaine?|dans \d|avant le|jusqu|pas|non|peut[- ]etre|pense|crois)\b/.test(apres)) return null;
   // « contre visite faite 05/03 », « ct fait 12/02 » : le jour et le mois juste après « fait », c'est une date (comme « le 05/03 »).
   const precise = (x: string) => { const y = x.replace(/\b(faite?s?|ok|passee?s?|effectuee?s?) (\d{1,2}\/\d{1,2})\b(?!\/)/, '$1 le $2'); const d = lireDate(y, aujourdhui, /\ble \d{1,2}\/\d{1,2}\b/.test(y)); return d && d !== 'invalide' && !d.approx && d.date <= aujourdhui ? d.date : null; };

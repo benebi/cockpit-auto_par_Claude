@@ -168,7 +168,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const calcul = ct.dateLimiteContreVisite ? '' : ` Date calculée : contrôle du ${dateFr(ct.dateControlePeriodique)} + ${R.contre_visite.delaiMois} mois.`;
       const cvDefavorable = ct.estContreVisite ? ` La contre-visite du ${dateFr(ct.date)} est elle aussi défavorable : le délai reste compté depuis le contrôle initial.` : '';
       if (restants < 0) {
-        echeances.push({ libelle: 'Validité du contrôle technique', date: limite, joursRestants: restants });
+        echeances.push({ libelle: 'Validité du contrôle technique (contrôle complet à refaire)', date: limite, joursRestants: restants });
         actions.push({
           id: 'ct-complet',
           titre: 'Délai de contre-visite dépassé : un nouveau contrôle technique complet est nécessaire',
@@ -220,6 +220,15 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
             source: pollution.source, echeance: pollution.fin, joursRestants: r, effort: 3,
           });
         }
+      } else if (pollution && pollution.fin < aujourdhui && pollution.fin < prochain && !pollutionDite) {
+        // Fenêtre passée sans que rien ne dise qu'il a été fait : pas de retard affirmé (il a pu être fait sans qu'on le note),
+        // mais la question est posée, car un oubli se paie comme un contrôle technique manquant.
+        actions.push({
+          id: 'ct-pollution-passe', titre: `Contrôle pollution complémentaire : était-il fait avant le ${dateFr(pollution.fin)} ?`,
+          pourquoi: `Utilitaire léger : un contrôle antipollution complémentaire est dû un an après le contrôle technique du ${dateFr(ct.dateControlePeriodique)}, au plus tard le ${dateFr(pollution.fin)}. Rien ne dit ici qu’il a été passé. S’il ne l’a pas été, faites-le sans attendre dans un centre de contrôle.`,
+          fermeture: 'Un procès-verbal de contrôle complémentaire, ou la note « contrôle pollution fait ».', gravite: 'legal', nature: 'regle_officielle',
+          source: pollution.source, echeance: pollution.fin, joursRestants: jours(aujourdhui, pollution.fin), effort: 3,
+        });
       }
     }
   } else if (validiteDeclaree) {
@@ -585,11 +594,12 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   for (const l of essentiel?.lignes ?? []) {
     // Usure mesurée « à changer » : un rappel au calendrier aussi, un mois après la mesure (ou tout de suite sous le minimum).
     if (l.dateChangement && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
-      echeances.push({ libelle: l.cle === 'pneus' ? 'Changer les pneus' : 'Changer les plaquettes de frein', date: l.dateChangement, joursRestants: jours(aujourdhui, l.dateChangement) });
+      echeances.push({ libelle: `${l.cle === 'pneus' ? 'Changer les pneus' : 'Changer les plaquettes de frein'}${l.aChangerDit ? ` (${l.aChangerDit})` : ''}`, date: l.dateChangement, joursRestants: jours(aujourdhui, l.dateChangement) });
     }
     if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
       // Même logique que la vidange : si les kilomètres arrivent bien avant la date, le rappel part à la date estimée.
       const j = jours(aujourdhui, l.dateControle);
+      // Le même seuil que la ligne de l'écran (qui ne redit plus la date quand les kilomètres arrivent plus de deux semaines avant).
       const tot = typeof l.joursEstimes === 'number' && l.joursEstimes > 0 && l.joursEstimes < j - 14;
       echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: tot ? l.joursEstimes! : j, ...(kmVise(l.quand) ? { km: kmVise(l.quand) } : {}), ...(tot || l.approx ? { estimee: true } : {}), ...(l.approx && !tot ? { auMois: true } : {}) });
     }

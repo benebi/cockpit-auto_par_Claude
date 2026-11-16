@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo, photo } from './outils.js';
+import { test, expect, entrerDemo, ouvrir, photo } from './outils.js';
 
 /** Demande de Ben (16/11) : relever le compteur vite, de partout. Le raccourci de l'icône ouvre directement la feuille. */
 test.describe('relever le compteur', () => {
@@ -75,5 +75,29 @@ test.describe('relever le compteur', () => {
     await feuille.getByLabel(/Kilométrage affiché/).fill('60000');
     await feuille.getByRole('button', { name: /^Convertir 60.000 miles : ≈ 96.561 km$/ }).click();
     await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue(/96.561/);
+  });
+});
+
+test.describe('relever le compteur : voiture décrite avec un zéro de trop', () => {
+  test('960 000 tapé à la création pour 96 000 : l’appli le dit et propose de remplacer le relevé', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const nouvelle = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await nouvelle.getByRole('textbox', { name: 'Marque' }).fill('Peugeot');
+    await nouvelle.getByRole('textbox', { name: 'Modèle' }).fill('206');
+    await nouvelle.getByLabel('Kilométrage au compteur').fill('960 000');
+    await nouvelle.getByRole('button', { name: 'Créer ma voiture' }).click();
+    // Les questions de l'essentiel s'ouvrent d'elles-mêmes : on les ferme.
+    await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.goto('/#/compteur');
+    const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
+    const champ = feuille.getByLabel(/Kilométrage affiché/);
+    await champ.fill('96000');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('alert')).toContainText(/Dix fois moins que votre dernier relevé \(960.000 km\) : un chiffre oublié \?/);
+    await feuille.getByRole('button', { name: /remplacer l’ancien relevé de 960.000 km/ }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Compteur.*mettre à jour$/ })).toContainText(/96.000/);
   });
 });

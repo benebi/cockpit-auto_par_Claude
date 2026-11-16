@@ -27,6 +27,14 @@ export const AVANCES_CONTRE_VISITE = [14, 7, 1] as const;
 /** Papiers et paiements (assurance, amende, stationnement, démarches) : 30 jours, 7 jours et la veille. */
 export const AVANCES_PAPIERS = [30, 7, 1] as const;
 
+/**
+ * Relances une fois l'échéance dépassée : une première au bout de `apresJours`, puis tous les `puisTousLesJours`,
+ * `nombre` au plus programmées d'avance (le téléphone les reprogramme à chaque ouverture). `false` les coupe.
+ * Réglage à soumettre à Ben : garder ces trois chiffres ici, en un seul endroit.
+ */
+export const RELANCES_RETARD = { apresJours: 7, puisTousLesJours: 30, nombre: 3 } as const;
+export type ReglageRelances = { apresJours: number; puisTousLesJours: number; nombre: number } | false;
+
 /** Avances adaptées à l'échéance : contrôle technique et entretien à 4 puis 2 semaines, sauf contre-visite et papiers. */
 export function avancesPour(libelle: string): readonly number[] {
   if (/^contre-visite/i.test(libelle)) return AVANCES_CONTRE_VISITE;
@@ -46,6 +54,7 @@ const reculer = (iso: string, jours: number) => new Date(Date.parse(`${iso}T00:0
 export function titreEcheance(e: EcheanceDatee, voiture: string): string {
   const quand = e.auMois ? ` · en ${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`
     : /\(à partir du /i.test(e.libelle) ? ''
+    : /complet à refaire\)$/.test(e.libelle) ? ` · délai de contre-visite dépassé le ${jourLong(e.date)}`
     : /^validité/i.test(e.libelle) ? ` · jusqu’au ${jourLong(e.date)}`
     : /^(fin |note)/i.test(e.libelle) ? ` · le ${jourLong(e.date)}`
     : /^faire contrôler/i.test(e.libelle) || e.estimee ? ` · vers le ${jourLong(e.date)}`
@@ -53,21 +62,24 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
     : ` · avant le ${jourLong(e.date)}`;
   // « (repère courant) » sert à l'écran de réglage, pas dans une notification.
   // « à 70 000 km ou avant le 10 juillet » : le premier des deux ; une date estimée d'après le rythme découle des kilomètres (« à 173 500 km, vers le … »).
-  const km = e.km ? ` · à ${e.km.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} km${quand ? (e.estimee ? ',' : ' ou') : ''}` : '';
-  return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · ${voiture}${km}${km ? quand.replace(/^ · /, ' ') : quand}`;
+  // Une échéance au mois avec des kilomètres (dernière date estimée) : « à 97 400 km ou vers mars 2027 », jamais « en mars » comme une certitude.
+  const km = e.km ? ` · à ${e.km.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} km${quand ? (e.estimee && !e.auMois ? ',' : ' ou') : ''}` : '';
+  if (e.km && e.auMois) return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · ${voiture}${km} vers ${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`;
+  return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Validité du contrôle technique \(contrôle complet à refaire\)$/, 'Contrôle technique complet à refaire')} · ${voiture}${km}${km ? quand.replace(/^ · /, ' ') : quand}`;
 }
 
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-const delai = (jours: number) => (jours % 7 === 0 && jours >= 14 ? `dans ${jours / 7} semaines` : jours === 0 ? 'aujourd’hui' : jours === 1 ? 'demain' : `dans ${jours} jours`);
+const delai = (jours: number) => (jours < 0 ? `en retard de ${-jours % 7 === 0 && -jours >= 14 ? `${-jours / 7} semaines` : `${-jours} jour${jours < -1 ? 's' : ''}`}` : jours % 7 === 0 && jours >= 14 ? `dans ${jours / 7} semaines` : jours === 0 ? 'aujourd’hui' : jours === 1 ? 'demain' : `dans ${jours} jours`);
 
 /**
  * Alertes à programmer pour une voiture, dans l'ordre des dates.
  * Avec `aPartirDe` (aujourd'hui), on ne rend que ce qui peut encore servir : les avances dont le jour est passé sont
  * laissées de côté ; si toutes le sont et que l'échéance est encore devant, une seule alerte reste, la veille
- * (ou le jour même si l'échéance est demain ou aujourd'hui). Une échéance déjà dépassée n'a plus d'alerte : l'appli le dit à l'écran.
+ * et le jour même (une échéance ajoutée pour demain après l'heure de l'alerte de la veille sonne quand même le jour venu).
+ * Une échéance dépassée est relancée selon `relances` (voir `RELANCES_RETARD`), sans fin d'avance : seules les prochaines sont rendues.
  * Sans `aPartirDe`, toutes les avances sont rendues. Les avances suivent l'échéance (voir `avancesPour`), sauf si `avancesImposees` est donné.
  */
-export function alertesEcheances(vehiculeId: string, voiture: string, echeances: EcheanceDatee[], aPartirDe?: string, avancesImposees?: readonly number[]): Alerte[] {
+export function alertesEcheances(vehiculeId: string, voiture: string, echeances: EcheanceDatee[], aPartirDe?: string, avancesImposees?: readonly number[], relances: ReglageRelances = RELANCES_RETARD): Alerte[] {
   return echeances
     .flatMap((e) => {
       const avances = avancesImposees ?? avancesPour(e.libelle);
@@ -79,9 +91,15 @@ export function alertesEcheances(vehiculeId: string, voiture: string, echeances:
       });
       if (!aPartirDe) return avances.map(une);
       const reste = joursEntre(aPartirDe, e.date);
-      if (reste < 0) return [];
+      if (reste < 0) {
+        if (!relances) return [];
+        // Jours de retard des relances encore à venir : 7, 37, 67… à partir d'aujourd'hui, les `nombre` prochaines.
+        const retard = -reste;
+        const premiere = retard <= relances.apresJours ? relances.apresJours : relances.apresJours + Math.ceil((retard - relances.apresJours) / relances.puisTousLesJours) * relances.puisTousLesJours;
+        return Array.from({ length: relances.nombre }, (_, i) => une(-(premiere + i * relances.puisTousLesJours)));
+      }
       const utiles = avances.filter((a) => a <= reste);
-      return utiles.length ? utiles.map(une) : [une(Math.min(1, reste))];
+      return utiles.length ? utiles.map(une) : reste >= 1 ? [une(1), une(0)] : [une(0)];
     })
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }

@@ -133,6 +133,7 @@ const SAISONS: Record<string, string> = { ete: 'été', hiver: 'hiver', toutes_s
 const RESULTATS_CT: Record<string, string> = {
   favorable: 'Favorable',
   favorable_declare: 'non indiqué (date donnée par vous)',
+  contre_visite_passee: 'contre-visite demandée, passée ensuite (d’après vous)',
   defavorable_majeure: 'Défavorable (contre-visite)',
   defavorable_critique: 'Défavorable, défaillance critique',
 };

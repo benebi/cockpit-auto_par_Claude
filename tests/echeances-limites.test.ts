@@ -40,7 +40,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     tard.fait({ type: 'vidange', date: '2026-03-01', km: '80 000' });
     expect(tard.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'en retard de 2 000 km' });
     tard.fait({ type: 'vidange', date: J, km: '97 000' });
-    expect(tard.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km ou novembre 2027' });
+    expect(tard.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km' });
   });
 
   it('vidange sans aucun compteur : la date seule suffit, y compris le jour anniversaire et après le nouvel an', () => {
@@ -152,14 +152,17 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     // Moins de deux semaines avant : il reste une alerte, la veille, au lieu d’aucune.
     v.horloge.jour = '2026-12-25';
     const derniere = v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01');
-    expect(derniere.map((a) => [a.date, a.texte])).toEqual([['2026-12-31', 'Prochain contrôle technique : demain']]);
+    // La veille, puis le jour même : ajoutée la veille après l'heure de l'alerte, l'échéance sonne quand même le jour venu.
+    expect(derniere.map((a) => [a.date, a.texte])).toEqual([['2026-12-31', 'Prochain contrôle technique : demain'], ['2027-01-01', 'Prochain contrôle technique : aujourd’hui']]);
     expect(v.app.agenda(v.id)).toContain('TRIGGER:-P0DT15H');
     expect(v.app.agenda(v.id)).not.toContain('TRIGGER:-P13DT15H');
     // Le jour même, puis une fois dépassée : plus d’alerte à programmer, et aucune alarme « dans N semaines » dans le calendrier.
     v.horloge.jour = '2027-01-01';
     expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => [a.date, a.texte])).toEqual([['2027-01-01', "Prochain contrôle technique : aujourd’hui"]]);
     v.horloge.jour = '2027-01-10';
-    expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01')).toEqual([]);
+    // Dépassée : des relances sobres (7 jours après, puis tous les 30 jours), les trois prochaines ; celle du 7e jour est passée.
+    expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => [a.date, a.texte])).toEqual([
+      ['2027-02-07', 'Prochain contrôle technique : en retard de 37 jours'], ['2027-03-09', 'Prochain contrôle technique : en retard de 67 jours'], ['2027-04-08', 'Prochain contrôle technique : en retard de 97 jours']]);
     // Une validité dite au mois (« 01/2027 ») reste « à faire ce mois-ci » jusqu'à la fin du mois, puis n'a plus d'alarme.
     expect(v.app.agenda(v.id)).toContain('à faire ce mois-ci');
     // Le mois passé, le contrôle technique en retard reste au calendrier : une seule alarme, demain matin, sans « dans N semaines ».

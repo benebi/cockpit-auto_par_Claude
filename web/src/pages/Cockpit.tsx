@@ -49,7 +49,10 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   // Un entretien essentiel en retard passe avant la prochaine date à venir : la tuile ne doit pas rassurer à tort.
   // S'il y en a plusieurs, la sécurité d'abord (pneus, freins), puis l'obligation (contrôle technique), puis la vidange : le même ordre que « À faire en premier ».
   const ordreRetard = ['pneus', 'plaquettes', 'ct', 'vidange'];
-  const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => ordreRetard.indexOf(a.cle) - ordreRetard.indexOf(b.cle))[0] : undefined;
+  // Quand « À faire en premier » désigne déjà l'un d'eux (un contrôle technique périmé, obligation légale), la tuile dit le même : deux urgences différentes l'une sous l'autre se contrediraient.
+  const clePremier = ([[/^ct-/, 'ct'], [/^pneus-/, 'pneus'], [/^freins-plaquettes/, 'plaquettes'], [/^entretien-vidange/, 'vidange']] as const).find(([r]) => r.test(d.prioritaire?.id ?? ''))?.[1];
+  const rang = (cle: string) => (cle === clePremier ? -1 : ordreRetard.indexOf(cle));
+  const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => rang(a.cle) - rang(b.cle))[0] : undefined;
   // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
   // Une usure mesurée « à changer » passe aussi avant une échéance datée lointaine : c'est elle, l'urgence.
   const bientotKm = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand))) : undefined;

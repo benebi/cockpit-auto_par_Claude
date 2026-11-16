@@ -24,7 +24,8 @@ describe('un an d’usage, deux voitures', () => {
 
   /** À chaque étape : aucune alerte au passé, aucun événement passé dans le calendrier, et tout ce que l’essentiel date à venir est dans le calendrier. */
   const coherent = () => {
-    for (const x of app.alertes()) expect(x.echeance >= h.jour, `${h.jour} : alerte pour une échéance passée (${x.titre})`).toBe(true);
+    // Une échéance passée n'a que des relances (jours après), jamais une alerte au passé.
+    for (const x of app.alertes()) expect(x.date >= h.jour && (x.echeance >= h.jour || x.joursAvant < 0), `${h.jour} : alerte au passé (${x.titre})`).toBe(true);
     for (const id of [a, b]) {
       const ics = app.agenda(id);
       for (const m of ics.matchAll(/DTSTART;VALUE=DATE:(\d{4})(\d{2})(\d{2})/g)) expect(`${m[1]}-${m[2]}-${m[3]}` >= h.jour, `${h.jour} : événement passé dans le calendrier`).toBe(true);

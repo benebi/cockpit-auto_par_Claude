@@ -15,6 +15,9 @@ export interface VueKilometrage {
   incoherences: string[];
 }
 
+/** Réponse donnée à peu près (« il y a 6 mois ») : le texte de la déclaration dit « vers novembre 2025 », jamais un jour. */
+export const DECLARATION_APPROX = /^Déclaré par vous : .* vers [a-zéû]+ \d{4}\b/;
+
 export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: string): VueKilometrage {
   const releves = assertionsDe(etat, vehiculeId, 'odometre.releve')
     .filter((a) => a.valeur.type === 'nombre' && a.dateEffet)
@@ -29,7 +32,11 @@ export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: strin
   const d = releves.at(-1);
   // Le rythme se lit sur les deux dernières années : le 0 km de la mise en circulation (« d'origine ») ou un relevé d'il y a dix ans
   // ne doivent pas noyer le rythme d'aujourd'hui. Sans relevé assez ancien dans cette fenêtre, le plus ancien sert.
-  const recents = d ? releves.filter((r) => joursEntre(r.date, d.date) <= 730 && joursEntre(r.date, d.date) >= 14) : [];
+  // Un kilométrage daté « à peu près » (« vidange vers juin à 98 000 », ou daté d'après les relevés) ne sert d'appui au rythme
+  // que faute de relevé daté : sinon, une date estimée sur la moyenne depuis la mise en circulation effacerait le rythme d'aujourd'hui.
+  const approx = (r: (typeof releves)[number]) => DECLARATION_APPROX.test(etat.lots.get(r.assertion.lotId)?.explication ?? '');
+  const fenetre = d ? releves.filter((r) => joursEntre(r.date, d.date) <= 730 && joursEntre(r.date, d.date) >= 14) : [];
+  const recents = fenetre.some((r) => !approx(r)) && !approx(d!) ? fenetre.filter((r) => !approx(r)) : fenetre;
   const premier = recents[0] ?? releves[0];
   let rythme: number | null = null;
   // Deux relevés à quelques jours d'écart ne disent rien d'un rythme : un week-end de route ne fait pas 100 000 km par an.

@@ -15,7 +15,7 @@ test.describe("l'essentiel de l'entretien", () => {
   test('les quatre réponses sont visibles sans défiler, juste sous la carte voiture', async ({ page }) => {
     const lignes = page.locator('.essentiel-ligne');
     await expect(lignes).toHaveCount(4);
-    await expect(lignes.nth(0)).toContainText(/Vidange.*Vers .* km ou \S+ 20\d\d/s); // la démo suit la date du jour : pas de mois en dur
+    await expect(lignes.nth(0)).toContainText(/Vidange.*Vers .* km/s); // la démo suit la date du jour : pas de mois en dur
     await expect(lignes.nth(1)).toContainText(/Contrôle technique.*Jusqu’au/s);
     await expect(lignes.nth(2)).toContainText(/Plaquettes de frein.*À changer/s);
     await expect(lignes.nth(3)).toContainText(/Pneus.*À changer bientôt/s);
@@ -180,6 +180,34 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Contrôle technique')).toContainText(/Jusqu’au .* 2028/);
     await message.getByRole('button', { name: 'Annuler' }).click();
     await expect.poll(() => ligne(page, 'Contrôle technique').innerText()).toBe(avant);
+  });
+
+  test('contrôle avec contre-visite demandée : la case, puis « Hier » ; la carte dit la contre-visite à passer', async ({ page }) => {
+    await ligne(page, 'Contrôle technique').click();
+    const feuille = page.getByRole('dialog');
+    await feuille.getByRole('radio', { name: 'Fait le' }).click();
+    await feuille.getByLabel('Une contre-visite a été demandée').check();
+    await expect(feuille).toContainText('la contre-visite est à passer dans les deux mois');
+    await feuille.getByRole('button', { name: 'Hier', exact: true }).click();
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(ligne(page, 'Contrôle technique')).toContainText(/Contre-visite jusqu’au/);
+  });
+
+  test('contre-visite demandée il y a cinq mois : la question est posée, « Oui, elle est passée » donne la validité, sans contrôle à refaire', async ({ page }) => {
+    await ligne(page, 'Contrôle technique').click();
+    const feuille = page.getByRole('dialog');
+    await feuille.getByRole('radio', { name: 'Fait le' }).click();
+    await feuille.getByLabel('Une contre-visite a été demandée').check();
+    const d = new Date(); d.setMonth(d.getMonth() - 5); d.setDate(10);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-10`;
+    await feuille.locator('input[type="date"]').fill(iso);
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toContainText('La contre-visite a-t-elle été passée depuis ?');
+    await feuille.getByRole('button', { name: 'Oui, elle est passée' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Jusqu’au 9 \\S+ ${d.getFullYear() + 2}`));
+    await expect(ligne(page, 'Contrôle technique')).not.toContainText('à refaire');
   });
 
   test('stockage du téléphone plein : la réponse n’est pas confirmée à tort, le message dit quoi faire, et tout remarche ensuite', async ({ page, erreurs }) => {
