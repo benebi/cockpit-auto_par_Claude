@@ -1,3 +1,4 @@
+import { nomEcheance } from '../delai';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CalendarClock, CalendarPlus, Car, CheckCircle2, ChevronDown, Zap, Clock, Fuel, Gauge, Inbox, ListChecks, Lock, Undo2, Wallet } from 'lucide-react';
 import { api, APPAREIL, enDemo, LOCAL, dateFr, euros, kmFr, type Action, type TableauDeBord, type Vehicule } from '../api';
@@ -88,7 +89,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : bientotKm
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">Bientôt</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant}</span></div>
-              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
+              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{nomEcheance(prochaine.libelle)}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>

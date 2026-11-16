@@ -775,7 +775,7 @@ export function App() {
               </div>
               {demo?.presente && (
                 <div className="bandeau-demo" role="status">
-                  <span><strong>Démo</strong> · données fictives</span>
+                  <span><strong>Démo</strong><span className="demo-precision"> · données fictives</span></span>
                   <button className="lien-demo" onClick={() => setQuitterDemo(true)}><LogOut size={15} /> Quitter la démo</button>
                 </div>
               )}
