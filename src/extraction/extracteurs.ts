@@ -445,6 +445,8 @@ function datesSousEnTete(pages: string[], enTete: RegExp): Trouvaille[] {
       for (let j = i + 1; j < Math.min(lignes.length, i + 5); debut += lignes[j]!.length + 1, j++) {
         const dates = [...lignes[j]!.matchAll(DATE_4)].filter((m) => lireDate(m[1]));
         if (!dates.length) continue;
+        // Une phrase qui annonce une échéance (« Contre-visite à effectuer avant le … ») n'est pas la ligne de valeurs du tableau.
+        if (/avant\s+le|jusqu|[àa]\s+effectuer|prochain|au\s+plus\s+tard/i.test(lignes[j]!)) break;
         return dates.map((m) => ({ page: p + 1, extrait: `${lignes[i]!.trim()} / ${lignes[j]!.trim()}`, debut: debut + (m.index ?? 0), fin: debut + (m.index ?? 0) + m[0].length, groupes: [m[1]] }));
       }
     }
@@ -510,7 +512,9 @@ const PERIODIQUE_DIT = /nature\s+du\s+contr[ôo]le\s*:(?![^\n]*(?:hors|non|volon
 
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  let d = chercher(pages, new RegExp(String.raw`date\s+(?:(?:du|de\s+la|de)\s+)?(?:contr[ôo6]le|visite)\s*[:.]?\s*(${DATE_LONGUE})`, 'i'))
+  // Sur la même ligne : sous un en-tête « Date de 1re mise en circulation  Date du contrôle », la première date du dessous
+  // est la mise en circulation.
+  let d = chercher(pages, new RegExp(String.raw`date[ \t]+(?:(?:du|de[ \t]+la|de)[ \t]+)?(?:contr[ôo6]le|visite)[ \t]*[:.]?[ \t]*(${DATE_LONGUE})`, 'i'))
     // PV de contre-visite : sa date est celle de la contre-visite, pas celle du contrôle périodique qu'il rappelle.
     // Seulement sur un procès-verbal qui se dit de contre-visite : ailleurs, « date de la contre-visite » peut être l'échéance.
     ?? (/proc[èe]s[- ]verbal\s+de\s+contre[- ]?visite|nature\s+du\s+contr[ôo]le\s*:[^\n]*contre[- ]?visite/i.test(pages.join('\n'))
@@ -527,9 +531,19 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (!d) {
     // Procès-verbal en cases : « Date de 1re mise en circulation | Date du contrôle » au-dessus, les deux dates dessous.
     // La mise en circulation précède toujours le contrôle : la date du contrôle est la plus récente de la ligne.
-    const dates = datesSousEnTete(pages, /date\s+du\s*\|?\s*(?:contr[ôo]le|visite)|\bcontr[ôo]le\b[^\n]*\bcompteur\b/i);
-    d = dates.sort((a, b) => (lireDate(b.groupes[0]) ?? '').localeCompare(lireDate(a.groupes[0]) ?? ''))[0] ?? null;
+    const dates = datesSousEnTete(pages, /date\s+du\s*\|?\s*(?:contr[ôo]le|visite)|\bcontr[ôo]le\b[^\n]*\bcompteur\b/i)
+      .sort((a, b) => (lireDate(b.groupes[0]) ?? '').localeCompare(lireDate(a.groupes[0]) ?? ''));
     confianceDate = 0.88;
+    // Une case « Limite de validité » dans l'en-tête (parfois lue sur la ligne du dessus) : la date la plus récente de la
+    // ligne peut être l'échéance, pas le contrôle. Elle est écartée si elle tombe dans la fenêtre d'une validité, et la date
+    // retenue n'est que proposée : rien ne prouve plus quelle case est laquelle.
+    const enTete = dates[0] ? (pages[dates[0].page - 1] ?? '').slice(0, dates[0].debut).split('\n').slice(-4).join('\n') : '';
+    if (dates.length >= 2 && /validit[ée]|\blimite\b|prochain/i.test(enTete)) {
+      const j = (Date.parse(lireDate(dates[0]!.groupes[0])!) - Date.parse(lireDate(dates[1]!.groupes[0])!)) / 864e5;
+      if (j > 150 && j <= 5 * 366) dates.shift();
+      confianceDate = CONFIANCE_REPAREE;
+    }
+    d = dates[0] ?? null;
   }
   if (!d) {
     // « Contrôle effectué le 12/03/2026 », ou une ligne « Date : 12/03/2026 » seule : sur un procès-verbal, c'est le jour du contrôle.
@@ -636,11 +650,13 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   // La date suit le libellé sur la ligne, ou se trouve dessous dans un procès-verbal en cases.
   const jours = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 864e5;
   const DANS_LA_CASE = String.raw`(?:(?! {2}|\t|\|)[^\n\d])*?`;
-  const limite = dateApresLibelle(pages, new RegExp(`contre[- ]visite${DANS_LA_CASE}(?:limite|avant|plus\\s+tard|jusqu)|(?:limite|avant|plus\\s+tard|jusqu)${DANS_LA_CASE}contre[- ]visite`, 'i'));
+  // « Validité du visa en cas de contre-visite favorable : jusqu'au … » est l'échéance promise après la contre-visite, pas sa limite.
+  const limite = dateApresLibelle(pages, new RegExp(`contre[- ]visite${DANS_LA_CASE}(?:limite|avant|plus\\s+tard|jusqu)|(?:limite|avant|plus\\s+tard|jusqu)${DANS_LA_CASE}contre[- ]visite`, 'i'), /contre[- ]visite\s+favorable/i);
   const dateLimite = lireDate(limite?.groupes[0]);
   // Une contre-visite se fait dans les deux mois : une date hors de cette fenêtre est une erreur de lecture, on s'abstient.
   if (limite && dateLimite && (!dateCt || (jours(dateCt, dateLimite) > 0 && jours(dateCt, dateLimite) <= 100))) {
-    faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, 0.9, dateCt));
+    // Sans date du contrôle, la fenêtre des deux mois ne peut pas être vérifiée : la limite est proposée, à confirmer.
+    faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, dateCt ? 0.9 : CONFIANCE_REPAREE, dateCt));
   }
   const validite = dateDansLaColonne(pages, /^\s*(?:date\s+)?li(?:m|rn)ite\s+de\s+validit[ée](?:\s+du\s+(?:contr[ôo]le|visa))?\s*$/i) ?? dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
   const dateValidite = lireDate(validite?.groupes[0]);
@@ -663,6 +679,22 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     if (candidates.length && new Set(candidates.map((c) => c.date)).size === 1) {
       faits.push(fait(favorable ? 'ct.date_validite' : 'ct.date_limite_contre_visite', { type: 'date', date: candidates[0]!.date }, candidates[0]!.t, 0.8, dateCt));
     }
+  }
+  // Un procès-verbal périodique est valable un, deux ou cinq ans, jusqu'à la veille de la date anniversaire (ou ce jour-là).
+  // Quand une date du document est exactement la validité d'un contrôle daté à un chiffre près de celui retenu
+  // (« 21/07/2024 » pour un contrôle lu « 22/01/2022 » au lieu de « 22/07/2022 »), ce chiffre est probablement mal lu :
+  // la date du contrôle n'est que proposée. Pas après une contre-visite, dont la validité part du contrôle initial.
+  const ctDate = faits.find((f) => f.predicat === 'ct.date');
+  if (ctDate?.valeur.type === 'date' && !cv) {
+    const debut = ctDate.valeur.date;
+    const unChiffre = (a: string, b: string) => a.length === b.length && [...a].filter((c, i) => c !== b[i]).length === 1;
+    const douteuse = toutesDates(pages).filter(({ date }) => date > debut).some(({ date }) => {
+      const lendemain = new Date(Date.parse(date) + 864e5).toISOString().slice(0, 10);
+      // Le contrôle que cette date validerait, pour chaque durée de validité.
+      const origines = [1, 2, 5].flatMap((ans) => [date, lendemain].map((x) => `${Number(x.slice(0, 4)) - ans}${x.slice(4)}`));
+      return !origines.includes(debut) && origines.some((x) => unChiffre(debut, x));
+    });
+    if (douteuse) ctDate.confiance = Math.min(ctDate.confiance, CONFIANCE_REPAREE);
   }
   // Visite volontaire ou contrôle complémentaire pollution : ni l'une ni l'autre ne repousse l'échéance du contrôle
   // périodique. On garde la voiture, le compteur et l'échéance si elle est imprimée ; jamais « contrôle favorable ce jour ».
@@ -838,7 +870,9 @@ const enChiffres = (s: string) => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
 export function chiffresRepares(page: string): string {
   const dates = page.replace(/(?<![\w/.-])[\dOoIl]{1,2}([/.-])[\dOoIl]{1,2}\1[\dOoIl]{4}(?![\w/-])/g, (d) => ((d.match(/\d/g) ?? []).length >= 4 ? enChiffres(d) : d));
   // Barres obliques lues comme des lettres (« 07l12i2025 ») : deux chiffres, deux chiffres, quatre chiffres, rien d'autre qu'une date.
-  const barres = dates.replace(/(?<![\w/.-])\d{2}[/lIi|]\d{2}[/lIi|][\dOo]{4}(?![\w/-])/g, (d) => `${d.slice(0, 2)}/${d.slice(3, 5)}/${enChiffres(d.slice(6))}`);
+  // « 07i1zizo25 » : un 2 lu « z » aussi. Quatre vrais chiffres au moins, sinon ce n'est pas une date.
+  const chiffreLu = (x: string) => enChiffres(x).replace(/[Zz]/g, '2');
+  const barres = dates.replace(/(?<![\w/.-])[\dZz]{2}[/lIi|][\dIlZz]{2}[/lIi|][\dOoZz]{4}(?![\w/-])/g, (d) => ((d.match(/\d/g) ?? []).length >= 4 ? `${chiffreLu(d.slice(0, 2))}/${chiffreLu(d.slice(3, 5))}/${chiffreLu(d.slice(6))}` : d));
   // Barre oblique lue deux fois (« 08/10//2025 ») : la seconde devient un blanc, la date garde sa place.
   const doubles = barres.replace(/(?<![\w/.-])(\d{2})(\/\/?)(\d{2})(\/\/?)(\d{4})(?![\w/-])/g, (d, j, s1, m, s2, a) => (s1.length + s2.length === 2 ? d : `${j}/${s1.length === 2 ? ' ' : ''}${m}/${s2.length === 2 ? ' ' : ''}${a}`));
   return doubles
@@ -854,6 +888,9 @@ export function extraire(type: TypeDocument, pagesLues: string[], aujourdhui?: s
   const faits = extraireSelonType(type, pages).map((f) => {
     const p = f.preuve as { page?: number; debut?: number; fin?: number } | undefined;
     if (!p || p.page === undefined || p.debut === undefined || p.fin === undefined) return f;
+    // Seuls des chiffres sont réparés : un résultat en toutes lettres (« DÉFAVORABLE ») dont l'extrait couvre aussi une
+    // date réparée n'en dépend pas.
+    if (f.valeur.type === 'texte' && !f.predicat.startsWith('vehicule.')) return f;
     // Les pages des preuves sont numérotées à partir de 1.
     const repare = (pagesLues[p.page - 1] ?? '').slice(p.debut, p.fin) !== (pages[p.page - 1] ?? '').slice(p.debut, p.fin);
     return repare ? { ...f, confiance: Math.min(f.confiance, CONFIANCE_REPAREE) } : f;
