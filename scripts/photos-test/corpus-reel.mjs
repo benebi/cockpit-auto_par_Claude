@@ -208,6 +208,183 @@ const DOCS = [
       <p>Prochaine vidange à 226 000 km ou en juillet 2026.<br>Contrôle technique à passer avant le 14/10/2025.<br>Courroie de distribution remplacée à 180 000 km (facture du 12/03/2023).</p>
       <p class="petit">EURL Le Goff - SIRET 000 000 987 00012 - TVA non récupérable sur véhicule de tourisme</p>`),
   },
+  // Seconde série : les autres papiers de la boîte à gants, et des factures aux mises en page moins sages.
+  {
+    id: 'reel-carte-grise', type: 'carte_grise',
+    attendu: { plaque: 'GA-482-RT', vin: 'VR3UPHNKSMT017264', date: '2021-10-14' },
+    html: page(`body{font-family:'Liberation Sans',sans-serif;font-size:16px} td{border:1px solid #777;padding:4px 6px;vertical-align:top} .t{font-size:11px;color:#333;margin-right:6px}`, `
+      <table><tr><td style="border:0"><b>RÉPUBLIQUE FRANÇAISE</b><br><span class="petit">MINISTÈRE DE L'INTÉRIEUR - SPÉCIMEN FICTIF</span></td><td style="border:0" class="d"><b style="font-size:24px">CERTIFICAT D'IMMATRICULATION</b><br><span class="petit">N° de formule 2021KT04817</span></td></tr></table>
+      <table style="margin-top:14px">
+      <tr><td style="width:34%"><span class="t">A</span><b style="font-size:22px">GA-482-RT</b></td><td><span class="t">B</span>14/10/2021</td><td><span class="t">I</span>03/05/2024</td></tr>
+      <tr><td colspan="3"><span class="t">C.1</span>MARCHAND ISABELLE</td></tr>
+      <tr><td colspan="3"><span class="t">C.4a</span>EST LE PROPRIÉTAIRE DU VÉHICULE</td></tr>
+      <tr><td colspan="3"><span class="t">C.3</span>17 RUE DES TANNEURS<br>37000 TOURS</td></tr>
+      <tr><td><span class="t">D.1</span>PEUGEOT</td><td><span class="t">D.2</span>UPHNKS</td><td><span class="t">D.2.1</span>UPHNKS000A52</td></tr>
+      <tr><td><span class="t">D.3</span>208</td><td colspan="2"><span class="t">E</span>VR3UPHNKSMT017264</td></tr>
+      <tr><td><span class="t">F.1</span>1620</td><td><span class="t">F.2</span>1620</td><td><span class="t">F.3</span>2720</td></tr>
+      <tr><td><span class="t">G</span>1165</td><td><span class="t">G.1</span>1090</td><td><span class="t">J</span>M1</td></tr>
+      <tr><td><span class="t">J.1</span>VP</td><td><span class="t">J.2</span>AB</td><td><span class="t">J.3</span>CI</td></tr>
+      <tr><td><span class="t">K</span>e2*2007/46*0625*08</td><td><span class="t">P.1</span>1199</td><td><span class="t">P.2</span>74</td></tr>
+      <tr><td><span class="t">P.3</span>ES</td><td><span class="t">P.6</span>5</td><td><span class="t">Q</span>0,06</td></tr>
+      <tr><td><span class="t">S.1</span>5</td><td><span class="t">U.1</span>71</td><td><span class="t">U.2</span>3750</td></tr>
+      <tr><td><span class="t">V.7</span>103</td><td><span class="t">V.9</span>EURO 6.3</td><td><span class="t">X.1</span>VISITE AVANT LE 14/10/2025</td></tr>
+      <tr><td><span class="t">Y.1</span>164,00</td><td><span class="t">Y.5</span>2,76</td><td><span class="t">Y.6</span>177,76</td></tr>
+      <tr><td colspan="3"><span class="t">Z.1</span>CERTIFICAT D'IMMATRICULATION PRÉCÉDENT DU 14/10/2021</td></tr></table>
+      <p class="petit">Coupon détachable - Certificat d'immatriculation GA-482-RT - VR3UPHNKSMT017264 - à remplir en cas de cession du véhicule.</p>`),
+  },
+  {
+    id: 'reel-assurance-memo', type: 'attestation_assurance',
+    attendu: { plaque: 'FN-136-GY', date: '2025-04-01' },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:17px} td{padding:6px 8px;border:1px solid #1d5c3a}`, `
+      <div style="border-left:14px solid #1d5c3a;padding-left:16px"><b style="font-size:28px;color:#1d5c3a">MUTUELLE DES DEUX RIVES</b><br><span class="petit">Société d'assurance mutuelle à cotisations variables - Entreprise régie par le Code des assurances - SIREN 000 000 852<br>Agence de Poitiers Centre - 22 boulevard du Grand Cerf - 86000 POITIERS - 05 00 00 86 22</span></div>
+      <p class="d">Poitiers, le 24 mars 2025</p>
+      <p style="margin-left:55%">M. PERRIN NICOLAS<br>6 ALLÉE DES NOISETIERS<br>86280 SAINT-BENOÎT</p>
+      <h2>MÉMO VÉHICULE ASSURÉ<br><span style="font-size:17px;font-weight:normal">Attestation d'assurance responsabilité civile automobile (article R. 211-14 du Code des assurances)</span></h2>
+      <table><tr><td>N° de sociétaire</td><td>4471208 K</td><td>N° de contrat</td><td>AUTO 018 4471208 02</td></tr>
+      <tr><td>Véhicule</td><td>DACIA SANDERO STEPWAY</td><td>Immatriculation</td><td><b>FN-136-GY</b></td></tr>
+      <tr><td>Usage</td><td>Privé et trajet travail</td><td>Formule</td><td>Tous risques - franchise 380 €</td></tr>
+      <tr><td>Période de garantie</td><td colspan="3">du <b>01/04/2025</b> à 0 h 00 au <b>31/03/2026</b> à 24 h 00</td></tr></table>
+      <p>Le présent document vaut présomption de garantie pour la période indiquée. Votre véhicule est inscrit au Fichier des véhicules assurés depuis le 02/04/2022, date d'effet initiale du contrat.</p>
+      <p>Cotisation annuelle : 612,40 € TTC, prélevée en 10 mensualités de 61,24 € le 5 de chaque mois.</p>
+      <p>En cas d'accident : 05 00 00 86 00 (24 h/24). Assistance 0 km incluse.</p>
+      <p class="petit">Document à conserver dans le véhicule. La vignette verte n'est plus obligatoire depuis le 1er avril 2024.</p>`),
+  },
+  {
+    id: 'reel-contravention', type: 'avis_contravention',
+    attendu: { plaque: 'EJ-829-DM', date: '2025-08-23', montant: 13500 },
+    html: page(`body{font-family:'Liberation Sans',sans-serif;font-size:16px} td{padding:5px 7px;border:1px solid #000;vertical-align:top} .n{background:#000;color:#fff;padding:3px 8px;font-weight:bold}`, `
+      <table><tr><td style="border:0;width:50%"><b>RÉPUBLIQUE FRANÇAISE</b><br>Agence de traitement automatisé des infractions (spécimen fictif)<br>CS 00000 - 35094 RENNES CEDEX 9</td><td style="border:0"><b style="font-size:24px">AVIS DE CONTRAVENTION</b><br>Date de l'avis : 29/08/2025<br>N° de l'avis : 6 045 218 733<br>Clé : 41</td></tr></table>
+      <p style="margin-left:55%">MME COLIN SANDRINE<br>31 RUE DU MARÉCHAL FOCH<br>72000 LE MANS</p>
+      <p><span class="n">1</span> <b>DESCRIPTION DE L'INFRACTION</b></p>
+      <table><tr><td>Le <b>23/08/2025</b> à 16 h 47</td><td>Agent verbalisateur : 448127 - Service : CSI 72</td></tr>
+      <tr><td colspan="2">EXCÈS DE VITESSE INFÉRIEUR À 20 KM/H PAR CONDUCTEUR DE VÉHICULE À MOTEUR - VITESSE MAXIMALE AUTORISÉE SUPÉRIEURE À 50 KM/H<br>Prévue par l'art. R. 413-14 § I du Code de la route. Réprimée par l'art. R. 413-14 § I al. 1.</td></tr>
+      <tr><td>Lieu : A28 - PR 87+400 - sens Le Mans vers Tours - 72 ÉCOMMOY</td><td>Vitesse limitée à 110 km/h<br>Vitesse enregistrée : 124 km/h<br>Vitesse retenue : 118 km/h</td></tr>
+      <tr><td>Immatriculation : <b>EJ-829-DM</b> &nbsp; Pays : FRANCE</td><td>Marque : RENAULT &nbsp; Appareil : MESTA 210C n° 1187 vérifié le 14/01/2025</td></tr></table>
+      <p><span class="n">2</span> <b>MONTANT DE L'AMENDE</b> &nbsp; Retrait de point(s) : 1</p>
+      <table><tr><td><b>Amende forfaitaire minorée : 90 €</b><br>si paiement dans les 15 jours à compter de la date de l'avis, soit avant le 13/09/2025 (30 jours par télépaiement)</td><td><b>Amende forfaitaire : 135 €</b><br>si paiement entre le 16e et le 45e jour, soit avant le 13/10/2025</td><td><b>Amende forfaitaire majorée : 375 €</b><br>en l'absence de paiement ou de contestation dans les 45 jours</td></tr></table>
+      <p><span class="n">3</span> <b>COMMENT PAYER</b> : par télépaiement, par téléphone au 0 800 00 00 00, par chèque à l'ordre du Trésor public.</p>
+      <p class="petit">Vous pouvez contester dans un délai de 45 jours à compter de la date d'envoi du présent avis. N° de télépaiement : 60452187330041.</p>`),
+  },
+  {
+    id: 'reel-fps', type: 'avis_fps',
+    attendu: { plaque: 'DW-057-BF', date: '2025-11-04', montant: 3500 },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:17px} td{padding:6px 8px;border-bottom:1px solid #888}`, `
+      <table><tr><td style="border:0"><b style="font-size:22px">VILLE D'ANGERS</b><br>Direction de la voirie - Stationnement payant<br><span class="petit">Document fictif - Collecte assurée pour le compte de la collectivité</span></td><td style="border:0" class="d">Avis émis le 06/11/2025<br>Réf. 49007 25 8 104 228 617</td></tr></table>
+      <h2 style="background:#333;color:#fff;padding:8px">AVIS DE PAIEMENT DU FORFAIT DE POST-STATIONNEMENT</h2>
+      <p style="margin-left:55%">M. HUET GRÉGORY<br>9 RUE DE LA ROË<br>49100 ANGERS</p>
+      <table><tr><td>Véhicule</td><td>CITROEN - immatriculation <b>DW-057-BF</b></td></tr>
+      <tr><td>Constat d'absence ou d'insuffisance de paiement</td><td>le <b>04/11/2025</b> à 10 h 22, par l'agent n° 0317</td></tr>
+      <tr><td>Lieu</td><td>14 boulevard du Roi René - zone rouge (2 h maximum)</td></tr>
+      <tr><td>Montant du forfait de post-stationnement</td><td>35,00 €</td></tr>
+      <tr><td>Montant déjà réglé à l'horodateur (ticket de 09 h 05, fin 09 h 35)</td><td>- 0,00 €</td></tr>
+      <tr><td><b>Montant à payer</b></td><td><b>35,00 €</b></td></tr>
+      <tr><td>Montant minoré si paiement avant le 10/11/2025</td><td>25,00 €</td></tr>
+      <tr><td>Date limite de paiement</td><td>04/02/2026</td></tr></table>
+      <p>À défaut de paiement dans les trois mois, le forfait est majoré de 50 € et recouvré par le Trésor public.</p>
+      <p class="petit">Recours administratif préalable obligatoire à former dans le délai d'un mois auprès de la Ville d'Angers. Paiement en ligne avec le numéro de référence ci-dessus.</p>`),
+  },
+  {
+    id: 'reel-ticket-carburant', type: 'ticket_energie',
+    attendu: { date: '2025-12-27', montant: 7412 },
+    html: page(`body{font-family:'Courier New','Liberation Mono',monospace;font-size:24px} .page{padding:80px 330px}`, `
+      <div class="c gras" style="font-size:30px">RELAIS DES ONZE ÉCLUSES</div>
+      <div class="c">STATION 24/24<br>RD 137 - 35190 TINTÉNIAC<br>SIRET 000 000 147 00033</div>
+      <div>----------------------------------</div>
+      <div>LE 27/12/25 A 18:04:51<br>TICKET N° 0048812 &nbsp;CAISSE 02<br>POMPE 06</div>
+      <div>----------------------------------</div>
+      <div>SP95-E10<br>&nbsp;&nbsp;42,38 L x 1,749 EUR/L</div>
+      <table><tr><td class="gras">MONTANT</td><td class="d gras">74,12 EUR</td></tr>
+      <tr><td>DONT TVA 20,00 %</td><td class="d">12,35 EUR</td></tr>
+      <tr><td>TOTAL HT</td><td class="d">61,77 EUR</td></tr></table>
+      <div>----------------------------------</div>
+      <div>CARTE BANCAIRE SANS CONTACT<br>A0000000421010<br>############4417<br>DEBIT &nbsp;&nbsp;&nbsp;&nbsp;74,12 EUR<br>AUTO. 518204<br>TICKET CLIENT A CONSERVER</div>
+      <div>----------------------------------</div>
+      <div class="c">LAVAGE ROULEAUX -2 EUR<br>JUSQU'AU 31/01/26<br>MERCI ET BONNE ROUTE</div>`),
+  },
+  {
+    id: 'reel-deux-colonnes-entretien', type: 'facture',
+    attendu: { plaque: 'FX-340-HC', vin: 'WF0JXXGAHJKA52318', date: '2025-10-22', montant: 41238, km: 87412, operations: 'filtre_huile+plaquettes+vidange' },
+    html: page(`body{font-family:'Liberation Sans',sans-serif;font-size:16px} .b{border:1px solid #000;padding:8px 10px} td,th{padding:5px 7px} th{background:#1a1a1a;color:#fff;text-align:left} .l td{border-bottom:1px dotted #666}`, `
+      <table><tr><td style="width:60%"><b style="font-size:30px">AUTO BOCAGE</b> <span class="petit">réseau multimarque</span><br>SARL au capital de 15 000 € - 41 route de Fougères - 53100 MAYENNE<br>Tél. 02 00 00 53 41 - contact@auto-bocage.example - SIRET 000 000 258 00019</td><td class="d"><b style="font-size:22px">FACTURE</b><br>FAC 25 10 0147<br>Éditée le 22/10/2025<br>Page 1 sur 1</td></tr></table>
+      <table style="margin-top:16px"><tr><td class="b" style="width:50%"><b>VÉHICULE</b><br>FORD FIESTA VII 1.0 ECOBOOST 100<br>Immatriculation ..... FX-340-HC<br>N° de châssis ....... WF0JXXGAHJKA52318<br>1re mise en circ. ... 27/02/2019<br>Kilométrage ......... 87.412<br>Entrée atelier ...... 21/10/2025 08:15<br>Sortie atelier ...... 22/10/2025 17:30</td><td style="width:4%"></td><td class="b"><b>CLIENT</b> n° C004417<br>MME LEBLANC AURÉLIE<br>5 RÉSIDENCE DU VERGER<br>53100 MAYENNE<br>06 00 00 00 47<br><br>Ordre de réparation n° 25-1482 du 14/10/2025</td></tr></table>
+      <table class="l" style="margin-top:16px"><tr><th>Réf.</th><th>Désignation</th><th class="d">Qté</th><th class="d">PU HT</th><th class="d">Remise</th><th class="d">Total HT</th></tr>
+      <tr><td>FORF-V2</td><td>Vidange moteur et remplacement du filtre à huile</td><td class="d">1</td><td class="d">45,00</td><td class="d"></td><td class="d">45,00</td></tr>
+      <tr><td>2 451 018</td><td>Huile 5W20 WSS-M2C948-B, le litre</td><td class="d">4,1</td><td class="d">16,80</td><td class="d">-5 %</td><td class="d">65,44</td></tr>
+      <tr><td>2 207 998</td><td>Filtre à huile</td><td class="d">1</td><td class="d">11,90</td><td class="d"></td><td class="d">11,90</td></tr>
+      <tr><td>2 384 106</td><td>Jeu de plaquettes de frein arrière</td><td class="d">1</td><td class="d">54,30</td><td class="d"></td><td class="d">54,30</td></tr>
+      <tr><td>MO-M2</td><td>Main-d'œuvre remplacement plaquettes arrière</td><td class="d">0,9</td><td class="d">72,00</td><td class="d"></td><td class="d">64,80</td></tr>
+      <tr><td>PRE-CT</td><td>Pré-contrôle technique (contrôle technique à passer avant le 27/02/2026)</td><td class="d">1</td><td class="d">39,00</td><td class="d"></td><td class="d">39,00</td></tr>
+      <tr><td>2 039 441</td><td>Ampoule H7 55 W</td><td class="d">2</td><td class="d">9,60</td><td class="d"></td><td class="d">19,20</td></tr>
+      <tr><td>DIV-01</td><td>Recyclage des déchets et petites fournitures</td><td class="d">1</td><td class="d">44,01</td><td class="d"></td><td class="d">44,01</td></tr></table>
+      <table style="margin-top:20px"><tr><td class="b" style="width:52%"><b>Observations du technicien</b><br>Disques arrière à 9,1 mm (mini 8,0). Pneus avant 4 mm.<br>Batterie testée : 71 % - à surveiller cet hiver.<br>Prochaine révision à 102 000 km ou en octobre 2026.</td><td style="width:4%"></td><td class="b"><table><tr><td>Total HT</td><td class="d">343,65</td></tr><tr><td>TVA 20,00 % sur 343,65</td><td class="d">68,73</td></tr><tr><td><b>TOTAL TTC en euros</b></td><td class="d"><b>412,38</b></td></tr><tr><td>Réglé par CB le 22/10/2025</td><td class="d">412,38</td></tr><tr><td>Solde</td><td class="d">0,00</td></tr></table></td></tr></table>
+      <p class="petit">Garantie légale de conformité. Taux horaire affichés à l'accueil : M1 62 €, M2 72 €, M3 85 € HT. Aucun escompte pour paiement anticipé.</p>`),
+  },
+  {
+    id: 'reel-pneus-hiver', type: 'facture',
+    attendu: { plaque: 'GK-771-VN', date: '2025-11-05', montant: 31840, km: 31256, operations: 'pneus' },
+    html: page(`body{font-family:'DejaVu Serif',serif;font-size:18px} td,th{padding:6px 8px} th{border-bottom:2px solid #000;text-align:left} .p td{border-bottom:1px solid #bbb}`, `
+      <div class="d"><b style="font-size:30px">Le Comptoir du Pneu</b><br>Montage - Gardiennage - Parallélisme<br>ZA du Haut-Mesnil - 61000 ALENÇON<br>02 00 00 61 07</div>
+      <p style="margin-top:30px">Facture <b>n° 25/11/0092</b> &nbsp;—&nbsp; le 05.11.25 &nbsp;—&nbsp; Monteur : Julien</p>
+      <p>M. et Mme AUBERT, 12 chemin des Hayes, 61250 DAMIGNY<br>SKODA KAMIQ 1.0 TSI &nbsp;·&nbsp; GK-771-VN &nbsp;·&nbsp; 31 256 km</p>
+      <table class="p"><tr><th>Article</th><th class="d">Qté</th><th class="d">Prix TTC</th><th class="d">Montant TTC</th></tr>
+      <tr><td>Pneu hiver 205/60 R16 96H XL 3PMSF</td><td class="d">2</td><td class="d">112,00</td><td class="d">224,00</td></tr>
+      <tr><td>Forfait montage, équilibrage, valve</td><td class="d">2</td><td class="d">16,50</td><td class="d">33,00</td></tr>
+      <tr><td>Permutation et contrôle des pressions</td><td class="d">1</td><td class="d">offert</td><td class="d">0,00</td></tr>
+      <tr><td>Gardiennage 4 roues été, saison 2025-2026</td><td class="d">1</td><td class="d">58,00</td><td class="d">58,00</td></tr>
+      <tr><td>Éco-contribution (2 x 1,70)</td><td class="d">2</td><td class="d">1,70</td><td class="d">3,40</td></tr></table>
+      <p class="d">Total hors taxes 265,33 € &nbsp;·&nbsp; TVA 20 % 53,07 €<br><b style="font-size:24px">Total à régler 318,40 €</b><br>Réglé ce jour par carte.</p>
+      <p>Vos pneus été (4 x 205/60 R16 92V, usure AV 5 mm, AR 6 mm) sont stockés sous la référence G-25-0418. Remontage conseillé à partir du 15/03/2026.</p>
+      <p>Pensez à faire resserrer vos roues après 50 km.</p>
+      <p class="petit">SAS Le Comptoir du Pneu - RCS Alençon 000 000 369 - TVA FR00000000369</p>`),
+  },
+  {
+    id: 'reel-contre-visite-favorable', type: 'pv_ct',
+    attendu: { plaque: 'CM-294-XS', vin: 'ZFA31200000684152', date: '2025-05-06', km: 142018, resultat: 'favorable', echeance: '2027-04-10' },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:16px} td{border:1px solid #000;padding:5px 7px;vertical-align:top} .t{font-size:12px;display:block;color:#222}`, `
+      <table><tr><td style="width:40%"><b>AUTO BILAN DES MAUGES</b><br>Agrément S049D087<br>Rue de l'Industrie - 49600 BEAUPRÉAU<br>02 00 00 49 60</td><td class="c"><b style="font-size:21px">PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE</b><br>CONTRE-VISITE<br>PV n° 25126000874</td></tr></table>
+      <table style="margin-top:8px"><tr><td><span class="t">Immatriculation</span><b>CM-294-XS</b></td><td><span class="t">Date de 1re mise en circulation</span>19/09/2012</td><td><span class="t">Marque</span>FIAT</td><td><span class="t">Dénomination commerciale</span>500</td></tr>
+      <tr><td colspan="2"><span class="t">N° d'identification</span>ZFA31200000684152</td><td><span class="t">Énergie</span>ES</td><td><span class="t">Kilométrage relevé</span>142 018</td></tr>
+      <tr><td><span class="t">Nature du contrôle</span>Contre-visite</td><td><span class="t">Date de la contre-visite</span>06/05/2025</td><td><span class="t">Date du contrôle initial</span>11/04/2025</td><td><span class="t">PV du contrôle initial</span>25101000655</td></tr>
+      <tr><td colspan="2"><span class="t">Résultat de la contre-visite</span><b>A - FAVORABLE</b></td><td colspan="2"><span class="t">Prochain contrôle à effectuer avant le</span><b>10/04/2027</b></td></tr></table>
+      <p><b>Points vérifiés en contre-visite</b></p>
+      <table><tr><td>1.1.14.a.2 Disques de freins : défaut corrigé<br>4.1.1.a.2 Feux de croisement : défaut corrigé<br>5.3.2.b.2 Rotules de suspension : défaut corrigé</td></tr></table>
+      <p><b>Défaillances mineures subsistantes</b></p>
+      <table><tr><td>6.1.1.c.1 Châssis : corrosion superficielle<br>8.4.1.a.1 Fuites de liquides : suintement moteur</td></tr></table>
+      <p>Mesures : efficacité globale 71 % - déséquilibre avant 4 % - CO 0,08 %</p>
+      <p class="petit">Le délai de contre-visite expirait le 10/06/2025. Contrôleur n° 049D0871. Prestation : 18,00 € TTC.</p>`),
+  },
+  {
+    id: 'reel-ordre-reparation', type: 'inconnu',
+    attendu: { plaque: 'ER-618-ZP' },
+    html: page(`body{font-family:'Liberation Sans',sans-serif;font-size:17px} td{border:1px solid #000;padding:6px 8px;vertical-align:top}`, `
+      <table><tr><td style="border:0"><b style="font-size:26px">GARAGE DE LA CITADELLE</b><br>Agent de marque - 8 rue Vauban - 50100 CHERBOURG<br>02 00 00 50 08</td><td style="border:0" class="d"><b style="font-size:22px">ORDRE DE RÉPARATION</b><br>OR n° 26-0214<br>Ouvert le 16/02/2026 à 08:10</td></tr></table>
+      <table style="margin-top:14px"><tr><td>Client<br><b>M. HAMON ÉRIC</b><br>06 00 00 00 14</td><td>Véhicule<br><b>NISSAN QASHQAI 1.3 DIG-T</b></td><td>Immatriculation<br><b>ER-618-ZP</b></td><td>Km relevés à la réception<br><b>96 540</b></td></tr>
+      <tr><td colspan="2">Niveau de carburant : 1/4 &nbsp; Rayures : aile AVD, pare-chocs AR</td><td colspan="2">Restitution prévue le 17/02/2026 vers 17 h</td></tr></table>
+      <p><b>Travaux demandés par le client</b></p>
+      <table><tr><td>1. Révision annuelle avec vidange et filtre à huile<br>2. Bruit au freinage à l'avant : contrôler disques et plaquettes, devis avant travaux<br>3. Voyant pression des pneus allumé<br>4. Préparer le véhicule pour le contrôle technique du 20/02/2026</td></tr></table>
+      <p><b>Estimation</b> : révision 219,00 € TTC, hors travaux complémentaires. Aucun travail supplémentaire ne sera réalisé sans votre accord.</p>
+      <p>Je soussigné autorise le garage à effectuer les travaux ci-dessus et à essayer le véhicule sur route.</p>
+      <p>Date et signature du client : &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Le réceptionnaire : L. DUVAL</p>
+      <p class="petit">Les pièces remplacées seront conservées 8 jours. Le garage n'est pas responsable des objets laissés dans le véhicule.</p>`),
+  },
+  {
+    id: 'reel-avis-echeance-assurance', type: 'inconnu',
+    attendu: { plaque: 'FS-905-KL' },
+    html: page(`body{font-family:'Liberation Serif',serif;font-size:19px} td{padding:6px 8px;border-bottom:1px solid #999}`, `
+      <div><b style="font-size:28px">ASSURANCES DU PONANT</b><br><span class="petit">SA au capital de 12 000 000 € - Entreprise régie par le Code des assurances - RCS Brest 000 000 741</span></div>
+      <p class="d">Brest, le 2 novembre 2025</p>
+      <p style="margin-left:55%">MME JACOB MARTINE<br>4 RUE DE KERGONAN<br>29200 BREST</p>
+      <h2>AVIS D'ÉCHÉANCE - Contrat automobile n° 7 204 118 A</h2>
+      <p>Madame,<br>Votre contrat arrive à échéance le 1er janvier 2026. Vous trouverez ci-dessous le détail de votre cotisation pour la période du 01/01/2026 au 31/12/2026.</p>
+      <table><tr><td>Véhicule assuré</td><td>TOYOTA AYGO X - FS-905-KL</td></tr>
+      <tr><td>Coefficient de réduction-majoration</td><td>0,50 (bonus 50 % depuis 4 ans)</td></tr>
+      <tr><td>Cotisation hors taxes</td><td class="d">338,15 €</td></tr>
+      <tr><td>Taxes et contributions</td><td class="d">96,45 €</td></tr>
+      <tr><td><b>Cotisation annuelle TTC</b></td><td class="d"><b>434,60 €</b></td></tr>
+      <tr><td>Prélèvement prévu le</td><td class="d">05/01/2026</td></tr></table>
+      <p>Vous disposez d'un délai de 20 jours à compter de l'envoi du présent avis pour résilier votre contrat. Votre attestation d'assurance vous sera adressée après paiement.</p>
+      <p class="petit">Votre conseiller : agence de Brest Siam, 02 00 00 29 20.</p>`),
+  },
 ];
 
 export function corpusReel() {

@@ -105,6 +105,12 @@ export function repererPlaques(pages: string[]): Candidat[] {
       const debut = (m.index ?? 0) + m[0].indexOf(m[1]!);
       candidats.push({ valeur: m[1]!, format: 'siv', confiance: 0.8, page: p + 1, debut, fin: debut + m[1]!.length, extrait: m[1]!, corrections: 1, etiquete: false });
     }
+    // Plaque écrite sans faute, avec ses tirets, mais collée au nombre qui la suit sur une feuille froissée
+    // (« GK-771-VN316 m » pour « GK-771-VN · 31 256 km ») : proposée, à confirmer.
+    for (const m of texte.matchAll(/(?<![\p{L}\p{N}-])([A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2})(?=\d)/gu)) {
+      const debut = m.index ?? 0;
+      candidats.push({ valeur: m[1]!, format: 'siv', confiance: 0.8, page: p + 1, debut, fin: debut + m[1]!.length, extrait: m[1]!, corrections: 1, etiquete: false });
+    }
     // Anciennes plaques FNI : « 3456 RS 29 », « 123 ABC 75 », « 45 AB 2A », « 812 QZ 974 ».
     const fni = /(?<![\p{L}\p{N}])(\d{1,4})[ -]([A-Z]{1,3})[ -](\d{2}|2A|2B|97[1-6])(?![\p{L}\p{N}])/gu;
     for (const m of texte.matchAll(fni)) {
@@ -145,7 +151,9 @@ export function repererVins(pages: string[]): Candidat[] {
   const candidats: Candidat[] = [];
   pages.forEach((texte, p) => {
     const motif = /(?<![\p{L}\p{N}])([A-Z0-9](?:[A-Z0-9]| (?=[A-Z0-9]{3})){16,19})(?![\p{L}\p{N}])/gu;
-    for (const m of texte.toUpperCase().matchAll(motif)) {
+    // Collé à son libellé en minuscules (« N° de châssisWF0JXXGAHJKA52318 ») : les dix-sept caractères d'un seul tenant.
+    const colles = texte.matchAll(/(?<=\p{Ll})([A-Z0-9]{17})(?![\p{L}\p{N}])/gu);
+    for (const m of [...texte.toUpperCase().matchAll(motif), ...colles]) {
       const extrait = m[1]!;
       let compact = extrait.replace(/ /g, '');
       // La lettre du champ « E » du certificat lue avec le numéro (« E VF1… ») n'en fait pas partie.

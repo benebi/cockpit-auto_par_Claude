@@ -86,10 +86,10 @@ describe('facture : la bonne date parmi plusieurs', () => {
     expect(valeur(extraire('facture', [abime]), 'document.date')).not.toBe('2025-09-01');
   });
 
-  it('une date que rien ne désigne reste plus fragile qu’une date étiquetée', () => {
+  it('une date que rien ne désigne est proposée, à confirmer, quand une date étiquetée est affirmée', () => {
     const nue = extraire('facture', ['GARAGE DU PORT\nFACTURE N° 12\n14/03/2025\nVidange 80,00 €\nTotal TTC 80,00 €']);
     expect(valeur(nue, 'document.date')).toBe('2025-03-14');
-    expect(confiance(nue, 'document.date')).toBeLessThan(0.75);
+    expect(confiance(nue, 'document.date')).toBeLessThanOrEqual(CONFIANCE_REPAREE);
     expect(confiance(extraire('facture', ['GARAGE DU PORT\nFACTURE N° 12\nDate : 14/03/2025\nTotal TTC 80,00 €']), 'document.date')).toBeGreaterThanOrEqual(0.9);
   });
 });

@@ -57,7 +57,7 @@ function identifiants(pages: string[], dateDoc: string | null): FaitExtrait[] {
 }
 
 const NOMBRE_KM = String.raw`\d{1,3}(?:[   .]\d{3})+|\d{1,7}`;
-const ETIQUETTE_KM = String.raw`(?:kilom[ée]trage|\bkms?\b|\bcompteur\b)(?:[ \t]+(?:relev[ée]|inscrit|(?:au|du)[ \t]+comp[a-zé]{2,6}|au|du|compteur|v[ée]hicule))*`;
+const ETIQUETTE_KM = String.raw`(?:kilom[eé]{1,2}trage|\bkms?\b|\bcompteur\b)(?:[ \t]+(?:relev[ée]|inscrit|(?:au|du)[ \t]+comp[a-zé]{2,6}|au|du|compteur|v[ée]hicule))*`;
 /** Lignes qui citent un kilométrage à venir ou une règle, pas le compteur du jour. */
 const KM_A_VENIR = /prochain|pr[ée]voir|garanti|tous les|[ée]ch[ée]ance|\bou\b/i;
 
@@ -73,7 +73,8 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     const km = lireEntier(t.groupes[0]);
     return km === null || km > 2_000_000 || km < 10 ? [] : [fait('odometre.releve', { type: 'nombre', nombre: km, unite: 'km' }, t, confiance, dateDoc)];
   };
-  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*[:;.]?[ \\t]*(${NOMBRE_KM})(?:,0{1,2})?(?![\\d/,'’-]|[ \u00a0\u202f.]\\d{3})[ \\t]*(?:kms?)?`, 'i'))) {
+  // « Kilométrage ......... 87.412 » : des points de conduite entre le libellé et la valeur.
+  for (const t of chercherTout(pages, new RegExp(`${ETIQUETTE_KM}[ \\t]*(?:[:;]|[.…][ \\t.…]*)?[ \\t]*(${NOMBRE_KM})(?:,0{1,2})?(?![\\d/,'’-]|[ \u00a0\u202f.]\\d{3})[ \\t]*(?:kms?)?`, 'i'))) {
     // Le mot qui annonce un kilométrage à venir est dans la même case que lui : « Kilométrage : 91 200 km   Prochaine
     // vidange à 106 200 km » porte les deux, séparés par un grand blanc.
     const { ligne, avant } = contexte(pages, t);
@@ -228,7 +229,7 @@ const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt
 const BIENTOT = '[àa] (?:surveiller|(?:remplacer|pr[ée]voir|changer|contr[ôo]ler)(?: (?:prochainement|rapidement|bient[ôo]t|sous peu|avant\\b|d.ici\\b|dans (?:les |un |\\d)|sous \\d|au plus (?:vite|t[ôo]t)|au prochain|lors d|d[èe]s que|en urgence|d.urgence|urgent)|(?=\\s*[.!]?\\s*(?:\\n|$))))';
 const A_VENIR = new RegExp(`^\\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|observations?|remarques?)\\b|(?:^|[\\s,;:(])${BIENTOT}`, 'i');
 
-const USURE_RELEVEE = /\b(?:pneus?|plaquettes?)\b[^\n]*\d\s*mm\b/i;
+const USURE_RELEVEE = /\b(?:pneus?|plaquettes?|disques?)\b[^\n]*\d\s*mm\b/i;
 /** « Remplacement plaquettes AV refusé par le client », « Vidange non effectuée », « Montage pneus : reporté », « Acompte sur commande de 4 pneus » : écrit sur la facture, mais pas fait. */
 const NON_FAIT = /\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
 /** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
@@ -236,6 +237,8 @@ const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|c
 /** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */
 const CONSEILLE = '(?:conseillons|recommandons|pr[ée]conisons|n[ée]cessaires?|conseill[ée]e?s?|recommand[ée]e?s?|pr[ée]conis[ée]e?s?)(?![a-zà-ÿ])';
 const CONSEIL = new RegExp(`^\\W*(?:pr[ée]voir|penser\\s+[àa]|pensez\\s+[àa])(?![a-zà-ÿ])|${CONSEILLE}`, 'i');
+/** Case d'un cadre de totaux, à droite d'un autre texte sur la même ligne. */
+const CASE_DE_TOTAL = /\s{2,}(?:(?:montant\s+)?total\b|sous[- ]total|t\.?v\.?a\.?\b|net\s+[àa]\s+payer|r[ée]gl[ée]\s+(?:par|le|en)\b|solde\b|reste\s+d[ûu])[^\n]*$/i;
 const PRIX_EN_FIN = /\d[.,]\d{2}\s*(?:€|eur)?\s*$/i;
 
 /** Libellé d'une ligne de facture, débarrassé de la référence, des quantités, des prix et des traits de tableau. */
@@ -259,9 +262,17 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
   const faits: FaitExtrait[] = [];
   const vus = new Set<string>();
   let premiere = true;
+  // Encadré « Observations du technicien », « Nos conseils » : les lignes sans prix qui suivent ce titre disent ce qui a
+  // été vu, pas ce qui a été fait.
+  let sousObservations = 0;
   for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
-    const ligne = (t.groupes[0] ?? '').trim();
+    // Encadré d'observations à gauche du cadre des totaux : « Pneus avant 4 mm.  TOTAL TTC en euros  412,38 » est lu sur une
+    // seule ligne. Le total n'est pas le prix de l'observation : la ligne s'arrête à la case du total.
+    const ligne = (t.groupes[0] ?? '').trim().replace(CASE_DE_TOTAL, '').trim();
     if (!ligne) continue;
+    if (/^\W*(?:observations?|remarques?|(?:nos\s+)?conseils?|pr[ée]conisations?|[àa]\s+pr[ée]voir)\b/i.test(ligne)) sousObservations = 4;
+    else if (PRIX_EN_FIN.test(ligne)) sousObservations = 0;
+    else if (sousObservations > 0 && sousObservations-- > 0 && predicat === 'operation.realisee') continue;
     // La première ligne d'une facture est la raison sociale (« PNEUS SERVICES », « Speedy Vidange ») : jamais une opération.
     const enTete = premiere;
     premiere = false;
@@ -269,7 +280,7 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     // « Prochaine vidange à … », « À prévoir : … » : ce qui reste à faire, traité à part comme recommandation.
     if (predicat === 'operation.realisee' && A_VENIR.test(ligne)) continue;
     // « Plaquettes AV : 4 mm restants » : une usure relevée, sans prix, n'est pas un remplacement.
-    if (predicat === 'operation.realisee' && USURE_RELEVEE.test(ligne) && !PRIX_EN_FIN.test(ligne)) continue;
+    if (predicat === 'operation.realisee' && (USURE_RELEVEE.test(ligne) || /\d\s*mm\b[^\n]*\(\s*mini/i.test(ligne)) && !PRIX_EN_FIN.test(ligne)) continue;
     if (predicat === 'operation.realisee' && (NON_FAIT.test(ligne) || (!PRIX_EN_FIN.test(ligne) && (CONSTAT.test(ligne) || CONSEIL.test(ligne))))) continue;
     const libelle = libelleOperation(ligne);
     if (libelle.length < 4 || vus.has(libelle.toLowerCase())) continue;
@@ -287,7 +298,7 @@ const AUTRE_DATE = /mise\s+en\s+circ|\bmec\b|1\s*[èe]?re\s+immat|premi[èe]re\s
  * ou « Date » juste devant la désigne ; une date de mise en circulation, d'échéance ou de prochain entretien est écartée.
  */
 /** Sur une facture, ces dates-là sont celles d'autre chose : le devis accepté, l'acompte, le dépôt et la restitution de la voiture. */
-const AUTRE_DATE_DE_FACTURE = /\bdevis\b|\bacompte\b|\bd[ée]pos[ée]e?\b|\brestitu[ée]e?\b|\bentr[ée]e?\b|limite\s+de\s+paiement|\bre[çc]u\b/i;
+const AUTRE_DATE_DE_FACTURE = /\bdevis\b|\bacompte\b|\bd[ée]pos[ée]e?\b|\brestitu[ée]e?\b|\bentr[ée]e?\b|limite\s+de\s+paiement|\bre[çc]u\b|ordre\s+de\s+r[ée]paration/i;
 
 function dateDocument(pages: string[], estDevis = false): { t: Trouvaille; note: number } | null {
   let meilleure: { t: Trouvaille; note: number } | null = null;
@@ -311,7 +322,7 @@ function dateDocument(pages: string[], estDevis = false): { t: Trouvaille; note:
       if (AUTRE_DATE.test(etiquette) || (!estDevis && AUTRE_DATE_DE_FACTURE.test(etiquette))) note = -5;
       // « Courroie remplacée à 180 000 km (facture du 12/03/2023) » : le rappel d'une autre facture, entre parenthèses.
       else if (/\(\s*(?:voir\s+|cf\.?\s+)?(?:notre\s+|votre\s+)?facture\s+(?:n\S*\s+\S+\s+)?du\s*$/i.test(etiquette)) note = 0;
-      else if (/(?:date\s+(?:de\s+(?:la\s+)?)?factur\w*|facture\s+du|date\s+d.[ée]mission|factur[ée]e?\s+le|[ée]mise\s+le)\s*[:.]?\s*$/i.test(etiquette)) note = 5;
+      else if (/(?:date\s+(?:de\s+(?:la\s+)?)?factur\w*|facture\s+du|date\s+d.[ée]mission|factur[ée]e?\s+le|[ée]mise\s+le|[ée]dit[ée]e?\s+le)\s*[:.]?\s*$/i.test(etiquette)) note = 5;
       // « Cholet, le 18 décembre 2025 » : la ville puis la date, en tête de lettre, datent le document.
       else if (/\p{Lu}[\p{L}' -]{1,30},\s+le\s*$/u.test(etiquette)) note = 4;
       else if (/(?:\bdate|^\W*le|\bdu)\s*[:.]?\s*$/i.test(etiquette)) note = 3;
@@ -350,14 +361,15 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   const datee = dateDocument(pages, estDevis);
   const d = datee?.t ?? null;
   const dateDoc = lireDate(d?.groupes[0]);
-  // Une date que rien ne désigne (ni libellé, ni colonne) est seulement la plus plausible : sur une page mal lue, elle
-  // reste à confirmer.
-  if (d && dateDoc) faits.push(fait('document.date', { type: 'date', date: dateDoc }, d, datee!.note > 1 ? 0.9 : 0.7, dateDoc));
+  // Une date que rien ne désigne (ni libellé, ni colonne) est seulement la plus plausible : mesurée fausse une fois sur dix
+  // (la mise en circulation, quand la vraie date est illisible), contre jamais pour une date désignée. Elle est donc
+  // proposée, à confirmer d'un geste, et non appliquée d'office.
+  if (d && dateDoc) faits.push(fait('document.date', { type: 'date', date: dateDoc }, d, datee!.note > 1 ? 0.9 : CONFIANCE_REPAREE, dateDoc));
   faits.push(...identifiants(pages, dateDoc));
   faits.push(...kilometrage(pages, dateDoc));
   const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie|norauto|feu vert|midas|speedy|point s|euromaster|vulco|eurorepar|motrio|bosch car service)\b[^\n]{0,60})/i);
   if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: avantColonne(atelier.groupes[0]) }, atelier, 0.8, dateDoc));
-  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+payer|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:estim[ée]\\s+)?(?:t\\.?t\\.?c\\.?|total|[àa]\\s+payer)|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:\\([^)\\n]{0,40}\\))?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
+  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+(?:payer|r[ée]gler)|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:estim[ée]\\s+)?(?:t\\.?t\\.?c\\.?|total|[àa]\\s+(?:payer|r[ée]gler))|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:\\([^)\\n]{0,40}\\))?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
   let centimes = lireMontant(total?.groupes[0]);
   // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
   const ht = lireMontant(chercher(pages, new RegExp(`(?:total|montant)[ \\t]+h\\.?t\\.?[ \\t]*[:.]?[ \\t]*${MONTANT}`, 'i'))?.groupes[0]);
@@ -509,6 +521,9 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   let confianceDate = 0.95;
   // Procès-verbal en cases, autant de valeurs que d'en-têtes : la date est celle de la colonne « Date du contrôle ».
   d ??= dateDansLaColonne(pages, /^\s*date\s+(?:du|de\s+la)\s+(?:contr[ôo]le|visite)\s*$/i);
+  // Procès-verbal de contre-visite en cases : « Date de la contre-visite | Date du contrôle initial ». La colonne voisine
+  // prouve que la première est bien le jour de la contre-visite, pas son échéance.
+  if (!d && /date\s+du\s+contr[ôo]le\s+initial/i.test(pages.join('\n'))) d = dateDansLaColonne(pages, /^\s*date\s+de\s+la\s+contre[- ]?visite\s*$/i);
   if (!d) {
     // Procès-verbal en cases : « Date de 1re mise en circulation | Date du contrôle » au-dessus, les deux dates dessous.
     // La mise en circulation précède toujours le contrôle : la date du contrôle est la plus récente de la ligne.
@@ -531,7 +546,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (centre?.groupes[0]) faits.push(fait('ct.centre', { type: 'texte', texte: avantColonne(centre.groupes[0]) }, centre, 0.8, dateCt));
 
   // Le résultat suit son libellé, sur la ligne ou, dans un procès-verbal en cases, sur les lignes du dessous.
-  const res = chercher(pages, /r[ée]su[il]tat(?:\s+du\s+contr[ôo]le)?\s*[:.|]?\s*([^\n]*(?:\n[^\n]*){0,3})/i);
+  const res = chercher(pages, /r[ée]su[il]?t?at(?:\s+du\s+contr[ôo]le|\s+de\s+la\s+contre[- ]?visite)?\s*[:.|]?\s*([^\n]*(?:\n[^\n]*){0,3})/i);
   let resultatLu: string | null = null;
   if (res?.groupes[0]) {
     const [brute = '', ...dessous] = res.groupes[0].split('\n');
@@ -560,6 +575,16 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       resultatLu = lire(suite) ?? (suite.match(/(?:^|\n)[\s|]*\(?([asr])\)?(?=\s*[-–—|]|\s+\d{1,2}[/.-]\d)/)?.[1] === 'a' ? 'favorable' : null);
       if (resultatLu === 'defavorable_majeure' && /d[ée]favorable[^]*critique/.test(suite) && !/majeure/.test(suite)) resultatLu = 'defavorable_critique';
     }
+  }
+
+  // Libellé de la case non lu (petits caractères) : « A - FAVORABLE », « S - DÉFAVORABLE … » en début de ligne, la lettre
+  // du code puis le mot qui lui correspond, ne se trouvent que dans la case du résultat.
+  let resSansLibelle: Trouvaille | null = null;
+  if (!resultatLu) {
+    resSansLibelle = chercher(pages, /(?:^|\n)[ \t|]*(?:(A)\s*[-–—]\s*FAV[O0]RABLE|([SR])\s*[-–—]\s*D[ÉE]FAV[O0]RABLE([^\n]*))/);
+    const g = resSansLibelle?.groupes;
+    if (g?.[0]) resultatLu = 'favorable';
+    else if (g?.[1]) resultatLu = g[1] === 'R' || /critique/i.test(g[2] ?? '') ? 'defavorable_critique' : 'defavorable_majeure';
   }
 
   // Défaillances : lignes « 1.2.3.a.1 Libellé » rangées sous un intertitre de gravité,
@@ -597,7 +622,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   const critique = defauts.some((f) => f.valeur.type === 'defaut_ct' && f.valeur.gravite === 'critique');
   // Un « défavorable » sans précision, avec une défaillance critique listée, est traité comme critique : c'est le plus prudent.
   if (resultatLu === 'defavorable_majeure' && critique) resultatLu = 'defavorable_critique';
-  if (res && resultatLu) faits.push(fait('ct.resultat', { type: 'texte', texte: resultatLu }, res, 0.95, dateCt));
+  if (res && resultatLu && !resSansLibelle) faits.push(fait('ct.resultat', { type: 'texte', texte: resultatLu }, res, 0.95, dateCt));
+  else if (resSansLibelle && resultatLu) faits.push(fait('ct.resultat', { type: 'texte', texte: resultatLu }, resSansLibelle, 0.9, dateCt));
   else if (graves[0]?.preuve) {
     faits.push({
       predicat: 'ct.resultat', valeur: { type: 'texte', texte: critique ? 'defavorable_critique' : 'defavorable_majeure' },
@@ -609,7 +635,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   // le « prochain contrôle avant le … » d'un procès-verbal favorable est une date de validité, pas une contre-visite.
   // La date suit le libellé sur la ligne, ou se trouve dessous dans un procès-verbal en cases.
   const jours = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 864e5;
-  const limite = dateApresLibelle(pages, /contre[- ]visite[^\n\d]*?(?:limite|avant|plus\s+tard|jusqu)|(?:limite|avant|plus\s+tard|jusqu)[^\n\d]*?contre[- ]visite/i);
+  const DANS_LA_CASE = String.raw`(?:(?! {2}|\t|\|)[^\n\d])*?`;
+  const limite = dateApresLibelle(pages, new RegExp(`contre[- ]visite${DANS_LA_CASE}(?:limite|avant|plus\\s+tard|jusqu)|(?:limite|avant|plus\\s+tard|jusqu)${DANS_LA_CASE}contre[- ]visite`, 'i'));
   const dateLimite = lireDate(limite?.groupes[0]);
   // Une contre-visite se fait dans les deux mois : une date hors de cette fenêtre est une erreur de lecture, on s'abstient.
   if (limite && dateLimite && (!dateCt || (jours(dateCt, dateLimite) > 0 && jours(dateCt, dateLimite) <= 100))) {
@@ -654,7 +681,8 @@ export function extraireTexteLibre(texte: string, aujourdhui: string, sansCompte
 /** Ticket de station ou reçu de recharge. */
 function extraireTicketEnergie(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  const d = chercher(pages, /(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/);
+  // « LE 27/12/25 A 18:04:51 » : sur un ticket de caisse l'année tient souvent sur deux chiffres ; l'heure qui suit la désigne.
+  const d = chercher(pages, /(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/) ?? chercher(pages, /(?<![\d/.-])(\d{1,2}[/.-]\d{1,2}[/.-]\d{2})(?!\d)\s*(?:[àa]\s*)?\d{1,2}\s?[h:]\s?\d{2}/i);
   const date = lireDate(d?.groupes[0]);
   const kwh = chercher(pages, /(\d+(?:[.,]\d+)?)\s*kwh\b/i);
   const litres = chercher(pages, /(?:volume|quantit[ée])?\s*[:.]?\s*(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/i);
@@ -663,11 +691,18 @@ function extraireTicketEnergie(pages: string[]): FaitExtrait[] {
   const q = kwh ?? litres;
   if (!q?.groupes[0]) return faits;
   const quantite = Number(q.groupes[0].replace(',', '.'));
+  // Total décalé d'une ligne par un pli : le montant égal à quantité × prix unitaire, écrit sur le ticket, est le total.
+  let centimes = lireMontant(total?.groupes[0]);
+  const prixUnitaire = Number(chercher(pages, /(\d[.,]\d{3})\s*(?:€|eur)?\s*\/\s*(?:l|kwh)\b/i)?.groupes[0]?.replace(',', '.'));
+  if (centimes === null && prixUnitaire > 0) {
+    const calcule = chercherTout(pages, /(?<![\d.,])(\d{1,3}[.,]\d{2})(?![\d.,])/).find((t) => Math.abs((lireMontant(t.groupes[0]) ?? -9) - quantite * prixUnitaire * 100) <= 1);
+    centimes = lireMontant(calcule?.groupes[0]);
+  }
   const texte = pages.join('\n').toLowerCase();
   const vecteur = kwh ? 'electricite' : /gazole|diesel|b7/.test(texte) ? 'gazole' : /e85/.test(texte) ? 'e85' : /gpl/.test(texte) ? 'gpl' : /sp95|sp98|e10|sans plomb/.test(texte) ? 'essence' : 'carburant';
   faits.push({
     predicat: 'energie.plein', dateEffet: date, nature: 'releve', confiance: date ? 0.88 : 0.6, preuve: preuveDe(q),
-    valeur: { type: 'plein', vecteur, quantite, unite: kwh ? 'kWh' : 'L', centimes: lireMontant(total?.groupes[0]), complet: !kwh, lieu: kwh ? 'public' : 'station' },
+    valeur: { type: 'plein', vecteur, quantite, unite: kwh ? 'kWh' : 'L', centimes, complet: !kwh, lieu: kwh ? 'public' : 'station' },
   });
   return faits;
 }
@@ -676,11 +711,14 @@ function extraireTicketEnergie(pages: string[]): FaitExtrait[] {
  * Attestation d'assurance (ou avis d'échéance) : assureur, numéro de contrat, période de validité.
  * La cotisation indiquée n'est pas une dépense : rien ne prouve qu'elle a été payée.
  */
+const HEURE = String.raw`(?:\s+[àa]\s+\d{1,2}\s?[h:]\s?\d{0,2})?`;
+
 function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const periode =
-    chercher(pages, /(?:valable|validit[ée]|p[ée]riode)[^\n]{0,40}?du\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i) ??
-    chercher(pages, /\bdu\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+    // « du 01/04/2025 à 0 h 00 au 31/03/2026 à 24 h 00 » : l'heure peut suivre chaque date.
+    chercher(pages, new RegExp(String.raw`(?:valable|validit[ée]|p[ée]riode|garanti)[^\n]{0,40}?du\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})${HEURE}\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i')) ??
+    chercher(pages, new RegExp(String.raw`\bdu\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})${HEURE}\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i'));
   const debut = lireDate(periode?.groupes[0]);
   const fin = lireDate(periode?.groupes[1]);
   // Une période incohérente n'est pas retenue : mieux vaut s'abstenir que dater faux.
@@ -706,10 +744,17 @@ function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
 function extraireAvisContravention(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const DATE = '(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})';
-  const infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.infraction|infraction (?:constat[ée]e|commise)|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*)${DATE}`, 'i'));
-  const dateInfraction = lireDate(infraction?.groupes[0]);
-  const envoi = chercher(pages, new RegExp(`(?:date d.envoi(?: de l.avis)?|avis envoy[ée] le|envoy[ée] le|date d.[ée]dition)\\s*[:.]?\\s*(?:le\\s+)?${DATE}`, 'i'));
+  let infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.infraction|infraction (?:constat[ée]e|commise)|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*)${DATE}`, 'i'));
+  const envoi = chercher(pages, new RegExp(`(?:date d.envoi(?: de l.avis)?|date de l.avis|avis envoy[ée] le|envoy[ée] le|date d.[ée]dition)\\s*[:.]?\\s*(?:le\\s+)?${DATE}`, 'i'));
   const dateEnvoi = lireDate(envoi?.groupes[0]);
+  // Avis en rubriques : « DESCRIPTION DE L'INFRACTION » puis, dessous, « Le 23/08/2025 à 16 h 47 ». Un jour et une heure,
+  // sous ce titre : le moment de l'infraction. Jamais après l'envoi de l'avis.
+  if (!infraction) {
+    const sousTitre = chercher(pages, new RegExp(`infraction[ \\t]*\\n[ \\t]*le\\s+${DATE}\\s+[àa]\\s+\\d{1,2}\\s?[h:]`, 'i'));
+    const jour = lireDate(sousTitre?.groupes[0]);
+    if (sousTitre && jour && (!dateEnvoi || jour <= dateEnvoi)) infraction = sousTitre;
+  }
+  const dateInfraction = lireDate(infraction?.groupes[0]);
   // Un envoi antérieur à l'infraction est incohérent : on s'abstient plutôt que de dater faux.
   const envoiValide = dateEnvoi && (!dateInfraction || dateEnvoi >= dateInfraction);
   const dateDoc = dateInfraction ?? (envoiValide ? dateEnvoi : null);
@@ -727,7 +772,7 @@ function extraireAvisContravention(pages: string[]): FaitExtrait[] {
     return centimes;
   };
   const mi = montant('contravention.montant_minore', new RegExp(`(?:amende|montant)?\\s*(?:forfaitaire\\s+)?minor[ée]e?[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
-  const fo = montant('contravention.montant_forfaitaire', new RegExp(`(?:amende|montant)\\s+forfaitaire(?!\\s+(?:minor|major))[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  const fo = montant('contravention.montant_forfaitaire', new RegExp(`(?:amende|montant)\\s+[ft]orfaitaire(?!\\s+(?:minor|major))[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
   const ma = montant('contravention.montant_majore', new RegExp(`(?:amende|montant)?\\s*(?:forfaitaire\\s+)?major[ée]e?[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
   // Montants incohérents entre eux : on retire ceux qui ne respectent pas minorée < forfaitaire < majorée.
   if ((mi !== null && fo !== null && mi >= fo) || (fo !== null && ma !== null && fo >= ma) || (mi !== null && ma !== null && mi >= ma)) {
@@ -748,7 +793,7 @@ function extraireAvisFps(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const DATE = '(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})';
   const lire = (motif: RegExp) => { const t = chercher(pages, motif); const d = lireDate(t?.groupes[0]); return t && d ? { t, d } : null; };
-  const constat = lire(new RegExp(`(?:date (?:et heure )?(?:du constat|du stationnement)|constat[ée] le|stationnement (?:constat[ée] )?le)[^\\n\\d]{0,20}?${DATE}`, 'i'));
+  const constat = lire(new RegExp(`(?:date (?:et heure )?(?:du constat|du stationnement)|constat[ée] le|stationnement (?:constat[ée] )?le|constat d.(?:absence|insuffisance)[^\\n\\d]{0,50}?\\ble)[^\\n\\d]{0,20}?${DATE}`, 'i'));
   const avis = lire(new RegExp(`(?:date (?:de l.avis|d.[ée]mission|d.envoi)(?: de paiement)?|avis (?:[ée]mis|envoy[ée]) le|[ée]mis le)[^\\n\\d]{0,20}?${DATE}`, 'i'));
   const limite = lire(new RegExp(`(?:date limite(?: de paiement)?|[àa] payer avant le|avant le|au plus tard le)[^\\n\\d]{0,20}?${DATE}`, 'i'));
   const dateDoc = constat?.d ?? avis?.d ?? toutesDates(pages)[0]?.date ?? null;
