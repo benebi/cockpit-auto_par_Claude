@@ -102,6 +102,8 @@ test.describe('Sauvegardes piégées et relais du service worker', () => {
 test.describe('Mode secours', () => {
   test('base illisible : écran de secours, export de ce qui est lisible, puis tout effacer', async ({ page, erreurs }) => {
     await ouvrir(page);
+    // La base n'existe qu'une fois l'appli démarrée : l'ouvrir avant créerait une base vide, sans « journal ».
+    await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === 'cockpit-automobile' && (d.version ?? 0) > 0)), { timeout: 15_000 }).toBe(true);
     // Une entrée abîmée écrite directement dans la base de l'appareil (écriture interrompue, ancienne version…).
     await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((ok, ko) => { const r = indexedDB.open('cockpit-automobile'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
