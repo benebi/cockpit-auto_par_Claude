@@ -113,7 +113,7 @@ test.describe('application installée : notifications du téléphone', () => {
     for (const n of tel.enAttente) {
       // Délai et tournure viennent du cœur : « dans 4 semaines », « demain »… puis la voiture et la date.
       expect(n.title).toMatch(/ (dans \d+ (semaines|jours)|demain|aujourd’hui)$/);
-      expect(n.body).toMatch(/ · (avant le|jusqu’au|au plus tard le|vers le|le) \d/);
+      expect(n.body).toMatch(/ · (à [\d  ]+ km, )?(avant le|jusqu’au|au plus tard le|vers le|le) \d/);
       expect(n.body).not.toMatch(/[A-Z]{2}-\d{3}-[A-Z]{2}/);
       const quand = new Date(n.schedule.at);
       expect(quand.getTime()).toBeGreaterThan(Date.now());
