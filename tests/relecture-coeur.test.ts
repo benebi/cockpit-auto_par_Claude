@@ -1243,3 +1243,17 @@ describe('douzième essai : contre-visite à faire et dates au mois', () => {
     expect(v.approx).toBe(true);
   });
 });
+
+describe('treizième lot : « à faire contrôler » au calendrier', () => {
+  it('plaquettes mesurées près du repère : un rappel demain matin, « dès que possible » ; « je ne sais pas » n’en crée pas', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-ctrl-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Dacia', modele: 'Sandero', energie: 'ES', km: '64000', miseEnCirculation: '2019-05-22' });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-inconnu' });
+    const ics = () => app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics()).not.toMatch(/SUMMARY:Faire contrôler les pneus/);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-11-10', mm: '3,2', ou: 'arriere' });
+    const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!;
+    expect(l.quand).toBe('À faire contrôler');
+    expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261117\r\nDTEND;VALUE=DATE:20261118\r\nSUMMARY:Faire contrôler les plaquettes de frein · DACIA SANDERO · dès que possible/);
+  });
+});
