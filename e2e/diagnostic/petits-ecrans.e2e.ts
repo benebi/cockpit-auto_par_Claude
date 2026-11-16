@@ -8,7 +8,7 @@ import { test, expect, zonesSysteme } from '../outils.js';
 const DOSSIER = process.env.DOSSIER ?? 'e2e/resultats/petits-ecrans';
 test.use({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2 });
 
-for (const texte of [100, 130]) {
+for (const texte of (process.env.TEXTES ?? "100,130").split(",").map(Number)) {
   test(`petits écrans, texte ${texte} %`, async ({ page }) => {
     test.setTimeout(240_000);
     fs.mkdirSync(DOSSIER, { recursive: true });
@@ -20,7 +20,7 @@ for (const texte of [100, 130]) {
     await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
     for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
     const attendre = () => expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 30_000 });
-    for (const cle of ['cockpit', 'garage', 'agenda', 'historique', 'personnaliser', 'sauvegarde', 'validation']) {
+    for (const cle of (process.env.PAGES ?? 'cockpit,garage,agenda,historique,personnaliser,sauvegarde,validation').split(',')) {
       await page.goto(`/#/${cle}`); await attendre(); await page.waitForTimeout(500);
       await page.screenshot({ path: `${DOSSIER}/${texte}-${cle}.png` });
       await page.screenshot({ path: `${DOSSIER}/${texte}-${cle}-entier.png`, fullPage: true });

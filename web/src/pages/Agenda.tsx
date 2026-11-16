@@ -73,7 +73,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
           </div>
         </div>
         <div className="calendrier" aria-hidden="true">
-          {JOURS.map((j) => <div key={j} className="cal-entete">{j}</div>)}
+          {JOURS.map((j) => <div key={j} className="cal-entete"><span className="long">{j}</span><span className="court">{j[0]}</span></div>)}
           {cases.map((d, i) => {
             const evts = d ? rappels.filter((r) => r.date === d) : [];
             return (
