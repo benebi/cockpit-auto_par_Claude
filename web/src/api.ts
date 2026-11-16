@@ -1,5 +1,5 @@
 /** Client de l'API locale. Toutes les écritures portent l'en-tête X-Cockpit (protection CSRF côté serveur). */
-import { estRedressee } from './photo';
+import { estRedressee, netteteDe } from './photo';
 
 export interface Vehicule {
   id: string;
@@ -614,7 +614,7 @@ export const api = {
   importer: (fichier: File, vehiculeId?: string) =>
     requete<ResultatImport>('/import', {
       method: 'POST',
-      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name), ...(vehiculeId ? { 'X-Vehicule': vehiculeId } : {}), ...(estRedressee(fichier) ? { 'X-Redressee': '1' } : {}) },
+      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name), ...(vehiculeId ? { 'X-Vehicule': vehiculeId } : {}), ...(estRedressee(fichier) ? { 'X-Redressee': '1' } : {}), ...(netteteDe(fichier) !== undefined ? { 'X-Nettete': String(netteteDe(fichier)) } : {}) },
       body: fichier,
     }),
   importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),

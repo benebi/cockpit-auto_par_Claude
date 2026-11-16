@@ -1,6 +1,6 @@
 import type { MotOcr } from '../core/types.js';
 import type { PageOcr } from './ocrCommun.js';
-import type { Gris } from './pretraitement.js';
+import { filetsHorizontaux, nettete, qualitePhoto, type Gris } from './pretraitement.js';
 
 /**
  * Lecture optique par PP-OCRv5 (PaddleOCR) : un premier réseau trouve les lignes de texte, un second lit chaque ligne.
@@ -14,8 +14,12 @@ export interface MoteurPaddle {
   reconnaitre(entree: Float32Array, largeur: number, hauteur: number): Promise<{ donnees: Float32Array; pas: number; classes: number }>;
 }
 
-/** Plus grand côté de l'image donnée au réseau de détection (multiple de 32). */
-const COTE_DETECTION = 1280;
+/**
+ * Plus grand côté de l'image donnée au réseau de détection (multiple de 32). À 1 600 plutôt que 1 280, les petits libellés
+ * des cases d'un procès-verbal (12 px sur une page A4) sont trouvés : mesuré sur 8 séries (800 photos), aucune ne recule,
+ * contrôles techniques 80 → 85 %, pour environ 20 % de temps de plus.
+ */
+const COTE_DETECTION = 1600;
 const HAUTEUR_LIGNE = 48;
 /** Le réseau de lecture a appris sur des lignes d'au moins cette largeur : une ligne plus courte est complétée à droite. */
 const LARGEUR_MIN = 320;
@@ -58,7 +62,14 @@ function decouper(g: Gris, x0: number, y0: number, x1: number, y1: number): { im
   return { image: { largeur: L, hauteur: H, px }, x0, y0 };
 }
 
-export interface Boite { x0: number; y0: number; x1: number; y1: number }
+/** Ce qui dit comment le papier penche à un endroit : un tronçon de ligne de texte ou de filet. */
+export interface RepereDePente { x0: number; x1: number; y: number; pente: number }
+
+export interface Boite {
+  x0: number; y0: number; x1: number; y1: number;
+  /** Pente du texte, tronçon par tronçon, pour les lignes assez longues pour en avoir une. */
+  pentes?: RepereDePente[];
+}
 
 /** Boîtes des lignes de texte, à partir de la carte de probabilité : composantes connexes, élargies de leur marge. */
 export function boitesDepuisCarte(carte: ArrayLike<number>, L: number, H: number, versX: number, versY: number): Boite[] {
@@ -68,11 +79,13 @@ export function boitesDepuisCarte(carte: ArrayLike<number>, L: number, H: number
   for (let i = 0; i < L * H; i++) {
     if (vu[i] || carte[i]! < SEUIL_TEXTE) continue;
     let x0 = L, y0 = H, x1 = 0, y1 = 0, somme = 0, n = 0;
+    const membres: number[] = [];
     pile.push(i); vu[i] = 1;
     while (pile.length) {
       const k = pile.pop()!;
       const x = k % L, y = (k - x) / L;
       somme += carte[k]!; n++;
+      membres.push(k);
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (x > 0 && !vu[k - 1] && carte[k - 1]! >= SEUIL_TEXTE) { vu[k - 1] = 1; pile.push(k - 1); }
       if (x < L - 1 && !vu[k + 1] && carte[k + 1]! >= SEUIL_TEXTE) { vu[k + 1] = 1; pile.push(k + 1); }
@@ -83,7 +96,23 @@ export function boitesDepuisCarte(carte: ArrayLike<number>, L: number, H: number
     if (n < 10 || h < 3 || somme / n < SCORE_BOITE_MIN) continue;
     // Le réseau marque le cœur de la ligne, rétréci : on lui rend sa marge (aire × 1,6 / périmètre).
     const d = (w * h * 1.6) / (2 * (w + h));
-    boites.push({ x0: (x0 - d) * versX, y0: (y0 - d) * versY, x1: (x1 + 1 + d) * versX, y1: (y1 + 1 + d) * versY });
+    const boite: Boite = { x0: (x0 - d) * versX, y0: (y0 - d) * versY, x1: (x1 + 1 + d) * versX, y1: (y1 + 1 + d) * versY };
+    // Ligne longue : le milieu de la tache, colonne par colonne, dit comment le texte monte ou descend, tronçon par tronçon.
+    if (w >= 6 * h) {
+      const sommeY = new Float64Array(w), nb = new Uint32Array(w);
+      for (const k of membres) { const x = k % L; sommeY[x - x0]! += (k - x) / L + 0.5; nb[x - x0]!++; }
+      const pas = Math.max(12, 3 * h);
+      boite.pentes = [];
+      for (let a = 0; a < w; a += pas) {
+        const fin = w - (a + pas) < pas * 0.5 ? w : Math.min(w, a + pas);
+        let sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0;
+        for (let x = a; x < fin; x++) if (nb[x]) { const y = sommeY[x]! / nb[x]!; sx += x; sy += y; sxx += x * x; sxy += x * y; m++; }
+        const v = sxx - (sx * sx) / Math.max(1, m);
+        if (m >= 8 && v > 0) boite.pentes.push({ x0: (x0 + a) * versX, x1: (x0 + fin) * versX, y: (sy / m) * versY, pente: ((sxy - (sx * sy) / m) / v) * (versY / versX) });
+        if (fin === w) break;
+      }
+    }
+    boites.push(boite);
   }
   return boites;
 }
@@ -175,12 +204,23 @@ export function resserrer(c: Gris, mode: 'encre' | 'coeur' = 'encre'): { image: 
     // La découpe peut aussi contenir le bas de la ligne du dessus, le haut de celle du dessous ou un filet ondulé : ils sont
     // moins encrés et séparés du cœur. Autour du cœur, on ne garde que la place des hampes, accents et jambages.
     const lisse = (y: number) => (rangees[Math.max(0, y - 1)]! + rangees[y]! + rangees[Math.min(c.hauteur - 1, y + 1)]!) / 3;
-    let sommet = 0;
-    for (let y = 1; y < c.hauteur; y++) if (lisse(y) > lisse(sommet)) sommet = y;
-    const plein = lisse(sommet);
-    y0 = sommet; y1 = sommet;
-    while (y0 > 0 && lisse(y0 - 1) >= plein * 0.3) y0--;
-    while (y1 < c.hauteur - 1 && lisse(y1 + 1) >= plein * 0.3) y1++;
+    let sommet = 0, plein = 0;
+    for (let essai = 0; essai < 3; essai++) {
+      sommet = 0;
+      for (let y = 1; y < c.hauteur; y++) if (lisse(y) > lisse(sommet)) sommet = y;
+      plein = lisse(sommet);
+      y0 = sommet; y1 = sommet;
+      while (y0 > 0 && lisse(y0 - 1) >= plein * 0.3) y0--;
+      while (y1 < c.hauteur - 1 && lisse(y1 + 1) >= plein * 0.3) y1++;
+      // Une bande mince collée au bord de la découpe est le bas de la ligne du dessus ou le haut de celle du dessous
+      // (petit libellé serré contre sa valeur dans une case) : elle est plus encrée que la valeur, mais ce n'est pas elle.
+      // On l'efface et on cherche de nouveau, tant qu'il reste de l'encre ailleurs.
+      const auBord = y0 === 0 || y1 === c.hauteur - 1;
+      let dedans = 0;
+      for (let y = y0; y <= y1; y++) dedans += rangees[y]!;
+      if (!auBord || y1 - y0 + 1 > c.hauteur * 0.3 || total - dedans < total * 0.25) break;
+      for (let y = Math.max(0, y0 - 1); y <= Math.min(c.hauteur - 1, y1 + 1); y++) rangees[y] = 0;
+    }
     const autour = Math.ceil((y1 - y0 + 1) * 0.7);
     const haut = Math.max(0, y0 - autour), bas = Math.min(c.hauteur - 1, y1 + autour);
     // Hampes et jambages : rangées encrées qui touchent le cœur, sans blanc entre elles et lui.
@@ -204,6 +244,64 @@ export function decoder(donnees: ArrayLike<number>, pas: number, classes: number
   return { texte, score: n ? somme / n : 0 };
 }
 
+/** En dessous de cette pente (un dixième des repères les plus penchés), la page est plate et se lit telle quelle. */
+const PENTE_ONDULEE = 0.012;
+/**
+ * La page n'est remise à plat que si une ligne y dérive d'au moins cette part de la hauteur de page (une demi-ligne de
+ * texte) : mesuré sur 230 photos, une feuille très froissée dérive de 0,009 à 0,047, une photo ordinaire de 0,004 le plus
+ * souvent. En dessous, la remise à plat ne change rien à la lecture et coûterait une seconde recherche des lignes.
+ */
+const DERIVE_ONDULEE = 0.007;
+
+/**
+ * Feuille ondulée (froissée, gondolée, roulée) : les lignes de texte ne sont plus droites, et un libellé à gauche n'est plus
+ * à la hauteur de sa valeur à droite ; lues telles quelles, les lettres se perdent et le libellé se marie avec la valeur de
+ * la ligne voisine. Les longues lignes de texte et les filets disent comment le papier penche autour d'eux ; la page est
+ * remise à plat en faisant glisser chaque colonne le long de ces pentes. Rend `null` pour une page déjà plate.
+ * `versOrigine` rend la hauteur, sur la page reçue, d'un point de la page aplanie.
+ */
+export function aplanir(g: Gris, reperes: RepereDePente[]): { image: Gris; versOrigine: (x: number, y: number) => number } | null {
+  const pentes = reperes.map((r) => Math.abs(r.pente)).sort((a, b) => a - b);
+  if (reperes.length < 6 || pentes[Math.floor(pentes.length * 0.9)]! < PENTE_ONDULEE) return null;
+  const { largeur: L, hauteur: H } = g;
+  const sy = H * 0.04, sx = L * 0.06;
+  const penteEn = (x: number, y: number) => {
+    let somme = 0, poids = 0;
+    for (const r of reperes) {
+      const dy = (y - r.y) / sy;
+      if (dy > 3 || dy < -3) continue;
+      const dx = Math.max(0, r.x0 - x, x - r.x1) / sx;
+      const p = Math.exp(-dy * dy - dx * dx) * (r.x1 - r.x0);
+      somme += p * r.pente; poids += p;
+    }
+    return poids > 1e-9 ? somme / poids : 0;
+  };
+  // Depuis le bord gauche, une courbe tous les PAS_Y points suit la pente du papier : c'est une ligne droite de la page aplanie.
+  const NX = 64, PAS_Y = 12, pasX = L / NX, NY = Math.ceil(H / PAS_Y) + 1;
+  const courbes = new Float32Array(NY * (NX + 1));
+  for (let j = 0; j < NY; j++) {
+    let y = j * PAS_Y;
+    courbes[j * (NX + 1)] = y;
+    for (let i = 1; i <= NX; i++) { y += penteEn((i - 0.5) * pasX, y) * pasX; courbes[j * (NX + 1) + i] = y; }
+  }
+  let derive = 0;
+  for (let j = 0; j < NY; j++) for (let i = 1; i <= NX; i++) derive = Math.max(derive, Math.abs(courbes[j * (NX + 1) + i]! - j * PAS_Y));
+  if (derive < H * DERIVE_ONDULEE) return null;
+  const versOrigine = (x: number, y: number) => {
+    const fi = Math.max(0, Math.min(NX - 1e-6, x / pasX)), fj = Math.max(0, Math.min(NY - 1 - 1e-6, y / PAS_Y));
+    const i = Math.floor(fi), j = Math.floor(fj), dx = fi - i, dy = fj - j, k = j * (NX + 1) + i;
+    return (courbes[k]! * (1 - dx) + courbes[k + 1]! * dx) * (1 - dy) + (courbes[k + NX + 1]! * (1 - dx) + courbes[k + NX + 2]! * dx) * dy;
+  };
+  const px = new Uint8Array(L * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) {
+    const f = versOrigine(x, y);
+    if (f < 0 || f > H - 1) { px[y * L + x] = 255; continue; }
+    const y0 = Math.min(H - 2, Math.floor(f)), d = f - y0;
+    px[y * L + x] = g.px[y0 * L + x]! * (1 - d) + g.px[(y0 + 1) * L + x]! * d;
+  }
+  return { image: { largeur: L, hauteur: H, px }, versOrigine };
+}
+
 async function lireLigne(c: Gris, moteur: MoteurPaddle, dictionnaire: string[]): Promise<{ texte: string; score: number }> {
   const H = HAUTEUR_LIGNE;
   const L = Math.max(16, Math.min(LARGEUR_MAX, Math.round((c.largeur * H) / c.hauteur)));
@@ -220,9 +318,12 @@ async function lireLigne(c: Gris, moteur: MoteurPaddle, dictionnaire: string[]):
 /**
  * Lit une page (niveaux de gris, déjà redressée) : lignes détectées, lues une à une, puis remises dans l'ordre de lecture.
  * Deux boîtes à la même hauteur font une seule ligne de texte (libellé à gauche, valeur à droite).
+ *
+ * `apercu` : ne lit que les N lignes les plus larges, une seule fois chacune. Dix fois moins de travail, assez pour savoir
+ * si la page est à l'endroit (une page à l'envers ne rend presque rien).
  */
-export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire: string[]): Promise<PageOcr> {
-  const e = Math.min(1, COTE_DETECTION / Math.max(g.largeur, g.hauteur));
+export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire: string[], options: { apercu?: number; sansAplanir?: boolean; cote?: number } = {}): Promise<PageOcr> {
+  const e = Math.min(1, (options.cote ?? COTE_DETECTION) / Math.max(g.largeur, g.hauteur));
   const L = Math.max(32, Math.round((g.largeur * e) / 32) * 32), H = Math.max(32, Math.round((g.hauteur * e) / 32) * 32);
   const v = redimensionner(g, L, H);
   const t = new Float32Array(3 * L * H);
@@ -230,7 +331,22 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t[c * L * H + i] = (v[i]! / 255 - moyenne[c]!) / ecart[c]!;
   const carte = await moteur.detecter(t, L, H);
   const lues: (Boite & { texte: string; score: number })[] = [];
-  const boites = boitesDepuisCarte(carte, L, H, g.largeur / L, g.hauteur / H);
+  let boites = boitesDepuisCarte(carte, L, H, g.largeur / L, g.hauteur / H);
+  // Feuille ondulée : la page est remise à plat, puis ses lignes sont cherchées de nouveau, droites cette fois.
+  // Pas sur une page floue : la pente de ses taches ne dit rien du papier, et sa lecture doit rester jugée « illisible »
+  // pour proposer de reprendre la photo.
+  // Pas de remise à plat non plus pour ce qui n'est pas une feuille (tableau de bord : les cadrans courbes la tromperaient).
+  const plat = options.apercu || options.sansAplanir || qualitePhoto(nettete(g)) === 'floue' ? null : aplanir(g, [...filetsHorizontaux(g), ...boites.flatMap((b) => b.pentes ?? [])]);
+  const origine = g;
+  if (plat) {
+    g = plat.image;
+    const v2 = redimensionner(g, L, H);
+    // Un nouveau tableau : le premier a été transféré au fil de calcul (onnxruntime-web, proxy) et n'est plus lisible ici.
+    const t2 = new Float32Array(3 * L * H);
+    for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t2[c * L * H + i] = (v2[i]! / 255 - moyenne[c]!) / ecart[c]!;
+    boites = boitesDepuisCarte(await moteur.detecter(t2, L, H), L, H, g.largeur / L, g.hauteur / H);
+  }
+  if (options.apercu) boites = [...boites].sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0)).slice(0, options.apercu);
   for (const b of boites) {
     const d = decouper(g, b.x0, b.y0, b.x1, b.y1);
     let s = resserrer(d.image);
@@ -238,7 +354,7 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
     // Lecture douteuse ou trop courte pour la longueur de la ligne (lettres sautées) : seconde lecture, ligne redressée
     // et resserrée sur le corps des lettres. La lecture qui rend le plus de texte sûr est gardée.
     const attendus = s.image.largeur / (s.image.hauteur * 0.55);
-    if (r.score < SCORE_SUR || r.texte.trim().length < attendus * 0.5) {
+    if (!options.apercu && (r.score < SCORE_SUR || r.texte.trim().length < attendus * 0.5)) {
       const s2 = resserrer(redresserLigne(d.image), 'coeur');
       const r2 = await lireLigne(s2.image, moteur, dictionnaire);
       if (r2.score * r2.texte.trim().length > r.score * r.texte.trim().length) { s = s2; r = r2; }
@@ -261,7 +377,10 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
     ligne.sort((a, b) => a.x0 - b.x0);
     ligne.forEach((b, i) => {
       if (i) texte += '  ';
-      mots.push({ debut: texte.length, fin: texte.length + b.texte.length, x0: Math.round(b.x0), y0: Math.round(b.y0), x1: Math.round(b.x1), y1: Math.round(b.y1) });
+      // Les mots sont placés sur la page reçue (preuves surlignées), pas sur la page aplanie.
+      const haut = plat ? Math.min(plat.versOrigine(b.x0, b.y0), plat.versOrigine(b.x1, b.y0)) : b.y0;
+      const bas = plat ? Math.max(plat.versOrigine(b.x0, b.y1), plat.versOrigine(b.x1, b.y1)) : b.y1;
+      mots.push({ debut: texte.length, fin: texte.length + b.texte.length, x0: Math.round(b.x0), y0: Math.round(haut), x1: Math.round(b.x1), y1: Math.round(bas), score: Math.round(b.score * 1000) / 1000 });
       texte += b.texte;
     });
     texte += '\n';
@@ -269,5 +388,5 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   const confiance = lues.length ? lues.reduce((s, x) => s + x.score, 0) / lues.length : 0;
   // Part des lignes vues sur la page qui ont été lues avec assurance : très basse, la photo est trop floue pour être lue.
   const lisibilite = boites.length ? lues.filter((x) => x.score >= SCORE_LISIBLE).length / boites.length : 0;
-  return { texte, mots, confiance, lisibilite, largeur: g.largeur, hauteur: g.hauteur };
+  return { texte, mots, confiance, lisibilite, largeur: origine.largeur, hauteur: origine.hauteur };
 }

@@ -172,6 +172,13 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const e = await essentielApres("GARAGE DU LAC\nFACTURE D'ACOMPTE N° 30 du 10/09/2026\nImmatriculation : GH-482-KT\nAcompte sur commande de 4 pneus neufs 100,00\nTotal TTC : 100,00 €\n");
     expect(e('pneus').statut).toBe('inconnu');
   });
+  it('rappel de facture impayée ou mise en demeure : une lettre qui cite une facture n’en est pas une', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    expect(classer(['PEUGEOT GRENOBLE\nRAPPEL DE FACTURE IMPAYEE\nFacture n° 88 du 20/10/2026 : 208,00 €\nMerci de régulariser sous 8 jours\n']).type).not.toBe('facture');
+    expect(classer(['PEUGEOT GRENOBLE\nMise en demeure\nNotre facture n° 88 du 20/10/2026 de 208,00 € TTC reste impayée.\n']).type).not.toBe('facture');
+    // Une vraie facture qui parle de relance dans ses conditions reste une facture.
+    expect(classer(['GARAGE DU LAC\nFACTURE N° 88 du 20/10/2026\nVidange 89,00\nTotal TTC 89,00 €\nEn cas de retard, frais de relance de 40 €.\n']).type).toBe('facture');
+  });
   it('devis d’assurance et constat amiable : ni devis de garage, ni attestation d’assurance', async () => {
     const { classer } = await import('../src/extraction/classifier.js');
     expect(classer(["MAIF\nDEVIS D'ASSURANCE AUTO\nVéhicule : PEUGEOT 308 GH-482-KT\nFormule Tous Risques : 612,00 € / an\nDevis valable 30 jours\n"]).type).not.toBe('devis');
@@ -229,6 +236,71 @@ describe('du document lu aux rappels de l’essentiel', () => {
     }
   });
 
+  it('visite technique volontaire ou contrôle complémentaire pollution : l’échéance du contrôle n’est pas repoussée de deux ans', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const pv = (nature: string, fin = '') => extraire('pv_ct', [`PROCES-VERBAL DE CONTROLE TECHNIQUE\n${nature}\nDate du contrôle : 12/03/2026\nImmatriculation GH-482-KT  Km 91 450\nRésultat : FAVORABLE\n${fin}`], '2026-11-12');
+    const ct = (faits: ReturnType<typeof extraire>) => faits.filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
+    expect(ct(pv('Nature du contrôle : VISITE TECHNIQUE VOLONTAIRE'))).toEqual([]);
+    expect(ct(pv('Contrôle complémentaire pollution'))).toEqual([]);
+    // L'échéance imprimée, elle, reste lue ; le compteur aussi.
+    const complementaire = pv('Contrôle complémentaire pollution', 'Prochain contrôle technique périodique avant le 11/03/2027\n');
+    expect(ct(complementaire)).toEqual(['ct.date_validite']);
+    expect(complementaire.find((x) => x.predicat === 'odometre.releve')).toMatchObject({ valeur: { nombre: 91450 } });
+    // Le contrôle périodique n'est pas touché, même s'il annonce le prochain contrôle complémentaire.
+    expect(ct(pv('Nature du contrôle : VISITE TECHNIQUE PERIODIQUE', 'Prochain contrôle complémentaire pollution avant le 11/03/2027\n'))).toEqual(['ct.date', 'ct.resultat']);
+  });
+
+  it('procès-verbal périodique d’utilitaire qui annonce « Contrôle complémentaire pollution à effectuer avant le … » : reste un contrôle périodique', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const ct = (texte: string) => extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
+    const corps = 'Date du contrôle : 12/03/2026\nImmatriculation GH-482-KT  Km 91 450\nRésultat : FAVORABLE\n';
+    expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\n${corps}Contrôle complémentaire pollution à effectuer avant le 11/03/2027\n`)).toEqual(['ct.date', 'ct.resultat']);
+    expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\nNature du contrôle : VISITE TECHNIQUE PERIODIQUE\n${corps}Contrôle complémentaire pollution\n`)).toEqual(['ct.date', 'ct.resultat']);
+  });
+
+  it('résultat coupé ou nié par la lecture : « DE FAV0RABLE » reste défavorable, « non favorable » n’est jamais favorable', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const resultat = (ligne: string) => {
+      const f = extraire('pv_ct', [`PROCES-VERBAL DE CONTROLE TECHNIQUE\nImmatriculation GH-482-KT\nDate du contrôle : 12/03/2026\nKilométrage : 92000 km\n${ligne}\n`], '2026-11-12').find((x) => x.predicat === 'ct.resultat');
+      return f && f.valeur.type === 'texte' ? f.valeur.texte : null;
+    };
+    expect(resultat('Résultat : DE FAV0RABLE')).toBe('defavorable_majeure');
+    expect(resultat('Résultat : DÉ-FAVORABLE')).toBe('defavorable_majeure');
+    expect(resultat('Résultat : non favorable')).toBeNull();
+    expect(resultat('Résultat : FAV0RABLE')).toBe('favorable');
+  });
+
+  it('visite volontaire ou contrôle complémentaire annoncé en titre : le mot « périodique » ou une date sur la ligne ne le font pas passer pour un contrôle périodique', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const ct = (texte: string) => extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => x.predicat);
+    const corps = 'Date du contrôle : 12/03/2026\nImmatriculation GH-482-KT  Km 91 450\nRésultat : FAVORABLE\n';
+    expect(ct(`PROCES-VERBAL DE VISITE TECHNIQUE VOLONTAIRE\n${corps}Cette visite ne remplace pas la visite technique périodique obligatoire.\n`)).toEqual([]);
+    expect(ct(`PROCES-VERBAL DE CONTROLE TECHNIQUE\nNature du contrôle : volontaire (hors périodique)\n${corps}`)).toEqual([]);
+    expect(ct(`CONTROLE TECHNIQUE COMPLEMENTAIRE du 12/03/2026\n${corps}`)).toEqual([]);
+  });
+
+  it('carte grise lue sur une seule ligne, codes sans point : chaque valeur s’arrête au champ suivant', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nA GH-482-KT B 12/01/2019 D.1 PEUGEOT D.2 LBHZTH D.3 308 E VF3LBHZTHKS012345 F.1 1840 J.1 VP P.3 GO I 03/02/2021 X.1 12/01/2027\n"], '2026-11-12');
+    const texte = (p: string) => (faits.find((x) => x.predicat === p)?.valeur as { texte?: string } | undefined)?.texte;
+    expect(texte('vehicule.modele')).toBe('308');
+    expect(texte('vehicule.energie')).toBe('GO');
+    expect(texte('vehicule.marque')).toBe('PEUGEOT');
+  });
+
+  it('procès-verbal mal lu (« contr6le », « RésuItat », « FAV0RABLE », « Lirnite ») ou résultat et validité sur une même ligne : tout est retrouvé', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const lu = (texte: string) => Object.fromEntries(extraire('pv_ct', [texte], '2026-11-12').filter((x) => x.predicat.startsWith('ct.')).map((x) => [x.predicat, (x.valeur as { date?: string; texte?: string }).date ?? (x.valeur as { texte?: string }).texte]));
+    const attendu = { 'ct.date': '2026-03-12', 'ct.resultat': 'favorable', 'ct.date_validite': '2028-03-11' };
+    expect(lu('PROCES-VERBAL DE CONTROLE TECHNlQUE\nDate du contr6le : 12/03/2026\nlmmatriculation GH-482-KT  Kilornétrage 91 450 km\nRésuItat : FAVORABLE\nLirnite de validité : 11/03/2028\n')).toEqual(attendu);
+    expect(lu('PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate du contrôle: 12/03/2026\nImmatriculation: GH-482-KT\nRésultat: FAV0RABLE\nValidité: 11/03/2028\n')).toEqual(attendu);
+    expect(lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026  Résultat : A  Limite de validité : 11/03/2028\nGH-482-KT  91 450 km\n')).toEqual(attendu);
+    // Le sens dangereux : « DEFAV0RABLE » ne devient jamais favorable, et « Validité : » ne prend pas la date de contre-visite.
+    const refuse = lu('PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 12/03/2026\nGH-482-KT\nRésultat : S  DEFAV0RABLE\nValidité : limitée\nContre-visite avant le 12/05/2026\n');
+    expect(refuse['ct.resultat']).toBe('defavorable_majeure');
+    expect(refuse['ct.date_validite']).toBeUndefined();
+  });
+
   it('photo floue : « 208 500 km 8u 06/10/2027 » sans libellé lisible reste une échéance, pas le compteur du jour', async () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const faits = extraire('facture', ['PNEUS Services\nFACTURE  ATELIER N" F2601738\n5  702  PW-I2S-ET  178 605 kmg  24/102013\n238405  VIDANGE MOTEUR  1  29.00  29.00\nTOTAL TEC  14184€\n208 500 km 8u 06/10/2027\n'], '2026-11-12');
@@ -254,5 +326,86 @@ describe('du document lu aux rappels de l’essentiel', () => {
     // Deux caractères d'écart : une autre voiture, proposée à part comme avant.
     const autre = await app.importer('facture-2.txt', facture('GM-482-KY'));
     expect(autre.vehiculeId).not.toBe(id);
+  });
+  it('carte grise photographiée : « B » lu « 8 » garde la bonne première immatriculation ; champ B perdu, la date du certificat n’est jamais prise pour elle', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const premiere = (t: string) => extraire('carte_grise', [t], '2026-11-12').find((f) => f.predicat === 'vehicule.date_premiere_immatriculation');
+    const huit = premiere("CERTIFICAT D'IMMATRICULATION\nA. VM-487-QS  8.25/10/2021\nD.1 PEUGEOT\nE. VF3HZYF6YDL934208  I. 18/02/2022\n");
+    expect(huit?.valeur).toMatchObject({ date: '2021-10-25' });
+    expect(huit!.confiance).toBeLessThan(0.9);
+    // Champ B absent du texte lu : seule la date du certificat (I) reste, elle n'est pas la première immatriculation.
+    expect(premiere("CERTIFICAT D'IMMATRICULATION\nA. VM-487-QS\nD.1 PEUGEOT\nE. VF3HZYF6YDL934208  I. 18/02/2022\n")).toBeUndefined();
+    // Un « 8 » qui n'est pas en début de case ne compte pas : le champ B lisible l'emporte.
+    expect(premiere("CERTIFICAT D'IMMATRICULATION\nA. VM-487-QS  B. 25/10/2021\nF.1 1850 8. 12/03/2020\nI. 18/02/2022\n")?.valeur).toMatchObject({ date: '2021-10-25' });
+  });
+
+  it('contrôle technique photographié : « Km au compaer: 168669 » donne le compteur', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('pv_ct', ["PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 04/11/2024\nImmatriculation : AM-206-NB  Km au compaer: 168669\nRésultat du contrôle : A - Favorable\n"], '2026-11-12');
+    expect(faits.find((f) => f.predicat === 'odometre.releve')?.valeur).toMatchObject({ nombre: 168669 });
+    // Deux-points lu point-virgule.
+    expect(extraire('pv_ct', ["PROCES-VERBAL DE CONTROLE TECHNIQUE\nDate du contrôle : 04/11/2024\nImmatriculation : AM-206-NB  Km au compteur ; 168669\n"], '2026-11-12').find((f) => f.predicat === 'odometre.releve')?.valeur).toMatchObject({ nombre: 168669 });
+    // Sans « au » ni « du », un mot voisin de « compteur » n'annonce pas un relevé.
+    const facture = extraire('facture', ["GARAGE DU LAC\nFACTURE du 10/09/2026\nGH-482-KT\nForfait 100 km compris 2026\nTotal TTC : 89,00 €\n"], '2026-11-12');
+    expect(facture.find((f) => f.predicat === 'odometre.releve')).toBeUndefined();
+  });
+  it('garde-fous : « date de la contre-visite » sur un contrôle périodique n’est pas la date du contrôle ; un « 8. » daté après le certificat n’est pas le champ B', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const pv = extraire('pv_ct', ['PROCES-VERBAL DE CONTROLE TECHNIQUE\nImmatriculation GH-482-KT\nContrôle effectué le 12/03/2026\nRésultat : S DEFAVORABLE\nDate de la contre-visite : 11/05/2026\n'], '2026-11-12');
+    expect(pv.find((x) => x.predicat === 'ct.date')?.valeur).not.toMatchObject({ date: '2026-05-11' });
+    const carte = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nA GH-482-KT\nD.1 PEUGEOT\nD.3 308\nP.1 1598  8. 12/01/2027\nI 03/02/2021\n"], '2026-11-12');
+    expect(carte.find((x) => x.predicat === 'vehicule.date_premiere_immatriculation')).toBeUndefined();
+  });
+
+  it('PV de contre-visite : sa date est celle de la contre-visite, jamais celle du contrôle périodique rappelé', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('pv_ct', ["PROCES VERBAL DE CONTRE-VISITE\nContrôle technique périodique du 12/03/2026\nDate de la contre-visite : 20/04/2026\nGH-482-KT   91 650 km\nRésultat : DEFAVORABLE POUR DEFAILLANCES MAJEURES\nNouvelle contre-visite avant le 20/06/2026\n"], '2026-11-12');
+    const de = (p: string) => faits.find((f) => f.predicat === p)?.valeur;
+    expect(de('ct.date')).toMatchObject({ date: '2026-04-20' });
+    expect(de('ct.nature')).toMatchObject({ texte: 'contre_visite' });
+    expect(de('ct.resultat')).toMatchObject({ texte: 'defavorable_majeure' });
+    expect(de('ct.date_limite_contre_visite')).toMatchObject({ date: '2026-06-20' });
+    expect(de('ct.date_validite')).toBeUndefined();
+  });
+
+  it('facture de pneus : le libellé ne garde pas le « 4 x » du prix unitaire', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('facture', ["PNEUS OUEST\nFacture n° F2026-0412   Date : 10/09/2026\nVéhicule : GH-482-KT  Kilométrage : 91 200 km\n4 MICHELIN PRIMACY 4 205/55 R16 91V   4 x 96,00   384,00\nMontage équilibrage x4   60,00\nTotal TTC   457,40 €\n"], '2026-11-12');
+    expect(faits.find((f) => f.predicat === 'operation.realisee')?.valeur).toMatchObject({ libelle: 'Pneus neufs 4 MICHELIN PRIMACY 4 205/55 R16 91V' });
+    expect(faits.find((f) => f.predicat === 'cout.facture')?.valeur).toMatchObject({ centimes: 45740 });
+  });
+  it('carte grise floue : une seule date lisible n’est jamais prise pour la première immatriculation ; « 8.1605/2016 » est proposé à confirmer', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const premiere = (t: string) => extraire('carte_grise', [t], '2026-11-12').find((f) => f.predicat === 'vehicule.date_premiere_immatriculation');
+    // Champ I lu « 1. » : la seule date de la carte est celle du certificat.
+    expect(premiere("CERTIFICAT D'IMMATRICULATION\nA.TK-158-SR\nD3T-ROC\n1.01/08/2025\n")).toBeUndefined();
+    const colle = premiere("CERTIFICAT D'IMMATRICULATION\nA.TK-158-SR  8.1605/2016\nD3T-ROC\nEWVWSPSKRUNSOHHIS  1.01/08/2025\n");
+    expect(colle?.valeur).toMatchObject({ date: '2016-05-16' });
+    expect(colle!.confiance).toBeLessThan(0.6);
+    // Date reconstituée postérieure au certificat : impossible, rien n'est proposé.
+    expect(premiere("CERTIFICAT D'IMMATRICULATION\nA.TK-158-SR  8.1605/2030\nI. 01/08/2025\n")).toBeUndefined();
+    // Deux dates lisibles, code B illisible : la plus ancienne reste la première immatriculation.
+    expect(premiere("CERTIFICAT D'IMMATRICULATION\nA.TK-158-SR  R 16/05/2016\nD3T-ROC\n1.01/08/2025\n")?.valeur).toMatchObject({ date: '2016-05-16' });
+  });
+
+  it('avis de stationnement froissé : montant sous « Montant à régler » proposé, jamais un montant nul ni inférieur au minoré', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const montant = (t: string) => extraire('avis_fps', [t], '2026-11-12').find((f) => f.predicat === 'stationnement.montant');
+    const lu = montant("AVIS DE PAIEMENT  FPS\nDate et heure du constat : 20/01/2024 à 17h17\nImmatriculation du véhicule : GQ-310-JL\nMontant à régler\nMtan40,00€\nMontant minoré si paiement sos 7 h:30,00 €\n");
+    expect(lu?.valeur).toMatchObject({ centimes: 4000 });
+    // Sous le seuil d'acceptation d'office (0,6) : le montant d'un libellé illisible reste à confirmer.
+    expect(lu!.confiance).toBeLessThan(0.6);
+    expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nMotat  f pt-tionnemen0,00€\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
+    expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
+    expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nFrais 20,00 €\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
+  });
+
+  it('ticket de carburant : « TOTAL 29, 68 EUR » lu ; sans monnaie derrière, l’espace n’est pas tolérée', async () => {
+    const { extraire } = await import('../src/extraction/extracteurs.js');
+    const plein = (t: string) => extraire('ticket_energie', [t], '2026-11-12').find((f) => f.predicat === 'energie.plein')?.valeur;
+    expect(plein("STATION RN12\n25/09/2024 21:57\nPOMPE 5 GAZOLE\nVOLUME  15,22 L\nPRIX/L 1,950 EUR\nTOTAL 29, 68 EUR\n")).toMatchObject({ centimes: 2968, quantite: 15.22 });
+    // Un total bien lu l'emporte sur un montant à espace placé avant lui.
+    expect(plein("STATION RN12\n25/09/2024 21:57\nVOLUME  15,22 L\nMontant 12, 50 € lavage\nTOTAL 45,00 €\n")).toMatchObject({ centimes: 4500 });
+    expect(plein("STATION RN12\n25/09/2024 21:57\nVOLUME  15,22 L\nTOTAL 29, 68 points fidélité\nTOTAL 31,00 EUR\n")).toMatchObject({ centimes: 3100 });
   });
 });

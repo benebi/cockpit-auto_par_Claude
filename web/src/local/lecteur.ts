@@ -1,6 +1,7 @@
 import { plateformeNative } from '../natif/pont';
 import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { lirePhoto, type LecteurDePage } from '../../../src/extraction/lectureOptique.js';
+import { lireCompteurImage, type LectureCompteur } from '../../../src/extraction/compteur.js';
 import { dictionnairePaddle, lirePagePaddle, type MoteurPaddle } from '../../../src/extraction/paddle.js';
 import { reglagesLecture, type ModeLecture, type ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
 import type { Gris } from '../../../src/extraction/pretraitement.js';
@@ -8,6 +9,7 @@ import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js'
 import { imageDepuisOctets } from '../photo';
 import { chargerPdfjs } from '../pdf';
 import { ErreurUtilisateur } from '../../../src/app/application.js';
+import { coteDetection, filsDeCalcul } from './fils';
 
 /**
  * Lecture des documents dans le navigateur du téléphone : pdf.js pour le texte des PDF ; pour les photos,
@@ -48,13 +50,14 @@ let modeActuel: ModeLecture | null = null;
  * (l'interface reste fluide pendant la lecture). Null si l'appareil ne peut pas le charger : tesseract lit alors seul.
  */
 let paddle: Promise<LecteurDePage | null> | null = null;
+
 let liberationPaddle: (() => void) | null = null;
 function moteurDePage(): Promise<LecteurDePage | null> {
   if (paddle) return paddle;
   const charge: Promise<LecteurDePage | null> = (async () => {
     const ort = await import('onnxruntime-web/wasm');
     ort.env.wasm.wasmPaths = '/ocr/paddle/';
-    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.numThreads = filsDeCalcul();
     ort.env.wasm.proxy = true;
     const octets = async (f: string) => {
       const r = await fetch(`/ocr/paddle/${f}`);
@@ -79,7 +82,8 @@ function moteurDePage(): Promise<LecteurDePage | null> {
         return { donnees: o.data as Float32Array, pas: o.dims[1]!, classes: o.dims[2]! };
       },
     };
-    return ((g) => lirePagePaddle(g, moteur, dictionnaire)) as LecteurDePage;
+    const cote = coteDetection();
+    return ((g, options) => lirePagePaddle(g, moteur, dictionnaire, { cote, ...options })) as LecteurDePage;
   // Échec (réseau coupé pendant le premier téléchargement, appareil incapable) : tesseract lit cette photo,
   // et la suivante réessaiera le moteur principal.
   })().catch(() => { if (paddle === charge) paddle = null; return null; });
@@ -154,10 +158,27 @@ export const lecteurNavigateur: Lecteur = {
         const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });
         return pageDepuisResultat(r.data as unknown as ResultatTesseract);
       }
-      return await lirePhoto(photo, reconnaitre, { ...(options?.redressee ? { redressee: true } : {}), lirePage });
+      return await lirePhoto(photo, reconnaitre, { ...(options?.redressee ? { redressee: true } : {}), ...(options?.nettete !== undefined ? { nettete: options.nettete } : {}), lirePage });
     } finally {
       enCours--;
       if (!enCours) { arreterMinuterie(); minuterie = setTimeout(libererOcr, INACTIVITE_OCR_MS); }
     }
   },
 };
+
+/**
+ * Photo du compteur (relevé rapide du kilométrage) : PP-OCR seul, sans recherche de feuille ni redressement.
+ * Sans moteur PP-OCR sur l'appareil, rien n'est lu : la saisie au clavier prend le relais.
+ */
+export async function lireCompteurNavigateur(photo: Blob, options: { precedent?: number | null } = {}): Promise<LectureCompteur> {
+  enCours++;
+  try {
+    const image = await imageDepuisOctets(photo, 1600);
+    const lirePage = image ? await moteurDePage() : null;
+    if (!image || !lirePage) return { km: null, unite: 'km', confiance: 0, candidats: [], raison: 'aucun_nombre' };
+    return await lireCompteurImage(image, lirePage, options);
+  } finally {
+    enCours--;
+    if (!enCours) { arreterMinuterie(); minuterie = setTimeout(libererOcr, INACTIVITE_OCR_MS); }
+  }
+}

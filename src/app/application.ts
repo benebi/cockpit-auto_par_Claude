@@ -122,7 +122,7 @@ export class ApplicationCommune {
   }
 
   /** Import d'un fichier depuis l'interface (PDF texte, photo, TXT, CSV). `redressee` : photo déjà recadrée par l'interface. */
-  async importer(nom: string, octets: Uint8Array, vehiculeSuggere?: string, options: { redressee?: boolean } = {}): Promise<ResultatImport> {
+  async importer(nom: string, octets: Uint8Array, vehiculeSuggere?: string, options: { redressee?: boolean; nettete?: number } = {}): Promise<ResultatImport> {
     const [lu, empreinte] = await Promise.all([lireOctets(nom, octets, this.lecteur, options), sha256HexAsync(octets)]);
     const r = this.cockpit.importerDocument({ nom, typeMime: lu.typeMime, octets, empreinte, pages: lu.pages, methode: lu.methode, ...(vehiculeSuggere ? { vehiculeSuggere } : {}), ...(lu.mots ? { mots: lu.mots } : {}), ...(lu.confianceOcr !== undefined ? { confianceOcr: lu.confianceOcr } : {}) });
     if (!r.doublon) this.ranger(octets, nom, empreinte);

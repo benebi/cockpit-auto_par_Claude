@@ -14,11 +14,11 @@ type Champ = 'type' | 'plaque' | 'vin' | 'date' | 'montant' | 'km' | 'operations
 const CHAMPS: Champ[] = ['type', 'plaque', 'vin', 'date', 'montant', 'km', 'operations', 'prochain_km', 'resultat', 'echeance'];
 /** Familles d'opérations d'entretien comptées par le banc : celles qui alimentent les échéances. */
 const FAMILLES: [string, RegExp][] = [
-  ['vidange', /vidange/i], ['filtre_huile', /filtre\s*(?:[àa]\s*)?huile/i], ['filtre_air', /filtre\s*[àa]\s*air/i], ['filtre_habitacle', /habitacle|pollen/i],
+  ['vidange', /vidange|huile moteur|huile\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}/i], ['filtre_huile', /filtre\s*(?:[àa]\s*)?huile/i], ['filtre_air', /filtre\s*[àa]\s*air/i], ['filtre_habitacle', /habitacle|pollen/i],
   ['plaquettes', /plaquette/i], ['disques', /disque/i], ['liquide_frein', /liquide de frein|purge/i], ['pneus', /pneu/i], ['geometrie', /g[ée]om[ée]trie/i], ['balais', /balais|essuie/i],
 ];
 
-async function champs(texteLu: string) {
+async function champs(texteLu: string, confianceOcr = 1, mots?: import('../../src/core/types.js').MotOcr[]) {
   const { classer } = await import('../../src/extraction/classifier.js');
   const { extraire } = await import('../../src/extraction/extracteurs.js');
   const { detecterVehicule } = await import('../../src/extraction/reperage.js');
@@ -26,7 +26,21 @@ async function champs(texteLu: string) {
   const { type } = classer([page.texte]);
   let faits = extraire(type, [page.texte]);
   if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule([page.texte])];
+  // Comme l'application : une valeur lue dans un morceau de ligne peu sûr n'est que proposée.
+  if (mots) faits = (await import('../../src/extraction/extracteurs.js')).selonLesMots(faits, [mots]);
   const v = (p: string) => faits.find((f) => f.predicat === p);
+  // Comme l'application (src/core/cockpit.ts) : une valeur lue est appliquée d'office si sa confiance, pondérée par celle
+  // de la lecture optique, atteint le seuil de son prédicat ; sinon elle est proposée, à confirmer.
+  const { definition } = await import('../../src/core/catalogue.js');
+  const { SEUIL_LECTURE_ACCEPTEE } = await import('../../src/core/cockpit.js');
+  const facteur = Math.min(1, confianceOcr / 0.95) * 0.97;
+  const affirme = (...predicats: string[]) => {
+    const f = predicats.map(v).find((x) => x);
+    if (!f) return false;
+    const def = definition(f.predicat);
+    const seuil = def.sensibilite === 'identifiant_vehicule' ? def.seuilAuto : Math.min(def.seuilAuto, SEUIL_LECTURE_ACCEPTEE);
+    return !def.jamaisAuto && f.confiance * facteur >= seuil;
+  };
   const texte = (p: string) => { const x = v(p)?.valeur; return x?.type === 'texte' ? x.texte : x?.type === 'date' ? x.date : null; };
   const plein = v('energie.plein');
   const lu = {
@@ -34,7 +48,7 @@ async function champs(texteLu: string) {
     plaque: texte('vehicule.plaque'),
     vin: texte('vehicule.vin'),
     date: texte('document.date') ?? texte('ct.date') ?? texte('contravention.date_infraction') ?? texte('stationnement.date_constat') ?? texte('assurance.debut') ?? texte('vehicule.date_premiere_immatriculation') ?? plein?.dateEffet ?? null,
-    montant: (() => { for (const p of ['cout.facture', 'contravention.montant_forfaitaire', 'stationnement.montant']) { const x = v(p)?.valeur; if (x?.type === 'montant') return x.centimes; } return plein?.valeur.type === 'plein' ? plein.valeur.centimes : null; })(),
+    montant: (() => { for (const p of ['cout.facture', 'cout.devis', 'contravention.montant_forfaitaire', 'stationnement.montant']) { const x = v(p)?.valeur; if (x?.type === 'montant') return x.centimes; } return plein?.valeur.type === 'plein' ? plein.valeur.centimes : null; })(),
     operations: (() => {
       const libelles = faits.filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
       return FAMILLES.filter(([, m]) => libelles.some((l) => m.test(l))).map(([n]) => n).sort().join('+');
@@ -46,6 +60,13 @@ async function champs(texteLu: string) {
     resultat: texte('ct.resultat'),
     echeance: texte('ct.date_validite') ?? texte('ct.date_limite_contre_visite'),
     km: (() => { const x = v('odometre.releve')?.valeur; return x?.type === 'nombre' ? x.nombre : null; })(),
+    /** Champs dont la valeur serait appliquée d'office (les autres sont proposés, à confirmer). */
+    affirmes: [
+      affirme('vehicule.plaque') && 'plaque', affirme('vehicule.vin') && 'vin',
+      affirme('document.date', 'ct.date', 'contravention.date_infraction', 'stationnement.date_constat', 'assurance.debut', 'vehicule.date_premiere_immatriculation') && 'date',
+      affirme('cout.facture', 'cout.devis', 'contravention.montant_forfaitaire', 'stationnement.montant') && 'montant',
+      affirme('ct.resultat') && 'resultat', affirme('ct.date_validite', 'ct.date_limite_contre_visite') && 'echeance', affirme('odometre.releve') && 'km',
+    ].filter((x): x is string => !!x),
   };
   return lu;
 }
@@ -55,7 +76,7 @@ async function lire(fichier: string) {
   const t0 = Date.now();
   const page = await ocr(new Uint8Array(readFileSync(fichier)), path.join(tmpdir(), `cockpit-ocr-banc-${process.env.COCKPIT_MODELE_OCR ?? 'defaut'}`));
   const ms = Date.now() - t0;
-  return { fichier: path.basename(fichier), ms, confiance: page.confiance, lu: await champs(page.texte), texte: page.texte };
+  return { fichier: path.basename(fichier), ms, confiance: page.confiance, lu: await champs(page.texte, page.confiance, page.mots), texte: page.texte, mots: page.mots.map((m) => [m.debut, m.fin, m.score ?? 1]) };
 }
 
 if (process.argv[2] === '--travailleur') {
@@ -74,7 +95,7 @@ if (process.argv[2] === '--travailleur') {
   const t0 = Date.now();
   // « --textes <resultats.json> » : rejoue l'extraction sur des textes déjà lus (quelques secondes), pour régler les règles sans relire les photos.
   const rejoue = dossier === '--textes';
-  const resultats = rejoue ? await Promise.all((JSON.parse(readFileSync(par, 'utf8')) as Awaited<ReturnType<typeof lire>>[]).filter((r) => r.fichier.includes(filtre)).map(async (r) => ({ ...r, lu: await champs(r.texte) }))) : (await Promise.all(lots.map((lot) => new Promise<Awaited<ReturnType<typeof lire>>[]>((ok, ko) => {
+  const resultats = rejoue ? await Promise.all((JSON.parse(readFileSync(par, 'utf8')) as Awaited<ReturnType<typeof lire>>[]).filter((r) => r.fichier.includes(filtre)).map(async (r) => ({ ...r, lu: await champs(r.texte, r.confiance, (r as { mots?: number[][] }).mots?.map(([debut, fin, score]) => ({ debut: debut!, fin: fin!, score: score!, x0: 0, y0: 0, x1: 0, y1: 0 }))) }))) : (await Promise.all(lots.map((lot) => new Promise<Awaited<ReturnType<typeof lire>>[]>((ok, ko) => {
     const p = fork(fileURLToPath(import.meta.url), ['--travailleur', JSON.stringify(lot)], { execArgv: ['--import', 'tsx'] });
     p.on('message', (m) => ok(m as Awaited<ReturnType<typeof lire>>[]));
     p.on('error', ko);
@@ -83,6 +104,9 @@ if (process.argv[2] === '--travailleur') {
   const stats: Record<string, { ok: number; total: number }> = {};
   const erreurs: string[] = [];
   const parScenario: Record<string, { ok: number; total: number }> = {};
+  // Second défaut grave : une valeur fausse appliquée d'office (une valeur fausse seulement proposée se corrige d'un geste).
+  let fauxAffirmes = 0;
+  const fauxParScenario: Record<string, number> = {};
   for (const r of resultats) {
     const id = r.fichier.split('--')[0]!;
     const scenario = r.fichier.split('--')[1]!.replace('.jpg', '');
@@ -94,7 +118,11 @@ if (process.argv[2] === '--travailleur') {
       const sc = (parScenario[scenario] ??= { ok: 0, total: 0 });
       s.total++; sc.total++;
       const lu = (r.lu as Record<string, unknown>)[c];
-      if (lu === a) { s.ok++; sc.ok++; } else erreurs.push(`${r.fichier.padEnd(36)} ${c.padEnd(8)} attendu ${String(a).padEnd(20)} lu ${String(lu)}`);
+      const affirme = lu !== null && lu !== '' && r.lu.affirmes.includes(c);
+      if (lu === a) { s.ok++; sc.ok++; } else {
+        if (affirme) { fauxAffirmes++; fauxParScenario[scenario] = (fauxParScenario[scenario] ?? 0) + 1; }
+        erreurs.push(`${r.fichier.padEnd(36)} ${c.padEnd(8)} attendu ${String(a).padEnd(20)} lu ${String(lu)}${affirme ? '  FAUX AFFIRMÉ' : lu !== null && lu !== '' && lu !== 'inconnu' && c !== 'operations' && c !== 'prochain_km' && c !== 'type' ? '  (proposé)' : ''}`);
+      }
     }
   }
   // Le pire défaut : affirmer un type faux. « Non reconnu » est un moindre mal, compté à part.
@@ -107,6 +135,7 @@ if (process.argv[2] === '--travailleur') {
     ...CHAMPS.filter((c) => stats[c]).map((c) => `${c.padEnd(8)} ${pct(stats[c]!)}`),
     `TOTAL    ${pct(Object.values(stats).reduce((a, b) => ({ ok: a.ok + b.ok, total: a.total + b.total }), { ok: 0, total: 0 }))}`,
     `faux type ${fauxType.length}/${resultats.length} · non reconnus ${nonReconnus}`,
+    `valeurs fausses affirmées ${fauxAffirmes}${fauxAffirmes ? ` (${Object.entries(fauxParScenario).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`,
     '', ...Object.entries(parScenario).map(([s, v]) => `${s.padEnd(12)} ${pct(v)}`),
   ];
   console.log(lignes.join('\n'));

@@ -167,7 +167,7 @@ function feuilleAuSeuil(lisse: Float32Array, l: number, h: number, echelle: numb
     n++;
   }
   const part = tailleMax / (l * h);
-  if (part < 0.15 || part > 0.96) return null;
+  if (part < 0.03 || part > 0.96) return null;
   // Bords touchés et contour de la zone.
   let gauche = false, droite = false, dessus = false, dessous = false;
   const contour: Point[] = [];
@@ -279,12 +279,13 @@ function coinsParLesBords(contour: Point[], lisse: Float32Array, l: number, h: n
       for (let t = 0.08; t <= 0.92; t += 0.02) {
         const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
         const dehors = { x: x - nx * 5, y: y - ny * 5 };
-        if (dehors.x < 0 || dehors.y < 0 || dehors.x > l - 1 || dehors.y > h - 1) return 0;
+        // Feuille au ras du cadre : là où le fond n'est plus sur la photo, il n'y a rien à comparer ; le reste du côté décide.
+        if (dehors.x < 0 || dehors.y < 0 || dehors.x > l - 1 || dehors.y > h - 1) continue;
         const d = lire(x + nx * 5, y + ny * 5) - lire(dehors.x, dehors.y);
         n++; ecart += d;
         if (d > 3) bons++;
       }
-      if (bons < n * 0.8 || ecart / n < 6) return 0;
+      if (n < 20 || bons < n * 0.8 || ecart / n < 6) return 0;
       total += ecart / n;
     }
     return total;
@@ -486,6 +487,39 @@ export type QualitePhoto = 'nette' | 'limite' | 'floue';
 /** « floue » : à reprendre ; « limite » : lisible mais à vérifier ; « nette » : rien à dire. */
 export const qualitePhoto = (n: number): QualitePhoto => (n < NETTETE_FLOUE ? 'floue' : n < NETTETE_LIMITE ? 'limite' : 'nette');
 
+/**
+ * Conseils de prise de vue, donnés avant toute lecture et seulement quand ils changent le résultat. Mesures sur 440 photos
+ * d'essai (scripts/photos-test/degrader.py, scénarios loin, tres-loin, minuscule, penombre, noir) :
+ * - « sombre » : les points les plus clairs de la feuille, ou de la photo sans feuille repérée (95e centile), sont sous 50 sur 255. Une pénombre à 64 se lit encore
+ *   à 99 %, le noir (35 et moins) à 34 % ; aucune photo de nuit ou à l'ombre des jeux de référence ne descend sous 188.
+ * - « loin » : le grand côté de la feuille fait moins de 750 px. À 1 060 px tout est lu (99 %), vers 640 px un champ sur
+ *   dix est perdu (numéros de série et plaques d'abord).
+ * Pas de conseil « reflet » : la part de points saturés d'un reflet gênant recouvre celle d'un reflet bien lu.
+ */
+export type ConseilPhoto = 'sombre' | 'loin';
+export const CLARTE_SOMBRE = 50;
+export const COTE_FEUILLE_LOIN = 750;
+
+export function conseilsPhoto(photo: ImageRgba, feuille: Quadrilatere | null): ConseilPhoto[] {
+  const conseils: ConseilPhoto[] = [];
+  // Clarté mesurée sur la feuille quand elle est repérée : une petite feuille bien éclairée sur une table noire n'est pas sombre.
+  const { image: p, echelle } = reduire(versGris(photo), 400);
+  const xs = feuille?.map((q) => q.x * echelle) ?? [0, p.largeur], ys = feuille?.map((q) => q.y * echelle) ?? [0, p.hauteur];
+  const x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(p.largeur, Math.ceil(Math.max(...xs)));
+  const y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(p.hauteur, Math.ceil(Math.max(...ys)));
+  const clartes = new Uint32Array(256);
+  let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { clartes[p.px[y * p.largeur + x]!]!++; n++; }
+  let c = 0, p95 = 255;
+  for (let i = 0; i < 256 && n; i++) { c += clartes[i]!; if (c >= 0.95 * n) { p95 = i; break; } }
+  if (p95 < CLARTE_SOMBRE) conseils.push('sombre');
+  if (feuille) {
+    const cote = Math.max(dist(feuille[0], feuille[1]), dist(feuille[1], feuille[2]), dist(feuille[2], feuille[3]), dist(feuille[3], feuille[0]));
+    if (cote < COTE_FEUILLE_LOIN) conseils.push('loin');
+  }
+  return conseils;
+}
+
 /** Côté long visé pour la page redressée : assez pour le petit texte, sans ralentir l'OCR. */
 const COTE_CIBLE = 2200;
 
@@ -497,6 +531,8 @@ export interface PhotoRedressee {
   angle: number;
   /** Netteté de la photo d'origine (voir `nettete`), pour prévenir tout de suite d'une photo floue. Absente si la photo est arrivée déjà redressée. */
   nettete?: number;
+  /** Conseils de prise de vue (voir `conseilsPhoto`), vide quand il n'y a rien à dire. Absents si la photo est arrivée déjà redressée. */
+  conseils?: ConseilPhoto[];
 }
 
 /**
@@ -541,7 +577,7 @@ export function redresserPhoto(photo: ImageRgba): PhotoRedressee {
     image = t.image;
     vers = (x, y) => { const p = t.vers(x, y); return avant(p.x, p.y); };
   }
-  return { image, versOrigine: vers, feuille, angle, nettete: nettete(versGris(photo)) };
+  return { image, versOrigine: vers, feuille, angle, nettete: nettete(versGris(photo)), conseils: conseilsPhoto(photo, feuille) };
 }
 
 /**
@@ -768,6 +804,76 @@ function effacerCotesDeCadres(g: Gris, epaisseurMax: number, procheEfface: (x: n
       }
     }
   }
+}
+
+/** Tronçon de filet horizontal (ligne de tableau, cadre, souligné) : où il passe et de combien il monte ou descend. */
+export interface TronconDeFilet { x0: number; x1: number; y: number; pente: number }
+
+/**
+ * Suit les filets à peu près horizontaux d'une page, même ondulés (feuille froissée ou gondolée) : un trait fin, plus
+ * sombre que le papier juste au-dessus et juste au-dessous, qui se prolonge de colonne en colonne en montant ou descendant
+ * d'un point au plus. Rendus par tronçons, avec leur pente : ils disent comment le papier ondule là où il n'y a pas de texte
+ * (entre un libellé à gauche et son montant à droite).
+ */
+export function filetsHorizontaux(g: Gris): TronconDeFilet[] {
+  const { image: p, echelle } = reduire(g, 1200);
+  const { largeur: L, hauteur: H, px } = p;
+  const k = 3;
+  if (L < 100 || H < 4 * k) return [];
+  // Longueur du trait qui arrive en (x, y), et d'où il vient (-1, 0, +1 ; une coupure de deux colonnes est tolérée).
+  const long = new Uint16Array(L * H);
+  const origine = new Int8Array(L * H);
+  const saut = new Uint8Array(L * H);
+  const trait = (x: number, y: number) => { const v = px[y * L + x]!; return v + 18 < px[(y - k) * L + x]! && v + 18 < px[(y + k) * L + x]!; };
+  for (let x = 0; x < L; x++) for (let y = k; y < H - k; y++) {
+    if (!trait(x, y)) continue;
+    let mieux = 0, dy = 0, pas = 1;
+    for (let recul = 1; recul <= 3 && !mieux && x - recul >= 0; recul++) for (const d of [0, -1, 1]) {
+      const yy = y + d;
+      if (yy < k || yy >= H - k) continue;
+      const v = long[yy * L + x - recul]!;
+      if (v > mieux) { mieux = v; dy = d; pas = recul; }
+    }
+    long[y * L + x] = Math.min(65535, mieux + pas);
+    origine[y * L + x] = dy;
+    saut[y * L + x] = pas;
+  }
+  const longueurMin = Math.round(L * 0.12), pasTroncon = Math.max(24, Math.round(L / 20));
+  const bouts: number[] = [];
+  for (let i = 0; i < L * H; i++) if (long[i]! >= longueurMin) bouts.push(i);
+  bouts.sort((a, b) => long[b]! - long[a]!);
+  const pris = new Uint8Array(L * H);
+  const troncons: TronconDeFilet[] = [];
+  for (const bout of bouts) {
+    if (pris[bout]) continue;
+    const xs: number[] = [], ys: number[] = [];
+    let x = bout % L, y = (bout - x) / L, libre = true;
+    for (;;) {
+      const i = y * L + x;
+      if (pris[i]) { libre = false; break; }
+      xs.push(x); ys.push(y);
+      if (long[i]! <= 1) break;
+      const d = origine[i]!, s = saut[i]!;
+      x -= s; y += d;
+    }
+    // Les points voisins d'un filet déjà suivi (son épaisseur) ne font pas un second filet.
+    for (let j = 0; j < xs.length; j++) for (let d = -2; d <= 2; d++) { const yy = ys[j]! + d; if (yy >= 0 && yy < H) pris[yy * L + xs[j]!] = 1; }
+    if (!libre || xs.length < longueurMin) continue;
+    xs.reverse(); ys.reverse();
+    for (let a = 0; a < xs.length; ) {
+      let b = a;
+      while (b < xs.length - 1 && xs[b]! - xs[a]! < pasTroncon) b++;
+      const n = b - a + 1;
+      if (xs[b]! - xs[a]! >= pasTroncon * 0.6) {
+        let sx = 0, sy = 0, sxx = 0, sxy = 0;
+        for (let j = a; j <= b; j++) { sx += xs[j]!; sy += ys[j]!; sxx += xs[j]! * xs[j]!; sxy += xs[j]! * ys[j]!; }
+        const v = sxx - (sx * sx) / n;
+        if (v > 0) troncons.push({ x0: xs[a]! / echelle, x1: xs[b]! / echelle, y: sy / n / echelle, pente: (sxy - (sx * sy) / n) / v });
+      }
+      a = b + 1;
+    }
+  }
+  return troncons;
 }
 
 export function grisVersRgba(g: Gris): ImageRgba {

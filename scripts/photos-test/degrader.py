@@ -36,6 +36,12 @@ def photographier(propre, rng, scenario):
     # Papier légèrement crème.
     papier = np.asarray(doc, float) * np.array([1.0, 0.985, 0.95])
     doc = Image.fromarray(np.clip(papier, 0, 255).astype(np.uint8))
+    if scenario.get('thermique'):
+        # Ticket thermique passé : encre grise, plus pâle encore par bandes verticales.
+        t = np.asarray(doc, float)
+        bandes = 1 - 0.35 * (np.sin(np.arange(t.shape[1]) / rng.uniform(60, 140) + rng.uniform(0, 6)) > 0.6)
+        t = 255 - (255 - t) * scenario['thermique'] * bandes[None, :, None]
+        doc = Image.fromarray(np.clip(t, 0, 255).astype(np.uint8))
     if scenario.get('froisse'):
         # Papier froissé ou ondulé : petites ondulations du texte.
         a = np.asarray(doc)
@@ -47,6 +53,10 @@ def photographier(propre, rng, scenario):
         sx = np.clip(xx + dx, 0, w0 - 1).astype(int)
         sy = np.clip(yy + dy, 0, h0 - 1).astype(int)
         doc = Image.fromarray(a[sy, sx])
+        if amp > 8:
+            # Papier vraiment froissé : les bosses prennent la lumière, les creux sont à l'ombre.
+            relief = 1 + 0.10 * np.sin(yy / rng.uniform(40, 70) + xx / rng.uniform(90, 150)) + 0.07 * np.sin(xx / rng.uniform(35, 60) - yy / rng.uniform(120, 200))
+            doc = Image.fromarray(np.clip(np.asarray(doc, float) * relief[..., None], 0, 255).astype(np.uint8))
     if scenario.get('pli'):
         # Feuille pliée en trois puis dépliée : chaque volet reçoit la lumière autrement, les plis font un trait sombre.
         a = np.asarray(doc, float)
@@ -62,6 +72,9 @@ def photographier(propre, rng, scenario):
     marge = scenario.get('marge', (1.25, 1.2))
     W, H = int(dw * marge[0]), int(dh * marge[1])
     fond = Image.fromarray(table(W, H, rng, scenario.get('table_claire', False)).astype(np.uint8))
+    if scenario.get('ecran'):
+        # Document affiché sur un écran d'ordinateur : cadre noir autour, pas de table.
+        fond = Image.new('RGB', (W, H), (14, 14, 16))
     if scenario.get('fond_charge'):
         # Bureau encombré : une autre feuille dépasse sous le document, une enveloppe et un objet sombre traînent à côté.
         d = ImageDraw.Draw(fond)
@@ -124,7 +137,14 @@ def photographier(propre, rng, scenario):
         # Reflet du flash ou d'une lampe sur un papier brillant.
         cx, cy = rng.uniform(0.3, 0.7) * W, rng.uniform(0.25, 0.6) * H
         r2 = ((xx - cx) / (0.18 * W)) ** 2 + ((yy - cy) / (0.12 * H)) ** 2
-        a = a + 140 * np.exp(-r2)[..., None]
+        a = a + (140 if scenario['reflet'] is True else scenario['reflet']) * np.exp(-r2)[..., None]
+    if scenario.get('penombre'):
+        # Pièce très sombre : toute la photo manque de lumière.
+        a = a * scenario['penombre']
+    if scenario.get('ecran'):
+        # Écran photographié : trame des pixels qui bat avec le capteur (moiré), teinte froide.
+        p1, p2 = rng.uniform(2.6, 3.4), rng.uniform(2.6, 3.4)
+        a = a * (1 + scenario['ecran'] * np.sin(2 * np.pi * xx / p1 + yy / 37.0) * np.sin(2 * np.pi * yy / p2 + xx / 53.0))[..., None] * np.array([0.93, 0.98, 1.08])
     # Balance des blancs un peu chaude ou froide.
     a = a * np.array(rng.choice([[1.04, 1.0, 0.92], [0.95, 1.0, 1.06], [1, 1, 1]]))
     photo = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
@@ -176,6 +196,25 @@ SCENARIOS.update({
     'tres-flou': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=2.6, bouge=5, bruit=6, cote=1800),
 })
 
+# Défauts qu'un conseil à la prise de vue peut éviter : feuille trop loin, reflet franc, pièce trop sombre.
+SCENARIOS.update({
+    'loin': dict(biais=0.03, rotation=3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2600, marge=(2.6, 2.4)),
+    'tres-loin': dict(biais=0.03, rotation=-3, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=3000, marge=(3.6, 3.4)),
+    'minuscule': dict(biais=0.03, rotation=2, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=3000, marge=(5.0, 4.6)),
+    'reflet-fort': dict(biais=0.05, rotation=-2, eclairage=0.2, ombre=False, flou=0.6, bruit=4, cote=2200, reflet=320),
+    'penombre': dict(biais=0.04, rotation=2, eclairage=0.3, ombre=False, flou=0.8, bruit=10, cote=2200, penombre=0.3),
+    'noir': dict(biais=0.04, rotation=2, eclairage=0.3, ombre=False, flou=0.8, bruit=12, cote=2200, penombre=0.15),
+})
+# Cas durs : papier vraiment froissé, plié et tenu du pouce, document photographié sur un écran, ticket thermique passé.
+SCENARIOS.update({
+    'froisse-fort': dict(biais=0.05, rotation=3, eclairage=0.3, ombre=False, flou=0.8, bruit=6, cote=2200, froisse=11),
+    'pli-doigt': dict(biais=0.05, rotation=-3, eclairage=0.3, ombre=False, flou=0.8, bruit=6, cote=2200, pli=True, doigt=True, marge=(1.12, 1.1)),
+    'ecran': dict(biais=0.03, rotation=2, eclairage=0.1, ombre=False, flou=0.7, bruit=5, cote=2400, ecran=0.10, reflet=60, marge=(1.12, 1.1)),
+    'thermique': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=0.7, bruit=6, cote=2200, thermique=0.4),
+})
+DURS = {'froisse-fort', 'pli-doigt', 'ecran', 'thermique'}
+CONSEILS = {'loin', 'tres-loin', 'minuscule', 'reflet-fort', 'penombre', 'noir'}
+
 REELS = {'doigt', 'pli', 'ombre-nette', 'perspective', 'compresse', 'ombre-plein-cadre', 'ombre-forte', 'doigt-pli-biais', 'table-claire', 'coupe', 'fond-charge', 'reflet-ombre'}
 
 if __name__ == '__main__':
@@ -185,14 +224,15 @@ if __name__ == '__main__':
         if not nom.endswith('.png'):
             continue
         propre = Image.open(os.path.join(entree, nom))
-        tirage = random.Random(nom)
+        graine = os.environ.get('GRAINE', '')
+        tirage = random.Random(nom + graine)
         # Troisième argument : un nombre (tirage de N scénarios) ou une liste de noms séparés par des virgules.
         choix = sys.argv[3] if len(sys.argv) > 3 else ''
         # Le tirage au hasard garde les 11 scénarios d'origine : les jeux de référence ne changent pas.
-        noms = list(SCENARIOS) if not choix else tirage.sample([n for n in SCENARIOS if n not in REELS], int(choix)) if choix.isdigit() else choix.split(',')
+        noms = list(SCENARIOS) if not choix else tirage.sample([n for n in SCENARIOS if n not in REELS and n not in CONSEILS and n not in DURS], int(choix)) if choix.isdigit() else choix.split(',')
         for s in noms:
             params = SCENARIOS[s]
-            rng = random.Random(f'{nom}-{s}')
+            rng = random.Random(f'{nom}-{s}{graine}')
             photo = photographier(propre, rng, params)
             photo.save(os.path.join(sortie, f'{nom[:-4]}--{s}.jpg'), quality=params.get('qualite') or rng.choice([72, 80, 86]))
     print('ok')
