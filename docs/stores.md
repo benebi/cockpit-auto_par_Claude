@@ -116,6 +116,11 @@ faut un vrai téléphone ou l'émulateur accéléré de GitHub.
   16/11/2026 : ouverture, modèle de secours sous son nom compressé, données gardées, photo lue (moteur principal et
   lecteur de secours), original du document affiché par adresse locale, aucune requête vers l'extérieur. Le moteur
   reste celui de Chromium, pas WebKit : seule une compilation sur Mac le remplace.
+- Mise à jour par le store (vérifié par `store:essai-emballage`, Android et iPhone) : la nouvelle version s'ouvre dès
+  la première ouverture, sans bandeau « Nouvelle version », données gardées. Sur Android, le service worker en mode
+  installé (`sw.js?natif=1`) ne garde plus aucune copie de l'interface : il ne fait que relayer `/api/`, les pages et
+  fichiers viennent du paquet. Avant ce correctif (16/11 au soir), l'ancienne version restait affichée à la première
+  ouverture après une mise à jour ; les APK d'essai antérieurs ont encore ce comportement une fois.
 - Mise à jour : les données (IndexedDB de la vue web) sont gardées quand un paquet remplace le précédent **signé par
   la même clé**. Les fichiers d'essai sont désormais signés par une clé de débogage gardée dans le dépôt
   (`android/app/essai-debug.keystore`, mot de passe public, sans valeur de sécurité, même empreinte que les essais du

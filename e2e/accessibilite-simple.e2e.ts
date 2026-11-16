@@ -251,6 +251,8 @@ for (const schema of ['light', 'dark'] as const) {
     await pv.getByRole('button', { name: 'Déjà réglée' }).click();
     await pv.getByText('Montants, délais, contester').click();
     await page.locator('.pourquoi-action summary').first().click();
+    // Mesure sur l'écran posé, la carte au milieu : un bouton à moitié sous la barre du haut collante ne compte pas.
+    await pv.getByRole('button', { name: 'Déjà réglée' }).evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await controle('démo, cockpit, détails ouverts');
   });
 }

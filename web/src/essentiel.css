@@ -60,6 +60,7 @@
 .essentiel-prevenir > span > .petit { display: block; }
 .essentiel-prevenir svg { flex: none; }
 .essentiel-prevenir { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 0 4px; border-top: 1px solid var(--bord); color: var(--accent); font-size: 0.875rem; text-decoration: none; }
+button.essentiel-prevenir { width: 100%; background: none; border: 0; border-top: 1px solid var(--bord); text-align: left; font: inherit; font-size: 0.875rem; cursor: pointer; }
 .essentiel-prevenir:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 .carte-voiture-chiffres strong.chiffre-texte { font-size: 0.9375rem; }
 .carte-voiture-chiffres > .tuile-large { grid-column: span 2; }

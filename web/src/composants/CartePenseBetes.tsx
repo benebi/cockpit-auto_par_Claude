@@ -13,6 +13,15 @@ import { delaiFr } from '../delai';
 /** Comme côté application (LONGUEUR_NOTE) : une note dictée tient en entier. */
 const LONGUEUR_NOTE = 600;
 
+/**
+ * Une note qui raconte un travail déjà fait (« vidange faite », « disques arrière changés ») n'est pas une tâche :
+ * pas de bouton « Fait » à côté, elle se garde ou se supprime. Une note avec une échéance, ou qui dit « à faire », en garde un.
+ */
+const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const dejaFait = (p: Pick<PenseBete, 'date' | 'km' | 'texte'>) => !p.date && !p.km
+  && /\b(faite?s?|changee?s?|remplacee?s?|passee?s?|controlee?s?|reparee?s?|montee?s?|remise?s?|refaite?s?|purgee?s?|vidangee?s?|effectuee?s?)\b/.test(plat(p.texte))
+  && !/\?|\b(a faire|a changer|a prevoir|a refaire|a controler|a surveiller|faut|faudra|prevoir|penser|rdv|rendez|bientot|pas encore)\b/.test(plat(p.texte));
+
 const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
 const VISIBLES = 4;
 
@@ -95,7 +104,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
                 <div className="petit muet">{p.etat === 'du' && <span className="badge attention" style={{ marginRight: 6 }}>Échéance atteinte</span>}{sousTitre(p)}</div>
               </div>
               <div className="ligne" style={{ gap: 4, flexShrink: 0 }}>
-                {p.etat !== 'passe' && <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite')}><Check size={13} /> Fait</button>}
+                {p.etat !== 'passe' && !dejaFait(p) && <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite')}><Check size={13} /> Fait</button>}
                 <button className="bouton discret petit" title="Supprimer cette note" aria-label={`Supprimer « ${p.texte} »`} onClick={() => agir(api.annulerLot(p.lotId), 'Note supprimée', p.lotId)}><Trash2 size={13} /></button>
               </div>
             </li>

@@ -165,7 +165,7 @@ export interface ResultatRecherche { type: 'vehicule' | 'information' | 'documen
 /** Une ligne de « À dire au garage », avec la date où elle a été notée. */
 export interface LigneGarage { texte: string; date: string | null }
 
-export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean }
+export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; /** Échéance dite au mois, sans jour. */ auMois?: boolean; /** Contrôle conseillé dont le repère est passé : à faire dès que possible, sans date. */ desQuePossible?: boolean }
 
 export interface AssertionVue {
   id: string;
