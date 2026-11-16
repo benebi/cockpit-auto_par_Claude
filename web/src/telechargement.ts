@@ -1,5 +1,5 @@
 import { IOS } from './protection';
-import { estNatif, remettreNatif } from './natif/pont';
+import { estNatif, plateformeNative, remettreNatif } from './natif/pont';
 import { estTelechargement, nomDuFichier } from './formats';
 
 export { estTelechargement, nomDuFichier } from './formats';
@@ -93,7 +93,11 @@ export function intercepterTelechargements() {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
     if (!a) return;
     const url = new URL(a.href, location.origin);
-    if (url.origin !== location.origin || !estTelechargement(url.pathname, a.hasAttribute('download'))) return;
+    if (url.origin !== location.origin) return;
+    // Application iPhone : pas de service worker dans la vue web embarquée, donc tout lien /api/… (original d'un
+    // document, page imprimable) est préparé ici et remis par la feuille de partage (Imprimer, Enregistrer…).
+    const sansRelais = plateformeNative() === 'ios' && url.pathname.startsWith('/api/');
+    if (!sansRelais && !estTelechargement(url.pathname, a.hasAttribute('download'))) return;
     e.preventDefault();
     void livrer(url.href);
   });

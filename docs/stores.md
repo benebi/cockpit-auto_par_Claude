@@ -92,23 +92,52 @@ l'application dans un émulateur accéléré et contrôler que la vue web ne che
   notification. Écrit le 15/11/2026, **jamais encore exécuté** (GitHub Actions bloqué, pas d'accélération en local) :
   prévoir des retouches à la première exécution.
 - `node scripts/store-captures.mjs dossier` : captures de fiche aux formats Google Play (1080 × 1920) et App Store
-  6,9 pouces (1290 × 2796), prises dans la version téléphone construite, voiture de démonstration.
+  6,9 pouces (1290 × 2796), prises dans la version téléphone construite, voiture de démonstration, plus un document
+  lu par photo (procès-verbal fictif des jeux d'essai).
+
+### Hors connexion et mise à jour
+
+- `npm run store:essai-emballage` : sert la copie Android comme dans le paquet (fichiers `.gz` décompressés et
+  renommés), charge le vrai pont Capacitor, refuse et compte toute requête vers l'extérieur. Vérifié le 16/11/2026 :
+  ouverture, pas de bord à bord, photo d'un contrôle technique lue par le moteur embarqué, voiture et choix
+  « Me prévenir » retrouvés après fermeture et réouverture, service worker actif, **aucune requête vers l'extérieur**.
+  Ce n'est pas un téléphone (moteur web de Chromium, modules du système simulés).
+- Mise à jour : les données (IndexedDB de la vue web) sont gardées quand un paquet remplace le précédent **signé par
+  la même clé**. Les fichiers d'essai sont désormais signés par une clé de débogage gardée dans le dépôt
+  (`android/app/essai-debug.keystore`, mot de passe public, sans valeur de sécurité, même empreinte que les essais du
+  15/11) : chaque essai s'installe par-dessus le précédent, quelle que soit la machine qui le fabrique.
+- Passage d'un fichier d'essai à la version du store : la clé change, Android refuse le remplacement, il faut
+  désinstaller l'essai, donc **enregistrer une sauvegarde avant** et la restaurer après.
+- `scripts/essai-emulateur.mjs` rejoue ces deux points sur le vrai paquet (mode avion, réinstallation), jamais exécuté.
+
+### iPhone
+
+- Projet `ios/` : français déclaré, iOS 16.4 au minimum, textes d'autorisation de l'appareil photo et de la
+  photothèque dans `Info.plist`. Les notifications locales ne demandent aucun texte dans `Info.plist` : la demande
+  est celle du système, faite au toucher de « Me prévenir ».
+- Pas de service worker dans la vue web embarquée : l'image de l'original passe par `web/src/natif/adresse.ts`
+  (adresse `blob:` demandée au moteur de la page) et tout lien `/api/…` (original, carnet, bilan imprimables) est
+  préparé dans la page puis remis par la feuille de partage. Testé par simulation dans `e2e/store.e2e.ts`
+  (service worker interdit, plateforme annoncée « ios »), **jamais sur un iPhone**.
+- `.github/workflows/iphone-essai.yml` : compile pour le simulateur sur une machine macOS de GitHub (sans compte
+  Apple ni signature), lance l'application et joint des captures. Jamais exécuté (quota GitHub).
+- Restent sans Mac ni compte Apple impossibles : signature, TestFlight, essai sur un vrai iPhone.
 
 ## Tests
 
 - `tests/notifications-natives.test.ts` : le plan (dates, heure, plaque, annulation, plafond).
 - `e2e/store.e2e.ts` : le vrai pont JavaScript de Capacitor Android est chargé dans la page, seul le module système
-  est simulé. Vérifie : rien à l'ouverture, « Me prévenir », reprogrammation après « C'est fait », refus.
+  est simulé. Vérifie : rien à l'ouverture, « Me prévenir », reprogrammation après « C'est fait », refus,
+  notification d'essai, et l'image de l'original sans service worker (iPhone simulé).
 
 ## Reste à faire
 
 1. Compiler et essayer sur de vrais téléphones (notification application fermée et après redémarrage, appareil
    photo, vitesse de lecture, clavier, bords d'écran).
-2. iPhone : pas de service worker dans la vue web embarquée. Les images du coffre (`/api/coffre/…`) et les pages
-   ouvertes dans un nouvel onglet (original, carnet, bilan) passent aujourd'hui par lui : leur donner un chemin direct
-   (adresse `blob:`). Sur Android, le service worker fonctionne dans la vue web (à confirmer sur un vrai téléphone).
+2. Fait (par simulation) : sur iPhone, images du coffre et liens `/api/…` sans service worker, voir « iPhone ».
+   Sur Android, le service worker fonctionne dans la vue web (à confirmer sur un vrai téléphone).
 3. Fait : « Me prévenir » et la carte de l'agenda disent « notification sur ce téléphone » dans l'application installée.
-4. Icône et écran de lancement (`@capacitor/assets`), réception « Partager vers Cockpit » (intention Android, extension
+4. Icône et écran de lancement (`@capacitor/assets`) : trois propositions attendent le choix du propriétaire, réception « Partager vers Cockpit » (intention Android, extension
    de partage iOS).
 5. Politique de sécurité du contenu : les en-têtes de `web/public/_headers` ne s'appliquent pas dans la vue web ;
    la reporter dans une balise `<meta>` de la version installée.

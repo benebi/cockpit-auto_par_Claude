@@ -3,7 +3,9 @@
 //   2. l'application s'ouvre et la démonstration s'affiche ;
 //   3. la photo d'un contrôle technique est lue par le moteur embarqué ;
 //   4. « Me prévenir » fait apparaître la demande d'autorisation du système, puis des alertes sont programmées ;
-//   5. « Essayer » fait arriver une vraie notification.
+//   5. « Essayer » fait arriver une vraie notification ;
+//   6. hors connexion, l'application relancée retrouve ses données ;
+//   7. après une mise à jour (réinstallation par-dessus), les données sont toujours là.
 // Usage : node scripts/essai-emulateur.mjs chemin/vers/app-debug.apk [dossier des captures]
 // Prévu pour GitHub Actions (émulateur accéléré). JAMAIS ENCORE EXÉCUTÉ : l'environnement où il a été écrit n'a pas
 // d'accélération matérielle, l'émulateur n'y répond pas. La première exécution demandera sans doute des retouches.
@@ -105,6 +107,30 @@ try {
   verifier(recue, 'la notification d’essai arrive, application quittée');
   adb('shell', 'cmd', 'statusbar', 'expand-notifications'); await attendre(1500); capture('5-notification');
   await navigateur.close();
+
+  // 6. Hors connexion : mode avion, application relancée à froid ; elle doit s'ouvrir sur la voiture déjà là.
+  adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
+  adb('shell', 'am', 'force-stop', PAQUET);
+  adb('shell', 'am', 'start', '-n', `${PAQUET}/.MainActivity`);
+  const prise2 = await jusqua('vue web après relance', () => /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat', '/proc/net/unix'))?.[1]);
+  adb('forward', 'tcp:9334', `localabstract:${prise2}`);
+  const navigateur2 = await jusqua('connexion après relance', () => chromium.connectOverCDP('http://127.0.0.1:9334'));
+  const page2 = await jusqua('page après relance', () => navigateur2.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('https://localhost')));
+  const horsLigne = await page2.locator('.carte-essentiel').waitFor({ timeout: 120_000 }).then(() => true).catch(() => false);
+  verifier(horsLigne, 'hors connexion et après relance, l’application s’ouvre et retrouve la voiture enregistrée');
+  capture('6-hors-connexion');
+  adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable');
+
+  // 7. Mise à jour : le même paquet réinstallé par-dessus (comme une nouvelle version) garde les données.
+  adb('install', '-r', apk);
+  adb('shell', 'am', 'start', '-n', `${PAQUET}/.MainActivity`);
+  const prise3 = await jusqua('vue web après mise à jour', () => /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat', '/proc/net/unix'))?.[1]);
+  adb('forward', 'tcp:9335', `localabstract:${prise3}`);
+  const navigateur3 = await jusqua('connexion après mise à jour', () => chromium.connectOverCDP('http://127.0.0.1:9335'));
+  const page3 = await jusqua('page après mise à jour', () => navigateur3.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('https://localhost')));
+  const garde = await page3.locator('.carte-essentiel').waitFor({ timeout: 120_000 }).then(() => true).catch(() => false);
+  verifier(garde, 'après une mise à jour de l’application, la voiture enregistrée est toujours là');
+  await navigateur2.close().catch(() => undefined); await navigateur3.close().catch(() => undefined);
 } catch (e) {
   verifier(false, `déroulement interrompu : ${e.message}`);
   try { capture('echec'); } catch { /* écran indisponible */ }

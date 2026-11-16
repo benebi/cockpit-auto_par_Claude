@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Page } from '@playwright/test';
-import { test, expect, entrerDemo } from './outils.js';
+import { test, expect, entrerDemo, ouvrir, photo } from './outils.js';
 
 /**
  * Application installée depuis un store (emballage Capacitor) : les rappels deviennent des notifications programmées
@@ -120,5 +120,37 @@ test.describe('application installée : notifications du téléphone', () => {
     const dans = new Date(essai!.schedule.at).getTime() - Date.now();
     expect(dans).toBeGreaterThan(0);
     expect(dans).toBeLessThan(11_000);
+  });
+});
+
+/**
+ * Application iPhone : la vue web embarquée n'a pas de service worker, donc personne ne relaie les adresses /api/….
+ * L'image de l'original doit quand même s'afficher (demandée au moteur de la page, rendue par une adresse locale).
+ * Simulé ici : service worker interdit et plateforme annoncée « ios » ; ce n'est pas un iPhone.
+ */
+test.describe('application iPhone : sans service worker', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('l’original d’un document lu s’affiche', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.addInitScript(() => {
+      const w = window as unknown as { webkit: unknown; Capacitor: unknown };
+      w.webkit = { messageHandlers: { bridge: { postMessage() { /* rien : aucun module du système ici */ } } } };
+      w.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+    });
+    await ouvrir(page);
+    await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
+    const b64 = readFileSync(photo('controle-technique--net.jpg')).toString('base64');
+    await page.evaluate((b64) => {
+      const champ = document.querySelector('input[type=file]') as HTMLInputElement;
+      const transfert = new DataTransfer();
+      transfert.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'controle-technique.jpg', { type: 'image/jpeg' }));
+      champ.files = transfert.files;
+      champ.dispatchEvent(new Event('change', { bubbles: true }));
+    }, b64);
+    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
+    const image = page.locator('.image-preuve img').first();
+    await expect(image).toHaveAttribute('src', /^blob:/, { timeout: 30_000 });
+    await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   });
 });

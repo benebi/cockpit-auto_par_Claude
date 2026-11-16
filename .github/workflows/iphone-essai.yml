@@ -1,0 +1,54 @@
+# Compile l'application iPhone pour le simulateur (sans compte Apple ni signature), la lance dans un iPhone simulé
+# et joint des captures d'écran : ouverture, démonstration, barre d'état. Rien n'est publié.
+# Écrit sans Mac : jamais encore exécuté, prévoir des retouches à la première exécution.
+name: Application iPhone dans le simulateur
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'web/src/natif/**'
+      - '.github/workflows/iphone-essai.yml'
+concurrency:
+  group: iphone-essai-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulateur:
+    name: iPhone simulé
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Version téléphone copiée dans le projet iPhone
+        run: npm run build:telephone && npx cap sync ios
+      - name: Compilation pour le simulateur
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO build
+      - name: Lancement dans un iPhone simulé et captures
+        run: |
+          mkdir -p essai-iphone
+          APPAREIL=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone 1[5-9][^(]*\(([0-9A-F-]{36})\)' | grep -oE '[0-9A-F-]{36}')
+          echo "Simulateur : $APPAREIL"
+          xcrun simctl boot "$APPAREIL"
+          xcrun simctl bootstatus "$APPAREIL" -b
+          xcrun simctl install "$APPAREIL" build-ios/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$APPAREIL" fr.cockpitauto.app
+          sleep 25
+          xcrun simctl io "$APPAREIL" screenshot essai-iphone/1-ouverture.png
+          xcrun simctl ui "$APPAREIL" appearance dark
+          sleep 5
+          xcrun simctl io "$APPAREIL" screenshot essai-iphone/2-ouverture-sombre.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-iphone
+          path: essai-iphone/
+          retention-days: 14

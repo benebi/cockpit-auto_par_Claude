@@ -1,3 +1,4 @@
+import { useAdresseLocale } from '../natif/adresse';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { Check, EyeOff, FileText, Pencil, Trash2, Undo2, X } from 'lucide-react';
 import { api, APPAREIL, texteRapport, dateFr, type AssertionVue, type DocumentDetail } from '../api';
@@ -23,9 +24,10 @@ function TexteAvecPreuve({ texte, debut, fin }: { texte: string; debut?: number;
 function ImageAvecPreuve({ src, mots, debut, fin }: { src: string; mots: DocumentDetail['mots'] extends (infer T)[] | null ? T : never; debut?: number; fin?: number }) {
   const [taille, setTaille] = useState<{ l: number; h: number } | null>(null);
   const cadres = debut === undefined || fin === undefined ? [] : mots.filter((m) => m.fin > debut && m.debut < fin);
+  const adresse = useAdresseLocale(src);
   return (
     <div className="image-preuve">
-      <img src={src} alt="Original du document" onLoad={(e) => setTaille({ l: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+      <img src={adresse} alt="Original du document" onLoad={(e) => setTaille({ l: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
       {taille && cadres.map((m, i) => (
         <div key={i} className="cadre-preuve" style={{ left: `${(m.x0 / taille.l) * 100}%`, top: `${(m.y0 / taille.h) * 100}%`, width: `${((m.x1 - m.x0) / taille.l) * 100}%`, height: `${((m.y1 - m.y0) / taille.h) * 100}%` }} />
       ))}

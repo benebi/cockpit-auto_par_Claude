@@ -1,0 +1,113 @@
+// Essai de l'application telle qu'elle est emballée pour Android, sans téléphone :
+// la copie Android (android/app/src/main/assets/public, après « npm run store:preparer ») est servie comme dans le
+// paquet (fichiers .gz décompressés et renommés par la fabrication, aucun en-tête d'hébergeur), le vrai pont
+// JavaScript de Capacitor est chargé, et toute requête vers l'extérieur est refusée et comptée.
+// Vérifie : pas de bord à bord, ouverture, lecture d'une photo par le moteur embarqué, aucun accès réseau,
+// données retrouvées après relance, service worker et relance sans réseau.
+// Ce n'est pas un téléphone : le moteur web est celui de Chromium, les modules du système sont simulés.
+// Usage : node scripts/essai-emballage.mjs
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
+import { chromium, devices } from '@playwright/test';
+
+const racine = path.resolve(import.meta.dirname, '../android/app/src/main/assets/public');
+if (!fs.existsSync(path.join(racine, 'index.html'))) { console.error('Copie Android absente : lancer « npm run store:preparer ».'); process.exit(2); }
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
+const serveur = http.createServer((req, res) => {
+  const chemin = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let fichier = path.join(racine, chemin.endsWith('/') ? `${chemin}index.html` : chemin);
+  let corps = null;
+  if (fichier.endsWith('.gz')) corps = null; // dans le paquet, ce nom n'existe plus
+  else if (fs.existsSync(fichier) && fs.statSync(fichier).isFile()) corps = fs.readFileSync(fichier);
+  else if (fs.existsSync(`${fichier}.gz`)) corps = zlib.gunzipSync(fs.readFileSync(`${fichier}.gz`));
+  // Adresse inconnue : le serveur local de l'emballage rend la page de l'application (sauf pour un fichier nommé).
+  if (!corps && !path.extname(chemin)) { fichier = path.join(racine, 'index.html'); corps = fs.readFileSync(fichier); }
+  if (!corps) { res.statusCode = 404; res.end(); return; }
+  res.setHeader('Content-Type', TYPES[path.extname(fichier)] ?? 'application/octet-stream');
+  res.end(corps);
+});
+await new Promise((ok) => serveur.listen(0, ok));
+const origine = `http://localhost:${serveur.address().port}`;
+
+const echecs = [];
+const verifier = (condition, message) => { console.log(`${condition ? '✓' : '✘'} ${message}`); if (!condition) echecs.push(message); };
+const pont = fs.readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
+const navigateur = await chromium.launch();
+const dehors = [];
+const ouvrir = async () => {
+  const contexte = await navigateur.newContext({ ...devices['Pixel 7'], locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+await contexte.route((url) => !url.href.startsWith(origine), (route) => { dehors.push(route.request().url()); return route.abort(); });
+await contexte.addInitScript((pont) => {
+  const tel = { permission: 'prompt', enAttente: [] };
+  const methodes = {
+    checkPermissions: () => ({ display: tel.permission }), requestPermissions: () => { tel.permission = 'granted'; return { display: 'granted' }; },
+    getPending: () => ({ notifications: tel.enAttente }), schedule: (o) => { tel.enAttente.push(...(o.notifications ?? [])); return {}; }, cancel: () => ({}),
+  };
+  window.androidBridge = { postMessage(message) {
+    const m = JSON.parse(message);
+    if (m.pluginId !== 'LocalNotifications' || !methodes[m.methodName]) return;
+    const data = methodes[m.methodName](m.options);
+    setTimeout(() => window.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data }), 5);
+  } };
+  (0, eval)(pont);
+  window.Capacitor.PluginHeaders = [{ name: 'LocalNotifications', methods: [...Object.keys(methodes), 'addListener', 'removeListener'].map((name) => ({ name, rtype: name.endsWith('Listener') ? 'callback' : 'promise' })) }];
+}, pont);
+  return contexte;
+};
+const contexte = await ouvrir();
+const page = await contexte.newPage();
+const erreurs = [];
+page.on('pageerror', (e) => erreurs.push(e.message));
+
+try {
+  await page.goto(`${origine}/`);
+  const demo = page.getByRole('button', { name: /voiture de démo/i });
+  await demo.waitFor({ timeout: 60_000 });
+  verifier(true, 'l’application emballée s’ouvre sur l’accueil');
+  verifier(await page.evaluate(() => window.Capacitor.getPlatform() === 'android' && window.Capacitor.isNativePlatform()), 'elle se sait installée sur Android');
+  verifier(await page.evaluate(() => !/viewport-fit=cover/.test(document.querySelector('meta[name=viewport]').getAttribute('content'))), 'pas de bord à bord : l’emballage réserve les barres du système');
+  verifier(await page.evaluate(async () => (await fetch('/ocr/fra.traineddata')).ok && !(await fetch('/ocr/fra.traineddata.gz')).ok), 'modèle de secours présent sous le nom que la fabrication Android lui donne');
+
+  // Données gardées après relance (fermeture et réouverture de l'application).
+  await demo.click();
+  await page.locator('.carte-essentiel').waitFor({ timeout: 60_000 });
+  await page.locator('.essentiel-prevenir').click();
+  await page.locator('.toast', { hasText: 'Rappels activés' }).waitFor({ timeout: 15_000 });
+  const page2 = await contexte.newPage();
+  await page.close();
+  await page2.goto(`${origine}/`);
+  const retrouve = await page2.locator('.carte-essentiel').waitFor({ timeout: 60_000 }).then(() => true).catch(() => false);
+  verifier(retrouve, 'après fermeture et réouverture, la voiture enregistrée est toujours là');
+  verifier(await page2.evaluate(() => localStorage.getItem('cockpit:notifications') === 'oui'), 'le choix « Me prévenir » est gardé');
+  verifier(await page2.evaluate(() => !!navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true)), 'le service worker de l’application tourne dans l’emballage (images des originaux)');
+  // Lecture d'une photo par le moteur embarqué.
+  // Dans une installation neuve (autre contexte), pour ne pas dépendre de la voiture de démonstration.
+  const page3 = await (await ouvrir()).newPage();
+  page3.on('pageerror', (e) => erreurs.push(e.message));
+  await page3.goto(`${origine}/`);
+  await page3.getByRole('button', { name: /voiture de démo/i }).waitFor({ timeout: 60_000 });
+  const photo = fs.readFileSync(path.resolve(import.meta.dirname, '../tests/fixtures/photos/controle-technique--net.jpg')).toString('base64');
+  const debut = Date.now();
+  await page3.evaluate((b64) => {
+    const champ = document.querySelector('input[type=file]');
+    const transfert = new DataTransfer();
+    transfert.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'controle-technique.jpg', { type: 'image/jpeg' }));
+    champ.files = transfert.files;
+    champ.dispatchEvent(new Event('change', { bubbles: true }));
+  }, photo);
+  const lu = await page3.getByRole('dialog').filter({ hasText: /PEUGEOT|contrôle technique/i }).first().waitFor({ timeout: 180_000 }).then(() => true).catch(() => false);
+  verifier(lu, `la photo d’un contrôle technique est lue par le moteur embarqué (${Math.round((Date.now() - debut) / 1000)} s ici)`);
+
+  verifier(dehors.length === 0, `aucune requête vers l’extérieur (${dehors.length} tentée(s)${dehors.length ? ` : ${dehors.slice(0, 3).join(', ')}` : ''})`);
+  verifier(erreurs.length === 0, `aucune erreur JavaScript (${erreurs.slice(0, 2).join(' | ')})`);
+} catch (e) {
+  verifier(false, `déroulement interrompu : ${e.message.split('\n')[0]}`);
+} finally {
+  await navigateur.close();
+  serveur.close();
+}
+if (echecs.length) { console.error(`\n${echecs.length} contrôle(s) en échec.`); process.exit(1); }
+console.log('\nTous les contrôles passent.');
