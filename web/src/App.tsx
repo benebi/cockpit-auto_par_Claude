@@ -796,7 +796,7 @@ export function App() {
       )}
       {feuilleNoter && (
         <Feuille titre="Écrire une note" fermer={() => { setFeuilleNoter(false); setTexteNoter(""); }}>
-          <p className="second feuille-aide">Une phrase suffit{vehicule ? `, pour ${nomVehicule(vehicule)}` : ''} : entretien fait, kilométrage, plein ou remarque, tout se range seul.</p>
+          <p className="second feuille-aide">Une phrase suffit{vehicule ? `, pour ${nomVehicule(vehicule)}` : ''} : tout se range seul.</p>
           <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
             {['vidange faite hier', 'bruit à l’avant en freinant', '91 200 km', 'plein 42 L 76,50 € à 88 500 km'].filter((x) => x !== texteNoter).map((x) => (

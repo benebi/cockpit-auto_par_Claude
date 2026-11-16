@@ -65,10 +65,10 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
 
   return (
     <Feuille titre="Décrire ma voiture" fermer={fermer}>
-      <p className="second feuille-aide">Sans aucun document : la marque et le modèle suffisent. Vous pourrez ajouter des papiers plus tard, ils la retrouveront.</p>
+      <p className="second feuille-aide">La marque et le modèle suffisent. Les papiers pourront venir plus tard.</p>
       <form className="feuille-formulaire nouvelle-voiture" onSubmit={creer}>
         <label className="champ-etiquete">Marque
-          <input className="champ" autoFocus data-focus-initial="" autoComplete="off" autoCapitalize="words" enterKeyHint="next" value={marque} placeholder="Touchez une marque ou écrivez-la" onChange={(e) => { setMarque(e.target.value); setModele(''); setEnergie(null); }} />
+          <input className="champ" autoFocus data-focus-initial="" autoComplete="off" autoCapitalize="words" enterKeyHint="next" value={marque} placeholder="Touchez ou écrivez" onChange={(e) => { setMarque(e.target.value); setModele(''); setEnergie(null); }} />
         </label>
         {marques.length > 0 && (
           <div className="puces-choix" role="group" aria-label="Marques proposées">
@@ -83,7 +83,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
         {marque.trim() && (
           <>
             <label className="champ-etiquete">Modèle
-              <input className="champ" autoComplete="off" autoCapitalize="words" enterKeyHint="done" value={modele} placeholder={modeles.length ? 'Touchez un modèle ou écrivez-le' : 'Ex. Clio'} onChange={(e) => setModele(e.target.value)} />
+              <input className="champ" autoComplete="off" autoCapitalize="words" enterKeyHint="done" value={modele} placeholder={modeles.length ? 'Touchez ou écrivez' : 'Ex. Clio'} onChange={(e) => setModele(e.target.value)} />
             </label>
             {propositionsModele.length > 0 && (
               <div className="puces-choix" role="group" aria-label="Modèles proposés">
