@@ -24,8 +24,10 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   const [erreur, setErreur] = useState('');
 
   // « Toyotta » : à une lettre près d’une seule marque connue, c’est elle (la proposition n’a pas besoin d’être touchée).
-  const voisines = marque.trim().length >= 5 && !marqueConnue(marque) ? proposer(NOMS_MARQUES, marque, 2) : [];
-  const connue = marqueConnue(marque) ?? (voisines.length === 1 ? voisines[0]! : null);
+  const voisine = (t: string) => { const v = t.trim().length >= 5 && !marqueConnue(t) ? proposer(NOMS_MARQUES, t, 2) : []; return marqueConnue(t) ?? (v.length === 1 ? v[0]! : null); };
+  // « renaut clio » dans la case Marque : le premier mot est la marque (corrigée à une lettre près), le reste ne se répète pas avec le modèle.
+  const [premierMot, ...autresMots] = marque.trim().split(/\s+/);
+  const connue = voisine(marque) ?? (autresMots.length && premierMot ? voisine(premierMot) : null);
   // Un modèle qui n’existe qu’en électrique : l’énergie est connue sans la demander, et reste modifiable d’un toucher.
   const energie = energieChoisie ?? (toutElectrique(marque, modele) ? 'EL' : '');
   // Le modèle tapé à la place de la marque (« clio ») ou avec elle (« renault clio ») : la voiture entière est proposée.
@@ -43,7 +45,10 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
     setEnCours(true);
     setErreur('');
     try {
-      const r = await api.creerVehicule({ marque: connue ?? marque, modele, plaque, energie, km, miseEnCirculation: date, ...(utilitaire && peutEtreUtilitaire(modele) ? { utilitaire: true } : {}) });
+      // Le modèle tapé aussi dans la case Marque (« renault clio » puis « clio ») n'est pas doublé : « RENAULT CLIO », pas « RENAULT CLIO CLIO ».
+      const reste = autresMots.filter((m) => !modele.toLowerCase().split(/\s+/).includes(m.toLowerCase())).join(' ');
+      const marqueFinale = connue && autresMots.length && voisine(premierMot ?? '') === connue ? [connue, reste].filter(Boolean).join(' ') : connue ?? marque;
+      const r = await api.creerVehicule({ marque: marqueFinale, modele, plaque, energie, km, miseEnCirculation: date, ...(utilitaire && peutEtreUtilitaire(modele) ? { utilitaire: true } : {}) });
       // Même série que les réponses aux quatre questions : la première réponse remplace ce message, et son « Annuler » ne traîne pas.
       notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', texte: 'Il reste à dire où en est son entretien : quelques questions rapides.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
       creee(r.vehiculeId);

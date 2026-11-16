@@ -25,6 +25,18 @@ test.describe('relever le compteur', () => {
     await expect(page.getByRole('button', { name: /^Compteur.*mettre à jour$/ })).toContainText(/97.200/);
   });
 
+  test('un bond inhabituel (le compteur d’une autre voiture ?) se fait confirmer avant d’être gardé', async ({ page }) => {
+    await page.goto('/#/compteur');
+    const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
+    await expect(feuille).toContainText(/Dernier relevé : 96.044 km/);
+    const champ = feuille.getByLabel(/Kilométrage affiché/);
+    await champ.fill('130000');
+    await champ.press('Enter');
+    await expect(feuille.getByRole('alert')).toContainText(/km de plus en \d+ jours?.*est-ce bien le compteur de cette voiture/);
+    await expect(feuille.getByRole('button', { name: /remplacer l’ancien relevé/ })).toHaveCount(0);
+    await expect(feuille).toBeVisible();
+  });
+
   test('la feuille s’ouvre aussi depuis la tuile du cockpit', async ({ page }) => {
     await page.getByRole('button', { name: /^Compteur.*mettre à jour$/ }).click();
     await expect(page.getByRole('dialog', { name: 'Relever le compteur' })).toBeVisible();

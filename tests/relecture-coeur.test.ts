@@ -1125,3 +1125,40 @@ describe('relecture : rappel de vidange dit sur une électrique', () => {
     expect(app.noter('vidange tous les 20 000 km', vehiculeId).explication).not.toMatch(/^Rappel de vidange/);
   });
 });
+
+describe('dixième essai à froid', () => {
+  it('« vidange tout les 10000 km » : la faute courante est comprise', () => {
+    expect(intervalleVidangeDit('vidange tout les 10000 km')).toEqual({ mois: null, km: 10000 });
+    expect(intervalleVidangeDit('vidange ts les 2 ans')).toEqual({ mois: 24, km: null });
+  });
+
+  it('un contrôle « fait le » ne se dit pas « Favorable » dans l’historique, et l’échéance en km s’arrondit vers le bas', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid10-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '101900', miseEnCirculation: '2014-06-03' });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-01' });
+    const tout = JSON.stringify(app.historique(vehiculeId));
+    expect(tout).not.toMatch(/Résultat : Favorable/);
+    expect(tout).toMatch(/Sans contre-visite \(d’après vous\)/);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).toMatch(/2028/);
+    app.definirIntervalle(vehiculeId, 'vidange', '12', '10000');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-11-16', km: '102 050' });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'vidange')!.quand).toMatch(/^Vers 112.000 km/);
+  });
+});
+
+describe('dixième essai à froid : gros rouleur', () => {
+  it('« non en fait vidange tous les 15k bornes », « 15000 kms » ; ce qui dit autre chose est gardé en note', () => {
+    expect(intervalleVidangeDit('non en fait vidange tous les 15k bornes')).toEqual({ mois: null, km: 15000 });
+    expect(intervalleVidangeDit('vidange tous les 15000 kms')).toEqual({ mois: null, km: 15000 });
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid10k-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Corolla', energie: 'EH', km: '210000', miseEnCirculation: '2021-09-15' });
+    const r = app.noter('vidange tous les 10000km, je roule beaucoup', vehiculeId);
+    expect(r.explication).toMatch(/^Ajouté à vos notes\. Rappel de vidange : tous les 10.000 km/);
+    expect(app.penseBetes(vehiculeId).some((p) => /je roule beaucoup/.test(p.texte))).toBe(true);
+    // Deux semaines de relevés suffisent pour un rythme.
+    maintenant = new Date('2026-11-30T10:00:00');
+    app.cockpit.noter('212300 km', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.rythmeJournalier).toBeGreaterThan(150);
+  });
+});

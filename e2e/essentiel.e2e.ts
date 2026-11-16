@@ -120,6 +120,23 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect.poll(() => ligne(page, 'Vidange').innerText()).toBe(avant);
   });
 
+  test('le compteur pré-rempli se remplace au premier chiffre tapé, sans s’y ajouter', async ({ page }) => {
+    // Un relevé du jour : la fiche le reprend d'elle-même.
+    await page.goto('/#/compteur');
+    const compteur = page.getByRole('dialog', { name: 'Relever le compteur' });
+    await compteur.getByLabel(/Kilométrage affiché/).fill('97 200');
+    await compteur.getByLabel(/Kilométrage affiché/).press('Enter');
+    await expect(compteur).toHaveCount(0);
+    await ligne(page, 'Vidange').click();
+    const feuille = page.getByRole('dialog', { name: 'Vidange' });
+    await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
+    const champ = feuille.getByLabel(/Compteur/);
+    await expect(champ).toHaveValue(/97.200/);
+    await champ.click();
+    await champ.pressSequentially('97250');
+    await expect(champ).toHaveValue('97250');
+  });
+
   test('l’échéance s’ajoute au calendrier du téléphone', async ({ page }, info) => {
     test.skip(info.project.name === 'iphone', 'Sur iPhone le fichier passe par la feuille de partage, sans téléchargement : Android seulement.');
     await ligne(page, 'Contrôle technique').click();

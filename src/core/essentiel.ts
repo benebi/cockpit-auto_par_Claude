@@ -131,7 +131,8 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const km = cible.km !== null && kmActuel !== null ? cible.km - kmActuel : null;
   const statut: StatutEssentiel = (jours !== null && jours < 0) || (km !== null && km < 0) ? 'depasse'
     : (jours !== null && jours <= R.bientotJours) || (km !== null && km <= R.bientotKm) ? 'bientot' : 'ok';
-  const ou = [cible.km !== null ? `vers ${kmRond(cible.km)}` : '', cible.date ? `${cible.km !== null ? '' : 'en '}${moisFr(cible.date)}` : ''].filter(Boolean).join(' ou ');
+  // Une échéance en kilomètres s'arrondit vers le bas : 112 050 km se dit « vers 112 000 km », jamais plus tard que le calcul.
+  const ou = [cible.km !== null ? `vers ${kmFr(cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 : cible.km)}` : '', cible.date ? `${cible.km !== null ? '' : 'en '}${moisFr(cible.date)}` : ''].filter(Boolean).join(' ou ');
   // Ce qui arrive en premier : les kilomètres sont convertis en jours d’après le rythme observé, quand il est connu.
   const kmEnJours = km !== null && rythme ? km / rythme : null;
   // Compteur estimé (dernier relevé ancien) : une date dépassée se dit d’abord, elle est sûre ; les kilomètres ne sont qu'« environ ».

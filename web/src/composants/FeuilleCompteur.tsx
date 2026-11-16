@@ -26,6 +26,8 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   const [candidats, setCandidats] = useState<number[]>([]);
   // Compteur en miles : le chiffre lu (s'il l'a été), ou celui que vous tapez, se convertit d'un toucher.
   const [miles, setMiles] = useState<number | null>(null);
+  // Valeur déjà confirmée après l'avertissement de bond : le second toucher l'enregistre.
+  const [confirme, setConfirme] = useState<number | null>(null);
   const [enMiles, setEnMiles] = useState(false);
   const [erreur, setErreur] = useState('');
   const photo = useRef<HTMLInputElement>(null);
@@ -68,6 +70,15 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
       setErreur(`C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km). Vérifiez le chiffre.${dernier.corrigeable ? '' : ' Si c’est l’ancien relevé qui est faux, retirez-le dans « Derniers ajouts », en bas de l’écran.'}`);
       return;
     }
+    // Un bond inhabituel (plus de 400 km par jour depuis le dernier relevé) : souvent le compteur d'une autre voiture, ou un chiffre en trop.
+    // On le fait confirmer une fois, en nommant la voiture, plutôt que de l'enregistrer en silence.
+    const jours = Math.max(1, dernier?.ageJours ?? 1);
+    if (dernier && n - dernier.km > 5000 && (n - dernier.km) / jours > 400 && confirme !== n) {
+      const v = voitures.find((x) => x.id === vid);
+      setConfirme(n);
+      setErreur(`${(n - dernier.km).toLocaleString('fr-FR')} km de plus en ${jours} jour${jours > 1 ? 's' : ''}${v && possedees.length > 1 ? ` pour ${nom(v)}` : ''} : est-ce bien le compteur de cette voiture ? Vérifiez, puis touchez à nouveau « Enregistrer ».`);
+      return;
+    }
     setEnCours(true);
     setErreur('');
     try {
@@ -88,8 +99,8 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
       setEnCours(false);
     }
   };
-  // Un chiffre plus petit que le dernier relevé n'est pas le total (journalier, autonomie, température) : il n'est pas proposé.
-  const plausibles = (c: number[]) => c.filter((n) => !dernier || n >= dernier.km);
+    // Un chiffre plus petit que le dernier relevé passe en fin de liste (le dernier relevé peut lui-même être faux), jamais en tête.
+  const plausibles = (c: number[]) => [...c.filter((n) => !dernier || n >= dernier.km), ...c.filter((n) => dernier && n < dernier.km)];
   // Photo du tableau de bord : le chiffre lu remplit le champ, rien n'est enregistré sans « Enregistrer ».
   const lirePhoto = async (fichier: File | undefined) => {
     if (!fichier) return;
@@ -103,7 +114,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
         if (l.km !== null) setMiles(l.km);
       } else if (l.km !== null && dernier && l.km < dernier.km) setAide(`Lu : ${l.km.toLocaleString('fr-FR')}, moins que votre dernier relevé : sans doute le compteur journalier. Affichez le total et reprenez la photo, ou tapez-le.`);
       else if (l.km !== null) { setKm(l.km.toLocaleString('fr-FR')); setAide(`Lu sur la photo : ${l.km.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }
-      else if (plausibles(l.candidats).length) { setCandidats(plausibles(l.candidats).slice(0, 3)); setAide('Lequel est le compteur total ?'); }
+      else if (plausibles(l.candidats).length) { setCandidats(plausibles(l.candidats).slice(0, 3)); setAide(plausibles(l.candidats).length === 1 ? 'Est-ce bien le compteur total ? Touchez-le pour le reprendre.' : 'Lequel est le compteur total ?'); }
       else setAide(l.raison === 'journalier_seul' ? 'C’est le compteur journalier : affichez le total (kilométrage complet) et reprenez la photo, ou tapez-le.' : l.raison === 'flou' ? 'Photo floue : reprenez-la de plus près, ou tapez le chiffre.' : 'Aucun kilométrage lu : tapez-le ci-dessous.');
     } catch {
       setAide('La photo n’a pas pu être lue : tapez le chiffre ci-dessous.');
@@ -117,7 +128,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
       {possedees.length > 1 && (
         <div className="essentiel-quand-vite" role="group" aria-label="Quelle voiture">
           {possedees.map((v) => (
-            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setMiles(null); setEnMiles(false); setKm(''); setErreur(''); setAide(''); setCandidats([]); champ.current?.focus(); }}>{nom(v)}</button>
+            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setConfirme(null); setMiles(null); setEnMiles(false); setKm(''); setErreur(''); setAide(''); setCandidats([]); champ.current?.focus(); }}>{nom(v)}</button>
           ))}
         </div>
       )}
@@ -148,7 +159,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
           <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => { setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10)); setErreur(''); }} />
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
-        {erreur && dernier?.corrigeable && valeur >= dernier.km / 2 && (
+        {erreur && dernier?.corrigeable && valeur >= dernier.km / 2 && confirme !== valeur && (
           <button type="button" className="bouton" disabled={enCours} onClick={() => void corriger()}>Le compteur affiche bien {valeur.toLocaleString('fr-FR')} km : remplacer l’ancien relevé de {dernier.km.toLocaleString('fr-FR')} km</button>
         )}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !valeur || !d}>

@@ -191,7 +191,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             ))}
             {ctAMontrer && (
               <li>
-                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat === 'favorable' ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : 'Défavorable'}</span></div>
+                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Sans contre-visite' : 'Défavorable'}</span></div>
                 <div className="muet petit">{dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}

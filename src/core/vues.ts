@@ -29,11 +29,11 @@ export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: strin
   const d = releves.at(-1);
   // Le rythme se lit sur les deux dernières années : le 0 km de la mise en circulation (« d'origine ») ou un relevé d'il y a dix ans
   // ne doivent pas noyer le rythme d'aujourd'hui. Sans relevé assez ancien dans cette fenêtre, le plus ancien sert.
-  const recents = d ? releves.filter((r) => joursEntre(r.date, d.date) <= 730 && joursEntre(r.date, d.date) >= 21) : [];
+  const recents = d ? releves.filter((r) => joursEntre(r.date, d.date) <= 730 && joursEntre(r.date, d.date) >= 14) : [];
   const premier = recents[0] ?? releves[0];
   let rythme: number | null = null;
   // Deux relevés à quelques jours d'écart ne disent rien d'un rythme : un week-end de route ne fait pas 100 000 km par an.
-  if (d && premier && joursEntre(premier.date, d.date) >= 21 && d.km >= premier.km) rythme = (d.km - premier.km) / joursEntre(premier.date, d.date);
+  if (d && premier && joursEntre(premier.date, d.date) >= 14 && d.km >= premier.km) rythme = (d.km - premier.km) / joursEntre(premier.date, d.date);
   // « Je roule environ 25 000 km par an » : à défaut de deux relevés, ou dit après le dernier, c'est le rythme retenu.
   const declare = assertionsDe(etat, vehiculeId, 'usage.km_annuel').filter((a) => a.valeur.type === 'nombre').sort((x, y) => (x.dateEffet ?? '').localeCompare(y.dateEffet ?? '')).at(-1);
   const parAn = declare ? (declare.valeur as { nombre: number }).nombre : null;
@@ -179,7 +179,7 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'operation.realisee')) titre = 'Entretien fait';
     else if (as.some((a) => a.predicat === 'pense_bete.fait')) titre = 'Note faite';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Observation';
-    else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = 'Kilométrage';
+    else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = `Kilométrage${as[0]?.valeur.type === 'nombre' ? ` : ${as[0].valeur.nombre.toLocaleString('fr-FR')} km` : ''}`;
     evts.push({ lotId, date, titre, details, etat: lot.etat });
   }
   return evts.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));

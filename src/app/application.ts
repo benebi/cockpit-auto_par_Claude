@@ -536,8 +536,13 @@ export class ApplicationCommune {
       const vidange = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'vidange');
       const duree = (n: number) => (n % 12 === 0 ? `${n / 12 === 1 ? '1 an' : `${n / 12} ans`}` : `${n} mois`);
       const regle = [km ? `${km.toLocaleString('fr-FR')} km` : '', mois ? duree(mois) : ''].filter(Boolean).join(' ou ');
-      return { documentId: '', lotId: lot, lots: [lot], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, contradictions: [], nbAppliques: 1, nbProposes: 0,
-        explication: `Rappel de vidange : tous les ${regle}.${vidange && vidange.statut !== 'inconnu' ? ` Prochaine vidange : ${vidange.quand.charAt(0).toLowerCase()}${vidange.quand.slice(1)}${vidange.restant ? ` (${vidange.restant})` : ''}.` : ''}` };
+      // « vidange tous les 10000 km, je roule beaucoup » : ce qui dit autre chose que le réglage est gardé en note.
+      const MOTS_REGLAGE = /^(vidanges?|tous|toutes|tout|ts|les|le|la|l|ma|mon|c|est|ou|et|un|une|fois|par|an|ans|annee|chaque|mois|km|kms|kilometres?|bornes|k|non|en|fait|finalement|plutot|garage|garagiste|dit|il|faut|faire|a|au|maximum|max|deux|trois|\d+)$/;
+      const reste = plat(texte).split(/[^a-z0-9]+/).filter((m) => m && !MOTS_REGLAGE.test(m));
+      const note = reste.length >= 2 ? this.cockpit.noter(texte, cible, true) : null;
+      const lots = [lot, ...(note?.lotId ? [note.lotId] : [])];
+      return { documentId: '', lotId: lot, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, contradictions: [], nbAppliques: 1, nbProposes: 0,
+        explication: `${note ? 'Ajouté à vos notes. ' : ''}Rappel de vidange : tous les ${regle}.${vidange && vidange.statut !== 'inconnu' ? ` Prochaine vidange : ${vidange.quand.charAt(0).toLowerCase()}${vidange.quand.slice(1)}${vidange.restant ? ` (${vidange.restant})` : ''}.` : ''}` };
     }
     // « je roule environ 25 000 km par an » : le rythme qui manque tant qu'il n'y a pas deux relevés. Les rappels en kilomètres en tiennent compte.
     const parAn = !lue && cible ? kmParAnDit(texte) : null;
@@ -906,9 +911,10 @@ export class ApplicationCommune {
       }
       case 'ct':
         texte = `Contrôle technique passé ${quand}`;
+        // « Fait le » : passé sans contre-visite, d'après vous. Le résultat n'a pas été lu sur un procès-verbal : il ne se dit pas « Favorable ».
         faits = [
           { predicat: 'ct.date', valeur: { type: 'date', date } },
-          { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable' } },
+          { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable_declare' } },
         ];
         break;
       case 'ct-jamais':

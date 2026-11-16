@@ -498,7 +498,10 @@ export function kmParAnDit(texte: string): number | null {
  * le rappel de vidange que la personne veut, dit en clair. Une question, ou un passé (« je la faisais »), n'en est pas un.
  */
 export function intervalleVidangeDit(texte: string): { mois: number | null; km: number | null } | null {
-  const t = aplatir(texte).replace(/\b(\d{1,3}) ?k\b/g, '$1000');
+  // « tout les » (la faute la plus courante), « ts les », « vidanges » : compris comme « tous les ».
+  const t = aplatir(texte).replace(/\b(\d{1,3}) ?k\b/g, '$1000').replace(/\b(?:tout|ts|tou)s? les\b/g, 'tous les').replace(/\btoute les\b/g, 'toutes les')
+    // « non en fait », « en fait c'est » : une tournure, pas un entretien fait. « kms » : des kilomètres.
+    .replace(/\ben fait\b/g, ' ').replace(/(\d) ?kms\b/g, '$1 km');
   if (t.length > 100 || !/\bvidanges?\b/.test(t) || /\?|\b(faisais|faisait|avant|combien|ancienne|autre|moto|fait|faite|faites|passee?)\b/.test(t)) return null;
   if (!/\b(tous les|toutes les|chaque|tous|par an|une fois par)\b/.test(t)) return null;
   const kmM = t.match(/(?<!\d)(\d{1,2}(?: ?\d{3})|\d{4,5}) ?(?:km|kilometres?|bornes)?\b(?! ?(?:mois|ans?)\b)/);
