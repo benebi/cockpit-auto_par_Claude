@@ -717,7 +717,7 @@ function extraireAvisFps(pages: string[]): FaitExtrait[] {
   // Feuille froissée : « Montant à régler » seul sur sa ligne, puis une ligne au libellé illisible qui finit par le montant
   // (« Mtan40,00€ »). Proposé à confirmer, et seulement s'il dépasse le montant minoré lu par ailleurs.
   const suite = fps ? null : somme(new RegExp(`(?:^|\\n)[ \\t]*montant [àa] r[ée]gler[ \\t]*\\n(?!.*(?:minor|major))[^\\n\\d]{0,60}?${MONTANT}[ \\t]*(?:\\n|$)`, 'i'));
-  if (suite && (!minore || suite.c > minore.c)) faits.push(fait('stationnement.montant', { type: 'montant', centimes: suite.c, devise: 'EUR' }, suite.t, 0.7, dateDoc, 'declaration_tiers'));
+  if (suite && (!minore || suite.c > minore.c)) faits.push(fait('stationnement.montant', { type: 'montant', centimes: suite.c, devise: 'EUR' }, suite.t, CONFIANCE_REPAREE, dateDoc, 'declaration_tiers'));
   if (fps) faits.push(fait('stationnement.montant', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, 0.88, dateDoc, 'declaration_tiers'));
   if (minore && (!fps || minore.c < fps.c)) faits.push(fait('stationnement.montant_minore', { type: 'montant', centimes: minore.c, devise: 'EUR' }, minore.t, 0.88, dateDoc, 'declaration_tiers'));
   faits.push(...identifiants(pages, dateDoc));

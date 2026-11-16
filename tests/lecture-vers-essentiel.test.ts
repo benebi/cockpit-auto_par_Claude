@@ -395,7 +395,8 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const montant = (t: string) => extraire('avis_fps', [t], '2026-11-12').find((f) => f.predicat === 'stationnement.montant');
     const lu = montant("AVIS DE PAIEMENT  FPS\nDate et heure du constat : 20/01/2024 à 17h17\nImmatriculation du véhicule : GQ-310-JL\nMontant à régler\nMtan40,00€\nMontant minoré si paiement sos 7 h:30,00 €\n");
     expect(lu?.valeur).toMatchObject({ centimes: 4000 });
-    expect(lu!.confiance).toBeLessThan(0.8);
+    // Sous le seuil d'acceptation d'office (0,6) : le montant d'un libellé illisible reste à confirmer.
+    expect(lu!.confiance).toBeLessThan(0.6);
     expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nMotat  f pt-tionnemen0,00€\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
     expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
     expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nFrais 20,00 €\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
