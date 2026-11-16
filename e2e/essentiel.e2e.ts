@@ -133,6 +133,33 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(feuille.getByRole('alert')).toHaveCount(0);
   });
 
+  test('stockage du téléphone plein : la réponse n’est pas confirmée à tort, le message dit quoi faire, et tout remarche ensuite', async ({ page, erreurs }) => {
+    const avant = await ligne(page, 'Vidange').innerText();
+    // Le téléphone refuse d'écrire, comme quand son espace est plein.
+    await page.evaluate(() => {
+      const w = window as unknown as { __add?: IDBObjectStore['add'] };
+      w.__add = IDBObjectStore.prototype.add;
+      IDBObjectStore.prototype.add = function () { throw new DOMException('plein', 'QuotaExceededError'); };
+    });
+    await ligne(page, 'Vidange').click();
+    const feuille = page.getByRole('dialog');
+    await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
+    await expect(feuille.getByRole('alert')).toContainText('l’espace de stockage est plein');
+    await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(0);
+    // L'échec est journalisé dans la console, et rien d'autre : c'est attendu ici.
+    expect(erreurs.filter((e) => !/QuotaExceededError|507|Insufficient Storage/.test(e))).toEqual([]);
+    erreurs.length = 0;
+    // De la place est revenue : la même réponse passe, sans doublon ni donnée fantôme.
+    await page.evaluate(() => { const w = window as unknown as { __add: IDBObjectStore['add'] }; IDBObjectStore.prototype.add = w.__add; });
+    await page.keyboard.press('Escape');
+    await expect(feuille).toHaveCount(0);
+    await expect.poll(() => ligne(page, 'Vidange').innerText()).toBe(avant);
+    await ligne(page, 'Vidange').click();
+    await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
+    await expect(page.locator('.toast', { hasText: 'Vidange : c’est noté' })).toBeVisible();
+    await expect(ligne(page, 'Vidange')).toContainText('dans 12 mois');
+  });
+
   test('« Me prévenir » dit ce qui vient de se passer et ce que le fichier contient', async ({ page }) => {
     const [fichier] = await Promise.all([page.waitForEvent('download'), page.locator('.essentiel-prevenir').click()]);
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);

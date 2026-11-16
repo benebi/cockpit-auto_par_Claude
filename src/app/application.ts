@@ -1212,6 +1212,8 @@ export class ApplicationCommune {
       essai.journal.restaurer(lue.entrees);
       essai.controlerLisible();
     } catch (e) {
+      // Une information inconnue de cette version : la sauvegarde a été faite par une appli plus récente. On le dit, sans rien écrire.
+      if (/Prédicat absent du catalogue/.test((e as Error).message)) throw new SauvegardeInvalide('Cette sauvegarde vient d’une version plus récente de l’application. Mettez l’application à jour sur cet appareil, puis recommencez : rien n’a été modifié.');
       throw new SauvegardeInvalide(`Journal incohérent : la sauvegarde est refusée (${(e as Error).message.slice(0, 200)}).`);
     }
   }
