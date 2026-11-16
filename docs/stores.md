@@ -111,6 +111,11 @@ faut un vrai téléphone ou l'émulateur accéléré de GitHub.
   ouverture, pas de bord à bord, photo d'un contrôle technique lue par le moteur embarqué, voiture et choix
   « Me prévenir » retrouvés après fermeture et réouverture, service worker actif, **aucune requête vers l'extérieur**.
   Ce n'est pas un téléphone (moteur web de Chromium, modules du système simulés).
+- La même commande essaie ensuite la copie iPhone (`node scripts/essai-emballage.mjs --iphone`) : fichiers servis
+  tels quels, **aucun service worker** (comme dans la vue web de l'iPhone), pont Capacitor pour iOS. Vérifié le
+  16/11/2026 : ouverture, modèle de secours sous son nom compressé, données gardées, photo lue (moteur principal et
+  lecteur de secours), original du document affiché par adresse locale, aucune requête vers l'extérieur. Le moteur
+  reste celui de Chromium, pas WebKit : seule une compilation sur Mac le remplace.
 - Mise à jour : les données (IndexedDB de la vue web) sont gardées quand un paquet remplace le précédent **signé par
   la même clé**. Les fichiers d'essai sont désormais signés par une clé de débogage gardée dans le dépôt
   (`android/app/essai-debug.keystore`, mot de passe public, sans valeur de sécurité, même empreinte que les essais du
@@ -333,7 +338,8 @@ propriétaire du projet ; ⬜ reste à faire. Exigences datées vérifiées en l
   Réponse proposée : « chiffrement fourni par le système d'Apple seulement », soit `ITSAppUsesNonExemptEncryption`
   à `NO` dans `Info.plist` (Apple : « only uses forms of encryption that are exempt »), sans document à fournir, ni
   pour la France. À confirmer par le propriétaire (déclaration en son nom) avant d'ajouter la clé.
-- 🧪 Images du coffre et pages imprimables sans service worker (`web/src/natif/adresse.ts`).
+- 🧪 Images du coffre et pages imprimables sans service worker (`web/src/natif/adresse.ts`) ; copie iPhone essayée
+  entière par `store:essai-emballage` (moteur de Chromium, pas WebKit).
 - 🧪 Scanner de documents d'Apple (VisionKit), repli sur l'appareil photo.
 - ✅ Utilisable notifications refusées (affichage et calendrier restent).
 - 🧪 Règle 4.2 (fonctionnalité minimale) : notes de revue prêtes en français et en anglais

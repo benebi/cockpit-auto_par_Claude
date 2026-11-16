@@ -5,7 +5,9 @@
 // Vérifie : pas de bord à bord, ouverture, lecture d'une photo par le moteur embarqué, aucun accès réseau,
 // données retrouvées après relance, service worker et relance sans réseau.
 // Ce n'est pas un téléphone : le moteur web est celui de Chromium, les modules du système sont simulés.
-// Usage : node scripts/essai-emballage.mjs
+// Usage : node scripts/essai-emballage.mjs            (copie Android)
+//         node scripts/essai-emballage.mjs --iphone   (copie iPhone : fichiers servis tels quels, pas de service
+//         worker comme dans la vue web de l'iPhone, pont JavaScript de Capacitor pour iOS)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,16 +15,18 @@ import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { chromium, devices } from '@playwright/test';
 
-const racine = path.resolve(import.meta.dirname, '../android/app/src/main/assets/public');
-if (!fs.existsSync(path.join(racine, 'index.html'))) { console.error('Copie Android absente : lancer « npm run store:preparer ».'); process.exit(2); }
+const IPHONE = process.argv.includes('--iphone');
+const SYSTEME = IPHONE ? 'iPhone' : 'Android';
+const racine = path.resolve(import.meta.dirname, IPHONE ? '../ios/App/App/public' : '../android/app/src/main/assets/public');
+if (!fs.existsSync(path.join(racine, 'index.html'))) { console.error(`Copie ${SYSTEME} absente : lancer « npm run store:preparer ».`); process.exit(2); }
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
 const serveur = http.createServer((req, res) => {
   const chemin = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   let fichier = path.join(racine, chemin.endsWith('/') ? `${chemin}index.html` : chemin);
   let corps = null;
-  if (fichier.endsWith('.gz')) corps = null; // dans le paquet, ce nom n'existe plus
+  if (fichier.endsWith('.gz') && !IPHONE) corps = null; // dans le paquet Android, ce nom n'existe plus
   else if (fs.existsSync(fichier) && fs.statSync(fichier).isFile()) corps = fs.readFileSync(fichier);
-  else if (fs.existsSync(`${fichier}.gz`)) corps = zlib.gunzipSync(fs.readFileSync(`${fichier}.gz`));
+  else if (!IPHONE && fs.existsSync(`${fichier}.gz`)) corps = zlib.gunzipSync(fs.readFileSync(`${fichier}.gz`));
   // Adresse inconnue : le serveur local de l'emballage rend la page de l'application (sauf pour un fichier nommé).
   if (!corps && !path.extname(chemin)) { fichier = path.join(racine, 'index.html'); corps = fs.readFileSync(fichier); }
   if (!corps) { res.statusCode = 404; res.end(); return; }
@@ -34,27 +38,34 @@ const origine = `http://localhost:${serveur.address().port}`;
 
 const echecs = [];
 const verifier = (condition, message) => { console.log(`${condition ? '✓' : '✘'} ${message}`); if (!condition) echecs.push(message); };
-const pont = fs.readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
+const pont = fs.readFileSync(createRequire(import.meta.url).resolve(IPHONE ? '@capacitor/ios/Capacitor/Capacitor/assets/native-bridge.js' : '@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
 const navigateur = await chromium.launch();
 const dehors = [];
 const ouvrir = async () => {
-  const contexte = await navigateur.newContext({ ...devices['Pixel 7'], locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+  const contexte = await navigateur.newContext({ ...devices[IPHONE ? 'iPhone 15 Pro' : 'Pixel 7'], locale: 'fr-FR', timezoneId: 'Europe/Paris', ...(IPHONE ? { serviceWorkers: 'block' } : {}) });
 await contexte.route((url) => !url.href.startsWith(origine), (route) => { dehors.push(route.request().url()); return route.abort(); });
-await contexte.addInitScript((pont) => {
+await contexte.addInitScript(({ pont, iphone }) => {
+  // La vue web de l'iPhone (adresse capacitor://) n'a pas de service worker du tout.
+  if (iphone) delete Navigator.prototype.serviceWorker;
   const tel = { permission: 'prompt', enAttente: [] };
   const methodes = {
     checkPermissions: () => ({ display: tel.permission }), requestPermissions: () => { tel.permission = 'granted'; return { display: 'granted' }; },
     getPending: () => ({ notifications: tel.enAttente }), schedule: (o) => { tel.enAttente.push(...(o.notifications ?? [])); return {}; }, cancel: () => ({}),
   };
-  window.androidBridge = { postMessage(message) {
-    const m = JSON.parse(message);
+  const systeme = { postMessage(message) {
+    const m = typeof message === 'string' ? JSON.parse(message) : message;
+    // Module App : aucune adresse de lancement (ni raccourci, ni document reçu).
+    if (m.pluginId === 'App' && m.methodName === 'getLaunchUrl') { setTimeout(() => window.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'getLaunchUrl', success: true, data: {} }), 5); return; }
     if (m.pluginId !== 'LocalNotifications' || !methodes[m.methodName]) return;
     const data = methodes[m.methodName](m.options);
     setTimeout(() => window.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data }), 5);
   } };
+  if (iphone) window.webkit = { messageHandlers: { bridge: systeme } };
+  else window.androidBridge = systeme;
   (0, eval)(pont);
-  window.Capacitor.PluginHeaders = [{ name: 'LocalNotifications', methods: [...Object.keys(methodes), 'addListener', 'removeListener'].map((name) => ({ name, rtype: name.endsWith('Listener') ? 'callback' : 'promise' })) }];
-}, pont);
+  const entete = (name, noms) => ({ name, methods: [...noms, 'addListener', 'removeListener'].map((n) => ({ name: n, rtype: n.endsWith('Listener') ? 'callback' : 'promise' })) });
+  window.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['getLaunchUrl', 'minimizeApp'])];
+}, { pont, iphone: IPHONE });
   return contexte;
 };
 const contexte = await ouvrir();
@@ -80,9 +91,14 @@ try {
   const demo = page.getByRole('button', { name: /voiture de démo/i });
   await demo.waitFor({ timeout: 60_000 });
   verifier(true, 'l’application emballée s’ouvre sur l’accueil');
-  verifier(await page.evaluate(() => window.Capacitor.getPlatform() === 'android' && window.Capacitor.isNativePlatform()), 'elle se sait installée sur Android');
-  verifier(await page.evaluate(() => !/viewport-fit=cover/.test(document.querySelector('meta[name=viewport]').getAttribute('content'))), 'pas de bord à bord : l’emballage réserve les barres du système');
-  verifier(await page.evaluate(async () => (await fetch('/ocr/fra.traineddata')).ok && !(await fetch('/ocr/fra.traineddata.gz')).ok), 'modèle de secours présent sous le nom que la fabrication Android lui donne');
+  verifier(await page.evaluate((p) => window.Capacitor.getPlatform() === p && window.Capacitor.isNativePlatform(), IPHONE ? 'ios' : 'android'), `elle se sait installée sur ${SYSTEME}`);
+  if (IPHONE) {
+    verifier(await page.evaluate(() => !('serviceWorker' in navigator)), 'aucun service worker, comme dans la vue web de l’iPhone');
+    verifier(await page.evaluate(async () => (await fetch('/ocr/fra.traineddata.gz')).ok), 'modèle de secours présent sous son nom compressé (l’iPhone garde les noms)');
+  } else {
+    verifier(await page.evaluate(() => !/viewport-fit=cover/.test(document.querySelector('meta[name=viewport]').getAttribute('content'))), 'pas de bord à bord : l’emballage réserve les barres du système');
+    verifier(await page.evaluate(async () => (await fetch('/ocr/fra.traineddata')).ok && !(await fetch('/ocr/fra.traineddata.gz')).ok), 'modèle de secours présent sous le nom que la fabrication Android lui donne');
+  }
 
   // Données gardées après relance (fermeture et réouverture de l'application).
   await demo.click();
@@ -95,7 +111,7 @@ try {
   const retrouve = await page2.locator('.carte-essentiel').waitFor({ timeout: 60_000 }).then(() => true).catch(() => false);
   verifier(retrouve, 'après fermeture et réouverture, la voiture enregistrée est toujours là');
   verifier(await page2.evaluate(() => localStorage.getItem('cockpit:notifications') === 'oui'), 'le choix « Me prévenir » est gardé');
-  verifier(await page2.evaluate(() => !!navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true)), 'le service worker de l’application tourne dans l’emballage (images des originaux)');
+  if (!IPHONE) verifier(await page2.evaluate(() => !!navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true)), 'le service worker de l’application tourne dans l’emballage (images des originaux)');
   // Lecture d'une photo par le moteur embarqué.
   // Dans une installation neuve (autre contexte), pour ne pas dépendre de la voiture de démonstration.
   const page3 = await (await ouvrir()).newPage();
@@ -113,6 +129,19 @@ try {
   }, photo);
   const lu = await page3.getByRole('dialog').filter({ hasText: /PEUGEOT|contrôle technique/i }).first().waitFor({ timeout: 180_000 }).then(() => true).catch(() => false);
   verifier(lu, `la photo d’un contrôle technique est lue par le moteur embarqué (${Math.round((Date.now() - debut) / 1000)} s ici)`);
+  // iPhone, sans service worker : l'original rangé dans le coffre s'affiche quand même (adresse locale blob:).
+  if (IPHONE && lu) {
+    await page3.getByRole('button', { name: /Créer mon véhicule/ }).click();
+    await page3.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
+    const image = page3.locator('.image-preuve img').first();
+    const affichee = await image.evaluate((i) => new Promise((ok) => {
+      const t = Date.now();
+      const voir = () => (i.src.startsWith('blob:') && i.complete && i.naturalWidth > 0 ? ok(true) : Date.now() - t > 30_000 ? ok(false) : setTimeout(voir, 200));
+      voir();
+    })).catch(() => false);
+    verifier(affichee, 'l’original du document s’affiche sans service worker (adresse locale)');
+    await page3.keyboard.press('Escape');
+  }
 
   // Relevé du compteur par photo (feuille « Relever le compteur », raccourci de l'icône #/compteur), quand la version
   // embarquée l'a : même moteur embarqué, sur une photo de tableau de bord. Sinon le contrôle est signalé, pas compté.
