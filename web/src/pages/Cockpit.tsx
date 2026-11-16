@@ -190,7 +190,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {echeances.slice(0, 4).map((e) => (
               <li key={e.libelle} className="echeance">
                 <span>{e.libelle}</span>
-                <Delai jours={e.joursRestants} />
+                <Delai jours={e.joursRestants} retardKm={e.retardKm} environ={e.retardKmEnviron} />
                 <span className="muet petit">{dateFr(e.date)}</span>
               </li>
             ))}

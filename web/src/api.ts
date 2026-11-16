@@ -29,6 +29,7 @@ export interface Action {
   echeance?: string;
   joursRestants?: number;
   retardKm?: number;
+  retardKmEnviron?: boolean;
   effort: number;
   score: number;
 }
@@ -68,7 +69,7 @@ export interface TableauDeBord {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean; retardKm?: number; retardKmEnviron?: boolean }[];
   kilometrage: {
     releves: Releve[];
     dernier: { date: string; km: number; ageJours: number; nature: string } | null;
@@ -166,7 +167,7 @@ export interface ResultatRecherche { type: 'vehicule' | 'information' | 'documen
 /** Une ligne de « À dire au garage », avec la date où elle a été notée. */
 export interface LigneGarage { texte: string; date: string | null }
 
-export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; /** Échéance dite au mois, sans jour. */ auMois?: boolean; /** Contrôle conseillé dont le repère est passé : à faire dès que possible, sans date. */ desQuePossible?: boolean; /** En retard au compteur, en kilomètres. */ retardKm?: number }
+export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; /** Échéance dite au mois, sans jour. */ auMois?: boolean; /** Contrôle conseillé dont le repère est passé : à faire dès que possible, sans date. */ desQuePossible?: boolean; /** En retard au compteur, en kilomètres. */ retardKm?: number; retardKmEnviron?: boolean }
 
 export interface AssertionVue {
   id: string;
@@ -399,7 +400,7 @@ export interface Freins {
 export interface VehiculeGarage extends Vehicule {
   resume: string;
   kilometrage: { date: string; km: number; ageJours: number; nature: string } | null;
-  prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null; retardKm?: number } | null;
+  prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null; retardKm?: number; retardKmEnviron?: boolean } | null;
   nbActions: number;
   prochaine: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean } | null;
   /** Lignes de « L'essentiel » en retard, à la date ou au kilométrage (estimé compris). */

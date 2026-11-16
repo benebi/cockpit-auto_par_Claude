@@ -22,7 +22,7 @@ export function CarteAction({ action, principale }: { action: Action; principale
       <div className="ligne" style={{ flexWrap: 'wrap' }}>
         {principale && <span className="badge accent">À faire en premier</span>}
         {(!simple || action.gravite === 'securite') && <BadgeGravite gravite={action.gravite} />}
-        {action.joursRestants !== undefined && action.echeance && <Delai jours={action.joursRestants} />}
+        {action.joursRestants !== undefined && action.echeance && <Delai jours={action.joursRestants} retardKm={action.retardKm} environ={action.retardKmEnviron} />}
       </div>
       <h2 className="titre-action">{action.titre}</h2>
       <div className="raison">{long && !deplie ? debut(action.pourquoi) : action.pourquoi}</div>

@@ -1732,3 +1732,40 @@ describe('dix-septième essai à froid : points restants', () => {
     expect(ligne('pneus').detail).toMatch(/4 mm à l’avant, 5,5 mm à l’arrière/);
   });
 });
+
+describe('dix-huitième essai à froid : vérification', () => {
+  const nouvelle = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid18-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '308', energie: 'ES', km: '95000', miseEnCirculation: '2018-03-01' } as never);
+    return { app, vehiculeId, ligne: (cle: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === cle)! };
+  };
+
+  it('contrôle corrigé du 12 au 10 mars puis remis au 12 : un seul contrôle, et la date limite donnée au départ est remplacée', () => {
+    const { app, vehiculeId } = nouvelle();
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2028-03-01' });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-12', remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-10', remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-12', remplace: true });
+    const ct = app.historique(vehiculeId).filter((e) => /contrôle technique/i.test(e.titre));
+    expect(ct.map((e) => [e.titre, e.date])).toEqual([['Contrôle technique', '2026-03-12']]);
+  });
+
+  it('la même note retapée trois fois : une seule note', () => {
+    const { app, vehiculeId } = nouvelle();
+    for (let i = 0; i < 3; i++) app.noter('pneus 4 neufs michelin', vehiculeId);
+    expect(app.penseBetes(vehiculeId).filter((p) => p.texte === 'pneus 4 neufs michelin')).toHaveLength(1);
+  });
+
+  it('« 9000 » sans date pour des plaquettes, compteur à 95 000 : un zéro oublié, pas une date en 2020', () => {
+    const { app, vehiculeId } = nouvelle();
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes', km: '9000', dateParKm: true, ou: 'inconnu' })).toThrow(/zéro oublié/);
+  });
+
+  it('plaquettes à 4 mm trois mois après leur pose : pas de contrôle à 500 km déduit d’une usure invraisemblable', () => {
+    const { app, vehiculeId, ligne } = nouvelle();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2026-08-16', km: '90000', ou: 'avant' });
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-11-16', km: '', ou: 'avant', mm: '4' });
+    expect(ligne('plaquettes').restant).not.toMatch(/dans 500 km/);
+    expect(ligne('plaquettes').detail).not.toMatch(/usure depuis la pose/);
+  });
+});
