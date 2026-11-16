@@ -375,7 +375,8 @@ function dateDocument(pages: string[], estDevis = false): { t: Trouvaille; note:
 const MONTANT = '(\\d{1,3}(?:[ \\t  .]\\d{3})*(?:,\\d{2})|\\d+(?:[.,]\\d{2}))';
 
 /**
- * Total d'une facture retrouvé par le calcul : trois montants qui se suivent où HT + TVA = TTC, avec une TVA à un taux français.
+ * Total d'une facture retrouvé par le calcul : trois montants qui se suivent où HT + TVA = TTC, avec une TVA à un taux français
+ * ou belge (21 %, 6 %).
  * Sert quand les libellés et les montants ont été lus en colonnes séparées, ou que le libellé du total est illisible.
  */
 function totalParLeCalcul(pages: string[]): { ttc: Trouvaille; centimes: number } | null {
@@ -387,7 +388,7 @@ function totalParLeCalcul(pages: string[]): { ttc: Trouvaille; centimes: number 
     const [ht, tva, ttc] = [montants[i]!, montants[i + 1]!, montants[i + 2]!];
     if (ht.c < 500 || ht.t.page !== ttc.t.page || ttc.t.debut - ht.t.debut > 400) continue;
     if (Math.abs(ht.c + tva.c - ttc.c) > 1) continue;
-    if (![0.2, 0.1, 0.055].some((taux) => Math.abs(ht.c * taux - tva.c) <= 2)) continue;
+    if (![0.2, 0.1, 0.055, 0.21, 0.06].some((taux) => Math.abs(ht.c * taux - tva.c) <= 2)) continue;
     return { ttc: ttc.t, centimes: ttc.c };
   }
   return null;
@@ -406,7 +407,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   faits.push(...kilometrage(pages, dateDoc));
   const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie|norauto|feu vert|midas|speedy|point s|euromaster|vulco|eurorepar|motrio|bosch car service)\b[^\n]{0,60})/i);
   if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: avantColonne(atelier.groupes[0]) }, atelier, 0.8, dateDoc));
-  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+(?:payer|r[ée]gler)|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:estim[ée]\\s+)?(?:t\\.?t\\.?c\\.?|total|[àa]\\s+(?:payer|r[ée]gler))|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:\\([^)\\n]{0,40}\\))?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
+  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|t\\.?v\\.?a\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+(?:payer|r[ée]gler)|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:estim[ée]\\s+)?(?:t\\.?t\\.?c\\.?|total|[àa]\\s+(?:payer|r[ée]gler))|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:\\([^)\\n]{0,40}\\))?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
   let centimes = lireMontant(total?.groupes[0]);
   // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
   const ht = lireMontant(chercher(pages, new RegExp(`(?:total|montant)[ \\t]+h\\.?t\\.?[ \\t]*[:.]?[ \\t]*${MONTANT}`, 'i'))?.groupes[0]);
