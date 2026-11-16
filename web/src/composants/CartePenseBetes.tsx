@@ -14,7 +14,7 @@ const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
 const VISIBLES = 4;
 
 function sousTitre(p: PenseBete) {
-  if (p.origine === 'remarque') return ressembleASymptome(p.texte) ? `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''} · à dire au garage` : p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Note';
+  if (p.origine === 'remarque') return ressembleASymptome(p.texte) ? `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''}` : p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Note';
   const parts: string[] = [];
   if (p.etat === 'passe') return `Rendez-vous du ${dateFr(p.date!)}, passé`;
   if (p.date) parts.push(p.joursRestants === 0 ? 'prévu aujourd’hui' : `${p.joursRestants! < 0 ? 'prévu le' : 'le'} ${dateFr(p.date)}, ${delaiFr({ joursRestants: p.joursRestants! })}`);
