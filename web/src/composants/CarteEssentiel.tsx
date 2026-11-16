@@ -9,7 +9,6 @@ import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
 import { ecouterQuestionsEssentiel } from '../essentielSuite';
 import { concerneParAge, RappelAirbag } from './RappelAirbag';
-import { activerNotifications } from '../notifications';
 import '../essentiel.css';
 
 /**
@@ -68,18 +67,14 @@ const estInstallee = () => (globalThis as { Capacitor?: { isNativePlatform?: () 
  */
 function Prevenir({ vehiculeId, echeances, essentiel, feuille }: { vehiculeId: string; echeances: Echeances; essentiel: Essentiel; feuille?: boolean }) {
   const { notifier } = useApp();
-  if (estInstallee()) {
-    const activer = async () => {
-      const ok = await activerNotifications().catch(() => false);
-      notifier(ok
-        ? { type: 'ok', titre: 'Notifications activées', texte: 'Ce téléphone vous préviendra 4 semaines puis 2 semaines avant chaque échéance, même application fermée.' }
-        : { type: 'danger', titre: 'Notifications refusées', texte: 'Autorisez les notifications de Cockpit dans les réglages du téléphone, puis touchez à nouveau « Me prévenir ».' });
-    };
-    return feuille
-      ? <button type="button" className="bouton feuille-bouton" onClick={() => void activer()}><CalendarPlus size={18} /> Me prévenir sur ce téléphone</button>
-      : <button type="button" className="essentiel-prevenir" onClick={() => void activer()}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Une notification sur ce téléphone, 4 puis 2 semaines avant.</span></span></button>;
-  }
   const href = `/api/vehicules/${vehiculeId}/agenda.ics`;
+  // Application installée : le même lien, que l'application intercepte pour programmer les notifications (et dire « Rappels activés »).
+  // Seul le libellé change ; le message du calendrier n'est pas donné, il ne s'applique pas.
+  if (estInstallee()) {
+    return feuille
+      ? <a className="bouton feuille-bouton" href={href}><CalendarPlus size={18} /> Me prévenir sur ce téléphone</a>
+      : <a className="essentiel-prevenir" href={href}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Une notification sur ce téléphone, 4 puis 2 semaines avant.</span></span></a>;
+  }
   return feuille
     ? <a className="bouton feuille-bouton" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={18} /> Me prévenir dans mon calendrier</a>
     : <a className="essentiel-prevenir" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>;

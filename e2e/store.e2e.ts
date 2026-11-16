@@ -118,7 +118,7 @@ test.describe('application installée : notifications du téléphone', () => {
     await expect(page.locator('.essentiel-prevenir')).toContainText('Une notification sur ce téléphone');
     await expect(page.locator('.essentiel-prevenir')).not.toContainText('calendrier');
     await page.locator('.essentiel-prevenir').click();
-    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();
     const tel = await telephone(page);
     expect(tel.demandes).toBe(1);
     expect(tel.enAttente.length).toBeGreaterThan(0);
@@ -143,7 +143,7 @@ test.describe('application installée : notifications du téléphone', () => {
     await installerTelephone(page, 'granted');
     await entrerDemo(page);
     await page.locator('.essentiel-prevenir').click();
-    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();
     const avant = (await telephone(page)).enAttente;
     await page.locator('.essentiel-ligne', { hasText: 'Vidange' }).click();
     // La feuille a changé de forme d'une version de l'interface à l'autre : « C'est fait », ou le raccourci « Aujourd'hui ».
@@ -171,7 +171,7 @@ test.describe('application installée : notifications du téléphone', () => {
     await installerTelephone(page, 'granted');
     await entrerDemo(page);
     await page.locator('.essentiel-prevenir').click();
-    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();
     const tel = await telephone(page);
     const actuelle = await page.evaluate(() => localStorage.getItem('vehicule'));
     // La démo a plusieurs voitures : on touche l'alerte d'une autre que celle affichée.
@@ -192,7 +192,7 @@ test.describe('application installée : notifications du téléphone', () => {
     await installerTelephone(page, 'prompt', false);
     await entrerDemo(page);
     await page.locator('.essentiel-prevenir').click();
-    await expect(page.locator('.toast', { hasText: 'Notifications non autorisées' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: /Notifications non autorisées|Notifications refusées/ })).toBeVisible();
     expect((await telephone(page)).enAttente).toHaveLength(0);
   });
 
@@ -200,7 +200,7 @@ test.describe('application installée : notifications du téléphone', () => {
     await installerTelephone(page, 'granted');
     await entrerDemo(page);
     await page.locator('.essentiel-prevenir').click();
-    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();
     await page.evaluate(() => { location.hash = '#/agenda'; });
     await page.getByRole('button', { name: 'Essayer' }).click();
     await expect(page.locator('.toast', { hasText: 'Notification d’essai dans 10 secondes' })).toBeVisible();

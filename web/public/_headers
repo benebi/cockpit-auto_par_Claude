@@ -1,7 +1,11 @@
 # En-têtes appliqués par l'hébergeur statique (Cloudflare Pages) à la version téléphone.
 # Aucun script, style ou ressource tiers : tout vient de l'application elle-même.
+# COOP/COEP isolent la page : la lecture des photos peut alors calculer sur plusieurs cœurs (WebAssembly partagé).
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(self), microphone=(self), geolocation=()

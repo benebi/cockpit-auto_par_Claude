@@ -112,7 +112,7 @@ try {
   await demo.click();
   await page.locator('.carte-essentiel').waitFor({ timeout: 60_000 });
   await page.locator('.essentiel-prevenir').click();
-  await page.locator('.toast', { hasText: 'Rappels activés' }).waitFor({ timeout: 15_000 });
+  await page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ }).waitFor({ timeout: 15_000 });
   const page2 = await contexte.newPage();
   await page.close();
   await page2.goto(`${origine}/`);

@@ -14,8 +14,12 @@ export interface MoteurPaddle {
   reconnaitre(entree: Float32Array, largeur: number, hauteur: number): Promise<{ donnees: Float32Array; pas: number; classes: number }>;
 }
 
-/** Plus grand côté de l'image donnée au réseau de détection (multiple de 32). */
-const COTE_DETECTION = 1280;
+/**
+ * Plus grand côté de l'image donnée au réseau de détection (multiple de 32). À 1 600 plutôt que 1 280, les petits libellés
+ * des cases d'un procès-verbal (12 px sur une page A4) sont trouvés : mesuré sur 8 séries (800 photos), aucune ne recule,
+ * contrôles techniques 80 → 85 %, pour environ 20 % de temps de plus.
+ */
+const COTE_DETECTION = 1600;
 const HAUTEUR_LIGNE = 48;
 /** Le réseau de lecture a appris sur des lignes d'au moins cette largeur : une ligne plus courte est complétée à droite. */
 const LARGEUR_MIN = 320;
@@ -318,8 +322,8 @@ async function lireLigne(c: Gris, moteur: MoteurPaddle, dictionnaire: string[]):
  * `apercu` : ne lit que les N lignes les plus larges, une seule fois chacune. Dix fois moins de travail, assez pour savoir
  * si la page est à l'endroit (une page à l'envers ne rend presque rien).
  */
-export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire: string[], options: { apercu?: number } = {}): Promise<PageOcr> {
-  const e = Math.min(1, COTE_DETECTION / Math.max(g.largeur, g.hauteur));
+export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire: string[], options: { apercu?: number; sansAplanir?: boolean; cote?: number } = {}): Promise<PageOcr> {
+  const e = Math.min(1, (options.cote ?? COTE_DETECTION) / Math.max(g.largeur, g.hauteur));
   const L = Math.max(32, Math.round((g.largeur * e) / 32) * 32), H = Math.max(32, Math.round((g.hauteur * e) / 32) * 32);
   const v = redimensionner(g, L, H);
   const t = new Float32Array(3 * L * H);
@@ -331,7 +335,8 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   // Feuille ondulée : la page est remise à plat, puis ses lignes sont cherchées de nouveau, droites cette fois.
   // Pas sur une page floue : la pente de ses taches ne dit rien du papier, et sa lecture doit rester jugée « illisible »
   // pour proposer de reprendre la photo.
-  const plat = options.apercu || qualitePhoto(nettete(g)) === 'floue' ? null : aplanir(g, [...filetsHorizontaux(g), ...boites.flatMap((b) => b.pentes ?? [])]);
+  // Pas de remise à plat non plus pour ce qui n'est pas une feuille (tableau de bord : les cadrans courbes la tromperaient).
+  const plat = options.apercu || options.sansAplanir || qualitePhoto(nettete(g)) === 'floue' ? null : aplanir(g, [...filetsHorizontaux(g), ...boites.flatMap((b) => b.pentes ?? [])]);
   const origine = g;
   if (plat) {
     g = plat.image;
