@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { jourLocal } from '../jour';
-import { Bell, BellOff, BellRing, CalendarPlus } from 'lucide-react';
+import { BellRing, CalendarPlus } from 'lucide-react';
 import { api, type Rappel } from '../api';
 import { useApp } from '../contexte';
 import { Delai } from './communs';
@@ -40,37 +40,16 @@ export function useNotificationsRappels() {
   }, [version]);
 }
 
+/** Les notifications se règlent sur la page Agenda (une seule commande, natif compris) ; ici, la liste et le fichier agenda. */
 export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
-  const { version, notifier } = useApp();
+  const { version } = useApp();
   const [rappels, setRappels] = useState<Rappel[] | null>(null);
   const [tout, setTout] = useState(false);
-  const [actif, setActif] = useState(() => notificationsPossibles() && Notification.permission === 'granted' && lire(CLE_ACTIF) === '1');
   useEffect(() => {
     // Un avis de contravention a plusieurs paliers (minorée, forfaitaire, majorée) : seul le prochain compte ici, le détail est sur le cockpit.
     const premierPalier = (r: Rappel[]) => r.filter((x, i) => !/^Amende /.test(x.libelle) || r.findIndex((y) => y.vehiculeId === x.vehiculeId && /^Amende /.test(y.libelle)) === i);
     api.rappels().then((r) => setRappels(premierPalier(r))).catch(() => setRappels([]));
   }, [version]);
-
-  const basculer = async () => {
-    if (actif) {
-      ecrire(CLE_ACTIF, null);
-      setActif(false);
-      return;
-    }
-    if (!notificationsPossibles()) {
-      notifier({ type: 'danger', titre: 'Notifications indisponibles', texte: 'Ce navigateur ne les prend pas en charge. Utilisez le fichier agenda.' });
-      return;
-    }
-    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-    if (p !== 'granted') {
-      notifier({ type: 'danger', titre: 'Notifications refusées', texte: 'Autorisez-les dans les réglages du navigateur, ou utilisez le fichier agenda.' });
-      return;
-    }
-    ecrire(CLE_ACTIF, '1');
-    ecrire(CLE_DERNIER, null);
-    setActif(true);
-    notifier({ type: 'ok', titre: 'Rappels activés', texte: `Une notification locale à l'ouverture, au plus une fois par jour, pour les échéances à moins de ${HORIZON_NOTIFICATION} jours.` });
-  };
 
   if (!rappels) return null;
   return (
@@ -78,7 +57,6 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
       <div className="carte-titre">
         <h2><BellRing size={16} /> Échéances à venir</h2>
         <div className="ligne" style={{ gap: 6 }}>
-          <button className="bouton discret petit" onClick={basculer} title="Notification locale du navigateur, rien n'est envoyé">{actif ? <><BellOff size={13} /> Désactiver les notifications</> : <><Bell size={13} /> Activer les notifications</>}</button>
           <a className="bouton discret petit" href="/api/agenda.ics" title="Toutes les échéances du garage, au format .ics"><CalendarPlus size={13} /> Ajouter à mon agenda</a>
         </div>
       </div>
