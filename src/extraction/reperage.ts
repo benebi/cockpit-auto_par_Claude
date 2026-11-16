@@ -149,7 +149,10 @@ export function repererVins(pages: string[]): Candidat[] {
       const extrait = m[1]!;
       let compact = extrait.replace(/ /g, '');
       // La lettre du champ « E » du certificat lue avec le numéro (« E VF1… ») n'en fait pas partie.
-      if (compact.length === 18 && /^E [A-Z0-9]{17}$/.test(extrait)) compact = compact.slice(1);
+      // En début de ligne, ce « E » est le libellé du numéro (point non lu) : le numéro est étiqueté et n'est pas coupé.
+      const champE = compact.length === 18 && /^E [A-Z0-9]{17}$/.test(extrait);
+      if (champE) compact = compact.slice(1);
+      const libelleE = champE && /(?:^|\n)\s*$/.test(texte.slice(0, m.index ?? 0));
       // Un trait parasite lu en plus (« UU1IWSSE… ») : le I n'existe pas dans un VIN, on l'enlève.
       if (compact.length === 18 && (compact.match(/I/g) ?? []).length === 1) compact = compact.replace('I', '');
       if (compact.length !== 17) continue;
@@ -165,14 +168,14 @@ export function repererVins(pages: string[]): Candidat[] {
       const chiffres = (vin.match(/\d/g) ?? []).length;
       if (chiffres < 4 || chiffres === 17 || !/[A-Z]/.test(vin) || corrections > 2) continue;
       const debut = m.index ?? 0;
-      const etiquete = ETIQUETTE_VIN.test(texte.slice(Math.max(0, debut - 40), debut)) || etiquetteAuDessus(texte, debut, ENTETE_VIN);
+      const etiquete = libelleE || ETIQUETTE_VIN.test(texte.slice(Math.max(0, debut - 40), debut)) || etiquetteAuDessus(texte, debut, ENTETE_VIN);
       // Les 4 derniers caractères sont des chiffres chez la plupart des constructeurs.
       const finNumerique = /\d{4}$/.test(vin);
       if (!etiquete && !finNumerique) continue;
       let confiance = etiquete ? 0.95 : 0.72;
       if (cleVinCorrecte(vin)) confiance += 0.03;
       if (!finNumerique) confiance -= 0.1;
-      confiance -= corrections * 0.1 + (extrait.includes(' ') ? 0.08 : 0);
+      confiance -= corrections * 0.1 + ((libelleE ? extrait.slice(2) : extrait).includes(' ') ? 0.08 : 0);
       candidats.push({ valeur: vin, format: 'vin', confiance: arrondi(confiance), page: p + 1, debut, fin: debut + extrait.length, extrait: texte.slice(debut, debut + extrait.length), corrections, etiquete });
     }
   });

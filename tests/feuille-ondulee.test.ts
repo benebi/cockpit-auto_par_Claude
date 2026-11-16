@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { classer } from '../src/extraction/classifier.js';
 import { extraire } from '../src/extraction/extracteurs.js';
 import { arreterOcr, ocr } from '../src/extraction/ocr.js';
-import { aplanir } from '../src/extraction/paddle.js';
+import { aplanir, lirePagePaddle, type MoteurPaddle } from '../src/extraction/paddle.js';
 import { filetsHorizontaux, type Gris } from '../src/extraction/pretraitement.js';
 
 afterAll(() => arreterOcr());
@@ -50,6 +50,27 @@ describe('feuille ondulée : la page est remise à plat avant d’être lue', ()
     const page = pageRayee(() => 0);
     expect(aplanir(page, filetsHorizontaux(page))).toBeNull();
     expect(aplanir(page, [])).toBeNull();
+  });
+
+  it('page floue : jamais remise à plat, même si ses traits ondulent (sa lecture doit rester jugée illisible)', async () => {
+    let recherches = 0;
+    const moteur: MoteurPaddle = {
+      async detecter(_e, l, h) { recherches++; return new Float32Array(l * h); },
+      async reconnaitre() { return { donnees: new Float32Array(0), pas: 0, classes: 0 }; },
+    };
+    // Page nette et gondolée : les lignes sont cherchées deux fois (avant et après la remise à plat).
+    await lirePagePaddle(pageRayee(onde), moteur, []);
+    expect(recherches).toBe(2);
+    // La même, floue (chaque trait étalé sur une vingtaine de points) : une seule recherche, la page est lue telle quelle.
+    const nette = pageRayee(onde), floue = { ...nette, px: new Uint8Array(nette.px.length) };
+    for (let y = 0; y < nette.hauteur; y++) for (let x = 0; x < nette.largeur; x++) {
+      let somme = 0, n = 0;
+      for (let d = -12; d <= 12; d++) { const yy = y + d; if (yy >= 0 && yy < nette.hauteur) { somme += nette.px[yy * nette.largeur + x]!; n++; } }
+      floue.px[y * nette.largeur + x] = somme / n;
+    }
+    recherches = 0;
+    await lirePagePaddle(floue, moteur, []);
+    expect(recherches).toBe(1);
   });
 
   it('avis de contravention très froissé : chaque montant reste sur la ligne de son libellé', async () => {
