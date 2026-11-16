@@ -50,7 +50,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
       const marqueFinale = connue && autresMots.length && voisine(premierMot ?? '') === connue ? [connue, reste].filter(Boolean).join(' ') : connue ?? marque;
       const r = await api.creerVehicule({ marque: marqueFinale, modele, plaque, energie, km, miseEnCirculation: date, ...(utilitaire && peutEtreUtilitaire(modele) ? { utilitaire: true } : {}) });
       // Même série que les réponses aux quatre questions : la première réponse remplace ce message, et son « Annuler » ne traîne pas.
-      notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', texte: 'Il reste à dire où en est son entretien : quelques questions rapides.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
+      notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
       creee(r.vehiculeId);
     } catch (err) {
       setErreur((err as Error).message);

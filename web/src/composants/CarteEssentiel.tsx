@@ -88,7 +88,12 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
   const inconnues = essentiel.lignes.filter((l) => l.statut === 'inconnu').map((l) => l.cle);
   /** « Question 2 sur 4 » : savoir où l’on en est pendant les questions du départ. */
   const [serie, setSerie] = useState<{ n: number; total: number } | null>(null);
-  const commencer = () => { if (!inconnues.length) return; setFile(inconnues.slice(1)); setSerie({ n: 1, total: inconnues.length }); setOuverte(inconnues[0] ?? null); };
+  const serieRef = useRef(serie);
+  serieRef.current = serie;
+  const ouverteRef0 = useRef(ouverte);
+  ouverteRef0.current = ouverte;
+  // Une série déjà en cours n'est pas relancée (second signal « C’est prêt », double toucher) : le compte « 2 sur 4 » ne recule pas.
+  const commencer = () => { if (!inconnues.length || (serieRef.current && ouverteRef0.current)) return; setFile(inconnues.slice(1)); setSerie({ n: 1, total: inconnues.length }); setOuverte(inconnues[0] ?? null); };
   const fermer = () => { setFile(null); setSerie(null); setOuverte(null); };
   // Juste après la création du véhicule, l’écran « C’est prêt » peut demander la série de questions.
   const lancer = useRef(commencer);
