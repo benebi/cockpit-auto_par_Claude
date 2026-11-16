@@ -188,6 +188,7 @@ for (const schema of ['light', 'dark'] as const) {
     const plaquettes = page.getByRole('dialog', { name: 'Plaquettes de frein' });
     await plaquettes.getByRole('radio', { name: 'Mesurées' }).click();
     await plaquettes.getByLabel(/Épaisseur/).fill('2,5');
+    await plaquettes.getByRole('button', { name: 'Aujourd’hui' }).click();
     await controle('plaquettes, mesure');
     await plaquettes.getByRole('button', { name: 'Enregistrer la mesure' }).click();
     await valider(page.getByRole('dialog', { name: 'Pneus' }));

@@ -135,6 +135,7 @@ test('changement de téléphone, parcours complet : deux voitures, réglage de v
   const plaquettes = page.getByRole('dialog', { name: 'Plaquettes de frein' });
   await plaquettes.getByRole('radio', { name: 'Mesurées' }).click();
   await plaquettes.getByLabel(/Épaisseur/).fill('2,5');
+  await plaquettes.getByRole('button', { name: 'Aujourd’hui' }).click();
   await plaquettes.getByRole('button', { name: 'Enregistrer la mesure' }).click();
   await ligne(page, 'Pneus').click();
   await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'Je ne sais pas' }).click();

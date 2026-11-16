@@ -181,7 +181,7 @@ for (const t of TAILLES) {
           ['Vidange', async () => { await feuille.getByRole('button', { name: 'Il y a 2 ans' }).click(); }],
           ['Contrôle technique', async () => { await feuille.locator('input[type=date]').fill(new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)); await feuille.getByRole('button', { name: 'Enregistrer' }).click(); }],
           ['Plaquettes de frein', async () => { await feuille.getByRole('button', { name: 'Je ne sais pas' }).click(); }],
-          ['Pneus', async () => { await feuille.getByRole('radio', { name: 'Mesurés' }).click(); await feuille.locator('input[inputmode=decimal]').fill('1,5'); await feuille.locator('button[type=submit]').click(); }],
+          ['Pneus', async () => { await feuille.getByRole('radio', { name: 'Mesurés' }).click(); await feuille.locator('input[inputmode=decimal]').fill('1,5'); await feuille.getByRole('button', { name: 'Aujourd’hui' }).click(); await feuille.locator('button[type=submit]').click(); }],
         ];
         for (const [question, repondre] of reponses) {
           await expect(feuille.getByRole('heading', { name: question, level: 2 })).toBeVisible();
