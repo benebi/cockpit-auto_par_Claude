@@ -16,7 +16,7 @@ import type { Journal } from '../core/journal.js';
 import { CATALOGUE, definition } from '../core/catalogue.js';
 import { Cockpit, type ResultatImport } from '../core/cockpit.js';
 import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } from '../core/etat.js';
-import { estApprox } from '../core/essentiel.js';
+import { estProvisoire } from '../core/essentiel.js';
 import { ajouterMois, profilCt, regimeCt } from '../core/reglesCt.js';
 import type { Assertion, DocumentRecu, TypeDocument, Valeur } from '../core/types.js';
 
@@ -643,7 +643,9 @@ export class ApplicationCommune {
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     const premiereConnue = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
     // « D'origine » : jamais changés depuis la mise en circulation, qui sert alors de point de départ (compteur à zéro).
-    const origine = corps.origine === true && !!premiereConnue && ['plaquettes', 'pneus'].includes(String(corps.type));
+    // Vidange « jamais faite » : seulement pour une voiture de moins de deux ans, dont l'huile est encore celle de l'usine.
+    const neuve = !!premiereConnue && Date.parse(aujourdhui) - Date.parse(premiereConnue) < 731 * 86_400_000;
+    const origine = corps.origine === true && !!premiereConnue && (['plaquettes', 'pneus'].includes(String(corps.type)) || (corps.type === 'vidange' && neuve));
     const date = origine ? premiereConnue! : String(corps.date ?? '').trim() || aujourdhui;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
     // Rien ne peut avoir été fait avant la première mise en circulation : une année mal tapée est refusée sur place.
@@ -655,14 +657,16 @@ export class ApplicationCommune {
     if (km === false && Number(String(corps.km).replace(/\D/g, '')) > 2_000_000) throw new ErreurUtilisateur('Kilométrage invalide : un chiffre en trop ?');
     if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
     if (km !== null) {
-      for (const r of vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves) {
+      // Deux relevés le même jour : le plus élevé est le bon (le premier a été corrigé depuis).
+      const tous = vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves;
+      for (const r of tous.filter((x) => !tous.some((y) => y.date === x.date && y.km > x.km))) {
         if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
-          throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}.`);
+          throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Si c’est ce relevé qui est faux, corrigez-le d’abord dans « Compteur ».`);
         }
         // « 50 000 » hier alors que le compteur dit 71 000 aujourd'hui : plus de 1 000 km par jour, c'est une faute de frappe.
         const jours = Math.abs(Date.parse(r.date) - Date.parse(date)) / 86_400_000;
         if (!origine && Math.abs(r.km - km) > 3000 + 1000 * jours) {
-          throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}.`);
+          throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Si c’est ce relevé qui est faux, corrigez-le d’abord dans « Compteur ».`);
         }
       }
     }
@@ -686,7 +690,7 @@ export class ApplicationCommune {
     switch (String(corps.type)) {
       case 'vidange':
         if (this.entretien(vehiculeId).electrique) throw new ErreurUtilisateur('Pas de vidange sur un véhicule électrique.');
-        texte = `Vidange faite ${quand}`;
+        texte = origine ? `Vidange : huile d’origine, jamais changée depuis le ${date.split('-').reverse().join('/')}` : `Vidange faite ${quand}`;
         faits = [op('Vidange et filtre à huile')];
         break;
       case 'plaquettes':
@@ -730,7 +734,7 @@ export class ApplicationCommune {
           const etat = this.cockpit.etat();
           const motif = cle === 'vidange' ? /vidange/i : cle === 'pneus' ? /pneu/i : /plaquette/i;
           for (const l of etat.lots.values()) {
-            if (l.vehiculeId === vehiculeId && l.etat === 'applique' && estApprox(etat, l.id) && motif.test(l.explication)) this.cockpit.annulerLot(l.id);
+            if (l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication)) this.cockpit.annulerLot(l.id);
           }
         }
         const nomCle = { vidange: 'dernière vidange', plaquettes: 'dernier changement des plaquettes', pneus: 'dernier changement des pneus', ct: 'date limite du contrôle technique' }[cle]!;
@@ -750,7 +754,7 @@ export class ApplicationCommune {
       const fenetre = String(corps.type) === 'ct' ? 365 : 60;
       const proche = (d: string) => d <= date && Date.parse(date) - Date.parse(d) <= fenetre * 86_400_000;
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
-        && (a.dateEffet > date || estApprox(etat, a.lotId) || proche(a.dateEffet)) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
+        && (a.dateEffet > date || estProvisoire(etat, a.lotId) || proche(a.dateEffet)) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
       for (const lot of new Set(remplacees.map((a) => a.lotId))) {
         // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
         const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
@@ -891,7 +895,7 @@ export class ApplicationCommune {
     if (date > aujourdhui) throw new ErreurUtilisateur('La date lue sur ce document est dans le futur : corrigez-la d’abord.');
     for (const r of vueKilometrage(etat, lot.vehiculeId, aujourdhui).releves) {
       if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
-        throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}.`);
+        throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Si c’est ce relevé qui est faux, corrigez-le d’abord dans « Compteur ».`);
       }
     }
     return { assertionId: this.cockpit.completerKilometrage(documentId, km) };

@@ -194,6 +194,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const question = ligne.cle !== 'ct';
   // Une ligne sans réponse se règle d’un toucher. Une ligne déjà renseignée se consulte : un toucher égaré sur une puce ne doit rien réécrire, il choisit la date et « Enregistrer » confirme.
   const unToucher = ligne.statut === 'inconnu' || !!ligne.sansReponse;
+  // Moins de deux ans : l'huile peut encore être celle de l'usine, la réponse « jamais faite » est proposée.
+  const voitureNeuve = !!essentiel.voiture?.miseEnCirculation && Date.parse(aujourdhui) - Date.parse(essentiel.voiture.miseEnCirculation) < 731 * 86_400_000;
   // Questions en série : la feuille suivante arrive sous le doigt. Un double toucher sur la réponse précédente ne doit pas répondre à celle-ci.
   useEffect(() => {
     if (!etape || etape.n < 2) return;
@@ -267,7 +269,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setEnCours(true);
     setErreur('');
     try {
-      const r = await api.entretienFait(vehiculeId, { type, ...(ligne.approx ? { remplace: true } : {}) });
+      const r = await api.entretienFait(vehiculeId, { type, ...(ligne.approx || ligne.origine ? { remplace: true } : {}) });
       notifier({
         type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: type === 'ct-jamais' ? 'Il est en retard : prenez rendez-vous dans un centre de contrôle.' : ligne.cle === 'vidange' ? 'Aucune date inventée. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? 'Aucune date inventée. Elle est sur la vignette du pare-brise : indiquez-la quand vous l’aurez sous les yeux.' : ligne.cle === 'pneus' ? 'Aucune date inventée. Faites-les mesurer au garage ou dans un centre de pneus.' : 'Aucune date inventée. Faites-les contrôler à votre prochain passage au garage.',
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
@@ -294,7 +296,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     <Feuille titre={ligne.libelle} fermer={fermer}>
       {etape && <p className="petit muet etape-question">Question {etape.n} sur {etape.total}</p>}
       <div className={`essentiel-resume ${ligne.statut}`}>
-        <strong>{ligne.quand}</strong>{ligne.restant && <span> · {ligne.restant}</span>}
+        <strong>{ligne.quand}</strong>{ligne.restant && <span> · {ligne.restant}</span>}{ligne.aCeRythme && <span> (à votre rythme, {ligne.aCeRythme})</span>}
         <p className="petit">{ligne.detail}</p>
       </div>
 
@@ -326,7 +328,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
               <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question && unToucher ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ '), approx: mois > 0 }) : changerDate(ilYA(mois), mois > 0))} disabled={enCours}>{libelle}</button>
             ))}
             {usure && unToucher && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
-            {(ligne.statut === 'inconnu' || ligne.approx) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
+            {ligne.cle === 'vidange' && unToucher && voitureNeuve && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'jamais faite, voiture neuve', origine: true })}>Jamais faite : voiture neuve</button>}
+            {(ligne.statut === 'inconnu' || ligne.approx || ligne.origine) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx || ligne.origine ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
           </div>
         )}
         {ligne.cle === 'ct' && !limite && (
@@ -341,7 +344,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           <label className="champ-etiquete">{limite ? 'Date limite' : question && mode === 'fait' ? 'Ou la date exacte' : 'Date'}
             <input className="champ" type="date" lang="fr" required {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
               onInvalid={(e) => { e.preventDefault(); setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
-            {date && date !== aujourdhui && <span className="date-lisible">{dateLongue(date)}</span>}
+            {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
           </label>
           {ligne.cle !== 'ct' && (
@@ -351,7 +354,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             </label>
           )}
         </div>
-        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Si vous n’avez que le mois, indiquez le 1er.` : 'S’il y a eu une contre-visite, photographiez plutôt le procès-verbal.'}</p>}
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Si vous n’avez que le mois, indiquez le 1er.` : 'Si vous n’avez que le mois, indiquez le 1er. Contre-visite : photographiez plutôt le procès-verbal.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {limite && passeConfirmee !== '' && passeConfirmee === date && erreur && (
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>

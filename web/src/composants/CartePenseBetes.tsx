@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { noterAvecRetour } from '../noter';
-import { lirePhrasesEntretien } from '../../../src/core/phraseEntretien.js';
+import { compteurDit, lirePhrasesEntretien, rendezVousDit } from '../../../src/core/phraseEntretien.js';
 import { Check, NotebookPen, Plus, Undo2 } from 'lucide-react';
 import { api, dateFr, type PenseBete } from '../api';
 import { dateLongue } from './dates';
@@ -46,7 +46,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
     envoi.current = true;
     try {
       // Un entretien dit en clair (« vidange faite hier ») est compris comme partout ailleurs : il met le rappel à jour. Le reste demeure un pense-bête.
-      if (!date && !kmCible && lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE'))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
+      if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null)) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       else {
         await api.noterPenseBete(vehiculeId, texte, date, kmCible);
         notifier({ type: 'ok', titre: 'Note ajoutée', ...(date ? { texte: `Elle apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });

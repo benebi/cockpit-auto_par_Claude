@@ -45,12 +45,15 @@ export interface LigneEssentiel {
   statut: 'ok' | 'bientot' | 'depasse' | 'inconnu';
   quand: string;
   restant: string | null;
+  aCeRythme?: string;
   detail: string;
   repere?: { mois: number | null; km: number | null; personnel: boolean };
   /** Réponse « Je ne sais pas » : la ligne ne réclame plus, sans date inventée. */
   sansReponse?: true;
   /** Réponse donnée à peu près : le jour n’est jamais affiché. */
   approx?: true;
+  /** Réponse « D’origine ». */
+  origine?: true;
 }
 export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null } }
 
@@ -62,7 +65,7 @@ export interface TableauDeBord {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean }[];
   kilometrage: {
     releves: Releve[];
     dernier: { date: string; km: number; ageJours: number; nature: string } | null;

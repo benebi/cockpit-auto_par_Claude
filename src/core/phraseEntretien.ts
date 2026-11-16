@@ -208,7 +208,7 @@ const AUTRES_ORGANES = /\b(disques?|courroie|batterie|filtres?|embrayage|amortis
 const PAS_SUR = /^si\b|\b(aucune?|ni|impossible|mal|moitie|presque|espere|failli|essaye\w*|tente\w*|allais|voulais|ko|echoue\w*|a repasser|a repeter|oubli\w*|ferai|feras?|ferons|feront|changera\w*|passera\w*|remplacera\w*|programmee?s?|acheter|achetee?s?|commander|commandee?s?|recue?s?|pense|crois|sais (?:plus|pas)|normalement|aurai\w*|parait|soi[- ]disant|apparemment|surement|probablement|sans doute|a priori|en principe|est[- ]ce|quand|combien|pourquoi|comment|ai[- ]je|t[- ](?:il|elle|on)|dit|dire|disent|selon|d apres|vendeur|vendeuse|proprietaire|conseille\w*|recommande\w*|propose|veut|bouchon|boite|pont|verif\w*|controlee?s?|controle des|controle de)\b/;
 /** Une autre voiture, un autre engin, quelqu'un d'autre : rien ne doit changer sur celle-ci. */
 const AILLEURS = /\b(?:voiture|auto|vehicule|caisse|bagnole) (?:de|du|d|des)\b|\b(?:autre|ancienne|deuxieme|seconde|vieille) (?:voiture|auto|bagnole)\b|\b(moto|scooter|velo|tondeuse|remorque|camping|caravane|quad|tracteur|mobylette|trottinette|femme|mari|fils|fille|pere|mere|frere|soeur|voisine?|copain|copine|collegues?|parents|amie?|pote|sa|ses|son|leurs?)\b/;
-const PAS_FAIT = /\?|\b(a faire|a prevoir|a changer|a remplacer|a refaire|a voir|a controler|prevoir|prevue?s?|bientot|faut|faudra|faudrait|devis|rdv|rendez|pas|jamais|prochaine?s?|penser|rappel|demain|dans \d+|doi[ts]|devrai[ts]?|vais|va|usee?s?|bruit|voyant|contre[- ]visite|defavorable|refuse?|hiver|pneus? (?:d )?ete|permut|peut[- ]etre|je crois|non|annulee?s?|reportee?s?|ratee?s?|recalee?s?|echec|defaillances?|majeure?s?|critiques?|defauts?|perimee?s?|depassee?s?|expiree?s?|de date|loupee?s?|plus valable|\d+(?:[.,]\d+)? ?(?:mm|€|eur|euros?|bar|l))\b/;
+const PAS_FAIT = /\?|\b(a faire|a prevoir|a changer|a remplacer|a refaire|a voir|a controler|prevoir|prevue?s?|reservee?s?|reserver|bientot|faut|faudra|faudrait|devis|rdv|rendez|pas|jamais|prochaine?s?|penser|rappel|demain|dans \d+|doi[ts]|devrai[ts]?|vais|va|usee?s?|bruit|voyant|contre[- ]visite|defavorable|refuse?|hiver|pneus? (?:d )?ete|permut|peut[- ]etre|je crois|non|annulee?s?|reportee?s?|ratee?s?|recalee?s?|echec|defaillances?|majeure?s?|critiques?|defauts?|perimee?s?|depassee?s?|expiree?s?|de date|loupee?s?|plus valable|\d+(?:[.,]\d+)? ?(?:mm|€|eur|euros?|bar|l))\b/;
 
 /** Mots qui ne disent rien du moment : sujets, verbes, articles, endroits de la voiture. Ce qui reste d'une phrase sans date est peut-être une date mal écrite. */
 const MOTS_NEUTRES = /\b(vidange|ct|plaquettes|pneus|freins|revision|entretien|annuel|faite?s?|fais|fait|effectuee?s?|realisee?s?|ok|passee?|validee?|favorable|bon|accepte|changee?s?|changer|remplacee?s?|remplacer|neufs?|neuves?|refaite?s?|montee?s?|posee?s?|avant|arriere|les|des|mes|est|sont|ete|ont|ai|j|la|le|l|a|de|du|et|on|nous|avons|tous|tout|quatre|deux|bien|enfin|deja|voiture|auto|sur|par|chez|garage|garagiste|moi|meme|nouveaux|nouvelles|jeu|train|filtre|huile|moteur|compteur|kilometres?|c|ca|y)\b/g;
@@ -246,6 +246,8 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
     t = t.replace(/[,;]? ?\b(valable|jusqu)\b.*$/, '');
   }
 
+  // « vidange faite hier 189 euros », « plaquettes changées, facture 240€ » : le prix payé ne rend pas l'entretien moins fait.
+  if (/\b(faite?s?|changee?s?|remplacee?s?|passee?|refaite?s?|effectuee?s?)\b/.test(t) && !/\bdevis\b/.test(t)) t = t.replace(/[,;]? ?\b(?:pour |facture (?:de )?|paye\w* |cout\w* |prix )?\d+(?:[.,]\d+)? ?(?:€|(?:eur|euros?)\b)/g, ' ').replace(/ +/g, ' ').trim();
   if (PAS_FAIT.test(t) || PAS_SUR.test(t) || AILLEURS.test(t) || /€/.test(t) || AUTRES_ORGANES.test(t)) return null;
   // « vidange de la twingo », « ct sur la 308 » : la voiture est nommée, ce n'est peut-être pas celle-ci. Jamais appliqué sans un oui.
   const voitureNommee = /\b(?:vidange|ct|plaquettes|pneus) (?:de|sur|a|pour) (?:la|le|l|ma|mon) \w+|\b(?:sur|pour) (?:la|le|l|ma|mon) (?!voiture\b|auto\b)\w+/.test(t);
@@ -332,7 +334,15 @@ export function rendezVousDit(texte: string, aujourdhui: string): string | null 
   }
   const d = lireDateFuture(t, aujourdhui);
   if (d === 'invalide') return null;
-  if (d) return d.approx || d.date <= aujourdhui ? null : d.date;
+  // « rdv le 10 novembre » dit le 16 novembre : c'est passé, pas dans un an. Aucun rappel n'est inventé.
+  if (d) return d.approx || d.date <= aujourdhui || Date.parse(d.date) - Date.parse(aujourdhui) > 300 * 86_400_000 ? null : d.date;
+  if ((m = t.match(/\bdans (\d{1,2}) (jours?|semaines?)\b/))) return jour(Number(m[1]) * (m[2]!.startsWith('s') ? 7 : 1));
+  // « jeudi 26 », « le 15 » : le numéro du jour fait foi, c'est la prochaine fois qu'il arrive.
+  if ((m = t.match(new RegExp(`\\b(?:le|${JOURS.join('|')}) (\\d{1,2})(?! ?(?:h|heures?|:|\\d|/|km|€|euros?|ans?|mois|jours?|semaines?))\\b`)))) {
+    const n = Number(m[1]);
+    for (let i = 1; i <= 62; i++) if (Number(jour(i).slice(8, 10)) === n) return jour(i);
+    return null;
+  }
   if ((m = t.match(new RegExp(`\\b(${JOURS.join('|')})\\b(?! dernier)`)))) {
     const ecart = (JOURS.indexOf(m[1]!) - new Date(`${aujourdhui}T00:00:00Z`).getUTCDay() + 7) % 7 || 7;
     return jour(ecart);
@@ -342,7 +352,12 @@ export function rendezVousDit(texte: string, aujourdhui: string): string | null 
 
 /** « j'ai 72500 au compteur », « compteur 72 500 », « 72500 km au compteur » : un relevé, rien d'autre. */
 export function compteurDit(texte: string): number | null {
-  const t = aplatir(texte);
+  // « 125k » : cent vingt-cinq mille.
+  const t = aplatir(texte).replace(/\b(\d{2,3}) ?k\b/g, '$1000');
+  // Un nombre seul (« 124500 », « km 127000 », « j'en suis à 126 000 ») : à cinq chiffres ou plus, c'est le compteur.
+  const seul = t.match(/^(?:j en suis a |je suis a |km |kilometres? |on est a )?(\d{2,3} ?\d{3})(?: ?km| ?kilometres?)?$/);
+  // « 124 500 km » tout court garde son chemin habituel (la fiche du compteur l'envoie ainsi, avec ses propres questions).
+  if (seul && !/^\d[\d ]* ?km$/.test(t)) return Number(seul[1]!.replace(/ /g, ''));
   if (t.length > 60 || !/\b(compteur|kilometrage|odometre)\b/.test(t) || /\b(vidange|ct|controle|plaquettes?|pneus?|freins?|faux|pas|vers|environ|a|quand|prochaine?|dans)\b|\?/.test(t)) return null;
   const nombres = t.match(/\d[\d ]{2,8}/g)?.map((x) => Number(x.replace(/ /g, ''))) ?? [];
   return nombres.length === 1 && nombres[0]! >= 100 && nombres[0]! <= 2_000_000 ? nombres[0]! : null;
