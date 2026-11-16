@@ -114,6 +114,26 @@ try {
   const lu = await page3.getByRole('dialog').filter({ hasText: /PEUGEOT|contrôle technique/i }).first().waitFor({ timeout: 180_000 }).then(() => true).catch(() => false);
   verifier(lu, `la photo d’un contrôle technique est lue par le moteur embarqué (${Math.round((Date.now() - debut) / 1000)} s ici)`);
 
+  // Relevé du compteur par photo (feuille « Relever le compteur », raccourci de l'icône #/compteur), quand la version
+  // embarquée l'a : même moteur embarqué, sur une photo de tableau de bord. Sinon le contrôle est signalé, pas compté.
+  {
+    const photoCompteur = path.resolve(import.meta.dirname, '../tests/fixtures/photos/compteur-lcd.png');
+    if (lu) await page3.getByRole('button', { name: /Créer mon véhicule/ }).click().catch(() => undefined);
+    await page3.waitForTimeout(800);
+    await page3.evaluate(() => { location.hash = '#/compteur'; });
+    const feuille = page3.getByRole('dialog', { name: 'Relever le compteur' });
+    const bouton = feuille.getByRole('button', { name: 'Photographier le compteur' });
+    const present = await feuille.waitFor({ timeout: 15_000 }).then(() => true).catch(() => false) && await bouton.count() > 0 && fs.existsSync(photoCompteur);
+    if (!present) console.log('– relevé du compteur par photo : absent de cette version, non contrôlé');
+    else {
+      const t0 = Date.now();
+      const [selecteur] = await Promise.all([page3.waitForEvent('filechooser'), bouton.click()]);
+      await selecteur.setFiles(photoCompteur);
+      const statut = await feuille.getByRole('status').filter({ hasText: /Lu sur la photo/ }).waitFor({ timeout: 180_000 }).then(() => feuille.getByRole('status').innerText()).catch(() => '');
+      verifier(/173.033 km/.test(statut), `relevé du compteur par photo dans l’emballage (${Math.round((Date.now() - t0) / 1000)} s ici) : « ${statut.replace(/\s+/g, ' ').slice(0, 60)} »`);
+    }
+  }
+
   // Lecteur de secours : moteur principal rendu indisponible, la même photo doit encore être lue (un seul cœur
   // embarqué, modèle sans suffixe .gz).
   {
