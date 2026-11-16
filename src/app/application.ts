@@ -14,9 +14,9 @@ import { DepotMemoire, ecrireJson, extension, lireJson, type Depot } from '../pl
 import { entreeValide, JournalMemoire } from '../core/journal.js';
 import type { Journal } from '../core/journal.js';
 import { CATALOGUE, definition } from '../core/catalogue.js';
-import { Cockpit, type ResultatImport } from '../core/cockpit.js';
+import { Cockpit, MOTIF_CORRIGE, type ResultatImport } from '../core/cockpit.js';
 import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } from '../core/etat.js';
-import { estProvisoire, type LigneEssentiel } from '../core/essentiel.js';
+import { estApprox, estOrigine, estProvisoire, type LigneEssentiel } from '../core/essentiel.js';
 import { ajouterMois, profilCt, regimeCt } from '../core/reglesCt.js';
 import type { Assertion, DocumentRecu, TypeDocument, Valeur } from '../core/types.js';
 
@@ -344,6 +344,8 @@ export class ApplicationCommune {
         documentId: doc?.id ?? null,
         nomDocument: doc?.nomOriginal ?? null,
         explication: lot.explication,
+        // Réponse « il y a 6 mois » : datée au mois, jamais au jour.
+        ...(estApprox(etat, lot.id) ? { auMois: true } : {}),
         contradictions: lot.contradictions,
         assertions: assertions.filter((a) => a.statut !== 'corrigee').map((a) => this.assertionVue(a)),
       };
@@ -590,7 +592,7 @@ export class ApplicationCommune {
         const heure = nouveau.heure ?? heureGardee;
         // « rdv garage mardi 14h (déplacé au jeudi 19/11/2026 à 14 h) » : l'ancienne heure est retirée, seule la nouvelle se lit.
         const sujet = ancien.texte.slice(0, 90).replace(/\s*\(déplacé au [^)]*\)$/, '').replace(/\s*(?:à\s*)?\b\d{1,2} ?(?:h|heures?)(?: ?\d{2})?\b|\s*\b\d{1,2}:\d{2}\b/gi, '').trim();
-        this.cockpit.annulerLot(ancien.lotId);
+        this.cockpit.annulerLot(ancien.lotId, MOTIF_CORRIGE);
         const lotId = this.noterPenseBete(cible, `${sujet} (déplacé au ${jourSemaine(nouveau.date)}${heure ? ` à ${heureFr(heure)}` : ''})`, nouveau.date, '');
         return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Rendez-vous déplacé au ${jourSemaine(nouveau.date)}${heure ? ` à ${heureFr(heure)}` : ''}. L’ancien rappel du ${ancien.date!.split('-').reverse().join('/')} est retiré.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
       }
@@ -699,7 +701,10 @@ export class ApplicationCommune {
     };
     const connus = lue ? lue.entretiens.map((e) => [e, dejaNote(e)] as const).filter(([, d]) => d) : [];
     if (lue && connus.length === lue.entretiens.length) {
-      const dire = connus.map(([e, d]) => `${NOMS[e.type].toLowerCase()} au ${jourFr(d!)}`).join(', ');
+      // Connue « à peu près » (« il y a 6 mois ») : elle se redit au mois, jamais à un jour qu'on n'a pas donné.
+      const MOIS_DITS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+      const auMoisConnu = (d: string) => [...etat.assertions.values()].some((a) => a.vehiculeId === cible && a.dateEffet === d && estActive(etat, a) && estApprox(etat, a.lotId));
+      const dire = connus.map(([e, d]) => `${NOMS[e.type].toLowerCase()} ${auMoisConnu(d!) ? `vers ${MOIS_DITS[Number(d!.slice(5, 7)) - 1]} ${d!.slice(0, 4)}` : `au ${jourFr(d!)}`}`).join(', ');
       return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. Vos rappels sont déjà à jour : ${dire}.` };
     }
     const aGarder = lue ? { ...lue, entretiens: lue.entretiens.filter((e) => !dejaNote(e)) } : null;
@@ -904,7 +909,7 @@ export class ApplicationCommune {
         // Le même contrôle déjà déclaré « fait le » ce jour-là : c'est lui qui demandait une contre-visite. Il est remplacé, pas doublé.
         const etat = this.cockpit.etat();
         const memeJour = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.predicat === 'ct.date' && a.dateEffet === date && estActive(etat, a) && a.nature === 'declaration_utilisateur' && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous')).map((a) => a.lotId);
-        for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot);
+        for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
         return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique du ${jourFr(date)}, contre-visite à passer`, date, null, [
           { predicat: 'ct.date', valeur: { type: 'date', date } },
           { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'defavorable_majeure' } },
@@ -915,7 +920,7 @@ export class ApplicationCommune {
         // Un contrôle déclaré par erreur le jour de la contre-visite (case cochée sur la mauvaise date) : il est remplacé, pas gardé à côté.
         const etat = this.cockpit.etat();
         const memeJour = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.predicat === 'ct.date' && a.dateEffet === date && estActive(etat, a) && a.nature === 'declaration_utilisateur' && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous')).map((a) => a.lotId);
-        for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot);
+        for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
       }
       if (!initial) throw new ErreurUtilisateur('Aucun contrôle connu dans les deux mois avant cette contre-visite : indiquez d’abord la date du contrôle (« Fait le »).');
       return this.cockpit.declarerEntretien(vehiculeId, `Contre-visite favorable le ${jourFr(date)} (contrôle du ${jourFr(initial)})`, date, null, [
@@ -1064,7 +1069,7 @@ export class ApplicationCommune {
           const etat = this.cockpit.etat();
           const motif = cle === 'vidange' ? /vidange/i : cle === 'pneus' ? /pneu/i : /plaquette/i;
           for (const l of etat.lots.values()) {
-            if (l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication)) this.cockpit.annulerLot(l.id);
+            if (l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication)) this.cockpit.annulerLot(l.id, MOTIF_CORRIGE);
           }
         }
         const nomCle = { vidange: 'dernière vidange', plaquettes: 'dernier changement des plaquettes', pneus: 'dernier changement des pneus', ct: 'date limite du contrôle technique' }[cle]!;
@@ -1077,18 +1082,23 @@ export class ApplicationCommune {
       // Sur la fiche « L'essentiel », on répond à « c'était quand, la dernière fois ? » : une date plus ancienne que la réponse
       // précédente est une correction (« pas aujourd'hui : en avril »). La réponse qu'elle remplace est retirée, sinon l'erreur resterait affichée.
       const etat = this.cockpit.etat();
-      const meme = (a: { predicat: string; valeur: Valeur }) => faits.some((f) => f.predicat === a.predicat && (a.predicat !== 'operation.realisee' || (f.valeur.type === 'operation' && a.valeur.type === 'operation' && f.valeur.libelle === a.valeur.libelle)));
+      // « Plaquettes changées » sans essieu, puis corrigé « à l'avant, il y a 2 ans » : c'est la même réponse, précisée (jamais l'avant à la place de l'arrière).
+      const memeOperation = (x: string, y: string) => x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `);
+      const meme = (a: { predicat: string; valeur: Valeur }) => faits.some((f) => f.predicat === a.predicat && (a.predicat !== 'operation.realisee' || (f.valeur.type === 'operation' && a.valeur.type === 'operation' && memeOperation(f.valeur.libelle, a.valeur.libelle))));
       // Est aussi une correction : la réponse précise qui suit une réponse « à peu près », et la même intervention redonnée
       // à quelques semaines d'écart (« fait le 1er octobre », puis « le 6 » une fois la facture retrouvée).
       // Deux contrôles techniques favorables dans la même année n'existent pas : le second corrige le premier.
       const fenetre = String(corps.type) === 'ct' ? 365 : 60;
       const proche = (d: string) => d <= date && Date.parse(date) - Date.parse(d) <= fenetre * 86_400_000;
+      // Une réponse « à peu près » (« il y a 6 mois ») n'est corrigée que par une date d'avant le jour où elle a été donnée :
+      // une vidange faite depuis est une nouvelle vidange, et l'ancienne reste dans l'historique.
+      const corrigeProvisoire = (a: { lotId: string; enregistreeLe: string }) => estOrigine(etat, a.lotId) || (estApprox(etat, a.lotId) && date <= a.enregistreeLe.slice(0, 10));
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
-        && (a.dateEffet > date || estProvisoire(etat, a.lotId) || proche(a.dateEffet)) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
+        && (a.dateEffet > date || corrigeProvisoire(a) || proche(a.dateEffet)) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
       for (const lot of new Set(remplacees.map((a) => a.lotId))) {
         // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
         const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
-        if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) this.cockpit.annulerLot(lot);
+        if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
       }
     }
     // Le compteur repris du dernier relevé (proposé par la fiche, moins d'une semaine avant) : c'est ce relevé-là, à sa date.

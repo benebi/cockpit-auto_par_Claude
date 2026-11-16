@@ -192,6 +192,8 @@ export interface EvenementHistorique {
   lotId: string;
   date: string | null;
   titre: string;
+  /** Réponse « à peu près » : dite au mois. */
+  auMois?: boolean;
   details: string[];
   etat: string;
   type: string;

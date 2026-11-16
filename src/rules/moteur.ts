@@ -577,11 +577,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Le kilométrage visé part avec l'échéance : un rappel « vidange » sans les kilomètres ne sert pas au gros rouleur.
   const kmVise = (quand: string | undefined) => { const k = /vers ([\d\s\u202f\u00a0]+) km/i.exec(quand ?? '')?.[1]; return k ? Number(k.replace(/\D/g, '')) : undefined; };
   if (vidange && echeanceVidange && kmVise(vidange.quand)) echeanceVidange.km = kmVise(vidange.quand);
-  if (vidange && echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14) {
-    Object.assign(echeanceVidange, { date: dansJours(vidange.joursEstimes), joursRestants: vidange.joursEstimes, estimee: true });
+  const parKm = !!vidange && !!echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14;
+  if (parKm) {
+    Object.assign(echeanceVidange!, { date: dansJours(vidange!.joursEstimes!), joursRestants: vidange!.joursEstimes!, estimee: true });
   }
   // Réponse « il y a environ un an » : l'échéance qui en découle n'a pas de jour sûr, elle se dit « vers ».
-  if (vidange?.approx && echeanceVidange) {
+  // Les kilomètres arrivent avant (gros rouleur), comptés depuis un compteur donné : la date vient du rythme, au jour près ; la ramener au 1er du mois avancerait le rappel de deux semaines.
+  if (vidange?.approx && echeanceVidange && !(parKm && !/Compteur de ce jour-là estimé/.test(vidange.detail ?? ''))) {
     // Au premier du mois dit, sans jour : « en novembre 2026 ». Le mois en cours ne part plus au calendrier (la ligne dit « ce mois-ci »).
     const premier = `${echeanceVidange.date.slice(0, 8)}01`;
     Object.assign(echeanceVidange, { date: premier, joursRestants: premier.slice(0, 7) === aujourdhui.slice(0, 7) ? 0 : jours(aujourdhui, premier), estimee: true, auMois: true });

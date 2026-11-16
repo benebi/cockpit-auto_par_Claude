@@ -64,7 +64,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
                     <span className="ligne-liste-corps">
                       <span className="ligne-liste-titre" style={{ display: 'block' }}>{e.titre}</span>
                       <span className="ligne-liste-sous" style={{ display: 'block' }}>
-                        {e.date ? jourFr(e.date) : 'Date inconnue'}{resume ? ` · ${resume}` : ''}
+                        {e.date ? (e.auMois ? `vers ${new Date(`${e.date.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long' })}` : jourFr(e.date)) : 'Date inconnue'}{resume ? ` · ${resume}` : ''}
                       </span>
                       {e.etat === 'en_attente' && <span className="badge attention" style={{ marginTop: 4 }}>À valider</span>}
                       {e.contradictions.length > 0 && <span className="badge danger" style={{ marginTop: 4 }}>Information contradictoire</span>}
