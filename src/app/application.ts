@@ -76,6 +76,19 @@ const differerParDefaut = (travail: () => void) => { setTimeout(travail, 0); };
  * Façade applicative, identique sur l'ordinateur et sur le téléphone : elle relie le noyau, le coffre
  * des originaux et les vues, et ne renvoie que des données prêtes à afficher.
  */
+/**
+ * Alarmes d'agenda selon l'échéance. Contrôle technique : 4 et 2 semaines avant, le temps de prendre rendez-vous.
+ * Contre-visite : 2 semaines, 1 semaine et la veille (le délai est court). Papiers et paiements (assurance, amende,
+ * stationnement, démarches) : 30 jours, 7 jours et la veille. Le reste (entretien, notes) : 2 semaines avant.
+ */
+export function alarmesAgenda(libelle: string): string[] {
+  if (/^contre-visite/i.test(libelle)) return ['-P14D', '-P7D', '-P1D'];
+  if (/contr[ôo]le technique|contr[ôo]le pollution/i.test(libelle)) return ['-P28D', '-P14D'];
+  if (/^vidange|^note :|\(votre rappel\)$/i.test(libelle)) return ['-P14D'];
+  if (/assurance|amende|stationnement|:/i.test(libelle)) return ['-P30D', '-P7D', '-P1D'];
+  return ['-P14D'];
+}
+
 export class ApplicationCommune {
   readonly cockpit: Cockpit;
   readonly journal: Ports['journal'];
@@ -738,7 +751,10 @@ export class ApplicationCommune {
       .sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. Sans véhicule, tout le garage. */
+  /**
+   * Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. Sans véhicule, tout le garage.
+   * Plusieurs alarmes par échéance (voir `alarmesAgenda`) : une alarme déjà passée à l'import est ignorée par l'agenda.
+   */
   agenda(vehiculeId?: string): string {
     const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
     const echapper = (t: string) => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
@@ -752,7 +768,8 @@ export class ApplicationCommune {
         return [
           'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
           `SUMMARY:${echapper(`${e.libelle} · ${vue.resume}`)}`, `DESCRIPTION:${echapper('Échéance calculée par Cockpit automobile à partir de vos documents.')}`,
-          'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-P14D', `DESCRIPTION:${echapper(e.libelle)}`, 'END:VALARM', 'END:VEVENT',
+          ...alarmesAgenda(e.libelle).flatMap((t) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${t}`, `DESCRIPTION:${echapper(e.libelle)}`, 'END:VALARM']),
+          'END:VEVENT',
         ].join('\r\n');
       });
     });
