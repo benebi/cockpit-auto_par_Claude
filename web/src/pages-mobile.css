@@ -301,3 +301,14 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
 .suite-doc-connu li { display: grid; gap: 1px; }
 .suite-doc-connu strong { font-size: 17px; }
 .suite-doc-connu li.depasse strong { color: var(--danger); }
+
+/* Petits écrans (320 px, texte agrandi) : une note garde toute la largeur, « Fait » passe dessous au lieu de la comprimer ;
+   une échéance du garage se lit sur une ligne, son délai dessous (essais à froid des 15 et 16/11/2026). */
+.liste-pense-betes li { flex-wrap: wrap; }
+.liste-pense-betes li > :first-child { flex: 1 1 190px; min-width: 0; }
+.liste-pense-betes li > .ligne { margin-left: auto; }
+@media (max-width: 420px) {
+  .bouton-nu.rappel { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .bouton-nu.rappel .badge { justify-self: start; }
+}
+.avertissement-doublon { padding: 12px; border: 1px solid var(--attention); border-radius: 10px; background: var(--attention-doux); }

@@ -76,8 +76,8 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
       <div className="carte-titre">
         <h2><BellRing size={16} /> Échéances à venir</h2>
         <div className="ligne" style={{ gap: 6 }}>
-          <button className="bouton discret petit" onClick={basculer} title="Notification locale du navigateur, rien n'est envoyé">{actif ? <><BellOff size={13} /> Désactiver les notifications</> : <><Bell size={13} /> Me prévenir</>}</button>
-          <a className="bouton discret petit" href="/api/agenda.ics" title="Toutes les échéances du garage, au format .ics"><CalendarPlus size={13} /> Agenda</a>
+          <button className="bouton discret petit" onClick={basculer} title="Notification locale du navigateur, rien n'est envoyé">{actif ? <><BellOff size={13} /> Désactiver les notifications</> : <><Bell size={13} /> Activer les notifications</>}</button>
+          <a className="bouton discret petit" href="/api/agenda.ics" title="Toutes les échéances du garage, au format .ics"><CalendarPlus size={13} /> Ajouter à mon agenda</a>
         </div>
       </div>
       {rappels.length ? (

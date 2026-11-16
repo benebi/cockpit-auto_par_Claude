@@ -137,3 +137,25 @@ test('trois voitures : note, facture scannée, facture partagée, calendrier et 
   await page.goto('/#/historique');
   await expect(page.locator('#contenu-principal')).not.toContainText('208');
 });
+
+test('la même voiture décrite deux fois sans plaque : averti avant d’en créer une seconde', async ({ page }) => {
+  await ouvrir(page);
+  await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+  await decrire(page, 'Renault', 'Clio');
+  await page.goto('/#/garage');
+  await page.getByRole('button', { name: /Ajouter un véhicule/ }).click();
+  await page.getByRole('dialog', { name: 'Ajouter un véhicule' }).getByRole('button', { name: /Décrire la voiture à la main/ }).click();
+  const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+  await feuille.getByRole('textbox', { name: 'Marque' }).fill('Renault');
+  await feuille.getByRole('textbox', { name: 'Modèle' }).fill('clio');
+  await expect(feuille.getByText(/Vous avez déjà une RENAULT CLIO/i)).toBeVisible();
+  await expect(feuille.getByRole('button', { name: 'Créer ma voiture' })).toBeDisabled();
+  // Une plaque les distingue : plus d'avertissement.
+  await feuille.getByLabel('Plaque d’immatriculation').fill('AB-123-CD');
+  await expect(feuille.getByText(/Vous avez déjà une/)).toHaveCount(0);
+  await feuille.getByLabel('Plaque d’immatriculation').fill('');
+  await feuille.getByRole('button', { name: 'C’est une autre voiture' }).click();
+  await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+  await expect(feuille).toHaveCount(0);
+  await expect(choix(page).locator('option')).toHaveCount(2);
+});
