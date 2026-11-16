@@ -86,10 +86,16 @@ describe('relevé du compteur : le total, jamais autre chose', () => {
   it('chiffre de tête peut-être sauté : lettre collée devant (« oDd73033 »), ou morceau lu sans assurance', () => {
     expect(interpreterCompteur(page([['oDd73033 km', 700, 500, 240]])).km).toBeNull();
     expect(interpreterCompteur(page([['23276 km', 700, 500, 220, 0.72]])).km).toBeNull();
-    // Libellé collé : décollé et proposé en premier, jamais affirmé (« oD73033 » peut être « ODO 173033 »).
-    const colle = interpreterCompteur(page([['oD173033 km', 700, 500, 240, 0.97]]));
+    // Libellé collé, cinq chiffres : décollé et proposé, jamais affirmé (« oD73033 » peut être « ODO 173033 »).
+    const colle = interpreterCompteur(page([['oD73033 km', 700, 500, 240, 0.97]]));
     expect(colle.km).toBeNull();
-    expect(colle.candidats[0]).toBe(173033);
+    expect(colle.candidats[0]).toBe(73033);
+    // Six chiffres : un chiffre de tête avalé ferait plus d'un million de kilomètres, la valeur est affirmée.
+    expect(interpreterCompteur(page([['oD173033 km', 700, 500, 240, 0.97]])).km).toBe(173033);
+    // Cinq chiffres, mais le relevé précédent écarte toute valeur à un chiffre de plus : affirmée.
+    expect(interpreterCompteur(page([['oD39043 km', 700, 500, 240, 0.97]]), { precedent: 36000 }).km).toBe(39043);
+    // Cinq chiffres, relevé précédent à 170 000 : « 173033 » est vraisemblable, rien n'est affirmé.
+    expect(interpreterCompteur(page([['oD73033 km', 700, 500, 240, 0.97]]), { precedent: 170000 }).km).toBeNull();
     expect(interpreterCompteur(page([['ODO 173033 km', 700, 500, 260, 0.97]])).km).toBe(173033);
   });
 

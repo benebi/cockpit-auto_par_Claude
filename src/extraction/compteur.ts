@@ -22,6 +22,8 @@ export interface LectureCompteur {
 export const SEUIL_COMPTEUR = 0.6;
 /** Lecture proposée, à confirmer : toujours sous le seuil. */
 const PROPOSE = 0.55;
+/** Chiffre de tête rendu par la relecture des chiffres collés au libellé. */
+const RELECTURE_TETE = 0.85;
 const KM_MAX = 2_000_000;
 
 interface Morceau { texte: string; x0: number; y0: number; x1: number; y1: number; score: number }
@@ -139,6 +141,18 @@ export function interpreterCompteur(lues: PageOcr | PageOcr[], options: { preced
 
 /** Écart au dernier relevé au-delà duquel une lecture n'est plus vraisemblable (kilomètres). */
 const BOND_INVRAISEMBLABLE = 100_000;
+/** Au-delà, un kilométrage n'est plus vraisemblable pour une voiture en circulation. */
+const KM_TETE_MAX = 1_000_000;
+
+/** Une valeur plus longue d'un chiffre de tête (1 à 9) serait-elle un relevé vraisemblable ? */
+function teteAvaleePossible(valeur: number, precedent: number | null): boolean {
+  for (let d = 1; d <= 9; d++) {
+    const v = d * 10 ** String(valeur).length + valeur;
+    if (v >= KM_TETE_MAX) return false;
+    if (precedent === null || (v >= precedent && v - precedent <= BOND_INVRAISEMBLABLE)) return true;
+  }
+  return false;
+}
 
 function analyser(lues: PageOcr | PageOcr[], options: { precedent?: number | null }): { lecture: LectureCompteur; meilleur: Candidat | null } {
   const pages = Array.isArray(lues) ? lues : [lues];
@@ -180,9 +194,11 @@ function analyser(lues: PageOcr | PageOcr[], options: { precedent?: number | nul
     raison = 'ambigu';
   }
   if (precedent !== null && (meilleur.valeur < precedent || meilleur.valeur - precedent > BOND_INVRAISEMBLABLE)) confiance = Math.min(confiance, PROPOSE);
-  // Lu avec son libellé collé : jamais affirmé. Mesuré : la lecture en négatif fait la même erreur (« oD73033 » pour
-  // « ODO 173033 », le 1 avalé par le D), elle ne peut donc pas confirmer.
-  if (meilleur.colle) confiance = Math.min(confiance, PROPOSE);
+  // Lu avec son libellé collé : le chiffre de tête a pu être avalé par le libellé (« oD73033 » pour « ODO 173033 », « 88060 »
+  // pour 288 060), et la lecture en négatif fait la même erreur : elle ne peut pas confirmer. On n'affirme que si aucun chiffre
+  // de tête ne donne une valeur vraisemblable : six chiffres lus (un de plus ferait un million de kilomètres), ou un relevé
+  // précédent qui écarte toutes les valeurs à un chiffre de plus.
+  if (meilleur.colle && teteAvaleePossible(meilleur.valeur, precedent)) confiance = Math.min(confiance, PROPOSE);
   // Miles : la valeur est rendue telle quelle avec son unité ; rien n'est converti, l'écran fait confirmer.
   const lecture = { km: confiance >= SEUIL_COMPTEUR ? meilleur.valeur : null, unite, confiance, candidats: liste.slice(0, 3).map((c) => c.valeur), ...(raison ? { raison } : {}) };
   return { lecture, meilleur };
@@ -249,8 +265,16 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
     const decoupe = recadrer(g, x0, y0, x1, y1);
     const relu = (await lirePage(decoupe, LECTURE_COMPTEUR)).texte.replace(/[OoD](?=\d)/g, '0').match(/\d(?:[\d .\u202f]*\d)?/)?.[0]?.replace(/\D/g, '');
     const valeur = relu ? Number(relu) : NaN;
-    // La relecture ne confirme jamais : mesuré, elle refait parfois la même erreur. Elle ne sert qu'à proposer la bonne valeur.
-    if (Number.isFinite(valeur) && valeur > m.valeur && String(valeur).endsWith(String(m.valeur))) l = { ...l, candidats: [valeur, ...l.candidats.filter((c) => c !== valeur)].slice(0, 3) };
+    // La relecture ne confirme jamais la valeur lue : mesuré, elle refait parfois la même erreur.
+    if (Number.isFinite(valeur) && valeur > m.valeur && String(valeur).endsWith(String(m.valeur))) {
+      l = { ...l, candidats: [valeur, ...l.candidats.filter((c) => c !== valeur)].slice(0, 3) };
+      // Elle rend en revanche le chiffre de tête perdu contre le libellé (« oD173033 » pour « oD73033 ») : sur 60 relectures
+      // forcées (16/11), elle n'a jamais ajouté de chiffre à une valeur juste (« oDo39043 », « 039043 » pour 39043).
+      // Un seul chiffre de plus, cohérent avec le relevé précédent : la valeur est affirmée.
+      const precedent = options.precedent ?? null;
+      const coherent = precedent === null || (valeur >= precedent && valeur - precedent <= BOND_INVRAISEMBLABLE);
+      if (String(valeur).length === String(m.valeur).length + 1 && coherent) l = { ...l, km: valeur, confiance: Math.max(l.confiance, RELECTURE_TETE) };
+    }
   }
   if (qualite === 'floue') return { ...l, km: null, confiance: Math.min(l.confiance, PROPOSE), raison: 'flou' };
   // Rien de lisible sur une photo à peine nette, ou des lignes vues mais presque toutes illisibles : c'est le flou, à reprendre.
