@@ -20,6 +20,14 @@ const SYSTEME = IPHONE ? 'iPhone' : 'Android';
 const racine = path.resolve(import.meta.dirname, IPHONE ? '../ios/App/App/public' : '../android/app/src/main/assets/public');
 if (!fs.existsSync(path.join(racine, 'index.html'))) { console.error(`Copie ${SYSTEME} absente : lancer « npm run store:preparer ».`); process.exit(2); }
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
+// Mise à jour simulée de l'application : le paquet servi devient une « version B » (page marquée, service worker changé).
+let versionB = false;
+const enVersionB = (fichier, corps) => {
+  if (!versionB) return corps;
+  if (fichier.endsWith('index.html')) return Buffer.from(corps.toString().replace('<head>', '<head><meta name="cockpit-essai" content="B">'));
+  if (fichier.endsWith('sw.js')) return Buffer.from(`${corps.toString()}\n// version B\n`);
+  return corps;
+};
 const serveur = http.createServer((req, res) => {
   const chemin = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   let fichier = path.join(racine, chemin.endsWith('/') ? `${chemin}index.html` : chemin);
@@ -31,7 +39,7 @@ const serveur = http.createServer((req, res) => {
   if (!corps && !path.extname(chemin)) { fichier = path.join(racine, 'index.html'); corps = fs.readFileSync(fichier); }
   if (!corps) { res.statusCode = 404; res.end(); return; }
   res.setHeader('Content-Type', TYPES[path.extname(fichier)] ?? 'application/octet-stream');
-  res.end(corps);
+  res.end(enVersionB(fichier, corps));
 });
 await new Promise((ok) => serveur.listen(0, ok));
 const origine = `http://localhost:${serveur.address().port}`;
@@ -190,6 +198,28 @@ try {
     const texte = luSecours ? (await page4.getByRole('dialog').first().innerText()).replace(/\s+/g, ' ').slice(0, 90) : '';
     verifier(luSecours && [...new Set(demandes)].join() === 'tesseract-core-simd-lstm.wasm.js', `lecteur de secours : photo lue sans le moteur principal en ${Math.round((Date.now() - t0) / 1000)} s, cœur demandé : ${[...new Set(demandes)].join() || 'aucun'} (« ${texte} »)`);
     await contexteSecours.close();
+  }
+  // Mise à jour par le store : à la première ouverture qui suit, c'est la nouvelle version qui doit s'afficher (pas
+  // l'ancienne gardée par le service worker, avec un bandeau « Nouvelle version »), et les données doivent rester.
+  {
+    const ctx = await ouvrir();
+    const avant = await ctx.newPage();
+    await avant.goto(`${origine}/`);
+    await avant.getByRole('button', { name: /voiture de démo/i }).click({ timeout: 60_000 });
+    await avant.locator('.carte-essentiel').waitFor({ timeout: 60_000 });
+    if (!IPHONE) await avant.evaluate(() => navigator.serviceWorker.ready);
+    await avant.waitForTimeout(3000); // le service worker finit de s'installer
+    await avant.close();
+    versionB = true;
+    const apres = await ctx.newPage();
+    apres.on('pageerror', (e) => erreurs.push(e.message));
+    await apres.goto(`${origine}/`);
+    const nouvelle = await apres.waitForFunction(() => document.querySelector('meta[name=cockpit-essai]')?.getAttribute('content') === 'B', null, { timeout: 15_000 }).then(() => true).catch(() => false);
+    const donnees = await apres.locator('.carte-essentiel').waitFor({ timeout: 60_000 }).then(() => true).catch(() => false);
+    const bandeau = await apres.getByText(/nouvelle version/i).count();
+    verifier(nouvelle && donnees && !bandeau, `après une mise à jour, la nouvelle version s’ouvre d’emblée avec les données (nouvelle : ${nouvelle ? 'oui' : 'non'}, données : ${donnees ? 'oui' : 'non'}, bandeau : ${bandeau ? 'oui' : 'non'})`);
+    versionB = false;
+    await ctx.close();
   }
   verifier(dehors.length === 0, `aucune requête vers l’extérieur (${dehors.length} tentée(s)${dehors.length ? ` : ${dehors.slice(0, 3).join(', ')}` : ''})`);
   verifier(erreurs.length === 0, `aucune erreur JavaScript (${erreurs.slice(0, 2).join(' | ')})`);
