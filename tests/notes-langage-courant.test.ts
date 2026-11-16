@@ -85,7 +85,7 @@ describe('notes en langage courant : ce qui est dit sans ambiguïté est appliqu
     ['pneus arr remplacés il y a 2 mois', '? pneus/arriere@~2026-09-12'],
     ['pneus changés hier à 82 000', 'pneus@2026-11-11#82000'],
     ['pneus changés le 3 novembre à 82 000 km', 'pneus@2026-11-03#82000'],
-    ['pneu avant changé hier', 'pneus/avant@2026-11-11'],
+    ['pneu avant changé hier', '? pneus/avant@2026-11-11'],
     ['pneumatiques remplacés hier', 'pneus@2026-11-11'],
     // Deux informations dans une phrase.
     ['vidange faite et plaquettes changées hier', 'vidange@2026-11-11 + plaquettes@2026-11-11'],

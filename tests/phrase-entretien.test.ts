@@ -13,7 +13,7 @@ describe('phrase « c’est fait » écrite à la main', () => {
     expect(lire('plaquettes avant changées avant-hier')).toEqual({ type: 'plaquettes', date: '2026-11-10', km: '', ou: 'avant' });
     expect(lire('Plaquettes arrière remplacées il y a 2 semaines')).toMatchObject({ type: 'plaquettes', date: '2026-10-29', ou: 'arriere' });
     expect(lire('4 pneus neufs aujourd’hui')).toEqual({ type: 'pneus', date: J, km: '', ou: 'tous' });
-    expect(lire('pneus avant changés le 15 décembre')).toMatchObject({ type: 'pneus', date: '2025-12-15', ou: 'avant' });
+    expect(lire('pneus avant changés le 15 septembre')).toMatchObject({ type: 'pneus', date: '2026-09-15', ou: 'avant' });
     expect(lire('la vidange a été faite hier')).toMatchObject({ type: 'vidange', date: '2026-11-11' });
     expect(lire('j’ai fait la vidange il y a 3 semaines')).toMatchObject({ type: 'vidange', date: '2026-10-22' });
     expect(lire('CT passé le 02/11/2026')).toMatchObject({ type: 'ct', date: '2026-11-02' });

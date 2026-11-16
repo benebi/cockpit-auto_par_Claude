@@ -134,6 +134,20 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(feuille.getByRole('alert')).toHaveCount(0);
   });
 
+  test('contrôle technique passé hier : « Fait le », puis « Hier », un toucher suffit et s’annule', async ({ page }) => {
+    const avant = await ligne(page, 'Contrôle technique').innerText();
+    await ligne(page, 'Contrôle technique').click();
+    const feuille = page.getByRole('dialog');
+    await feuille.getByRole('radio', { name: 'Fait le' }).click();
+    await feuille.getByRole('button', { name: 'Hier', exact: true }).click();
+    await expect(feuille).toHaveCount(0);
+    const message = page.locator('.toast', { hasText: 'Contrôle technique : c’est noté' });
+    await expect(message).toContainText('Noté : hier.');
+    await expect(ligne(page, 'Contrôle technique')).toContainText(/Jusqu’au .* 2028/);
+    await message.getByRole('button', { name: 'Annuler' }).click();
+    await expect.poll(() => ligne(page, 'Contrôle technique').innerText()).toBe(avant);
+  });
+
   test('stockage du téléphone plein : la réponse n’est pas confirmée à tort, le message dit quoi faire, et tout remarche ensuite', async ({ page, erreurs }) => {
     const avant = await ligne(page, 'Vidange').innerText();
     // Le téléphone refuse d'écrire, comme quand son espace est plein.

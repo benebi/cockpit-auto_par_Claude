@@ -107,7 +107,8 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
 
 /** Date d’il y a n mois, au jour près : pour répondre « il y a environ un an » sans chercher dans un calendrier. */
 const ilYA = (mois: number) => { const d = new Date(); const j = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - mois); d.setDate(Math.min(j, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const QUAND: [number, string][] = [[0, 'Aujourd’hui'], [3, 'Il y a 3 mois'], [6, 'Il y a 6 mois'], [12, 'Il y a 1 an'], [24, 'Il y a 2 ans']];
+const hier = () => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const QUAND: [number, string][] = [[0, 'Aujourd’hui'], [1, 'Il y a 1 mois'], [3, 'Il y a 3 mois'], [6, 'Il y a 6 mois'], [12, 'Il y a 1 an'], [24, 'Il y a 2 ans']];
 
 const KM_VIDANGE = [10_000, 15_000, 20_000, 30_000];
 const MOIS_VIDANGE = [12, 24];
@@ -251,6 +252,14 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
               <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ ') }) : changerDate(ilYA(mois)))} disabled={enCours}>{libelle}</button>
             ))}
             {ligne.statut === 'inconnu' && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>}
+          </div>
+        )}
+        {ligne.cle === 'ct' && !limite && (
+          // Contrôle passé : la date fixe une échéance légale, donc seulement des réponses exactes, d’un toucher.
+          <div className="essentiel-quand-vite" role="group" aria-label="C’était quand">
+            {([[aujourdhui, 'Aujourd’hui'], [hier(), 'Hier']] as const).map(([jour, libelle]) => (
+              <button key={libelle} type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: jour, dit: libelle.toLowerCase() })}>{libelle}</button>
+            ))}
           </div>
         )}
         <div className="essentiel-champs">

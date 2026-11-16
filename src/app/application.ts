@@ -459,7 +459,14 @@ export class ApplicationCommune {
     const etat = this.cockpit.etat();
     const aujourdhui = this.cockpit.aujourdhui();
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
-    const lue = cible && etat.vehicules.has(cible) ? lirePhrasesEntretien(texte, aujourdhui) : null;
+    const comprise = cible && etat.vehicules.has(cible) ? lirePhrasesEntretien(texte, aujourdhui) : null;
+    // « vidange de la clio faite hier » écrit sur la fiche de la 208 : la note nomme une autre voiture du garage, aucun rappel ne change ici.
+    const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const nomsDe = (v: string) => ['vehicule.marque', 'vehicule.modele'].flatMap((p) => plat(String(identite(etat, v, true)[p]?.valeur ?? '')).split(/[^a-z0-9]+/)).filter((m) => m.length >= 2);
+    const motsNote = new Set(plat(texte).split(/[^a-z0-9]+/));
+    const autreVoiture = !!comprise && !!cible && [...etat.vehicules.keys()].some((v) => v !== cible && nomsDe(v).some((m) => motsNote.has(m) && !nomsDe(cible).includes(m)));
+    if (autreVoiture) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
+    const lue = comprise;
     // « Vidange faite » sur une voiture électrique : pas de rappel à mettre à jour, la phrase reste une simple note.
     const phrases = lue && !(lue.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? lue : null;
     const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
