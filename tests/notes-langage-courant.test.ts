@@ -27,7 +27,7 @@ describe('notes en langage courant : ce qui est dit sans ambiguïté est appliqu
     ['jai fait la vidange hier', 'vidange@2026-11-11'],
     ['on a fait la vidange lundi', 'vidange@2026-11-09'],
     ['vidange faite lundi dernier', 'vidange@2026-11-09'],
-    ['vidange faite jeudi', 'vidange@2026-11-05'],
+    ['vidange faite jeudi', 'vidange@2026-11-12'],
     ['vidange faite samedi à 95000 km', 'vidange@2026-11-07#95000'],
     ['vidange faite le 3 novembre', 'vidange@2026-11-03'],
     ['vidange faite le 3 nov 2026', 'vidange@2026-11-03'],
@@ -197,7 +197,7 @@ describe('notes en langage courant : ce que l’application en fait', () => {
       ['vidange faite', 'vidange faite aujourd’hui ?', { type: 'vidange', date: '2026-11-12' }],
       ['révision faite hier à 95 900 km', 'vidange faite le 11/11/2026 à 95 900 km ?', { type: 'vidange', date: '2026-11-11', km: '95900' }],
       ['freins avant changés hier', 'plaquettes avant changées le 11/11/2026 ?', { type: 'plaquettes', ou: 'avant' }],
-      ['ct ok jusqu’en mars', 'contrôle technique à refaire au plus tard le 01/03/2027 ?', { type: 'ct-validite', date: '2027-03-01' }],
+      ['ct ok jusqu’en mars', 'contrôle technique à refaire en mars 2027 au plus tard (rappel dès le 1er) ?', { type: 'ct-validite', date: '2027-03-01' }],
     ] as const) {
       const r = app.noter(phrase, v);
       expect(r.etat, phrase).toBe('applique');

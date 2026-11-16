@@ -1,5 +1,5 @@
 /** Client de l'API locale. Toutes les écritures portent l'en-tête X-Cockpit (protection CSRF côté serveur). */
-import { estRedressee } from './photo';
+import { estRedressee, netteteDe } from './photo';
 
 export interface Vehicule {
   id: string;
@@ -54,8 +54,10 @@ export interface LigneEssentiel {
   approx?: true;
   /** Réponse « D’origine ». */
   origine?: true;
+  /** Contrôle technique : date du dernier contrôle périodique connu. */
+  dernierControle?: string;
 }
-export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null } }
+export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null; vin?: string } }
 
 export interface TableauDeBord {
   essentiel: Essentiel | null;
@@ -159,6 +161,9 @@ export interface Possession {
 }
 
 export interface ResultatRecherche { type: 'vehicule' | 'information' | 'document'; titre: string; detail: string; vehiculeId: string | null; documentId: string | null; assertionId: string | null; date: string | null }
+
+/** Une ligne de « À dire au garage », avec la date où elle a été notée. */
+export interface LigneGarage { texte: string; date: string | null }
 
 export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean }
 
@@ -434,7 +439,7 @@ export interface PenseBete {
   km: number | null;
   noteLe: string | null;
   fait: { le: string | null; lotId: string } | null;
-  etat: 'du' | 'a_venir' | 'sans_echeance' | 'fait';
+  etat: 'du' | 'a_venir' | 'sans_echeance' | 'passe' | 'fait';
   joursRestants: number | null;
   kmRestants: number | null;
 }
@@ -596,6 +601,7 @@ export const api = {
   contraventions: (id: string) => requete<Contravention[]>(`/vehicules/${id}/contraventions`),
   suiteContravention: (id: string, avisId: string, type: 'payee' | 'contestee' | 'conducteur_designe', centimes: number | null = null) => post<{ lotId: string }>(`/vehicules/${id}/contraventions/${encodeURIComponent(avisId)}/suite`, { type, centimes }),
   penseBetes: (id: string) => requete<PenseBete[]>(`/vehicules/${id}/pense-betes`),
+  aDireAuGarage: (id: string) => requete<{ voiture: string; km: number | null; atelier: LigneGarage[]; remarques: LigneGarage[]; autres: LigneGarage[]; texte: string; vide: boolean }>(`/vehicules/${id}/a-dire-au-garage`),
   noterPenseBete: (id: string, texte: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes`, { texte, date, km }),
   penseBeteFait: (id: string, noteId: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes/${encodeURIComponent(noteId)}/fait`),
   ateliers: () => requete<Atelier[]>('/ateliers'),
@@ -625,7 +631,7 @@ export const api = {
   importer: (fichier: File, vehiculeId?: string) =>
     requete<ResultatImport>('/import', {
       method: 'POST',
-      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name), ...(vehiculeId ? { 'X-Vehicule': vehiculeId } : {}), ...(estRedressee(fichier) ? { 'X-Redressee': '1' } : {}) },
+      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name), ...(vehiculeId ? { 'X-Vehicule': vehiculeId } : {}), ...(estRedressee(fichier) ? { 'X-Redressee': '1' } : {}), ...(netteteDe(fichier) !== undefined ? { 'X-Nettete': String(netteteDe(fichier)) } : {}) },
       body: fichier,
     }),
   importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),

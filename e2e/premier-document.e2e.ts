@@ -370,7 +370,7 @@ test.describe('Sans aucun document', () => {
     // Trois confirmations à la suite : une seule reste à l'écran, le cockpit n'est pas recouvert.
     await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(1);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.locator('.carte-essentiel')).toContainText(/Prochain rendez-vous/);
+    await expect(page.locator('.carte-essentiel')).toContainText(/Prochain entretien/);
     // Le compteur jamais indiqué est proposé par la tuile du haut, pas par une grande carte en plus.
     await expect(page.getByRole('heading', { name: 'Indiquer le kilométrage actuel' })).toHaveCount(0);
     // Ce qui a été dit porte son nom dans l'historique, pas « Note ».

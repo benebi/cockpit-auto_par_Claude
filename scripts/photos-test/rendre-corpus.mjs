@@ -7,7 +7,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const sortie = process.argv[2] ?? '/tmp/corpus-propres';
 const n = Number(process.argv[3] ?? 6);
 mkdirSync(sortie, { recursive: true });
-const docs = corpus(n);
+// Troisième argument : la graine, pour tirer une autre série de documents (2026 par défaut).
+const docs = corpus(n, Number(process.argv[4] ?? 2026));
 const navigateur = await chromium.launch();
 const page = await navigateur.newPage({ viewport: { width: 1240, height: 1754 } });
 for (const d of docs) {

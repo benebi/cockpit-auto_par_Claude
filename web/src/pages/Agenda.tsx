@@ -24,6 +24,8 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
     api.vehicules().then((r) => setAujourdhui(r.aujourdhui)).catch(() => {});
   }, [version]);
 
+  // Une échéance dite au mois (réponse « il y a environ 1 an ») n'a pas de jour : « en novembre 2026 », jamais « le 1 nov. ».
+  const quandFr = (r: { date: string; auMois?: boolean }) => (r.auMois ? `en ${nomMois(r.date.slice(0, 7))}` : `le ${dateFr(r.date)}`);
   const possedes = useMemo(() => vehicules.filter((v) => v.usage === 'possede'), [vehicules]);
   // Couleur attachée au véhicule (ordre stable du garage), jamais à son rang dans le mois affiché.
   const couleur = (id: string) => {
@@ -104,7 +106,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
           {duMois.map((r) => (
             <li key={r.vehiculeId + r.libelle + r.date}>
               <button type="button" className="ligne-agenda" onClick={() => choisir(r.vehiculeId, 'cockpit')}>
-                <span className="chiffre" style={{ minWidth: 92 }}>{r.auMois ? 'Dans le mois' : dateFr(r.date)}</span>
+                <span className="chiffre" style={{ minWidth: 92 }}>{r.auMois ? nomMois(r.date.slice(0, 7)) : dateFr(r.date)}</span>
                 <span style={{ flex: '1 1 180px', minWidth: 0 }}>{nomEcheance(r.libelle)}</span>
                 <span className="badge ligne" style={{ gap: 5 }}><i className="pastille-vehicule" style={{ background: couleur(r.vehiculeId) }} />{plaque(r.vehiculeId)}</span>
                 <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{delaiFr(r)}</span>

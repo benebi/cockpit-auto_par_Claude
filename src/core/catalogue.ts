@@ -46,6 +46,9 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'ct.nature': { libelle: 'Nature du contrôle', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   'ct.centre': { libelle: 'Centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
   'ct.defaut': { libelle: 'Défaillance constatée', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
+  // Depuis 2026, le contrôle consulte les rappels graves des constructeurs (airbags Takata) : « arret_immediat » pour un
+  // rappel « stop drive » non réparé (défaillance critique), « rappel_grave » pour une simple mention sur le procès-verbal.
+  'ct.rappel_constructeur': { libelle: 'Rappel du constructeur signalé au contrôle', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   'ct.date_limite_contre_visite': { libelle: 'Date limite de contre-visite', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   // « Prochain contrôle avant le … » d'un procès-verbal favorable : la date du procès-verbal fait foi.
   'ct.date_validite': { libelle: 'Prochain contrôle à faire avant le', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
@@ -87,6 +90,7 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'pneu.montage': { libelle: 'Montage de pneus', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
   'frein.mesure': { libelle: 'Mesure de freinage', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
   'entretien.intervalle': { libelle: "Rappel d'entretien personnalisé", sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
+  'usage.km_annuel': { libelle: 'Kilomètres par an (indiqués)', sensibilite: 'technique', seuilAuto: 1, cardinalite: 'unique' },
   'entretien.historique_inconnu': { libelle: 'Date inconnue pour', sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
   'pense_bete.note': { libelle: 'Note', sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
   'pense_bete.fait': { libelle: 'Note faite', sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },

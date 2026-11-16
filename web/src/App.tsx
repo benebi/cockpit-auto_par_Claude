@@ -16,6 +16,7 @@ import { BilanImport } from './composants/BilanImport';
 import { FeuilleNouvelleVoiture } from './composants/FeuilleNouvelleVoiture';
 import { demanderQuestionsEssentiel } from './essentielSuite';
 import { PageCockpit } from './pages/Cockpit';
+import { HoteReleveCompteur } from './composants/FeuilleCompteur';
 import { PageHistorique } from './pages/Historique';
 import { PageCouts } from './pages/Couts';
 import { PageEntretien } from './pages/Entretien';
@@ -814,6 +815,8 @@ export function App() {
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}
       {suivis && <SuiviImports suivis={suivis} enCours={importEnCours} arreter={() => { arretDemande.current = true; }} fermer={() => setSuivis(null)} aller={aller} ajouter={() => setFeuilleAjout(true)} nomDe={(id) => { const v = vehicules?.find((x) => x.id === id); return v ? nomVehicule(v) : null; }} />}
+      {/* « Relever le compteur » : une seule feuille, ouverte depuis la tuile du cockpit, le menu ou le raccourci de l’icône. */}
+      <HoteReleveCompteur vehiculeId={vehiculeId ?? null} voitures={vehicules ?? []} />
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
           pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'personnaliser', libelle: 'Personnaliser l’affichage' }, { cle: 'journal', libelle: 'Sauvegarde et journal' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }].filter((p) => actif(p.cle)).map((p) => (profil === 'simple' && p.cle === 'personnaliser' ? { ...p, libelle: 'Plus de fonctions' } : profil === 'simple' && p.cle === 'journal' ? { ...p, libelle: 'Sauvegarde' } : p))}

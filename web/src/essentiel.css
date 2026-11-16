@@ -86,3 +86,11 @@
 
 /* Fin de scan d'une facture : la seule information manquante se complète sur place. */
 .complement-facture { width: 100%; padding: 12px; border: 1px dashed var(--bord-fort); border-radius: 12px; text-align: center; }
+
+/* « À dire au garage » : lisible au comptoir, écran tourné vers le garagiste. */
+.a-dire { display: flex; flex-direction: column; gap: 14px; }
+.a-dire-bloc h3 { font-size: 0.95rem; margin: 0 0 6px; }
+.a-dire-bloc ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; font-size: 1.05rem; line-height: 1.4; }
+
+.zfe-repli > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.zfe-repli a { display: inline-block; min-height: 44px; line-height: 44px; }
