@@ -53,6 +53,19 @@ describe('procès-verbaux de contrôle technique, autres mises en page', () => {
   });
 });
 
+describe('libellés de cases abîmés par la lecture', () => {
+  const ABIME = COLLECTION.replace('Date du contrôle  Kilométrage relevé (non garanti  Résultat', 'Date do contrle  Kiloménage velevé (non garani  Résula').replace('14105/2025', '14/05/2025');
+  it('« Date do contrle » date encore le contrôle ; « A - FAVORABLE » en tête de case donne le résultat', () => {
+    const f = extraire('pv_ct', [ABIME]);
+    expect(val(f, 'ct.date')).toBe('2025-05-14');
+    expect(val(f, 'ct.resultat')).toBe('favorable');
+  });
+  it('une légende des trois codes sur une ligne ne donne aucun résultat', () => {
+    const legende = ABIME.replace('A - FAVORABLE', '').replace('Défaillances mineures', 'Codes :  A - FAVORABLE  S - DÉFAVORABLE majeure  R - DÉFAVORABLE critique\nDéfaillances mineures');
+    expect(trouve(extraire('pv_ct', [legende]), 'ct.resultat')).toBeUndefined();
+  });
+});
+
 describe('assurance du moteur sur chaque morceau de ligne', () => {
   it('un kilométrage lu dans un morceau peu sûr n’est que proposé ; sûr, il reste appliqué', async () => {
     const { selonLesMots } = await import('../src/extraction/extracteurs.js');

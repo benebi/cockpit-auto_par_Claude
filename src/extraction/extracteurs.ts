@@ -588,7 +588,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   d ??= chercher(pages, new RegExp(String.raw`(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(${DATE_LONGUE})`, 'i'));
   let confianceDate = 0.95;
   // Procès-verbal en cases, autant de valeurs que d'en-têtes : la date est celle de la colonne « Date du contrôle ».
-  d ??= dateDansLaColonne(pages, /^\s*date\s+(?:du|de\s+la)\s+(?:contr[ôo]le|visite)\s*$/i);
+  // « Date do contrle » : l'en-tête de la case abîmé par la lecture (petits caractères), reconnu tant qu'il en reste la forme.
+  d ??= dateDansLaColonne(pages, /^\s*date\s+(?:d[uo]|de\s+la)\s+(?:contr[ôo]?l\w{0,2}|visite)\s*$/i);
   // « Contrôle du | Résultat | Prochain contrôle avant le » : l'en-tête de la case sans le mot « date ».
   d ??= dateDansLaColonne(pages, /^\s*(?:contr[ôo]le|visite)\s+du\s*$/i);
   // Procès-verbal de contre-visite en cases : « Date de la contre-visite | Date du contrôle initial ». La colonne voisine
@@ -688,7 +689,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   // du code puis le mot qui lui correspond, ne se trouvent que dans la case du résultat.
   let resSansLibelle: Trouvaille | null = null;
   if (!resultatLu) {
-    resSansLibelle = chercher(pages, /(?:^|\n)[ \t|]*(?:(A)\s*[-–—]\s*FAV[O0]RABLE|([SR])\s*[-–—]\s*D[ÉE]FAV[O0]RABLE([^\n]*))/)
+    // En début de ligne ou en tête d'une case (« 14/05/2025  87 650 km  A - FAVORABLE »).
+    resSansLibelle = chercher(pages, /(?:^|\n|[ \t]{2,}|\|)[ \t|]*(?:(A)\s*[-–—]\s*FAV[O0]RABLE|([SR])\s*[-–—]\s*D[ÉE]FAV[O0]RABLE([^\n]*))/)
       // « Favorable (A) », « Défavorable (S) » : le mot puis la lettre du code entre parenthèses, en début de ligne.
       ?? (() => {
         const t = chercher(pages, /(?:^|\n)[ \t|]*(?:(FAV[O0]RABLE)\s*\(A\)|D[ÉE]FAV[O0]RABLE\s*\(([SR])\)([^\n]*))/i);
