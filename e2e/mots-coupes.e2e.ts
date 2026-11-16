@@ -15,7 +15,7 @@ const motsCoupes = (page: Page, racine: string) => page.evaluate((sel) => {
     const style = getComputedStyle(el);
     if (style.visibility === 'hidden' || style.display === 'none') continue;
     const texte = n.textContent ?? '';
-    for (const m of texte.matchAll(/[\p{L}\p{N}’'-]{4,}/gu)) {
+    for (const m of texte.matchAll(/[\p{L}’'-]{3,}|[\p{L}\p{N}’'-]{4,}|\p{N}{2,}/gu)) {
       r.setStart(n, m.index!); r.setEnd(n, m.index! + m[0].length);
       const lignes = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)));
       if (lignes.size > 1 && !m[0].includes('-')) res.push(m[0]);
@@ -24,6 +24,7 @@ const motsCoupes = (page: Page, racine: string) => page.evaluate((sel) => {
     return res;
 }, racine);
 
+// L'agenda compte aussi le calendrier (masqué aux lecteurs d'écran, mais vu) : « LU / N. » ou « 1 / 6 » y étaient coupés.
 const PAGES = ['cockpit', 'garage', 'agenda', 'historique', 'personnaliser'];
 for (const [largeur, taille] of [[320, 130], [320, 150], [375, 150]] as const) {
 test(`${largeur} px, texte à ${taille} % : aucun mot coupé en deux`, async ({ page }) => {

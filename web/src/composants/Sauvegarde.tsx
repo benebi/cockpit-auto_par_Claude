@@ -35,7 +35,7 @@ export function EtatProtectionDonnees() {
       </strong>
       {ios7jours && <p><strong>Sur iPhone et iPad, dans Safari :</strong> tout est effacé après 7 jours sans ouvrir l’application. Ajoutez-la à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil ») et ouvrez-la depuis son icône.</p>}
       {etat.espaceReduit && <p>Très peu d’espace disponible : c’est sans doute une fenêtre de navigation privée, dont tout disparaît à la fermeture.</p>}
-      {!protege && !ios7jours && !etat.espaceReduit && <p>Le navigateur peut effacer les données de l’application s’il manque de place sur l’appareil.</p>}
+      {!protege && !ios7jours && !etat.espaceReduit && <p>Le navigateur peut effacer les données s’il manque de place.</p>}
       <details className="pourquoi-action">
         <summary>{protege ? 'Détails' : 'Pourquoi ?'} <ChevronDown size={14} aria-hidden="true" /></summary>
         <div className="protection-details">
@@ -315,7 +315,7 @@ export function CarteSauvegarde() {
       <button className="bouton bouton-large" style={{ marginTop: 8 }} onClick={() => setProteger(true)}><KeyRound size={18} /> Avec un mot de passe</button>
       <p className="petit second" style={{ margin: '10px 0 0' }}>
         {LOCAL
-          ? 'Un seul fichier avec tous vos documents, à ranger hors du téléphone : dans Fichiers, en ligne ou par e-mail. Avec un mot de passe, personne d’autre ne peut le lire.'
+          ? 'Un seul fichier avec tous vos documents, à ranger hors du téléphone (Fichiers, en ligne, e-mail). Avec un mot de passe, vous seul pouvez le lire.'
           : 'Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, en ligne, ou envoyez-le-vous par e-mail : il se restaure sur un autre appareil, après vérification de chaque fichier. Sans mot de passe, toute personne qui ouvre le fichier peut lire vos documents ; avec, il est illisible sans lui.'}
       </p>
       <div className="ligne" style={{ justifyContent: 'center', marginTop: 8 }}><BoutonRestaurer /></div>

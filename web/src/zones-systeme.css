@@ -40,3 +40,8 @@ main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minm
 /* « Écrire une note » : quand le texte agrandi ne laisse plus la place, le champ prend toute la ligne et les boutons passent dessous. */
 .saisie-feuille { flex-wrap: wrap; }
 .saisie-feuille .champ { flex: 1 1 7em; width: auto; }
+
+/* Agenda : initiales des jours sur téléphone (« LU / N. » se coupait au texte agrandi), pastille du jour qui suit la taille du texte. */
+.cal-entete .court { display: none; }
+@media (max-width: 600px) { .cal-entete .long { display: none; } .cal-entete .court { display: inline; } }
+.cal-jour.aujourdhui .cal-num { white-space: nowrap; width: auto; min-width: 1.6em; height: 1.6em; padding: 0 .2em; border-radius: .8em; }

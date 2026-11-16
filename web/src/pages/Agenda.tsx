@@ -37,7 +37,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
   };
 
   if (!rappels) return <div className="vide chargement" role="status">Chargement…</div>;
-  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Les échéances apparaissent avec la carte grise, le contrôle technique, l'attestation d'assurance, vos rappels et vos notes datées." />;
+  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Photographiez la carte grise, le contrôle technique ou l'attestation d'assurance : les dates viendront ici." />;
 
   const courant = mois ?? aujourdhui.slice(0, 7);
   const [a, m] = courant.split('-').map(Number) as [number, number];
@@ -73,7 +73,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
           </div>
         </div>
         <div className="calendrier" aria-hidden="true">
-          {JOURS.map((j) => <div key={j} className="cal-entete">{j}</div>)}
+          {JOURS.map((j) => <div key={j} className="cal-entete"><span className="long">{j}</span><span className="court">{j[0]}</span></div>)}
           {cases.map((d, i) => {
             const evts = d ? rappels.filter((r) => r.date === d) : [];
             return (
@@ -132,10 +132,10 @@ function CarteNotifications() {
           {estNatif()
             ? (p === 'denied'
               ? "Bloquées : autorisez-les dans les réglages du téléphone, puis revenez ici."
-              : "4 puis 2 semaines avant chaque échéance, même appli fermée. Sans la plaque, et rien ne passe par Internet.")
+              : "4 puis 2 semaines avant chaque échéance, même appli fermée. Rien ne passe par Internet.")
             : p === 'denied'
-            ? "Bloquées par le navigateur : autorisez-les dans les réglages du site (icône à gauche de l'adresse), puis revenez ici."
-            : "Une semaine avant chaque échéance, puis si elle est dépassée, quand l'appli est ouverte. Sans la plaque, et rien ne passe par Internet."}
+            ? "Bloquées par le navigateur : autorisez-les dans ses réglages, puis revenez ici."
+            : "Une semaine avant chaque échéance, puis une fois dépassée, à l'ouverture de l'appli. Rien ne passe par Internet."}
         </p>
       </div>
       {actives ? (
