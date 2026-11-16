@@ -210,8 +210,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const limite = ligne.cle === 'ct' && ctMode === 'limite';
   const [dateSaisie, setDate] = useState('');
   const date = dateSaisie;
-  // Une mesure se fait aujourd’hui, sauf indication contraire.
-  const setMode = (m: 'fait' | 'mesure') => { setModeBrut(m); if (m === 'mesure' && !dateSaisie) setDate(aujourdhui); if (m === 'fait' && question) setDate(''); };
+  // Une mesure n’est pas forcément du jour (« le garagiste m’a dit 4 mm » la semaine dernière) : rien n’est prérempli, « Aujourd’hui » se touche.
+  const setMode = (m: 'fait' | 'mesure') => { setModeBrut(m); if (question) setDate(''); };
   // Le kilométrage du jour est proposé ; pour une date passée, on ne devine pas : le champ se vide tant qu’il n’a pas été touché.
   const propose = essentiel.kmPropose !== null && essentiel.kmSur ? kmFr(essentiel.kmPropose) : '';
   const environ = essentiel.kmPropose !== null && !essentiel.kmSur ? `Environ ${kmFr(Math.round(essentiel.kmPropose / 100) * 100)} ?` : 'Facultatif';
@@ -333,6 +333,13 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             {(ligne.statut === 'inconnu' || ligne.approx || ligne.origine) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx || ligne.origine ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
           </div>
         )}
+        {usure && mode === 'mesure' && (
+          <div className="essentiel-quand-vite" role="group" aria-label="Mesuré quand">
+            {([[aujourdhui, 'Aujourd’hui'], [hier(), 'Hier']] as const).map(([jour, libelle]) => (
+              <button key={libelle} type="button" className="puce-choix" disabled={enCours} aria-pressed={date === jour} onClick={() => changerDate(jour)}>{libelle}</button>
+            ))}
+          </div>
+        )}
         {ligne.cle === 'ct' && !limite && (
           // Contrôle passé : la date fixe une échéance légale, donc seulement des réponses exactes, d’un toucher.
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand">
@@ -342,7 +349,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </div>
         )}
         <div className="essentiel-champs">
-          <label className="champ-etiquete">{limite ? 'Date limite' : question && mode === 'fait' ? 'Ou la date exacte' : 'Date'}
+          <label className="champ-etiquete">{limite ? 'Date limite' : question ? 'Ou la date exacte' : 'Date'}
             <input className="champ" type="date" lang="fr" required {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
               onInvalid={(e) => { e.preventDefault(); setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
             {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : dateLongue(date)}</span>}

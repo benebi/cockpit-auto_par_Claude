@@ -94,6 +94,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await feuille.getByRole('radio', { name: 'Mesurées' }).click();
     await feuille.getByRole('radio', { name: 'Arrière', exact: true }).click();
     await feuille.getByLabel(/Épaisseur/).fill('1,5');
+    await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
     await feuille.getByRole('button', { name: 'Enregistrer la mesure' }).click();
     await expect(ligne(page, 'Plaquettes')).toContainText('À changer maintenant');
   });
