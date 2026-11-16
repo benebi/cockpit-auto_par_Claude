@@ -76,8 +76,8 @@ export function corpusManuscrit() {
     },
     {
       // Ticket d'atelier rempli à la main, total entouré, sans aucune ligne imprimée pour le kilométrage.
-      id: 'manu-ticket-batterie', type: 'facture',
-      attendu: { plaque: 'DN-207-HC', date: '2025-12-19', montant: 14900, km: 203150, operations: 'batterie' },
+      id: 'manu-ticket-batterie', type: 'facture', // Le banc ne suit pas la batterie (hors des familles d'entretien).
+      attendu: { plaque: 'DN-207-HC', date: '2025-12-19', montant: 14900, km: 203150 },
       html: page('indie-flower', `.page{width:820px;padding:50px} .m{font-size:30px}`, `
         <div class="c" style="font-size:26px;font-weight:bold">AUTO DÉPANNAGE 24</div><div class="c">Route de Bergerac - 24100 CREYSSE</div>
         <div class="c" style="margin:20px 0;font-size:24px">FACTURE</div>

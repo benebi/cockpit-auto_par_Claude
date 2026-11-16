@@ -46,7 +46,7 @@ async function champs(texteLu: string, confianceOcr = 1) {
     plaque: texte('vehicule.plaque'),
     vin: texte('vehicule.vin'),
     date: texte('document.date') ?? texte('ct.date') ?? texte('contravention.date_infraction') ?? texte('stationnement.date_constat') ?? texte('assurance.debut') ?? texte('vehicule.date_premiere_immatriculation') ?? plein?.dateEffet ?? null,
-    montant: (() => { for (const p of ['cout.facture', 'contravention.montant_forfaitaire', 'stationnement.montant']) { const x = v(p)?.valeur; if (x?.type === 'montant') return x.centimes; } return plein?.valeur.type === 'plein' ? plein.valeur.centimes : null; })(),
+    montant: (() => { for (const p of ['cout.facture', 'cout.devis', 'contravention.montant_forfaitaire', 'stationnement.montant']) { const x = v(p)?.valeur; if (x?.type === 'montant') return x.centimes; } return plein?.valeur.type === 'plein' ? plein.valeur.centimes : null; })(),
     operations: (() => {
       const libelles = faits.filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
       return FAMILLES.filter(([, m]) => libelles.some((l) => m.test(l))).map(([n]) => n).sort().join('+');
@@ -62,7 +62,7 @@ async function champs(texteLu: string, confianceOcr = 1) {
     affirmes: [
       affirme('vehicule.plaque') && 'plaque', affirme('vehicule.vin') && 'vin',
       affirme('document.date', 'ct.date', 'contravention.date_infraction', 'stationnement.date_constat', 'assurance.debut', 'vehicule.date_premiere_immatriculation') && 'date',
-      affirme('cout.facture', 'contravention.montant_forfaitaire', 'stationnement.montant') && 'montant',
+      affirme('cout.facture', 'cout.devis', 'contravention.montant_forfaitaire', 'stationnement.montant') && 'montant',
       affirme('ct.resultat') && 'resultat', affirme('ct.date_validite', 'ct.date_limite_contre_visite') && 'echeance', affirme('odometre.releve') && 'km',
     ].filter((x): x is string => !!x),
   };

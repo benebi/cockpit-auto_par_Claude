@@ -121,6 +121,12 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
   // Libellé illisible : un nombre suivi de « km », s'il est le seul du document, est proposé comme relevé (à confirmer).
   const nus = chercherTout(pages, new RegExp(`(?<![\\d,.A-Za-z])(?<!\\d[ \\u00a0\\u202f])(\\d{1,3}(?:[ \\u00a0\\u202f.]\\d{3})+|\\d{4,7})[ \\t]*kms?\\b`, 'i')).filter((t) => !KM_A_VENIR.test(contexte(pages, t).ligne) && !/[àa]\s*$/i.test(contexte(pages, t).avant) && !KM_OU_DATE.test(contexte(pages, t).ligne));
   if (nus.length && new Set(nus.map((t) => lireEntier(t.groupes[0]))).size === 1) return releve(nus[0]!, 0.8);
+  // « 20315o km » écrit à la main : un seul chiffre lu comme une lettre, au milieu de quatre vrais chiffres au moins. Proposé, à confirmer.
+  if (!nus.length) {
+    const lus = chercherTout(pages, /(?<![\dA-Za-zÀ-ÿ,.])((?=(?:[OoIl]*\d){4})[\dOoIl]{5,7})[ \t]*kms?\b/i).filter((t) => (t.groupes[0]!.match(/[OoIl]/g) ?? []).length === 1 && !KM_A_VENIR.test(contexte(pages, t).ligne) && !/[àa]\s*$/i.test(contexte(pages, t).avant));
+    const valeurs = new Set(lus.map((t) => enChiffres(t.groupes[0]!)));
+    if (lus.length && valeurs.size === 1) return releve({ ...lus[0]!, groupes: [enChiffres(lus[0]!.groupes[0]!)] }, CONFIANCE_REPAREE);
+  }
   return [];
 }
 
@@ -400,7 +406,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   } else {
     // Facture écrite à la main : « Total   175 € », seul sur sa ligne, sans « TTC » ni centimes.
     // Rien d'autre après le montant : « Total 175 € HT » ou « Total 30 € de remise » ne sont pas un total à payer.
-    const simple = chercher(pages, /(?:^|\n)[ \t]*total[ \t]*[:.]?[ \t]*(\d{1,5}(?:[.,]\d{2})?)[ \t]*(?:€|euros?\b)[ \t]*(?:t\.?t\.?c\.?)?[ \t]*(?=\n|$)/i);
+    const simple = chercher(pages, /(?:^|\n)[ \t]*total[ \t]*[:.]?[ \t]*(\d{1,5}(?:[.,]\d{2})?)[ \t]*(?:€|euros?\b)[ \t]*(?:t\.?t\.?c\.?)?[ \t]*(?:\((?=[^)\n]*\b(?:un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cent|cents|mille)\b)[a-zà-ÿ \t-]{3,60}\)[ \t]*)?(?=\n|$)/i);
     const c = lireMontant(simple?.groupes[0]);
     if (simple && c !== null && c > 0) faits.push(fait(predicatCout, { type: 'montant', centimes: c, devise: 'EUR' }, simple, 0.7, dateDoc));
   }
