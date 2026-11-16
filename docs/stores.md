@@ -163,6 +163,14 @@ bibliothèque native (`.so`) et son alignement est vérifié (`zipalign -c -P 16
 par le module de notifications). Ni appareil photo (la photo passe par l'application Appareil photo du téléphone),
 ni stockage, ni position, ni alarme exacte.
 
+**Notifications Android : deux pièges du module (16/11/2026).** (1) Depuis sa version 8.3, le module programme par
+défaut en alarme exacte et, sans cette autorisation, ouvre l'écran des réglages « Alarmes et rappels » **à chaque
+programmation** : chaque notification est donc programmée avec `isExactNotification: false` (heure approximative,
+`setAndAllowWhileIdle`, suffisant pour un rappel à quatre semaines ; vérifié par `e2e/store.e2e.ts` et
+`tests/fichiers-natifs.test.ts`). Les APK d'essai antérieurs au « d » du 16/11 ont ce défaut. (2) Sans `smallIcon`,
+la barre d'état montre l'icône « i » générique d'Android : `res/drawable/ic_stat_cockpit.xml` (cadran blanc,
+indépendant de l'icône à choisir).
+
 **App Store.** Manifeste de confidentialité `ios/App/App/PrivacyInfo.xcprivacy` : pas de suivi, aucune donnée
 collectée, deux interfaces à motif déclaré (dates de fichiers C617.1 pour la remise de fichiers, préférences CA92.1).
 Appareils arm64, iOS 16.4 au minimum. À vérifier à la première compilation (jamais compilé).

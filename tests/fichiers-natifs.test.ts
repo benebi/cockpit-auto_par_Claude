@@ -21,6 +21,19 @@ describe('application installée : fichiers natifs', () => {
     expect(manifeste).not.toMatch(/CAMERA|LOCATION|READ_CONTACTS|READ_MEDIA|RECORD_AUDIO/);
   });
 
+  it('Android : notifications avec leur propre icône de barre d’état, jamais en alarme exacte', () => {
+    const icone = /smallIcon: '([a-z_]+)'/.exec(lire('capacitor.config.ts'))?.[1];
+    expect(icone).toBeTruthy();
+    const dessin = lire(`android/app/src/main/res/drawable/${icone}.xml`);
+    // Android ne garde que la forme : blanc (ou transparent) seulement.
+    for (const c of dessin.matchAll(/android:(?:fill|stroke)Color="#([0-9A-Fa-f]{8})"/g)) expect(['FFFFFFFF', '00000000']).toContain(c[1]!.toUpperCase());
+    // Chaque programmation demande une heure approximative (pas d'autorisation « alarme exacte » déclarée).
+    const pont = lire('web/src/natif/pont.ts');
+    const programmations = pont.match(/\.schedule\(/g)?.length ?? 0;
+    expect(programmations).toBeGreaterThan(0);
+    expect(pont.match(/isExactNotification: false/g)?.length).toBe(programmations);
+  });
+
   it('Android : rien ne part vers la sauvegarde du compte Google, aucun trafic en clair', () => {
     expect(manifeste).toMatch(/android:allowBackup="false"/);
     expect(manifeste).not.toMatch(/usesCleartextTraffic="true"/);

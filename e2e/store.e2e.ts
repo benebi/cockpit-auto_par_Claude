@@ -10,7 +10,7 @@ import { test, expect, entrerDemo, ouvrir, photo } from './outils.js';
  */
 const pont = readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
 
-interface Programmee { id: number; title: string; body: string; schedule: { at: string }; extra: { cle: string; vehiculeId: string } }
+interface Programmee { id: number; title: string; body: string; schedule: { at: string }; isExactNotification?: boolean; extra: { cle: string; vehiculeId: string } }
 interface Telephone { permission: string; enAttente: Programmee[]; demandes: number; minimisations: number; scans: number; optionsScan: Record<string, unknown> | null }
 
 /**
@@ -131,6 +131,8 @@ test.describe('application installée : notifications du téléphone', () => {
       expect(quand.getTime()).toBeGreaterThan(Date.now());
       expect(await page.evaluate((iso) => new Date(iso).getHours(), n.schedule.at)).toBe(9);
       expect(Number.isInteger(n.id) && n.id > 0 && n.id < 2 ** 31).toBe(true);
+      // Sinon le module Android ouvre l'écran « Alarmes et rappels » à chaque programmation (défaut du module : exact).
+      expect(n.isExactNotification).toBe(false);
     }
     expect(new Set(tel.enAttente.map((n) => n.id)).size).toBe(tel.enAttente.length);
   });
@@ -197,6 +199,7 @@ test.describe('application installée : notifications du téléphone', () => {
     await expect(page.locator('.toast', { hasText: 'Notification d’essai dans 10 secondes' })).toBeVisible();
     const essai = (await telephone(page)).enAttente.find((n) => n.id === 0x7fffffff);
     expect(essai?.title).toBe('Essai de notification');
+    expect(essai?.isExactNotification).toBe(false);
     const dans = new Date(essai!.schedule.at).getTime() - Date.now();
     expect(dans).toBeGreaterThan(0);
     expect(dans).toBeLessThan(11_000);
