@@ -55,3 +55,26 @@ test(`${largeur} px, texte à ${taille} % : aucun mot coupé en deux`, async ({ 
   expect(coupes).toEqual([]);
 });
 }
+
+/** Mode avancé : ses pages ont plus de colonnes (trois tuiles, répartitions, onglets), à vérifier de même. */
+const PAGES_AVANCEES = ['cockpit', 'historique', 'journal', 'demarches', 'entretien', 'couts', 'energie', 'dossier'];
+for (const [largeur, taille] of [[320, 130], [320, 150]] as const) {
+  test(`mode avancé, ${largeur} px, texte à ${taille} % : aucun mot coupé en deux`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: largeur, height: 640 });
+    await page.addInitScript((t) => {
+      try { localStorage.setItem('cockpit.modules', JSON.stringify({ profil: 'complet', actifs: [] })); } catch { /* stockage indisponible */ }
+      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = `${t}%`; });
+    }, taille);
+    await entrerDemo(page);
+    for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
+    const coupes: string[] = [];
+    for (const cle of PAGES_AVANCEES) {
+      await page.goto(`/#/${cle}`);
+      await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });
+      await page.waitForTimeout(400);
+      coupes.push(...(await motsCoupes(page, 'main')).map((m) => `${cle} : « ${m} »`));
+    }
+    expect(coupes).toEqual([]);
+  });
+}
