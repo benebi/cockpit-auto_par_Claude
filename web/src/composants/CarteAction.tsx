@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useModules } from '../modules';
 import { ChevronDown } from 'lucide-react';
 import type { Action } from '../api';
 import { BadgeGravite, Delai, LIBELLES_NATURE } from './communs';
@@ -14,11 +15,13 @@ const debut = (t: string, max = 150) => `${t.slice(0, t.lastIndexOf(' ', max)).r
 export function CarteAction({ action, principale }: { action: Action; principale?: boolean }) {
   const long = action.pourquoi.length > 170;
   const [deplie, setDeplie] = useState(false);
+  // Mode simple : le badge de gravité redit souvent le titre (« À examiner » / « … à examiner ») ; seul « Sécurité » reste.
+  const simple = useModules().profil === 'simple';
   return (
     <div className={`carte ${principale ? `action-principale ${action.gravite}` : 'action-secondaire'}`}>
       <div className="ligne" style={{ flexWrap: 'wrap' }}>
         {principale && <span className="badge accent">À faire en premier</span>}
-        <BadgeGravite gravite={action.gravite} />
+        {(!simple || action.gravite === 'securite') && <BadgeGravite gravite={action.gravite} />}
         {action.joursRestants !== undefined && action.echeance && <Delai jours={action.joursRestants} />}
       </div>
       <h2 className="titre-action">{action.titre}</h2>

@@ -7,7 +7,7 @@ import { Vide } from '../composants/communs';
 import { resumeEvenement, titreEvenement } from '../resume-evenement';
 import { insecable } from '../delai';
 
-const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+const jourFr = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ');
 
 const ICONES: Record<string, ReactNode> = {
   carte_grise: <IdCard size={17} />, facture: <Wrench size={17} />, devis: <ScrollText size={17} />, pv_ct: <ClipboardCheck size={17} />, attestation_assurance: <ShieldCheck size={17} />, avis_contravention: <Stamp size={17} />,
