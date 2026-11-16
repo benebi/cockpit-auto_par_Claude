@@ -527,7 +527,7 @@ export class ApplicationCommune {
     if (nommees.length && comprise) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
     const lue = comprise;
     // « vidange tous les 20 000 km » : le rappel de vidange réglé en une phrase, comme dans la carte. Ce qui n'est pas dit est gardé.
-    const intervalle = cible ? intervalleVidangeDit(texte) : null;
+    const intervalle = cible && !this.entretien(cible).electrique ? intervalleVidangeDit(texte) : null;
     if (intervalle && cible) {
       const avant = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'vidange')?.repere;
       const mois = intervalle.mois ?? (intervalle.km ? avant?.mois ?? null : null);
@@ -1301,7 +1301,7 @@ export class ApplicationCommune {
           : alertesEcheances(id, vue.resume, [e], aujourdhui).map((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']);
         return [
           'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`, ...quand,
-          `SUMMARY:${echapper(titreEcheance('ceMois' in e ? { ...e, date: e.ceMois } : 'enRetard' in e ? { ...e, date: e.enRetard as string } : e, vue.resume))}${heure ? echapper(` · ${heureFr(heure)}`) : ''}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
+          `SUMMARY:${echapper(`${'enRetard' in e ? 'En retard : ' : ''}${titreEcheance('ceMois' in e ? { ...e, date: e.ceMois } : 'enRetard' in e ? { ...e, date: e.enRetard as string } : e, vue.resume)}`)}${heure ? echapper(` · ${heureFr(heure)}`) : ''}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
           ...alarmes.flat(),
           'END:VEVENT',
         ].map(plier).join('\r\n');

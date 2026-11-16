@@ -1117,3 +1117,11 @@ describe('dixième lot : rappel de vidange dit en une phrase', () => {
     expect(app.penseBetes(vehiculeId).some((p) => /tous les/.test(p.texte))).toBe(false);
   });
 });
+
+describe('relecture : rappel de vidange dit sur une électrique', () => {
+  it('« vidange tous les 20 000 km » sur une électrique ne crée aucun rappel', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-intervalle-el-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Zoé', energie: 'EL', km: '30000', miseEnCirculation: '2021-03-10' });
+    expect(app.noter('vidange tous les 20 000 km', vehiculeId).explication).not.toMatch(/^Rappel de vidange/);
+  });
+});
