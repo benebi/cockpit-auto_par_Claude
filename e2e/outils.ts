@@ -12,6 +12,9 @@ export const texte = (nom: string) => path.join(FIXTURES, nom);
 export const test = base.extend<{ erreurs: string[] }>({
   erreurs: [async ({ page }, utiliser) => {
     const erreurs: string[] = [];
+    // DIRECTION=a, b ou c : toute la suite tourne dans cette direction de thème (aperçu), pour vérifier qu'elle tient partout.
+    const direction = process.env.DIRECTION;
+    if (direction) await page.addInitScript((d) => { try { localStorage.setItem('cockpit.direction', d); } catch { /* stockage indisponible */ } }, direction);
     page.on('pageerror', (e) => erreurs.push(`exception : ${e.message}`));
     page.on('console', (m) => {
       if (m.type() !== 'error') return;

@@ -25,7 +25,6 @@
     .carte-voiture-haut { display: none; }
     .carte-voiture-chiffres strong { font-variant-numeric: tabular-nums; }
     .carte { padding: 16px; }
-    .puces button { min-height: 36px; }
     .ligne-liste { min-height: 52px; padding: 8px 0; }
   }
 }
@@ -92,13 +91,13 @@
     .carte-voiture-chiffres > div, .carte-voiture-chiffres > .tuile-compteur { padding: 2px 14px 2px 0; border-radius: 0; background: none; }
     .carte-voiture-chiffres > * + * { padding-left: 16px !important; border-left: 1px solid rgba(255, 255, 255, 0.18); }
     .carte-voiture-chiffres .petit { font-size: 12px; color: rgba(255, 255, 255, 0.72); }
-    .carte-voiture-chiffres > * > .petit:first-child, .carte-voiture-chiffres > * > span:first-child { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .carte-voiture-chiffres > * > .petit:first-child, .carte-voiture-chiffres > * > span:first-child { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
     .carte-voiture-chiffres strong { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
     .carte-voiture-chiffres strong.chiffre-texte { font-size: 20px; }
     .carte-voiture a, .carte-voiture .lien { color: #fff; }
     .essentiel-icone { border-radius: 14px; }
     .essentiel-quand { font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
-    .titre-mois { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; }
+    .titre-mois { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
     .barre-mobile { border-top: 0; box-shadow: 0 -8px 30px rgba(10, 15, 30, 0.08); }
     .barre-mobile button.actif { color: var(--texte); font-weight: 700; }
     .barre-mobile button.ajouter { color: var(--texte); }
@@ -151,6 +150,8 @@
     .ligne-liste-icone, .icone-vehicule { border-radius: 50%; }
     /* Barre du bas détachée, arrondie ; l'onglet courant est une pastille. */
     .barre-mobile { left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; padding: 6px; border: 0; border-radius: 28px; box-shadow: 0 10px 34px rgba(30, 45, 100, 0.22), 0 0 0 1px var(--bord); }
+    /* Sous la barre, la bande de la barre de gestes est pleine : rien ne s'y lit à moitié. */
+    .barre-mobile::before { content: ''; position: absolute; top: 100%; left: -12px; right: -12px; height: calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--fond); }
     .barre-mobile button { border-radius: 22px; }
     .barre-mobile button.actif { background: var(--accent-doux); }
     .barre-mobile button.ajouter .rond { width: 46px; height: 32px; margin-top: 0; border-radius: 999px; box-shadow: none; }
@@ -158,7 +159,7 @@
     .puces button[aria-pressed='true'] { background: var(--accent); color: var(--sur-accent); }
     .champ.champ-recherche { border-color: transparent; background: var(--surface); border-radius: 999px; padding-left: 18px; box-shadow: var(--ombre); }
     .prioritaire-garage { border-radius: 16px; }
-    .toasts { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+    body:not(:has(.voile-feuille)) .toasts { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
     /* Sous la barre flottante, la page s'estompe au lieu de rester lisible à moitié. */
     .app::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; height: calc(96px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to bottom, transparent, var(--fond) 55%); pointer-events: none; }
   }
