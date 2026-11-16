@@ -124,7 +124,8 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(e('vidange').statut).toBe('ok');
     expect(e('plaquettes').statut).toBe('inconnu');
     // 3 mm : le repère d’adhérence est atteint, la ligne passe « à changer bientôt ».
-    expect(e('pneus')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    // Mesurés à 3 mm le 10/09, plus d'un mois avant aujourd'hui : le délai conseillé est passé, c'est maintenant.
+    expect(e('pneus')).toMatchObject({ statut: 'depasse', quand: 'À changer maintenant' });
     expect(e('pneus').detail).toMatch(/^3 mm à l’arrière/);
   });
 

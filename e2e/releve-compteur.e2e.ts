@@ -95,7 +95,7 @@ test.describe('relever le compteur : voiture décrite avec un zéro de trop', ()
     const champ = feuille.getByLabel(/Kilométrage affiché/);
     await champ.fill('96000');
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
-    await expect(feuille.getByRole('alert')).toContainText(/960.000 km : un zéro de trop, sans doute/);
+    await expect(feuille.getByRole('alert')).toContainText(/Dix fois moins que votre dernier relevé \(960.000 km\) : un chiffre oublié \?/);
     await feuille.getByRole('button', { name: /remplacer l’ancien relevé de 960.000 km/ }).click();
     await expect(feuille).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Compteur.*mettre à jour$/ })).toContainText(/96.000/);

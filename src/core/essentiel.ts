@@ -16,7 +16,7 @@ export interface ReglesEssentiel {
   bientotJours: number;
   bientotKm: number;
   plaquettes: { controleKm: number; controleMois: number; minimumMm: number; /** Au-dessus du repère de remplacement, marge où l’on conseille un contrôle au prochain passage plutôt qu’une échéance lointaine. */ margeMm?: number; /** En dessous, la mesure est bonne mais l’usure avance : contrôle rapproché (mois, km) plutôt que deux ans. */ surveillance?: { mm: number; mois: number; km: number } };
-  pneus: { controleKm: number; controleMois: number };
+  pneus: { controleKm: number; controleMois: number; /** Sous ce seuil (mais au-dessus du repère de remplacement), un contrôle rapproché : 3,5 mm ne tiennent pas 20 000 km. */ surveillance?: { mm: number; mois: number; km: number } };
 }
 
 export type CleEssentiel = 'vidange' | 'ct' | 'plaquettes' | 'pneus';
@@ -145,7 +145,9 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const joursEstimes = kmEnJours !== null && (jours === null || kmEnJours < jours) ? Math.round(kmEnJours) : jours;
   // Les kilomètres viennent d'abord : on dit aussi vers quel mois, pour que l'écran et le calendrier parlent de la même date.
   const aCeRythme = kmDabord && km! > 0 && kmEnJours !== null && kmEnJours >= 45 ? `vers ${moisFr(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + Math.round(kmEnJours) * 86_400_000).toISOString().slice(0, 10))}` : null;
-  return { statut, ou, restant, joursEstimes, aCeRythme };
+  // À ce rythme, les kilomètres arrivent des mois avant la date : la date n'est plus la bonne réponse, elle n'est pas redite (« vers 165 000 km », pas « ou novembre 2027 »).
+  const ouDit = aCeRythme && !estime && cible.km !== null && jours !== null && kmEnJours !== null && jours - kmEnJours > 60 ? `vers ${kmFr(cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 : cible.km)}` : ou;
+  return { statut, ou: ouDit, restant, joursEstimes, aCeRythme };
 }
 
 const position = (p: string) => ({ avant: "à l’avant", arriere: "à l’arrière", tous: '', avant_gauche: "à l’avant gauche", avant_droit: "à l’avant droit", arriere_gauche: "à l’arrière gauche", arriere_droit: "à l’arrière droit" } as Record<string, string>)[p] ?? '';
@@ -322,10 +324,12 @@ export function vueEssentiel(
     const change = remplacementParEssieu(etat, vehiculeId, (t) => /plaquette/i.test(t) && !controleSeul(t), true);
     // Les guides d’entretien français disent tous : à 3 mm, on change. La mesure égale au repère compte donc comme atteinte.
     if (pire && pire.valeur <= conseil) {
-      const urgent = pire.valeur < R.plaquettes.minimumMm;
+      // Mesurée « à changer » il y a plus d'un mois : le délai conseillé est passé, c'est maintenant (l'écran et le calendrier disent la même chose).
+      const sousMinimum = pire.valeur < R.plaquettes.minimumMm;
+      const urgent = sousMinimum || (!!pire.date && ajouterMois(pire.date, 1) < aujourdhui);
       lignes.push({
         ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer', restant: null,
-        ...(pire.date ? { dateChangement: urgent ? pire.date : ajouterMois(pire.date, 1) } : {}),
+        ...(pire.date ? { dateChangement: sousMinimum ? pire.date : ajouterMois(pire.date, 1) } : {}),
         detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}. Repère : à changer à ${mmFr(conseil)} ou moins.`.replace(/ ,/, ','),
       });
     } else if (pire && pire.valeur < conseil + (R.plaquettes.margeMm ?? 0)) {
@@ -356,7 +360,9 @@ export function vueEssentiel(
     const change = remplacementParEssieu(etat, vehiculeId, estRemplacementPneus, false);
     const R2 = d.pneus?.regles;
     if (pire && R2 && pire.profondeur!.mm <= R2.conseilMm) {
-      const sous = !d.deuxRoues && pire.profondeur!.mm < R2.minimumLegalMm;
+      // Sous le minimum légal, ou mesurés « à changer » il y a plus d'un mois : c'est maintenant, comme au calendrier.
+      const sousLegal = !d.deuxRoues && pire.profondeur!.mm < R2.minimumLegalMm;
+      const sous = sousLegal || (!!pire.profondeur!.date && ajouterMois(pire.profondeur!.date, 1) < aujourdhui);
       const tous = roues.length === 4 && roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm);
       // Les deux roues d'un essieu à la même mesure : « à l'arrière », pas « à l'arrière gauche » (personne n'a dit gauche).
       const essieu = pire.roue.split('_')[0]!;
@@ -364,12 +370,16 @@ export function vueEssentiel(
       const ou = paire.length === 2 && paire.every((r) => r.profondeur!.mm === pire.profondeur!.mm) ? essieu : pire.roue;
       lignes.push({
         ...base, statut: sous ? 'depasse' : 'bientot', quand: sous ? 'À changer maintenant' : 'À changer bientôt', restant: null,
-        ...(pire.profondeur!.date ? { dateChangement: sous ? pire.profondeur!.date : ajouterMois(pire.profondeur!.date, 1) } : {}),
-        detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sous ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
+        ...(pire.profondeur!.date ? { dateChangement: sousLegal ? pire.profondeur!.date : ajouterMois(pire.profondeur!.date, 1) } : {}),
+        detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sousLegal ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
       });
     } else if (pire) {
       const a = etat.assertions.get(pire.profondeur!.assertionId);
-      lignes.push(ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)} au plus bas${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}`, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+      const s = R.pneus.surveillance;
+      const proche = !!s && pire.profondeur!.mm < s.mm;
+      // L'essieu mesuré se redit (« 3,5 mm à l’avant ») ; seules quatre roues égales s'en passent.
+      const position_ = roues.length === 4 && roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm) ? '' : ` ${position(pire.roue.split('_')[0]!)}`.trimEnd();
+      lignes.push(ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}`, proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else if (change) {
       lignes.push(ligneControle(base, change.depart, change.origine, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else {

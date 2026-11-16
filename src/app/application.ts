@@ -31,7 +31,7 @@ import { vueEntretien } from '../core/composants.js';
 import { ressembleASymptome } from '../core/symptome.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { compteurDit, contreVisiteDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
+import { compteurDit, contreVisiteDite, dateMesureDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -741,6 +741,17 @@ export class ApplicationCommune {
       const mesure = [...this.cockpit.etat().assertions.values()].find((a) => a.lotId === r.lotId && (a.predicat === 'frein.mesure' || a.predicat === 'pneu.mesure'));
       if (mesure) {
         const pneu = mesure.predicat === 'pneu.mesure';
+        // « garage en mars : arrière 5 mm » : la mesure date de mars, pas d'aujourd'hui. Elle est reprise à sa date, sans écraser une mesure plus récente.
+        const ditLe = mesure.dateEffet === aujourdhui ? dateMesureDite(texte, aujourdhui) : null;
+        const v0 = mesure.valeur as { valeur?: number; position?: string; essieu?: string };
+        if (ditLe && typeof v0.valeur === 'number' && (mesure.valeur as { unite?: string }).unite === 'mm' && (pneu || (mesure.valeur as { element?: string }).element === 'plaquettes')) {
+          this.cockpit.annulerLot(r.lotId);
+          const ou = String(v0.position ?? v0.essieu ?? '').split('_')[0] || 'inconnu';
+          const lot = this.declarerEntretien(cible, { type: pneu ? 'pneus-mesure' : 'plaquettes-mesure', date: ditLe.date, mm: String(v0.valeur).replace('.', ','), ou: ou === 'tous' ? 'inconnu' : ou });
+          const l2 = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === (pneu ? 'pneus' : 'plaquettes'));
+          const quandDit = ditLe.approx ? `en ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(ditLe.date.slice(5, 7)) - 1]} ${ditLe.date.slice(0, 4)}` : `le ${jourFr(ditLe.date)}`;
+          return { ...r, lotId: lot, lots: [lot], explication: `${pneu ? 'Pneus' : 'Plaquettes de frein'} : ${v0.valeur.toLocaleString('fr-FR')} mm, mesuré ${quandDit}.${l2 ? ` ${l2.quand}.` : ''}` };
+        }
         const ligne = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === (pneu ? 'pneus' : 'plaquettes'));
         const v = mesure.valeur as { valeur?: number };
         const mm = typeof v.valeur === 'number' ? `${v.valeur.toLocaleString('fr-FR')} mm` : 'mesure';

@@ -40,7 +40,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     tard.fait({ type: 'vidange', date: '2026-03-01', km: '80 000' });
     expect(tard.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'en retard de 2 000 km' });
     tard.fait({ type: 'vidange', date: J, km: '97 000' });
-    expect(tard.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km ou novembre 2027' });
+    expect(tard.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km' });
   });
 
   it('vidange sans aucun compteur : la date seule suffit, y compris le jour anniversaire et après le nouvel an', () => {

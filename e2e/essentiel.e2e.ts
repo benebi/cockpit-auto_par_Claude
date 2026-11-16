@@ -15,7 +15,7 @@ test.describe("l'essentiel de l'entretien", () => {
   test('les quatre réponses sont visibles sans défiler, juste sous la carte voiture', async ({ page }) => {
     const lignes = page.locator('.essentiel-ligne');
     await expect(lignes).toHaveCount(4);
-    await expect(lignes.nth(0)).toContainText(/Vidange.*Vers .* km ou \S+ 20\d\d/s); // la démo suit la date du jour : pas de mois en dur
+    await expect(lignes.nth(0)).toContainText(/Vidange.*Vers .* km/s); // la démo suit la date du jour : pas de mois en dur
     await expect(lignes.nth(1)).toContainText(/Contrôle technique.*Jusqu’au/s);
     await expect(lignes.nth(2)).toContainText(/Plaquettes de frein.*À changer/s);
     await expect(lignes.nth(3)).toContainText(/Pneus.*À changer bientôt/s);

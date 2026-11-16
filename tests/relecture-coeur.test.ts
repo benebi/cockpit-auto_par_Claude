@@ -1271,3 +1271,53 @@ describe('treizième lot : pneus hiver et été', () => {
     expect(app.noter('remis les pneus été hier', vehiculeId).explication).toContain('« Remonter les pneus hiver » le 01/11/2027');
   });
 });
+
+describe('treizième essai : gros rouleur, pneus à suivre, fautes', () => {
+  it('à 35 000 km/an, la ligne vidange ne redit plus la date d’un an : « Vers 165 000 km », comme le calendrier', () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-rouleur-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'GO', km: '151000' });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-11-14', km: '150000' });
+    const v = () => { const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'vidange')!; return { ...l, quand: l.quand.replace(/[\u00a0\u202f]/g, ' ') }; };
+    expect(v().quand).toBe('Vers 165 000 km ou novembre 2027');
+    maintenant = new Date('2026-12-21T10:00:00');
+    app.noter('154500 km', vehiculeId);
+    expect(v()).toMatchObject({ quand: 'Vers 165 000 km', aCeRythme: 'vers mars 2027' });
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toContain('SUMMARY:Vidange · RENAULT CLIO · à 165 000 km\\, vers le 17 mars 2027');
+  });
+
+  it('pneus avant à 3,5 mm : contrôle dans 6 mois, l’essieu redit ; à 5 mm, un an', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-pneus35-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'GO', km: '151000' });
+    const p = () => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!;
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', mm: '3,5', ou: 'avant' });
+    expect(p().quand).toMatch(/mai 2027$/);
+    expect(p().detail).toMatch(/^3,5 mm à l’avant, mesuré le 16 nov\. 2026 : à suivre de près\. Repère : un contrôle tous les 5.000 km ou 6 mois\.$/);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', mm: '5', ou: 'avant' });
+    expect(p().quand).toMatch(/novembre 2027$/);
+  });
+
+  it('« plakettes av changé samedi » se lit comme « plaquettes »', () => {
+    expect(lire('plakettes av changées samedi')?.entretiens[0]).toMatchObject({ type: 'plaquettes', ou: 'avant' });
+  });
+});
+
+describe('treizième essai : mesure rapportée dans une note, usure ancienne', () => {
+  it('« garage en mars : plaquettes avant correctes, arriere 5 mm » : 5 mm à l’arrière mesuré en mars, pas aujourd’hui', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-mesmars-')), () => new Date('2026-11-25T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '48000', miseEnCirculation: '2021-06-14' });
+    const r = app.noter('garage en mars : plaquettes avant correctes, arriere 5 mm', vehiculeId);
+    expect(r.explication).toMatch(/^Plaquettes de frein : 5 mm, mesuré en mars 2026\./);
+    const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!;
+    expect(l.detail).toMatch(/^5 mm à l’arrière, mesuré le 15 mars 2026/);
+  });
+
+  it('pneus mesurés à 2,5 mm il y a huit mois : « À changer maintenant », comme au calendrier', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-pneusvieux-')), () => new Date('2026-11-20T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '48000', miseEnCirculation: '2021-06-14' });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-03-03', mm: '2,5', ou: 'avant' });
+    const p = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'pneus')!;
+    expect(p).toMatchObject({ statut: 'depasse', quand: 'À changer maintenant', dateChangement: '2026-04-03' });
+    expect(p.detail).not.toMatch(/Minimum légal : 1,6 mm\.$/);
+  });
+});

@@ -69,7 +69,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     if (!n) return;
     if (dernier && n < dernier.km) {
       // Un compteur ne recule pas : dire pourquoi rien ne change, plutôt qu'un « mis à jour » sans effet.
-      setErreur(zeroEnTrop(n) ? `Votre dernier relevé dit ${dernier.km.toLocaleString('fr-FR')} km : un zéro de trop, sans doute.${dernier.corrigeable ? '' : ' Retirez-le dans « Derniers ajouts », en bas de l’écran.'}` : `C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km). Vérifiez le chiffre.${dernier.corrigeable ? '' : ' Si c’est l’ancien relevé qui est faux, retirez-le dans « Derniers ajouts », en bas de l’écran.'}`);
+      setErreur(zeroEnTrop(n) ? `Dix fois moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km) : un chiffre oublié ? Si c’est l’ancien relevé qui a un zéro de trop, ${dernier.corrigeable ? 'remplacez-le ci-dessous' : 'retirez-le dans « Derniers ajouts », en bas de l’écran'}.` : `C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km). Vérifiez le chiffre.${dernier.corrigeable ? '' : ' Si c’est l’ancien relevé qui est faux, retirez-le dans « Derniers ajouts », en bas de l’écran.'}`);
       return;
     }
     // Un bond inhabituel (plus de 400 km par jour depuis le dernier relevé) : souvent le compteur d'une autre voiture, ou un chiffre en trop.

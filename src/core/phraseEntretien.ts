@@ -170,7 +170,7 @@ const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(
 const corriger = (t: string) => t
   .replace(/\b(vidanges?|videnges?|vidnages?|vidages?|vidanje|vindange|vidang|vidange moteur|changement d huile|huile moteur changee?|huile changee?)\b/g, (x) => (/huile.*changee?$/.test(x) ? 'vidange faite' : 'vidange'))
   .replace(/\bc\.?t\.?(?= |$)|\bcontr?o?l?l?es? ?te(?:ch|hc|c)\w*\b/g, 'ct')
-  .replace(/\bplaquet+es?\b|\bplaquetes?\b|\bplaqettes?\b|\bplaquettes de freins?\b|\bplaquettes freins?\b/g, 'plaquettes')
+  .replace(/\bplaquet+es?\b|\bplaquetes?\b|\bplaqettes?\b|\bplakett?es?\b|\bplaquettes de freins?\b|\bplaquettes freins?\b/g, 'plaquettes')
   .replace(/\b(pneux?|pnues?|pneumatiques?|pneus)\b/g, 'pneus')
   // Mois abrégés, seulement là où ils ne peuvent être que des mois (« 3 nov », « fin sept », « en oct »).
   .replace(/\b(\d{1,2}|1er|debut|fin|mi|en) (janv|fevr?|avr|juil|sept|oct|nov|dec)\b\.?/g, (_, a: string, m: string) => `${a} ${({ janv: 'janvier', fev: 'fevrier', fevr: 'fevrier', avr: 'avril', juil: 'juillet', sept: 'septembre', oct: 'octobre', nov: 'novembre', dec: 'decembre' } as Record<string, string>)[m]}`)
@@ -187,6 +187,12 @@ const corriger = (t: string) => t
 export function dateDite(texte: string, aujourdhui: string): string | null {
   const d = lireDate(aplatir(texte), aujourdhui, false);
   return d === 'invalide' || d === null || d.approx || d.date > aujourdhui ? null : d.date;
+}
+
+/** Date dite dans une note, même au mois (« garage en mars ») : celle d'une mesure rapportée. Null si rien de passé n'est dit. */
+export function dateMesureDite(texte: string, aujourdhui: string): { date: string; approx: boolean } | null {
+  const d = lireDate(corriger(aplatir(texte)), aujourdhui);
+  return d === 'invalide' || d === null || d.date >= aujourdhui ? null : { date: d.date, approx: !!d.approx };
 }
 
 export interface PhrasesEntretien {

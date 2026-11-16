@@ -32,7 +32,7 @@
 
 /* Saisie rapide de la date : « il y a 1 an » en un toucher. */
 .essentiel-quand-vite { display: flex; flex-wrap: wrap; gap: 6px; }
-.essentiel-case { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.95rem; cursor: pointer; }
+.essentiel-case { display: flex; flex-direction: row; justify-content: flex-start; text-align: left; align-items: center; color: var(--texte); gap: 10px; min-height: 44px; font-size: 0.95rem; cursor: pointer; }
 .essentiel-case input { width: 22px; height: 22px; flex: none; accent-color: var(--accent, currentColor); }
 .puce-choix { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--bord-fort); border-radius: 999px; background: var(--surface); color: var(--texte); font: inherit; font-size: 14px; cursor: pointer; }
 .puce-choix[aria-pressed='true'] { background: var(--accent-doux); border-color: var(--accent); color: var(--accent-texte); font-weight: 600; }
