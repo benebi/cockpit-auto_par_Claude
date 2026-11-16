@@ -837,10 +837,20 @@ export class ApplicationCommune {
       && a.valeur.date < date && Date.parse(date) - Date.parse(a.valeur.date) <= 62 * 86_400_000).map((a) => (a.valeur as { date: string }).date).sort().at(-1) ?? null;
   }
 
-  declarerEntretien(vehiculeId: string, corps: Record<string, unknown>) {
+  declarerEntretien(vehiculeId: string, corps: Record<string, unknown>): string {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
     if (['mise-en-circulation', 'utilitaire', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
+    // « Fait le » moins de deux mois après un contrôle défavorable : c'est sa contre-visite, qui ne repousse pas la validité.
+    // (Sauf « Non, un nouveau contrôle », dit sur la fiche.) Sans cela, le contrôle d'origine serait remplacé et la validité fausse.
+    if (String(corps.type) === 'ct' && corps.nouveau !== true && /^\d{4}-\d{2}-\d{2}$/.test(String(corps.date ?? ''))) {
+      const etat = this.cockpit.etat();
+      const initial = this.controleAvant(vehiculeId, String(corps.date));
+      const lotsInitial = initial ? [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && estActive(etat, a) && a.predicat === 'ct.date' && a.dateEffet === initial).map((a) => a.lotId) : [];
+      if ([...etat.assertions.values()].some((a) => lotsInitial.includes(a.lotId) && a.predicat === 'ct.resultat' && a.valeur.type === 'texte' && a.valeur.texte.startsWith('defavorable'))) {
+        return this.declarerEntretien(vehiculeId, { ...corps, type: 'ct-contre-visite' });
+      }
+    }
     if (String(corps.type) === 'ct-contre-visite' || String(corps.type) === 'ct-defavorable') {
       // Contre-visite favorable : elle lève les défaillances, mais la validité part toujours du contrôle initial (deux ans moins un jour).
       // Contrôle « avec contre-visite » : défavorable, la contre-visite est à passer dans les deux mois.
@@ -858,6 +868,12 @@ export class ApplicationCommune {
         ]);
       }
       const initial = this.controleAvant(vehiculeId, date);
+      if (initial) {
+        // Un contrôle déclaré par erreur le jour de la contre-visite (case cochée sur la mauvaise date) : il est remplacé, pas gardé à côté.
+        const etat = this.cockpit.etat();
+        const memeJour = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.predicat === 'ct.date' && a.dateEffet === date && estActive(etat, a) && a.nature === 'declaration_utilisateur' && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous')).map((a) => a.lotId);
+        for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot);
+      }
       if (!initial) throw new ErreurUtilisateur('Aucun contrôle connu dans les deux mois avant cette contre-visite : indiquez d’abord la date du contrôle (« Fait le »).');
       return this.cockpit.declarerEntretien(vehiculeId, `Contre-visite favorable le ${jourFr(date)} (contrôle du ${jourFr(initial)})`, date, null, [
         { predicat: 'ct.date', valeur: { type: 'date', date } },

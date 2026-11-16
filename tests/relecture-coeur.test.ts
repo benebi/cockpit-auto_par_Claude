@@ -1352,3 +1352,21 @@ describe('alertes du téléphone : demain ajouté tard, relances après l’éch
     expect(alertesEcheances('v', 'CLIO', e, '2026-11-18', undefined, { apresJours: 3, puisTousLesJours: 14, nombre: 1 }).map((a) => a.date)).toEqual(['2026-11-20']);
   });
 });
+
+describe('quinzième lot : contre-visite saisie après une erreur', () => {
+  it('défavorable coché par erreur au 20/06, corrigé : contrôle du 05/06 avec contre-visite, puis « Fait le » 20/06 → validité au 4 juin 2027', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-cvcorr-')), () => new Date('2026-11-20T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '48000', miseEnCirculation: '2021-06-14' });
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2025-06-20' });
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2025-06-05' });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-06-20', remplace: true });
+    const ct = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!;
+    expect(ct.quand).toBe('Jusqu’au 4 juin 2027');
+    // « Non, un nouveau contrôle » reste possible.
+    const app2 = new Application(mkdtempSync(join(tmpdir(), 'cockpit-cvcorr2-')), () => new Date('2026-11-20T10:00:00'));
+    const v2 = app2.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '48000', miseEnCirculation: '2021-06-14' }).vehiculeId;
+    app2.declarerEntretien(v2, { type: 'ct-defavorable', date: '2025-06-05' });
+    app2.declarerEntretien(v2, { type: 'ct', date: '2025-06-20', nouveau: true });
+    expect(app2.tableauDeBord(v2).essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).toBe('Jusqu’au 19 juin 2027');
+  });
+});
