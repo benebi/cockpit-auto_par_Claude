@@ -160,9 +160,12 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     v.horloge.jour = '2027-01-01';
     expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => [a.date, a.texte])).toEqual([['2027-01-01', "Prochain contrôle technique : aujourd’hui"]]);
     v.horloge.jour = '2027-01-10';
-    // Dépassée : des relances sobres (7 jours après, puis tous les 30 jours), les trois prochaines ; celle du 7e jour est passée.
-    expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => [a.date, a.texte])).toEqual([
-      ['2027-02-07', 'Prochain contrôle technique : en retard de 37 jours'], ['2027-03-09', 'Prochain contrôle technique : en retard de 67 jours'], ['2027-04-08', 'Prochain contrôle technique : en retard de 97 jours']]);
+    // Indiquée au 1er (la vignette ne donne que le mois) : janvier est « ce mois-ci », comme à l'écran et au calendrier.
+    expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => [a.date, a.texte])).toEqual([['2027-01-10', 'Prochain contrôle technique : à faire ce mois-ci']]);
+    v.horloge.jour = '2027-02-10';
+    // Dépassée : des relances sobres (7 jours après la fin du mois, puis tous les 30 jours), les trois prochaines ; celle du 7e jour est passée.
+    expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => a.date)).toEqual(['2027-03-09', '2027-04-08', '2027-05-08']);
+    v.horloge.jour = '2027-01-10';
     // Une validité dite au mois (« 01/2027 ») reste « à faire ce mois-ci » jusqu'à la fin du mois, puis n'a plus d'alarme.
     expect(v.app.agenda(v.id).replace(/\r\n /g, '')).toContain('à faire ce mois-ci');
     // Le mois passé, le contrôle technique en retard reste au calendrier : une seule alarme, demain matin, sans « dans N semaines ».

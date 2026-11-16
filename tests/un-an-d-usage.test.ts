@@ -24,8 +24,8 @@ describe('un an d’usage, deux voitures', () => {
 
   /** À chaque étape : aucune alerte au passé, aucun événement passé dans le calendrier, et tout ce que l’essentiel date à venir est dans le calendrier. */
   const coherent = () => {
-    // Une échéance passée n'a que des relances (jours après), jamais une alerte au passé.
-    for (const x of app.alertes()) expect(x.date >= h.jour && (x.echeance >= h.jour || x.joursAvant < 0), `${h.jour} : alerte au passé (${x.titre})`).toBe(true);
+    // Une échéance passée n'a que des relances (jours après), ou « ce mois-ci » pour une échéance dite au mois, jamais une alerte au passé.
+    for (const x of app.alertes()) expect(x.date >= h.jour && (x.echeance >= h.jour || x.joursAvant <= 0), `${h.jour} : alerte au passé (${x.titre})`).toBe(true);
     for (const id of [a, b]) {
       const ics = app.agenda(id);
       for (const m of ics.matchAll(/DTSTART;VALUE=DATE:(\d{4})(\d{2})(\d{2})/g)) expect(`${m[1]}-${m[2]}-${m[3]}` >= h.jour, `${h.jour} : événement passé dans le calendrier`).toBe(true);
@@ -42,7 +42,7 @@ describe('un an d’usage, deux voitures', () => {
     expect(ligne(a, 'vidange')).toEqual({ statut: 'ok', quand: 'Vers 70 000 km ou juillet 2026', restant: 'dans 6 mois' });
     expect(ligne(a, 'ct')).toEqual({ statut: 'ok', quand: 'Jusqu’au 28 févr. 2027', restant: 'dans 14 mois' });
     expect(ligne(b, 'vidange')).toEqual({ statut: 'bientot', quand: 'Au prochain passage au garage', restant: '' });
-    expect(ligne(b, 'ct').quand).toBe('Jusqu’à début avr. 2026');
+    expect(ligne(b, 'ct').quand).toBe('En avril 2026 au plus tard');
     // Les alertes : quatre puis deux semaines avant, sans jargon dans le titre.
     expect(alertes()).toEqual(expect.arrayContaining([
       '2026-03-04 Prochain contrôle technique · RENAULT CLIO · en avril 2026',
@@ -65,7 +65,11 @@ describe('un an d’usage, deux voitures', () => {
 
   it('avril : le contrôle technique oublié est « à refaire maintenant », puis « c’est fait » le remet à deux ans', () => {
     le('2026-04-10');
-    expect(ligne(b, 'ct')).toEqual({ statut: 'depasse', quand: 'À refaire maintenant', restant: 'en retard de 9 jours' });
+    // Vignette « 04/2026 » : le jour n'est pas connu, avril est « ce mois-ci » ; le retard court après la fin d'avril.
+    expect(ligne(b, 'ct')).toEqual({ statut: 'bientot', quand: 'En avril 2026 au plus tard', restant: 'ce mois-ci' });
+    le('2026-05-10');
+    expect(ligne(b, 'ct')).toEqual({ statut: 'depasse', quand: 'À refaire maintenant', restant: 'en retard de 10 jours' });
+    le('2026-04-10');
     coherent();
     const avantA = etat(a);
     // Saisie après coup d’une intervention passée : le contrôle a été fait le 28 mars.

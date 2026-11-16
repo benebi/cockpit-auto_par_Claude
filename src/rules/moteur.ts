@@ -21,6 +21,8 @@ export interface Action {
   source?: string;
   echeance?: string;
   joursRestants?: number;
+  /** Retard compté au compteur (vidange d'un gros rouleur) : dit en kilomètres partout, comme sur l'écran principal. */
+  retardKm?: number;
   /** 1 = une photo ou un clic, 3 = un rendez-vous. */
   effort: 1 | 2 | 3;
   score: number;
@@ -90,7 +92,7 @@ export interface VueCockpit {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean; km?: number }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean; km?: number; /** En retard au compteur : de combien de kilomètres. */ retardKm?: number }[];
   kilometrage: VueKilometrage;
   couts: VueCouts;
   dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie: boolean }[];
@@ -233,10 +235,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     }
   } else if (validiteDeclaree) {
     // Aucun procès-verbal, mais la date limite du timbre de la carte grise a été indiquée : elle fait foi, rien n'est calculé.
-    const restants = jours(aujourdhui, validiteDeclaree);
     // Indiquée au 1er du mois par vous (la vignette ne donne que le mois et l'année) : dite au mois, jamais « au plus tard le 1er ».
     const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     const auMois = !validiteLue && validiteDeclaree.endsWith('-01');
+    // Le jour exact du mois n'est pas connu : le contrôle n'est en retard qu'une fois ce mois fini (écran, action, agenda, calendrier, alertes : la même règle).
+    const finMois = new Date(Date.UTC(Number(validiteDeclaree.slice(0, 4)), Number(validiteDeclaree.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    // Avant le mois, on compte jusqu'à son début (prudent) ; pendant le mois, jusqu'à sa fin ; après, le retard court depuis sa fin.
+    const restants = jours(aujourdhui, auMois && aujourdhui >= validiteDeclaree ? finMois : validiteDeclaree);
     const mois = `${MOIS_LONGS[Number(validiteDeclaree.slice(5, 7)) - 1]} ${validiteDeclaree.slice(0, 4)}`;
     echeances.push({ libelle: 'Prochain contrôle technique', date: validiteDeclaree, joursRestants: restants, ...(auMois ? { auMois: true } : {}) });
     if (restants <= R.ct_periodique.rappelJoursAvant) {
@@ -574,11 +579,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Le kilométrage visé part avec l'échéance : un rappel « vidange » sans les kilomètres ne sert pas au gros rouleur.
   const kmVise = (quand: string | undefined) => { const k = /vers ([\d\s\u202f\u00a0]+) km/i.exec(quand ?? '')?.[1]; return k ? Number(k.replace(/\D/g, '')) : undefined; };
   if (vidange && echeanceVidange && kmVise(vidange.quand)) echeanceVidange.km = kmVise(vidange.quand);
-  if (vidange && echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14) {
-    Object.assign(echeanceVidange, { date: dansJours(vidange.joursEstimes), joursRestants: vidange.joursEstimes, estimee: true });
+  const parKm = !!vidange && !!echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14;
+  if (parKm) {
+    Object.assign(echeanceVidange!, { date: dansJours(vidange!.joursEstimes!), joursRestants: vidange!.joursEstimes!, estimee: true });
   }
   // Réponse « il y a environ un an » : l'échéance qui en découle n'a pas de jour sûr, elle se dit « vers ».
-  if (vidange?.approx && echeanceVidange) {
+  // Les kilomètres arrivent avant (gros rouleur), comptés depuis un compteur donné : la date vient du rythme, au jour près ; la ramener au 1er du mois avancerait le rappel de deux semaines.
+  if (vidange?.approx && echeanceVidange && !(parKm && !/Compteur de ce jour-là estimé/.test(vidange.detail ?? ''))) {
     // Au premier du mois dit, sans jour : « en novembre 2026 ». Le mois en cours ne part plus au calendrier (la ligne dit « ce mois-ci »).
     const premier = `${echeanceVidange.date.slice(0, 8)}01`;
     Object.assign(echeanceVidange, { date: premier, joursRestants: premier.slice(0, 7) === aujourdhui.slice(0, 7) ? 0 : jours(aujourdhui, premier), estimee: true, auMois: true });
@@ -591,6 +598,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     const retard = Math.max(1, Math.round(retardKm && km.rythmeJournalier ? retardKm / km.rythmeJournalier : 1));
     Object.assign(echeanceVidange, { date: dansJours(-retard), joursRestants: -retard, estimee: true });
   }
+  // En retard au compteur : le retard se dit en kilomètres à l'agenda et au garage, comme sur l'écran principal (« en retard de 2 400 km », pas « 11 j »).
+  const retardKmVidange = vidange?.statut === 'depasse' ? Number((/en retard d(?:e|’environ) ([\d\s\u202f\u00a0]+) km/.exec(vidange.restant ?? '')?.[1] ?? '').replace(/\D/g, '')) : 0;
+  if (retardKmVidange && echeanceVidange) echeanceVidange.retardKm = retardKmVidange;
   for (const l of essentiel?.lignes ?? []) {
     // Usure mesurée « à changer » : un rappel au calendrier aussi, un mois après la mesure (ou tout de suite sous le minimum).
     if (l.dateChangement && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
@@ -612,7 +622,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     if (i >= 0 && !enKm && km.dernier.ageJours <= (R.fraicheur_kilometrage.relanceJours ?? 90)) actions.splice(i, 1);
   }
 
-  const notees = actions.map(noter).sort((a, b) => b.score - a.score);
+  const notees = actions.map(noter).map((a) => (retardKmVidange && a.id === 'entretien-vidange' ? { ...a, retardKm: retardKmVidange } : a)).sort((a, b) => b.score - a.score);
   const evts = chronologie(etat, vehiculeId);
   // Une note ou une réponse annulée ne laisse pas de ligne « annulé » ici : elle reste dans l'historique, qui sait la rétablir.
   const recents = [...etat.ordreLots].reverse().map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId && !(l.etat === 'annule' && etat.documents.get(l.documentId)?.type === 'texte_libre')).slice(0, 5);

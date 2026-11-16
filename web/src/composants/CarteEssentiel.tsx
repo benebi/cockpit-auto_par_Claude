@@ -282,7 +282,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const parKm = question && mode === 'fait' && !dateSaisie && kmTouche && /\d{3}/.test(km);
   /** Contrôle « Fait le » avec une contre-visite demandée : défavorable, la contre-visite est à passer dans les deux mois. */
   const [cvDemandee, setCvDemandee] = useState(false);
-  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau' | 'cv-passee' | 'cv-attente') => {
+  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau' | 'correction' | 'cv-passee' | 'cv-attente') => {
     e?.preventDefault();
     const date = vite?.date ?? dateSaisie;
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
@@ -456,6 +456,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="bouton" disabled={enCours} onClick={() => { setQuestionCv(''); void enregistrer(null, undefined, false, 'contre-visite'); }}>Oui, c’est la contre-visite</button>
             <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCv(''); void enregistrer(null, undefined, false, 'nouveau'); }}>Non, un nouveau contrôle</button>
+            {/* Une faute de frappe sur la date (10 avril pour 12 avril) : ni contre-visite ni nouveau contrôle, une correction. */}
+            <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCv(''); void enregistrer(null, undefined, false, 'correction'); }}>Je corrige la date</button>
           </div>
         )}
         {!limite && cvDemandee && questionCvPassee !== '' && questionCvPassee === date && erreur && (

@@ -947,7 +947,7 @@ function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
 function extraireAvisContravention(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const DATE = '(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})';
-  let infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.?infraction|infraction (?:constat[ée]e|commise)|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*|[ \\t]{2,}|\\t)${DATE}`, 'i'));
+  let infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.?infraction|infraction (?:constat[ée]e|commise|relev[ée]e)|infraction du|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*|[ \\t]{2,}|\\t)${DATE}`, 'i'));
   const envoi = chercher(pages, new RegExp(`(?:date d.envoi(?: de l.avis)?|date de l.avis|avis envoy[ée] le|envoy[ée] le|date d.[ée]dition|[ée]dit[ée] le)\\s*[:.]?\\s*(?:le\\s+)?${DATE}`, 'i'));
   const dateEnvoi = lireDate(envoi?.groupes[0]);
   // Avis en rubriques : « DESCRIPTION DE L'INFRACTION » puis, dessous, « Le 23/08/2025 à 16 h 47 ». Un jour et une heure,
@@ -956,6 +956,12 @@ function extraireAvisContravention(pages: string[]): FaitExtrait[] {
     const sousTitre = chercher(pages, new RegExp(`infraction[ \\t]*\\n[ \\t]*le\\s+${DATE}\\s+[àa]\\s+\\d{1,2}\\s?[h:]`, 'i'));
     const jour = lireDate(sousTitre?.groupes[0]);
     if (sousTitre && jour && (!dateEnvoi || jour <= dateEnvoi)) infraction = sousTitre;
+  }
+  // « 1 L'INFRACTION » puis « Date et heure : le 14/03/2026 à 08 h 12 » sur la ligne suivante : même chose.
+  if (!infraction) {
+    const rubrique = chercher(pages, new RegExp(`infraction[ \\t]*\\n[ \\t]*date et heure\\s*:?\\s*(?:le\\s+)?${DATE}\\s+[àa]\\s+\\d{1,2}\\s?[h:]`, 'i'));
+    const jour = lireDate(rubrique?.groupes[0]);
+    if (rubrique && jour && (!dateEnvoi || jour <= dateEnvoi)) infraction = rubrique;
   }
   const dateInfraction = lireDate(infraction?.groupes[0]);
   // Un envoi antérieur à l'infraction est incohérent : on s'abstient plutôt que de dater faux.
@@ -977,6 +983,18 @@ function extraireAvisContravention(pages: string[]): FaitExtrait[] {
   const mi = montant('contravention.montant_minore', new RegExp(`(?:amende|montant)?\\s*(?:forfaitaire\\s+)?minor[ée]e?[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
   const fo = montant('contravention.montant_forfaitaire', new RegExp(`(?:amende|montant)\\s+[ft]orfaitaire(?!\\s+(?:minor|major))[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
   const ma = montant('contravention.montant_majore', new RegExp(`(?:amende|montant)?\\s*(?:forfaitaire\\s+)?major[ée]e?[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  // Barème en tableau : les trois intitulés sur une ligne, les trois montants sur la suivante, dans le même ordre
+  // (« Amende forfaitaire minorée  Amende forfaitaire  Amende forfaitaire majorée » puis « 45 €  68 €  180 € »).
+  if (fo === null) {
+    const M = `(?<![\\d.,])${MONTANT}`;
+    const bareme = chercher(pages, new RegExp(`minor[ée]e?[ \\t]{2,}(?:amende\\s+)?forfaitaire[ \\t]{2,}(?:amende\\s+)?(?:forfaitaire\\s+)?major[ée]e?[ \\t]*\\n[ \\t]*${M}[^\\n€]{0,30}?${M}[^\\n€]{0,30}?${M}`, 'i'));
+    const [a, b, c] = (bareme?.groupes ?? []).map((g) => lireMontant(g));
+    if (bareme && a && b && c && a < b && b < c) {
+      faits.push(fait('contravention.montant_forfaitaire', { type: 'montant', centimes: b, devise: 'EUR' }, bareme, 0.88, dateDoc, 'declaration_tiers'));
+      if (mi === null) faits.push(fait('contravention.montant_minore', { type: 'montant', centimes: a, devise: 'EUR' }, bareme, 0.88, dateDoc, 'declaration_tiers'));
+      if (ma === null) faits.push(fait('contravention.montant_majore', { type: 'montant', centimes: c, devise: 'EUR' }, bareme, 0.88, dateDoc, 'declaration_tiers'));
+    }
+  }
   // Montants incohérents entre eux : on retire ceux qui ne respectent pas minorée < forfaitaire < majorée.
   if ((mi !== null && fo !== null && mi >= fo) || (fo !== null && ma !== null && fo >= ma) || (mi !== null && ma !== null && mi >= ma)) {
     for (let i = faits.length - 1; i >= 0; i--) if (faits[i]!.predicat.startsWith('contravention.montant_')) faits.splice(i, 1);
@@ -1012,12 +1030,19 @@ function extraireAvisFps(pages: string[]): FaitExtrait[] {
   const somme = (motif: RegExp) => { const t = chercher(pages, motif); const c = lireMontant(t?.groupes[0]); return t && c !== null && c > 0 ? { t, c } : null; };
   const minore = somme(new RegExp(`(?:montant|forfait|tarif)?[^\\n\\d]{0,30}minor[ée][^\\n]{0,50}?${MONTANT}`, 'i'));
   // Tolère un « forfait de » mal lu (feuille froissée) : « Montant du foait d post-stationnemen: 35,00 € ».
-  const fps = somme(new RegExp(`(?:montant|forfait)\\b(?:(?!minor)[^\\n\\d]){0,25}?(?:post[- ]?station\\w*|fps|à payer|dû)(?!\\s*minor)[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  const forfait = somme(new RegExp(`(?:montant|forfait)\\b(?:(?!minor)[^\\n\\d]){0,25}?(?:post[- ]?station\\w*|fps|à payer|dû)(?!\\s*minor)[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  // Paiement déjà fait déduit (horodateur, paiement immédiat) : « Forfait 50,00 € … Montant dû 46,00 € ». La somme à payer est
+  // celle qui reste due, plus petite que le forfait.
+  const reste = somme(new RegExp(`(?:^|\\n|\\s{2})[ \\t]*montant\\s+(?:restant\\s+)?(?:d[ûùu]|[àa] payer|[àa] r[ée]gler)(?![\\p{L}])(?!\\s*minor)[^\\n\\d]{0,20}?${MONTANT}`, 'iu'));
+  const fps = forfait && reste && reste.c < forfait.c ? reste : forfait;
+  // Une déduction lue (« Déduction … - 4,00 € », « déjà réglé … 2,50 € ») sans le montant restant dû : le forfait n'est pas la
+  // somme à payer, il n'est que proposé.
+  const deduction = fps === forfait && somme(new RegExp(`(?:d[ée]duction|d[ée]j[àa] (?:r[ée]gl[ée]|pay[ée]))[^\\n\\d]{0,40}?-?\\s?${MONTANT}`, 'i'));
   // Feuille froissée : « Montant à régler » seul sur sa ligne, puis une ligne au libellé illisible qui finit par le montant
   // (« Mtan40,00€ »). Proposé à confirmer, et seulement s'il dépasse le montant minoré lu par ailleurs.
   const suite = fps ? null : somme(new RegExp(`(?:^|\\n)[ \\t]*montant [àa] r[ée]gler[ \\t]*\\n(?!.*(?:minor|major))[^\\n\\d]{0,60}?${MONTANT}[ \\t]*(?:\\n|$)`, 'i'));
   if (suite && (!minore || suite.c > minore.c)) faits.push(fait('stationnement.montant', { type: 'montant', centimes: suite.c, devise: 'EUR' }, suite.t, CONFIANCE_REPAREE, dateDoc, 'declaration_tiers'));
-  if (fps) faits.push(fait('stationnement.montant', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, 0.88, dateDoc, 'declaration_tiers'));
+  if (fps) faits.push(fait('stationnement.montant', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, deduction ? CONFIANCE_REPAREE : 0.88, dateDoc, 'declaration_tiers'));
   if (minore && (!fps || minore.c < fps.c)) faits.push(fait('stationnement.montant_minore', { type: 'montant', centimes: minore.c, devise: 'EUR' }, minore.t, 0.88, dateDoc, 'declaration_tiers'));
   faits.push(...identifiants(pages, dateDoc));
   return faits;

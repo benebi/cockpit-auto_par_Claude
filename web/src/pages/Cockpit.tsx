@@ -36,8 +36,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   // Un relevé de plus de trois mois n'est plus « le compteur » : la tuile dit son âge, pour ne pas faire passer un vieux chiffre pour celui du jour.
   const ageJours = k.dernier?.ageJours ?? 0;
   const ageReleve = ageJours > 90 ? `il y a ${ageJours < 700 ? `${Math.round(ageJours / 30.4)} mois` : `${Math.round(ageJours / 365)} ans`} · ` : '';
-  // Au-delà d'un mois, la tuile donne le compteur estimé d'après le rythme (le même que pour les rappels), dit comme tel.
-  const kmEstime = k.dernier && ageJours > 30 && d.essentiel?.kmPropose && !d.essentiel.kmSur && d.essentiel.kmPropose > k.dernier.km ? Math.round(d.essentiel.kmPropose / 100) * 100 : null;
+  // Au-delà d'une semaine (chez qui roule beaucoup, c'est déjà 1 000 km), la tuile donne le compteur estimé d'après le rythme (le même que pour les rappels), dit comme tel.
+  const kmEstime = k.dernier && ageJours > 7 && d.essentiel?.kmPropose && !d.essentiel.kmSur && d.essentiel.kmPropose > k.dernier.km ? Math.round(d.essentiel.kmPropose / 100) * 100 : null;
   const prochaine = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0];
   const conso = d.energie.consommation[0];
 
@@ -92,8 +92,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : bientotKm
-              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">Bientôt</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
-              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{nomEcheance(prochaine.libelle)}</span>}</div>}
+              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">{/^repère passé/.test(bientotKm.restant ?? '') ? 'À contrôler' : 'Bientôt'}</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
+              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>
@@ -227,7 +227,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                       try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
                       const retablissable = !r?.vehiculesRetires?.length;
-                      notifier({ type: 'ok', titre: 'Retiré', texte: x.saisie ? 'Cette note n’est plus prise en compte.' : `Ce que cet ajout avait apporté n’est plus pris en compte.${/^(Kilométrage|Entretien fait|Voiture décrite|Note|Observation|Rappel|Contrôle technique$)/.test(x.titre) ? '' : ' Le document reste gardé.'}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
+                      notifier({ type: 'ok', titre: 'Retiré', texte: x.saisie ? 'Cette note n’est plus prise en compte.' : `Ce que cet ajout avait apporté n’est plus pris en compte.${/^(Kilométrage|Entretien fait|Voiture décrite|Note|Observation|Rappel|Contrôle technique$|Validité du contrôle|Pneus$|Freins$|Réponse|Dépense$|Plein)/.test(x.titre) ? '' : ' Le document reste gardé.'}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
                       rafraichir();
                     }}><Undo2 size={13} /> Retirer</button>
                   )}

@@ -111,10 +111,10 @@ describe('troisième essai à froid : corrections', () => {
     expect(v.ligne('pneus').detail).toMatch(/^3 mm à l’avant/);
   });
 
-  it('contrôle technique lu au mois sur la vignette : « Jusqu’à début mars 2027 », pas un jour que personne n’a lu', () => {
+  it('contrôle technique lu au mois sur la vignette : « En mars 2027 au plus tard », pas un jour que personne n’a lu', () => {
     const v = voiture();
     v.app.declarerEntretien(v.id, { type: 'ct-validite', date: '2027-03-01' });
-    expect(v.ligne('ct').quand).toBe('Jusqu’à début mars 2027');
+    expect(v.ligne('ct').quand).toBe('En mars 2027 au plus tard');
     v.app.declarerEntretien(v.id, { type: 'ct-validite', date: '2027-03-14' });
     expect(v.ligne('ct').quand.replace(/\s/g, ' ')).toBe('Jusqu’au 14 mars 2027');
   });

@@ -36,7 +36,7 @@
 .accueil-tuiles { grid-template-columns: repeat(auto-fit, minmax(min(9em, 100%), 1fr)); }
 @media (max-height: 600px) { .accueil-illustration { display: none; } }
 /* Chiffres de la carte voiture : à 150 % sur un petit écran, les deux tuiles s'empilent au lieu de couper « Plaquettes ». */
-main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(6.3em, 100%), 1fr)); }
+main .carte-voiture-chiffres, main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(6.3em, 100%), 1fr)); }
 /* « Écrire une note » : quand le texte agrandi ne laisse plus la place, le champ prend toute la ligne et les boutons passent dessous. */
 .saisie-feuille { flex-wrap: wrap; }
 .saisie-feuille .champ { flex: 1 1 7em; width: auto; }
@@ -45,3 +45,11 @@ main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minm
 .cal-entete .court { display: none; }
 @media (max-width: 600px) { .cal-entete .long { display: none; } .cal-entete .court { display: inline; } }
 .cal-jour.aujourdhui .cal-num { white-space: nowrap; width: auto; min-width: 1.6em; height: 1.6em; padding: 0 .2em; border-radius: .8em; }
+
+/* Mode avancé au texte agrandi : rien ne se coupe en plein mot (« Compt / eur », « Énergi / e », « Consomm / ation »).
+   Les rangées « nom … valeur » passent sur deux lignes, les grilles de chiffres sur une colonne, quand la place manque. */
+main .ligne-espacee { flex-wrap: wrap; }
+main .ligne-liste { flex-wrap: wrap; }
+main .ligne-liste-corps { flex: 1 1 8em; }
+main .ligne-liste-valeur { margin-left: auto; }
+@media (max-width: 820px) { main .grille.g4, main .grille.g3 { grid-template-columns: repeat(auto-fit, minmax(min(8.5em, 100%), 1fr)); } }
