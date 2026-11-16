@@ -69,7 +69,7 @@ export interface VueEssentiel {
   voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null; /** Numéro d’identification (case E de la carte grise), s’il a été lu. */ vin?: string };
 }
 
-export interface EcheanceCt { libelle: string; date: string; joursRestants: number }
+export interface EcheanceCt { libelle: string; date: string; joursRestants: number; auMois?: boolean }
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -294,8 +294,9 @@ export function vueEssentiel(
       const statut: StatutEssentiel = e.joursRestants < 0 ? 'depasse' : e.joursRestants <= 60 || contreVisite ? 'bientot' : 'ok';
       lignes.push({
         ...base, statut,
-        quand: e.joursRestants < 0 ? (complet ? 'Contrôle complet à refaire' : 'À refaire maintenant') : `${contreVisite ? 'Contre-visite jusqu’au' : 'Jusqu’au'} ${jourFr(e.date)}`.replace(/^Jusqu’au 1er (.+)$/, (t, m: string) => (d.ct.declare && !d.ct.lu ? `Jusqu’à début ${m}` : t)),
-        restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : dureeFr(e.joursRestants),
+        quand: e.joursRestants < 0 ? (complet ? 'Contrôle complet à refaire' : 'À refaire maintenant') : `${contreVisite ? 'Contre-visite jusqu’au' : 'Jusqu’au'} ${jourFr(e.date)}`.replace(/^Jusqu’au 1er .+$/, (t) => (d.ct.declare && !d.ct.lu ? `En ${moisFr(e.date)} au plus tard` : t)),
+        // Dite au mois et ce mois-là : « ce mois-ci », pas un nombre de jours jusqu'à une fin de mois que personne n'a dite.
+        restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : e.auMois && e.date <= aujourdhui ? 'ce mois-ci' : dureeFr(e.joursRestants),
         joursEstimes: e.joursRestants,
         ...(d.ct.dernier ? { dernierControle: d.ct.dernier } : {}),
         detail: (complet ? `Délai de contre-visite dépassé le ${jourFr(e.date)} : un contrôle complet est à refaire. ` : e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous.' : 'Premier contrôle, calculé depuis la première immatriculation.'),

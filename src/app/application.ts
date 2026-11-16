@@ -546,13 +546,20 @@ export class ApplicationCommune {
       return { documentId: '', lotId: lot, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, contradictions: [], nbAppliques: 1, nbProposes: 0,
         explication: `${note ? 'Ajouté à vos notes. ' : ''}Rappel de vidange : tous les ${regle}.${vidange && vidange.statut !== 'inconnu' ? ` Prochaine vidange : ${vidange.quand.charAt(0).toLowerCase()}${vidange.quand.slice(1)}${vidange.restant ? ` (${vidange.restant})` : ''}.` : ''}` };
     }
+    // « rdv garage mardi 14h, j'ai 72500 au compteur » : le relevé (ou le rythme) est pris, et le rendez-vous dit dans la même phrase n'est pas perdu.
+    const avecRdv = (r: ResultatImport): ResultatImport => {
+      const rv = cible && texte.trim().length <= LONGUEUR_NOTE ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
+      if (!rv || !cible) return r;
+      const lot = this.noterPenseBete(cible, texte, rv.date, '');
+      return { ...r, lots: [...(r.lots ?? (r.lotId ? [r.lotId] : [])), lot], explication: `${r.explication} Rendez-vous noté, avec un rappel pour ${jourSemaine(rv.date)}${rv.heure ? ` à ${heureFr(rv.heure)}` : ''}.` };
+    };
     // « je roule environ 25 000 km par an » : le rythme qui manque tant qu'il n'y a pas deux relevés. Les rappels en kilomètres en tiennent compte.
     const parAn = !lue && cible ? kmParAnDit(texte) : null;
     if (parAn !== null && cible) {
       this.cockpit.declarerEntretien(cible, `Environ ${parAn.toLocaleString('fr-FR')} km par an`, aujourdhui, null, [{ predicat: 'usage.km_annuel', valeur: { type: 'nombre', nombre: parAn, unite: 'km' } }]);
       const r = this.cockpit.noter(texte, vehiculeId, true);
       const vidange = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'vidange');
-      return { ...r, explication: `Noté : environ ${parAn.toLocaleString('fr-FR')} km par an. Vos rappels en kilomètres en tiennent compte jusqu’à vos prochains relevés.${vidange && vidange.statut !== 'inconnu' ? ` Vidange : ${vidange.quand.charAt(0).toLowerCase()}${vidange.quand.slice(1)}${vidange.restant ? ` (${vidange.restant})` : ''}.` : ''}` };
+      return avecRdv({ ...r, explication: `Noté : environ ${parAn.toLocaleString('fr-FR')} km par an. Vos rappels en kilomètres en tiennent compte jusqu’à vos prochains relevés.${vidange && vidange.statut !== 'inconnu' ? ` Vidange : ${vidange.quand.charAt(0).toLowerCase()}${vidange.quand.slice(1)}${vidange.restant ? ` (${vidange.restant})` : ''}.` : ''}` });
     }
     // « j'ai 72500 au compteur » : c'est un relevé, enregistré comme tel et dit en clair.
     const releve = !lue && cible ? compteurDit(texte) : null;
@@ -561,19 +568,21 @@ export class ApplicationCommune {
       // Moins que le dernier relevé : rien n'est enregistré comme compteur, la phrase reste une note et on dit pourquoi.
       if (dernier && releve < dernier.km) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km) : le compteur n’est pas modifié.` };
       const r = this.cockpit.noter(`${releve} km`, cible);
-      if (r.etat === 'applique' && r.nbAppliques) return { ...r, explication: `Compteur mis à jour : ${releve.toLocaleString('fr-FR')} km.` };
+      if (r.etat === 'applique' && r.nbAppliques) return avecRdv({ ...r, explication: `Compteur mis à jour : ${releve.toLocaleString('fr-FR')} km.` });
       // Refusé (un chiffre en trop) : rien ne reste en attente, la phrase est gardée comme note.
       if (r.lotId) this.cockpit.annulerLot(r.lotId);
       return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. ${releve.toLocaleString('fr-FR')} km, c’est très loin de votre dernier relevé${dernier ? ` (${dernier.km.toLocaleString('fr-FR')} km)` : ''} : le compteur n’est pas modifié. Un chiffre en trop ?` };
     }
     // « rdv garage mardi pr les freins », « vidange prévue le 20/12 » : un rappel à cette date, qui part aussi au calendrier.
     // « rdv décalé à jeudi », « rdv reporté au 3 décembre » : le rendez-vous noté se déplace, l'ancien rappel ne doit plus sonner.
-    const deplace = !lue && cible && /\b(decale|deplace|reporte|repousse|avance|change)e?s?\b/.test(plat(texte)) && !/\b(annule|decommande)/.test(plat(texte));
+    // Il faut parler d'un rendez-vous (« j'ai changé d'avis » ou « pneus changés » ne déplacent rien).
+    const deplace = !lue && cible && /\b(rdv|rendez[- ]?vous|rendezvous)\b/.test(plat(texte)) && /\b(decale|deplace|reporte|repousse|avance|change)e?s?\b/.test(plat(texte)) && !/\bchange\w* d ?avis\b/.test(plat(texte)) && !/\b(annule|decommande)/.test(plat(texte));
     const nouveau = deplace ? rendezVous(plat(texte).replace(/\b(decale|deplace|reporte|repousse|avance|change)e?s?\b/, 'prevu'), aujourdhui) : null;
     if (deplace && nouveau && cible) {
       const rdvs = vuePenseBetes(etat, cible, aujourdhui).filter((p) => p.origine === 'note' && !p.fait && p.date && p.date >= aujourdhui && rendezVous(p.texte, p.noteLe ?? aujourdhui));
       const mots = (x: string) => plat(x).split(/[^a-z]+/).filter((m) => m.length >= 4 && !/^(rendez|vous|decale\w*|deplace\w*|reporte\w*|repousse\w*|avance\w*|change\w*|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|prochaine?|semaine|heures?)$/.test(m));
-      const vises = rdvs.length === 1 ? rdvs : rdvs.filter((p) => mots(texte).length && mots(texte).every((m) => mots(p.texte).includes(m)));
+      // Les mots dits (« pour les pneus ») doivent être ceux du rendez-vous noté, même s'il est seul : sinon c'en est un autre.
+      const vises = rdvs.filter((p) => (rdvs.length === 1 || mots(texte).length) && mots(texte).every((m) => mots(p.texte).includes(m)));
       if (vises.length === 1) {
         const ancien = vises[0]!;
         // L'heure n'est pas redite : celle du rendez-vous d'origine est gardée.
@@ -585,6 +594,10 @@ export class ApplicationCommune {
         const lotId = this.noterPenseBete(cible, `${sujet} (déplacé au ${jourSemaine(nouveau.date)}${heure ? ` à ${heureFr(heure)}` : ''})`, nouveau.date, '');
         return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Rendez-vous déplacé au ${jourSemaine(nouveau.date)}${heure ? ` à ${heureFr(heure)}` : ''}. L’ancien rappel du ${ancien.date!.split('-').reverse().join('/')} est retiré.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
       }
+      // Plusieurs rendez-vous notés et rien ne dit lequel : on ne devine pas, et on n'en crée pas un troisième.
+      if (vises.length > 1 || (rdvs.length > 1 && !mots(texte).length)) {
+        return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. Vous avez ${rdvs.length} rendez-vous notés : pour en déplacer un, supprimez-le dans vos notes et notez la nouvelle date, ou nommez-le (« rdv pneus décalé à jeudi »).` };
+      }
     }
     // « pneus hiver montés », « remis les pneus été » : un changement de saison, pas une usure. La note est gardée, avec le rappel
     // de l'autre saison (fin de la période hiver : 1er avril ; début : 1er novembre), qui se coche ou se retire comme tout pense-bête.
@@ -595,8 +608,10 @@ export class ApplicationCommune {
       const date = hiver ? (aujourdhui < `${an}-04-01` ? `${an}-04-01` : `${an + 1}-04-01`) : (aujourdhui < `${an}-11-01` ? `${an}-11-01` : `${an + 1}-11-01`);
       const r = this.cockpit.noter(texte, cible, true);
       const rappel = hiver ? 'Remettre les pneus été' : 'Remonter les pneus hiver';
-      const lots = [r.lotId, this.noterPenseBete(cible, rappel, date, '')].filter(Boolean) as string[];
-      return { ...r, lots, explication: `Ajouté à vos notes, avec un rappel « ${rappel} » le ${date.split('-').reverse().join('/')}.` };
+      // Dit deux fois (« pneus hiver montés », puis « changé les pneus hiver ») : un seul rappel.
+      const dejaLa = vuePenseBetes(this.cockpit.etat(), cible, aujourdhui).some((p) => !p.fait && p.texte === rappel && p.date === date);
+      const lots = [r.lotId, ...(dejaLa ? [] : [this.noterPenseBete(cible, rappel, date, '')])].filter(Boolean) as string[];
+      return { ...r, lots, explication: `Ajouté à vos notes${dejaLa ? `. Le rappel « ${rappel} » du ${date.split('-').reverse().join('/')} est déjà prévu.` : `, avec un rappel « ${rappel} » le ${date.split('-').reverse().join('/')}.`}` };
     }
     // « contre-visite à refaire avant le 12 décembre » alors que le dernier contrôle, récent, est noté sans contre-visite :
     // c'est ce contrôle qui en demande une. La question est posée ; sans elle, la carte resterait au vert.
@@ -696,6 +711,12 @@ export class ApplicationCommune {
     }).find(Boolean) : null;
     if (autreCt && phrases && phrases.entretiens.length === 1) {
       const r = this.cockpit.noter(texte, vehiculeId, true);
+      // Moins de deux mois après un contrôle défavorable : c'est sa contre-visite, et la question le dit (un oui l'enregistre comme telle).
+      const dernierCt = vueDernierCt(etat, cible!);
+      if (dernierCt && /^defavorable/.test(dernierCt.resultat ?? '') && !dernierCt.estContreVisite && this.controleAvant(cible!, autreCt.e.date!) === dernierCt.dateControlePeriodique) {
+        const question = `Vous aviez noté un contrôle défavorable le ${jourFr(dernierCt.dateControlePeriodique)}. Le ${jourFr(autreCt.e.date!)}, est-ce sa contre-visite ?`;
+        return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: [{ type: 'ct-contre-visite', date: autreCt.e.date!, km: '', ou: 'tous' }] } };
+      }
       // « ct ok le 12/09 » sans l'année, un contrôle connu le 12/09 de l'an passé : c'est sans doute lui, puisqu'un contrôle se passe tous les deux ans.
       // Plusieurs mois après le contrôle connu, la nouvelle date n'en est pas la correction : on demande s'il y en a eu un autre, l'ancien reste.
       const nouveau = autreCt.connu < autreCt.e.date! && Date.parse(autreCt.e.date!) - Date.parse(autreCt.connu) > 120 * 86_400_000

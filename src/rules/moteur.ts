@@ -233,10 +233,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     }
   } else if (validiteDeclaree) {
     // Aucun procès-verbal, mais la date limite du timbre de la carte grise a été indiquée : elle fait foi, rien n'est calculé.
-    const restants = jours(aujourdhui, validiteDeclaree);
     // Indiquée au 1er du mois par vous (la vignette ne donne que le mois et l'année) : dite au mois, jamais « au plus tard le 1er ».
     const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     const auMois = !validiteLue && validiteDeclaree.endsWith('-01');
+    // Le jour exact du mois n'est pas connu : le contrôle n'est en retard qu'une fois ce mois fini (écran, action, agenda, calendrier, alertes : la même règle).
+    const finMois = new Date(Date.UTC(Number(validiteDeclaree.slice(0, 4)), Number(validiteDeclaree.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    // Avant le mois, on compte jusqu'à son début (prudent) ; pendant le mois, jusqu'à sa fin ; après, le retard court depuis sa fin.
+    const restants = jours(aujourdhui, auMois && aujourdhui >= validiteDeclaree ? finMois : validiteDeclaree);
     const mois = `${MOIS_LONGS[Number(validiteDeclaree.slice(5, 7)) - 1]} ${validiteDeclaree.slice(0, 4)}`;
     echeances.push({ libelle: 'Prochain contrôle technique', date: validiteDeclaree, joursRestants: restants, ...(auMois ? { auMois: true } : {}) });
     if (restants <= R.ct_periodique.rappelJoursAvant) {

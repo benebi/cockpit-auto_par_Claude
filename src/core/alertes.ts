@@ -91,6 +91,21 @@ export function alertesEcheances(vehiculeId: string, voiture: string, echeances:
       });
       if (!aPartirDe) return avances.map(une);
       const reste = joursEntre(aPartirDe, e.date);
+      // Dite au mois (« vidange en novembre », vignette « 11/2026 ») : pendant ce mois, c'est « ce mois-ci », pas un retard ;
+      // le retard ne court qu'après la fin du mois, comme à l'écran et au calendrier.
+      const finMois = e.auMois ? new Date(Date.UTC(Number(e.date.slice(0, 4)), Number(e.date.slice(5, 7)), 0)).toISOString().slice(0, 10) : null;
+      if (finMois && reste < 0 && aPartirDe <= finMois) {
+        return [{ ...une(0), id: `${vehiculeId}|${e.libelle}|${e.date}|ce-mois`, date: aPartirDe, texte: `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : à faire ce mois-ci` }];
+      }
+      if (finMois && reste < 0) {
+        if (!relances) return [];
+        const retard = joursEntre(finMois, aPartirDe);
+        const premiere = retard <= relances.apresJours ? relances.apresJours : relances.apresJours + Math.ceil((retard - relances.apresJours) / relances.puisTousLesJours) * relances.puisTousLesJours;
+        return Array.from({ length: relances.nombre }, (_, i) => {
+          const j = premiere + i * relances.puisTousLesJours;
+          return { ...une(-j), id: `${vehiculeId}|${e.libelle}|${e.date}|${-j}`, date: reculer(finMois, -j), texte: `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : en retard (prévu en ${MOIS[Number(e.date.slice(5, 7)) - 1]})` };
+        });
+      }
       if (reste < 0) {
         if (!relances) return [];
         // Jours de retard des relances encore à venir : 7, 37, 67… à partir d'aujourd'hui, les `nombre` prochaines.

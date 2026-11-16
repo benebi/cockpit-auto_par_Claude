@@ -1527,3 +1527,73 @@ describe('seizième essai : jeune conductrice, foyer à deux voitures, électriq
     expect(app.tableauDeBord(vehiculeId).echeances.find((e) => /^Vidange/.test(e.libelle))?.date.slice(0, 7)).toBe('2027-04');
   });
 });
+
+describe('relecture d’ensemble de la PR 119 : une seule règle partout', () => {
+  const nouvelle = (jour: string) => {
+    const h = { jour };
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-relecture-')), () => new Date(`${h.jour}T10:00:00`));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '60000', miseEnCirculation: '2016-05-01' } as never);
+    return { app, vehiculeId, h, ligne: (cle: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === cle)! };
+  };
+
+  it('vignette « 11/2026 » le 16/11 : ce mois-ci partout (écran, action, agenda, calendrier, alertes) ; en retard seulement en décembre', () => {
+    const { app, vehiculeId, h, ligne } = nouvelle('2026-11-16');
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2026-11-01' });
+    expect(ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'En novembre 2026 au plus tard', restant: 'ce mois-ci' });
+    const t = app.tableauDeBord(vehiculeId);
+    expect([t.prioritaire, ...t.suivantes].find((a) => a?.id === 'ct-periodique')?.titre).toBe('Faire le contrôle technique en novembre 2026 au plus tard');
+    expect(app.rappels(730).filter((r) => /contrôle technique/.test(r.libelle) && r.joursRestants < 0)).toEqual([]);
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toContain('à faire ce mois-ci');
+    expect(app.alertes(vehiculeId).filter((a) => /contrôle technique/.test(a.texte)).map((a) => a.texte)).toEqual(['Prochain contrôle technique : à faire ce mois-ci']);
+    h.jour = '2026-12-05';
+    expect(ligne('ct')).toMatchObject({ statut: 'depasse', restant: 'en retard de 5 jours' });
+  });
+
+  it('vidange dite au mois : les alertes disent « ce mois-ci », pas « en retard de 37 jours »', () => {
+    const { app, vehiculeId } = nouvelle('2026-11-16');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-15', approx: true });
+    expect(app.alertes(vehiculeId).filter((a) => /^Vidange/.test(a.texte)).map((a) => a.texte)).toEqual(['Vidange : à faire ce mois-ci']);
+  });
+
+  it('notifications du navigateur : « dès que possible » une seule fois ; au mois, pas de jour inventé', async () => {
+    const { aNotifier } = await import('../web/src/notifications-regles.js');
+    const dqp = (date: string) => ({ vehiculeId: 'v', vehicule: 'CLIO', libelle: 'Faire contrôler les plaquettes de frein', date, joursRestants: 0, desQuePossible: true });
+    const j1 = aNotifier([dqp('2026-11-16')], {});
+    expect(j1.notifications).toHaveLength(1);
+    expect(aNotifier([dqp('2026-11-17')], j1.etat).notifications).toHaveLength(0);
+    const mois = aNotifier([{ vehiculeId: 'v', vehicule: 'CLIO', libelle: 'Vidange', date: '2026-11-01', joursRestants: 3, auMois: true }], {});
+    expect(mois.notifications[0]!.corps).toBe('CLIO · en novembre 2026');
+  });
+
+  it('rendez-vous : « j’ai changé d’avis, rdv vendredi pour les pneus » en crée un autre ; deux rdv et « rdv décalé » : on demande lequel', () => {
+    const { app, vehiculeId } = nouvelle('2026-11-16');
+    app.noter('rdv garage jeudi 9h pour les freins', vehiculeId);
+    const r = app.noter('j’ai changé d’avis, rdv vendredi pour les pneus', vehiculeId);
+    expect(r.explication).not.toMatch(/déplacé/);
+    const textes = () => app.penseBetes(vehiculeId).map((p: { texte: string }) => p.texte);
+    expect(textes()).toContain('rdv garage jeudi 9h pour les freins');
+    app.noter('rdv controle technique le 30/11', vehiculeId);
+    const avant = textes().length;
+    const r2 = app.noter('rdv décalé à jeudi', vehiculeId);
+    expect(r2.explication).toMatch(/rendez-vous notés : pour en déplacer un/);
+    expect(app.tableauDeBord(vehiculeId).echeances.filter((e) => /^Note : rdv décalé/.test(e.libelle))).toEqual([]);
+    expect(textes().length).toBe(avant + 1);
+  });
+
+  it('« rdv garage mardi 14h, j’ai 72500 au compteur » : le compteur et le rendez-vous', () => {
+    const { app, vehiculeId } = nouvelle('2026-11-16');
+    const r = app.noter('rdv garage mardi 14h, j’ai 72500 au compteur', vehiculeId);
+    expect(r.explication).toMatch(/^Compteur mis à jour : 72.500 km\. Rendez-vous noté, avec un rappel pour mardi/);
+    expect(app.tableauDeBord(vehiculeId).echeances.some((e) => /^Note : rdv garage mardi/.test(e.libelle))).toBe(true);
+  });
+
+  it('« ct passé le 10/11 » après un contrôle défavorable du 01/10 : on demande si c’est sa contre-visite ; pneus hiver dits deux fois : un seul rappel', () => {
+    const { app, vehiculeId } = nouvelle('2026-11-16');
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2026-10-01' });
+    const r = app.noter('ct passé le 10/11/2026', vehiculeId);
+    expect(r.proposition).toMatchObject({ question: 'Vous aviez noté un contrôle défavorable le 01/10/2026. Le 10/11/2026, est-ce sa contre-visite ?', entretiens: [{ type: 'ct-contre-visite', date: '2026-11-10' }] });
+    app.noter('pneus hiver montés hier', vehiculeId);
+    app.noter('changé les pneus hiver hier', vehiculeId);
+    expect(app.penseBetes(vehiculeId).filter((p: { texte: string }) => p.texte === 'Remettre les pneus été')).toHaveLength(1);
+  });
+});
