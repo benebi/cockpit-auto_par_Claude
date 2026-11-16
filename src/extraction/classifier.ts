@@ -111,8 +111,28 @@ function scoreType(indices: Indice[], texte: string, entete: string[]): number {
   return Math.min(1, score);
 }
 
+/**
+ * Plaque au format actuel (« AB-123-CD »), un tiret au moins (« CY 764-HD » lu flou) : sans tiret, « du 160 km » en serait une.
+ * Lettres et chiffres confondus par la lecture (« FM-512-1C », « GA-G71-TP ») sont admis : il ne s'agit que de compter les véhicules.
+ */
+const L2 = '(?:[a-z][a-z0-9]|[a-z0-9][a-z])';
+const PLAQUE_SIV = new RegExp(String.raw`\b(${L2})(?:-([\dog]{3})[- ]|[ ]([\dog]{3})-)(${L2})\b`, 'g');
+/** Deux lectures d'une même plaque diffèrent d'un caractère au plus ; deux véhicules, de deux au moins. */
+const distinctes = (a: string, b: string) => [...a].filter((c, i) => c !== b[i]).length >= 2;
+/** « Total TTC 98,00 » : le total d'une facture. */
+const TOTAL_TTC = /(?:^|\n|\s{2})total\s+t\.?t\.?c\.?\s*[:.]?\s*(\d{1,3}(?:[ .]?\d{3})*[.,]\d{2})/g;
+/** Plusieurs véhicules sur une même attestation : seul cas où des plaques différentes vont ensemble. */
+const PLUSIEURS_VEHICULES_PERMIS = /\bflotte\b|v[ée]hicules? assur[ée]s|liste des v[ée]hicules/;
+
 export function classer(pages: string[]): { type: TypeDocument; confiance: number } {
   const texte = normaliser(pages.join('\n'));
+  // Deux plaques différentes sur la photo : deux papiers côte à côte (une facture et une attestation, deux factures). Ses dates,
+  // montants et kilométrages se mélangeraient : rien n'est classé, l'utilisateur choisit.
+  const plaques = [...new Set([...texte.matchAll(PLAQUE_SIV)].map((m) => `${m[1]}${m[2] ?? m[3]}${m[4]}`))];
+  if (plaques.some((a, i) => plaques.slice(i + 1).some((b) => distinctes(a, b))) && !PLUSIEURS_VEHICULES_PERMIS.test(texte)) return { type: 'inconnu', confiance: 0 };
+  // Même chose quand la seconde plaque est illisible : deux « Total TTC » de montants différents, deux factures.
+  const totaux = new Set([...texte.matchAll(TOTAL_TTC)].map((m) => m[1]!.replace(/[\s.]/g, '').replace(',', '.')));
+  if (totaux.size >= 2) return { type: 'inconnu', confiance: 0 };
   const premiere = texte.split('\n')[0] ?? '';
   if (/^"?date"?[;,]/.test(premiere) && /(litre|kwh|km|montant)/.test(premiere)) return { type: 'releve_csv', confiance: 0.95 };
   // L'intitulé est en haut de la première page : les pages suivantes (conditions générales) n'ont pas d'en-tête.
