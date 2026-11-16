@@ -61,7 +61,7 @@ export interface VueEssentiel {
   prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
   /** Ce que l’on sait de la voiture et que l’utilisateur peut rectifier depuis la fiche du contrôle technique. */
-  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null };
+  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null; /** Numéro d’identification (case E de la carte grise), s’il a été lu. */ vin?: string };
 }
 
 export interface EcheanceCt { libelle: string; date: string; joursRestants: number }

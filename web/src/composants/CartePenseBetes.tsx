@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { noterAvecRetour } from '../noter';
 import { compteurDit, lirePhrasesEntretien, rendezVousDit } from '../../../src/core/phraseEntretien.js';
-import { Check, NotebookPen, Plus, Trash2, Undo2 } from 'lucide-react';
+import { Check, MessageSquareText, NotebookPen, Plus, Trash2, Undo2 } from 'lucide-react';
+import { FeuilleGarage } from './FeuilleGarage';
 import { api, dateFr, type PenseBete } from '../api';
 import { dateLongue } from './dates';
 import { useApp } from '../contexte';
@@ -34,6 +35,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   const [faits, setFaits] = useState(false);
   const [tout, setTout] = useState(false);
   const [saisie, setSaisie] = useState(false);
+  const [garage, setGarage] = useState(false);
   const envoi = useRef(false);
   const { actif } = useModules();
   useEffect(() => { api.penseBetes(vehiculeId).then(setListe).catch(() => setListe([])); }, [vehiculeId, version]);
@@ -118,6 +120,10 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
       ) : (
         <button className="bouton bouton-ajout" style={{ marginTop: ouverts.length ? 10 : 0 }} onClick={() => setSaisie(true)}><Plus size={16} /> Ajouter une note</button>
       )}
+      {ouverts.some((p) => p.etat !== 'passe') && !saisie && (
+        <button className="bouton discret petit" style={{ marginTop: 8 }} onClick={() => setGarage(true)}><MessageSquareText size={14} aria-hidden="true" /> À dire au garage</button>
+      )}
+      {garage && <FeuilleGarage vehiculeId={vehiculeId} fermer={() => setGarage(false)} />}
       {termines.length > 0 && (
         <>
           <button className="bouton discret petit" style={{ marginTop: 8 }} aria-expanded={faits} onClick={() => setFaits((f) => !f)}>

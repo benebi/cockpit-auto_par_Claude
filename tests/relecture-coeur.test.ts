@@ -954,3 +954,19 @@ describe('septième essai à froid : mesures et deux voitures', () => {
     expect(ligne(clio, 'plaquettes').detail).toMatch(/: bon, à changer à 3 mm/);
   });
 });
+
+describe('veille du 16/11 : à dire au garage', () => {
+  it('réunit remarques et notes ouvertes, sans les rendez-vous ni ce qui est fait', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-garage-')), () => new Date('2026-11-16T10:00:00Z'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '64000', miseEnCirculation: '2018-02-01' });
+    expect(app.aDireAuGarage(vehiculeId).vide).toBe(true);
+    app.noter('bruit à l’avant en freinant', vehiculeId);
+    app.noterPenseBete(vehiculeId, 'demander le prix des balais d’essuie-glace', '', '');
+    app.noter('rdv garage jeudi 9h', vehiculeId);
+    const d = app.aDireAuGarage(vehiculeId);
+    expect(d.remarques.map((x) => x.texte)).toEqual(['bruit à l’avant en freinant']);
+    expect(d.autres.map((x) => x.texte)).toEqual(['demander le prix des balais d’essuie-glace']);
+    expect(d.texte).toMatch(/^PEUGEOT 208.*64 000 km\n\nCe que j’ai remarqué :\n- bruit à l’avant en freinant \(16\/11\/2026\)/);
+    expect(d.texte).not.toMatch(/rdv/);
+  });
+});

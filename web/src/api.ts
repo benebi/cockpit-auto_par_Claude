@@ -57,7 +57,7 @@ export interface LigneEssentiel {
   /** Contrôle technique : date du dernier contrôle périodique connu. */
   dernierControle?: string;
 }
-export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null } }
+export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null; vin?: string } }
 
 export interface TableauDeBord {
   essentiel: Essentiel | null;
@@ -161,6 +161,9 @@ export interface Possession {
 }
 
 export interface ResultatRecherche { type: 'vehicule' | 'information' | 'document'; titre: string; detail: string; vehiculeId: string | null; documentId: string | null; assertionId: string | null; date: string | null }
+
+/** Une ligne de « À dire au garage », avec la date où elle a été notée. */
+export interface LigneGarage { texte: string; date: string | null }
 
 export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; /** Échéance dite au mois, sans jour. */ auMois?: boolean }
 
@@ -597,6 +600,7 @@ export const api = {
   contraventions: (id: string) => requete<Contravention[]>(`/vehicules/${id}/contraventions`),
   suiteContravention: (id: string, avisId: string, type: 'payee' | 'contestee' | 'conducteur_designe', centimes: number | null = null) => post<{ lotId: string }>(`/vehicules/${id}/contraventions/${encodeURIComponent(avisId)}/suite`, { type, centimes }),
   penseBetes: (id: string) => requete<PenseBete[]>(`/vehicules/${id}/pense-betes`),
+  aDireAuGarage: (id: string) => requete<{ voiture: string; km: number | null; atelier: LigneGarage[]; remarques: LigneGarage[]; autres: LigneGarage[]; texte: string; vide: boolean }>(`/vehicules/${id}/a-dire-au-garage`),
   noterPenseBete: (id: string, texte: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes`, { texte, date, km }),
   penseBeteFait: (id: string, noteId: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes/${encodeURIComponent(noteId)}/fait`),
   ateliers: () => requete<Atelier[]>('/ateliers'),

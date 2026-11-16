@@ -7,6 +7,7 @@ import { useApp } from '../contexte';
 import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
 import { ecouterQuestionsEssentiel } from '../essentielSuite';
+import { concerneParAge, RappelAirbag } from './RappelAirbag';
 import '../essentiel.css';
 
 /**
@@ -398,6 +399,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
       </form>
 
       {ligne.cle === 'ct' && essentiel.voiture && <MaVoiture vehiculeId={vehiculeId} voiture={essentiel.voiture} ouvrir={versVoiture} />}
+      {ligne.cle === 'ct' && concerneParAge(essentiel.voiture?.miseEnCirculation) && <RappelAirbag vin={essentiel.voiture?.vin} />}
 
       {ligne.cle === 'vidange' && ligne.repere && (
         <details className="repli essentiel-rappel">

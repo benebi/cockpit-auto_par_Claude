@@ -28,6 +28,7 @@ import { ecrirePng, type ImageRgba } from '../plateforme/png.js';
 import { controlerDossier } from '../core/coherence.js';
 import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
+import { ressembleASymptome } from '../core/symptome.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
 import { compteurDit, contreVisiteDite, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
@@ -378,6 +379,27 @@ export class ApplicationCommune {
   penseBetes(vehiculeId: string) {
     this.verifierVehicule(vehiculeId);
     return vuePenseBetes(this.cockpit.etat(), vehiculeId, this.cockpit.aujourdhui());
+  }
+
+  /**
+   * « À dire au garage » : ce que les documents et vous-même avez noté pour le prochain passage. Recommandations d'atelier
+   * sans suite connue, remarques (bruit, voyant…), notes ouvertes. Aucun diagnostic : seulement ce qui est écrit, avec sa date.
+   */
+  aDireAuGarage(vehiculeId: string) {
+    this.verifierVehicule(vehiculeId);
+    const etat = this.cockpit.etat();
+    const aujourdhui = this.cockpit.aujourdhui();
+    const jourFr = (d: string | null) => (d ? d.split('-').reverse().join('/') : null);
+    const atelier = vueEntretien(etat, vehiculeId, aujourdhui).composants.flatMap((c) => c.recommandations.map((r) => ({ texte: `${c.libelle} : ${r.libelle}`, date: r.date })));
+    const notes = vuePenseBetes(etat, vehiculeId, aujourdhui).filter((p) => p.etat !== 'fait' && p.etat !== 'passe' && !rendezVous(p.texte, p.noteLe ?? aujourdhui));
+    // « bruit à l'avant en freinant » est une remarque, qu'elle ait été écrite dans « Ajouter » ou dans la carte Notes.
+    const remarques = notes.filter((p) => ressembleASymptome(p.texte)).map((p) => ({ texte: p.texte, date: p.noteLe }));
+    const autres = notes.filter((p) => !ressembleASymptome(p.texte)).map((p) => ({ texte: p.texte, date: p.noteLe }));
+    const voiture = this.tableauDeBord(vehiculeId).resume;
+    const km = vueKilometrage(etat, vehiculeId, aujourdhui).dernier?.km ?? null;
+    const bloc = (titre: string, l: { texte: string; date: string | null }[]) => (l.length ? [titre, ...l.map((x) => `- ${x.texte}${x.date ? ` (${jourFr(x.date)})` : ''}`), ''] : []);
+    const texte = [`${voiture}${km !== null ? `, ${km.toLocaleString('fr-FR')} km` : ''}`, '', ...bloc('Conseillé lors d’un précédent passage :', atelier), ...bloc('Ce que j’ai remarqué :', remarques), ...bloc('À voir aussi :', autres)].join('\n').trim();
+    return { voiture, km, atelier, remarques, autres, texte, vide: !atelier.length && !remarques.length && !autres.length };
   }
 
   noterPenseBete(vehiculeId: string, texte: string, date: string, km: string) {
