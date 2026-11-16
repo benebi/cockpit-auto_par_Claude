@@ -141,7 +141,7 @@ export const lecteurNavigateur: Lecteur = {
         const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });
         return pageDepuisResultat(r.data as unknown as ResultatTesseract);
       }
-      return await lirePhoto(photo, reconnaitre, { ...(options?.redressee ? { redressee: true } : {}), lirePage });
+      return await lirePhoto(photo, reconnaitre, { ...(options?.redressee ? { redressee: true } : {}), ...(options?.nettete !== undefined ? { nettete: options.nettete } : {}), lirePage });
     } finally {
       enCours--;
       if (!enCours) { arreterMinuterie(); minuterie = setTimeout(libererOcr, INACTIVITE_OCR_MS); }
