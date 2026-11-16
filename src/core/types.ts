@@ -118,6 +118,8 @@ export interface MotOcr {
   y0: number;
   x1: number;
   y1: number;
+  /** Assurance du moteur sur ce morceau de ligne (0 à 1), quand il la donne (PP-OCR). */
+  score?: number;
 }
 
 export interface DocumentRecu {

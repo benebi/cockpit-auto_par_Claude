@@ -1,5 +1,6 @@
 import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { lirePhoto, type LecteurDePage } from '../../../src/extraction/lectureOptique.js';
+import { lireCompteurImage, type LectureCompteur } from '../../../src/extraction/compteur.js';
 import { dictionnairePaddle, lirePagePaddle, type MoteurPaddle } from '../../../src/extraction/paddle.js';
 import { reglagesLecture, type ModeLecture, type ResultatTesseract } from '../../../src/extraction/ocrCommun.js';
 import type { Gris } from '../../../src/extraction/pretraitement.js';
@@ -148,3 +149,20 @@ export const lecteurNavigateur: Lecteur = {
     }
   },
 };
+
+/**
+ * Photo du compteur (relevé rapide du kilométrage) : PP-OCR seul, sans recherche de feuille ni redressement.
+ * Sans moteur PP-OCR sur l'appareil, rien n'est lu : la saisie au clavier prend le relais.
+ */
+export async function lireCompteurNavigateur(photo: Blob, options: { precedent?: number | null } = {}): Promise<LectureCompteur> {
+  enCours++;
+  try {
+    const image = await imageDepuisOctets(photo, 1600);
+    const lirePage = image ? await moteurDePage() : null;
+    if (!image || !lirePage) return { km: null, unite: 'km', confiance: 0, candidats: [], raison: 'aucun_nombre' };
+    return await lireCompteurImage(image, lirePage, options);
+  } finally {
+    enCours--;
+    if (!enCours) { arreterMinuterie(); minuterie = setTimeout(libererOcr, INACTIVITE_OCR_MS); }
+  }
+}

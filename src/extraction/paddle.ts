@@ -373,7 +373,7 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
       // Les mots sont placés sur la page reçue (preuves surlignées), pas sur la page aplanie.
       const haut = plat ? Math.min(plat.versOrigine(b.x0, b.y0), plat.versOrigine(b.x1, b.y0)) : b.y0;
       const bas = plat ? Math.max(plat.versOrigine(b.x0, b.y1), plat.versOrigine(b.x1, b.y1)) : b.y1;
-      mots.push({ debut: texte.length, fin: texte.length + b.texte.length, x0: Math.round(b.x0), y0: Math.round(haut), x1: Math.round(b.x1), y1: Math.round(bas) });
+      mots.push({ debut: texte.length, fin: texte.length + b.texte.length, x0: Math.round(b.x0), y0: Math.round(haut), x1: Math.round(b.x1), y1: Math.round(bas), score: Math.round(b.score * 1000) / 1000 });
       texte += b.texte;
     });
     texte += '\n';
