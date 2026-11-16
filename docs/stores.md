@@ -186,7 +186,14 @@ comme un document choisi. Module propre à l'application, sans dépendance : `an
 (PDF, JPEG, PNG, WebP, HEIC). Les documents sont recopiés dans le cache (60 Mo et 20 documents au plus, copies de
 plus d'un jour retirées), attendent dans une file et sont remis une seule fois à la page (`documentsPartagesNatifs`,
 appelé par `fichiersPartages` dans `web/src/importation.ts`), application fermée (intention de lancement) comme
-ouverte (événement `recu`). iPhone : il faudrait une extension de partage (cible Xcode à part), pas encore faite.
+ouverte (événement `recu`).
+
+iPhone : « Ouvrir dans Cockpit » (feuille de partage de Mail, Fichiers, Photos) sans extension : types de documents
+déclarés dans `Info.plist` (`CFBundleDocumentTypes` : PDF, JPEG, PNG, HEIC, WebP, rang « Alternate »,
+`LSSupportsOpeningDocumentsInPlace` faux). iOS recopie le document dans l'application et la prévient par une adresse
+`file://` (événement `appUrlOpen` de `@capacitor/app`, ou `getLaunchUrl` si le document l'a lancée) ; la page la lit
+par `convertFileSrc`. Simulé dans `e2e/store.e2e.ts`, jamais essayé sur un iPhone. Une vraie extension de partage
+(cible Xcode à part, pour apparaître dans la rangée des applications de la feuille) reste possible plus tard.
 
 ## Tests
 
@@ -205,7 +212,8 @@ ouverte (événement `recu`). iPhone : il faudrait une extension de partage (cib
    Sur Android, le service worker fonctionne dans la vue web (à confirmer sur un vrai téléphone).
 3. Fait : « Me prévenir » et la carte de l'agenda disent « notification sur ce téléphone » dans l'application installée.
 4. Icône et écran de lancement (`@capacitor/assets`) : trois propositions attendent le choix du propriétaire.
-   « Partager vers Cockpit » : fait sur Android (voir plus haut), extension de partage iOS à faire.
+   « Partager vers Cockpit » : fait sur Android, « Ouvrir dans Cockpit » sur iPhone (voir plus haut).
+   `npm run store:icone -- a` (ou b, c) génère toutes les tailles une fois le choix fait.
 5. Politique de sécurité du contenu : les en-têtes de `web/public/_headers` ne s'appliquent pas dans la vue web.
    Volontairement pas encore reportée en `<meta>` : l'emballage Android peut injecter son pont en script intégré à
    la page, qu'une politique `script-src 'self'` bloquerait (application morte). À faire seulement avec un essai sur

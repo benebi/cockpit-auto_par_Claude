@@ -8,6 +8,41 @@
 	<string>Pour choisir une photo de document déjà prise. Elle reste sur votre iPhone.</string>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<!-- « Ouvrir dans Cockpit » depuis la feuille de partage (Mail, Fichiers, Photos) : iOS recopie le document
+		     dans l'application, qui le reçoit comme une adresse file:// (événement appUrlOpen, web/src/natif/pont.ts). -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Document PDF</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Photo de document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.jpeg</string>
+				<string>public.png</string>
+				<string>public.heic</string>
+				<string>org.webmproject.webp</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Le document reçu est une copie : l'original ne doit jamais être modifié sur place. -->
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>fr</string>
 	<key>CFBundleLocalizations</key>

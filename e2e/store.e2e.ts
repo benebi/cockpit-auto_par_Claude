@@ -21,7 +21,14 @@ type Scanner = { page: string } | 'annule' | 'absent';
 
 async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true, scanner: Scanner = 'absent', plateforme: 'android' | 'ios' = 'android') {
   await page.addInitScript(({ pont, permission, accorde, scanner, plateforme }) => {
-    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0 };
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecouteOuverture: '', lancement: '' };
+    // iPhone, « Ouvrir dans Cockpit » : iOS prévient la page par une adresse file:// (au lancement ou application ouverte).
+    (window as unknown as { __ouvrirIos: (url: string, auLancement: boolean) => void }).__ouvrirIos = (url, auLancement) => {
+      if (auLancement) { tel.lancement = url; return; }
+      w.Capacitor.fromNative({ callbackId: tel.ecouteOuverture, pluginId: 'App', methodName: 'addListener', success: true, save: true, data: { url } });
+    };
+    // Les fichiers de l'application sont servis par le moteur de la vue web sous cette adresse.
+    (window as unknown as { WEBVIEW_SERVER_URL: string }).WEBVIEW_SERVER_URL = location.origin;
     // Partage reçu du système : avant l'ouverture (intention de lancement) ou pendant (le module prévient la page).
     (window as unknown as { __partager: (f: { b64: string; nom: string; type: string }[]) => void }).__partager = (fichiers) => {
       for (const f of fichiers) tel.partages.push({ chemin: `data:${f.type};base64,${f.b64}`, nom: f.nom, type: f.type });
@@ -43,6 +50,8 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
         // Module « App » du système : il prévient la page quand le bouton Retour d'Android est pressé.
         if (m.pluginId === 'App') {
           if (m.methodName === 'addListener' && m.options.eventName === 'backButton') tel.ecouteRetour = m.callbackId;
+          if (m.methodName === 'addListener' && m.options.eventName === 'appUrlOpen') tel.ecouteOuverture = m.callbackId;
+          if (m.methodName === 'getLaunchUrl') setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'getLaunchUrl', success: true, data: tel.lancement ? { url: tel.lancement } : {} }), 5);
           if (m.methodName === 'minimizeApp') { tel.minimisations++; setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'minimizeApp', success: true, data: {} }), 5); }
           return;
         }
@@ -74,7 +83,7 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
     else w.androidBridge = systeme;
     (0, eval)(pont);
     const entete = (name: string, noms: string[]) => ({ name, methods: [...noms, 'addListener', 'removeListener'].map((n) => ({ name: n, rtype: n.endsWith('Listener') ? 'callback' : 'promise' })) });
-    w.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['minimizeApp']), entete('DocumentScanner', ['scanDocument']), entete('PartageRecu', ['recuperer'])];
+    w.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['minimizeApp', 'getLaunchUrl']), entete('DocumentScanner', ['scanDocument']), entete('PartageRecu', ['recuperer'])];
     // Pression du bouton Retour d'Android, telle que le système l'annonce à la page (avec « peut-on revenir en arrière ? »).
     (w as unknown as { __retour: () => boolean }).__retour = () => {
       if (!tel.ecouteRetour) return false;
@@ -323,5 +332,37 @@ test.describe('application Android : documents reçus par « Partager »', () =>
     await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
     await page.waitForTimeout(500);
     expect(((await telephone(page)) as unknown as { partages: unknown[] }).partages).toHaveLength(0);
+  });
+});
+
+/** iPhone : « Ouvrir dans Cockpit » depuis Mail, Fichiers ou Photos. iOS recopie le document ; simulé ici. */
+test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit »', () => {
+  const servir = async (page: Page) => {
+    const octets = readFileSync(photo('controle-technique--net.jpg'));
+    await page.route('**/_capacitor_file_/**', (r) => r.fulfill({ body: octets, contentType: 'image/jpeg' }));
+  };
+  const adresse = 'file:///private/var/mobile/Containers/Data/Application/X/Documents/Inbox/PV%20controle.jpg';
+
+  test('application lancée par le document : il est lu dès l’ouverture', async ({ page }) => {
+    test.setTimeout(240_000);
+    await installerTelephone(page, 'prompt', true, 'absent', 'ios');
+    await servir(page);
+    await page.addInitScript((url) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, true); }, adresse);
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+  });
+
+  test('application ouverte : le document est lu, une seule fois', async ({ page }) => {
+    test.setTimeout(240_000);
+    await installerTelephone(page, 'prompt', true, 'absent', 'ios');
+    await servir(page);
+    let lectures = 0;
+    page.on('request', (r) => { if (r.url().includes('_capacitor_file_')) lectures++; });
+    await ouvrir(page);
+    await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
+    await expect.poll(async () => !!((await telephone(page)) as unknown as { ecouteOuverture: string }).ecouteOuverture).toBe(true);
+    await page.evaluate((url) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, false); }, adresse);
+    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    expect(lectures).toBe(1);
   });
 });
