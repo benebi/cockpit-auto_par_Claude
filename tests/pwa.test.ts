@@ -66,3 +66,16 @@ describe('lecture sur plusieurs cœurs', () => {
     expect(filsDeCalcul({ isole: true, coeurs: 6, agent: iphone })).toBe(1);
   });
 });
+
+describe('détection OCR selon la mémoire', () => {
+  it('1 600 px sur un Android bien doté, 1 280 sur Safari ou avec moins de 4 Go', async () => {
+    const { coteDetection } = await import('../web/src/local/fils.js');
+    const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    expect(coteDetection({ memoire: 8, agent: android })).toBe(1600);
+    expect(coteDetection({ memoire: undefined, agent: android })).toBe(1600);
+    expect(coteDetection({ memoire: 4, agent: android })).toBe(1600);
+    expect(coteDetection({ memoire: 2, agent: android })).toBe(1280);
+    expect(coteDetection({ memoire: 8, agent: iphone })).toBe(1280);
+  });
+});

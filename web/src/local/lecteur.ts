@@ -7,7 +7,7 @@ import type { Gris } from '../../../src/extraction/pretraitement.js';
 import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js';
 import { imageDepuisOctets } from '../photo';
 import { chargerPdfjs } from '../pdf';
-import { filsDeCalcul } from './fils';
+import { coteDetection, filsDeCalcul } from './fils';
 
 /**
  * Lecture des documents dans le navigateur du téléphone : pdf.js pour le texte des PDF ; pour les photos,
@@ -79,7 +79,8 @@ function moteurDePage(): Promise<LecteurDePage | null> {
         return { donnees: o.data as Float32Array, pas: o.dims[1]!, classes: o.dims[2]! };
       },
     };
-    return ((g, options) => lirePagePaddle(g, moteur, dictionnaire, options)) as LecteurDePage;
+    const cote = coteDetection();
+    return ((g, options) => lirePagePaddle(g, moteur, dictionnaire, { cote, ...options })) as LecteurDePage;
   })().catch(() => null);
   return paddle;
 }
