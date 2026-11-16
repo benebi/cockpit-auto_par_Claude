@@ -94,3 +94,8 @@
 
 .zfe-repli > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .zfe-repli a { display: inline-block; min-height: 44px; line-height: 44px; }
+
+/* Date limite du contrôle, comme sur la vignette : l'année, puis le mois (six par ligne, assez grands pour le doigt). */
+.essentiel-vignette { display: grid; gap: 8px; }
+.essentiel-mois { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.essentiel-mois .puce-choix { min-height: 44px; padding-inline: 2px; justify-content: center; text-align: center; }

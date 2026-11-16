@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Raccourcis de l'icône (appui long), les mêmes que ceux du manifeste de la version web.
+     Intention explicite vers MainActivity : aucune adresse publique n'est déclarée, aucune autre application ne peut
+     les déclencher. La page lit l'adresse (fr.cockpitauto.app://raccourci/<écran>) par l'événement appUrlOpen et
+     n'accepte que les écrans connus (RACCOURCIS dans web/src/natif/pont.ts). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="compteur" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/raccourci_compteur_court" android:shortcutLongLabel="@string/raccourci_compteur">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="fr.cockpitauto.app"
+            android:targetClass="fr.cockpitauto.app.MainActivity" android:data="fr.cockpitauto.app://raccourci/compteur" />
+    </shortcut>
+    <shortcut android:shortcutId="cockpit" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/raccourci_voiture" android:shortcutLongLabel="@string/raccourci_voiture">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="fr.cockpitauto.app"
+            android:targetClass="fr.cockpitauto.app.MainActivity" android:data="fr.cockpitauto.app://raccourci/cockpit" />
+    </shortcut>
+    <shortcut android:shortcutId="garage" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/raccourci_garage" android:shortcutLongLabel="@string/raccourci_garage">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="fr.cockpitauto.app"
+            android:targetClass="fr.cockpitauto.app.MainActivity" android:data="fr.cockpitauto.app://raccourci/garage" />
+    </shortcut>
+    <shortcut android:shortcutId="journal" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/raccourci_sauvegarde" android:shortcutLongLabel="@string/raccourci_sauvegarde">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="fr.cockpitauto.app"
+            android:targetClass="fr.cockpitauto.app.MainActivity" android:data="fr.cockpitauto.app://raccourci/journal" />
+    </shortcut>
+</shortcuts>

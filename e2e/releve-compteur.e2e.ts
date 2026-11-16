@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo } from './outils.js';
+import { test, expect, entrerDemo, photo } from './outils.js';
 
 /** Demande de Ben (16/11) : relever le compteur vite, de partout. Le raccourci de l'icône ouvre directement la feuille. */
 test.describe('relever le compteur', () => {
@@ -12,10 +12,10 @@ test.describe('relever le compteur', () => {
     const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
     await expect(feuille).toContainText(/Dernier relevé : 96.044 km/);
     await expect(page).toHaveURL(/#\/cockpit$/);
-    // Pas de bouton photo tant que la lecture du compteur n'est pas livrée : aucun bouton mort.
-    await expect(feuille.getByRole('button', { name: /Photographier/ })).toHaveCount(0);
+    // Sans lecture photo, le clavier s'ouvre aussitôt ; avec elle, le bouton photo reste visible au-dessus.
     const champ = feuille.getByLabel(/Kilométrage affiché/);
-    await expect(champ).toBeFocused();
+    if (await feuille.getByRole('button', { name: /Photographier/ }).count() === 0) await expect(champ).toBeFocused();
+    else await champ.click();
     await champ.fill('96000');
     await champ.press('Enter');
     await expect(feuille.getByRole('alert')).toContainText('C’est moins que votre dernier relevé');
@@ -28,5 +28,29 @@ test.describe('relever le compteur', () => {
   test('la feuille s’ouvre aussi depuis la tuile du cockpit', async ({ page }) => {
     await page.getByRole('button', { name: /^Compteur.*mettre à jour$/ }).click();
     await expect(page.getByRole('dialog', { name: 'Relever le compteur' })).toBeVisible();
+  });
+
+  // La lecture photo vient du fil lecture (PR 124) : sans elle, pas de bouton, et ce parcours attend la fusion.
+  test('une photo du compteur remplit le champ ; rien n’est enregistré sans « Enregistrer », un bond est refusé, des miles ne sont pas convertis', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto('/#/compteur');
+    const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
+    const bouton = feuille.getByRole('button', { name: 'Photographier le compteur' });
+    await expect(feuille).toContainText('Dernier relevé');
+    test.skip(await bouton.count() === 0, 'lecture photo pas encore fusionnée');
+    const donner = async (nom: string) => {
+      const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), bouton.click()]);
+      expect(await selecteur.element().getAttribute('capture')).toBe('environment');
+      await selecteur.setFiles(photo(nom));
+    };
+    await donner('compteur-lcd.png');
+    await expect(feuille.getByRole('status')).toContainText(/Lu sur la photo : 173.033 km/, { timeout: 120_000 });
+    await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue(/173.033/);
+    // 77 000 km de plus en trois semaines : refusé sur place, rien n'est gardé.
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('alert')).toContainText(/incohérent|vérif/i);
+    await donner('compteur-miles.png');
+    await expect(feuille.getByRole('status')).toContainText('miles', { timeout: 120_000 });
+    await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue('');
   });
 });

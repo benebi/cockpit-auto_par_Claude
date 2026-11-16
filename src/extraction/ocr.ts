@@ -7,6 +7,7 @@ import { reglagesLecture, pageDepuisResultat, type ModeLecture, type PageOcr, ty
 import { lirePhoto, type LecteurDePage } from './lectureOptique.js';
 import { dictionnairePaddle, lirePagePaddle, type MoteurPaddle } from './paddle.js';
 import { grisVersRgba } from './pretraitement.js';
+import { lireCompteurImage, type LectureCompteur } from './compteur.js';
 import { ecrirePng, lirePng, type ImageRgba } from '../plateforme/png.js';
 
 /**
@@ -44,7 +45,7 @@ export function decoderImage(octets: Uint8Array): ImageRgba | null {
  * COCKPIT_MOTEUR_OCR=tesseract l'écarte ; s'il ne se charge pas, tesseract lit seul.
  */
 let paddle: Promise<LecteurDePage | null> | null = null;
-function moteurDePage(): Promise<LecteurDePage | null> {
+export function moteurDePage(): Promise<LecteurDePage | null> {
   if (process.env.COCKPIT_MOTEUR_OCR === 'tesseract') return Promise.resolve(null);
   paddle ??= (async () => {
     const dossier = fileURLToPath(new URL('../../modeles/paddle/', import.meta.url));
@@ -87,6 +88,14 @@ export async function ocr(image: Uint8Array, cache: string): Promise<PageOcr> {
     const r = await w.recognize(Buffer.from(ecrirePng(grisVersRgba(g))), {}, { text: true, blocks: true });
     return r.data as ResultatTesseract;
   }, { lirePage: await moteurDePage() });
+}
+
+/** Photo du compteur (relevé rapide du kilométrage) : lue par PP-OCR seul, sans recherche de feuille. */
+export async function lireCompteur(image: Uint8Array, options: { precedent?: number | null } = {}): Promise<LectureCompteur> {
+  const photo = decoderImage(image);
+  const lirePage = await moteurDePage();
+  if (!photo || !lirePage) return { km: null, unite: 'km', confiance: 0, candidats: [], raison: 'aucun_nombre' };
+  return lireCompteurImage(photo, lirePage, options);
 }
 
 export async function arreterOcr(): Promise<void> {

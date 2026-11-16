@@ -146,6 +146,32 @@ export function cleVinCorrecte(vin: string): boolean {
   return vin[8] === cle;
 }
 
+/**
+ * Codes constructeur (WMI, trois premiers caractères du VIN) des marques courantes en France. Un code inconnu à un
+ * caractère près d'un seul code connu, par une confusion de lecture plausible (« WWW » pour « WVW »), est corrigé, et le
+ * VIN n'est alors que proposé : la correction vient d'une liste, pas du document.
+ */
+const WMI_CONNUS = new Set([
+  'VF1', 'VF2', 'VF3', 'VF6', 'VF7', 'VF8', 'VR1', 'VR3', 'VR7', 'VNK', 'VNV', 'VSS', 'VSK', 'VS6', 'VS7', 'VWV', 'UU1', 'UU6',
+  'WVW', 'WV1', 'WV2', 'WVG', 'WAU', 'WUA', 'WBA', 'WBS', 'WBY', 'WMW', 'WDB', 'WDD', 'WDC', 'WDF', 'W1K', 'W1N', 'W1V', 'WME',
+  'W0L', 'W0V', 'WF0', 'WP0', 'WP1', 'TMB', 'TMA', 'TMK', 'TRU', 'TSM', 'ZFA', 'ZFF', 'ZAR', 'ZCF', 'ZAP', 'ZDM', 'SAL', 'SAJ',
+  'SCC', 'SB1', 'SJN', 'SHH', 'SHS', 'YV1', 'YS3', 'JTD', 'JTE', 'JTN', 'JTM', 'JT1', 'JN1', 'JMZ', 'JHM', 'JMB', 'JSA', 'JS1',
+  'JYA', 'JH2', 'KNA', 'KNE', 'KMH', 'KMF', 'NMT', 'NLH', 'LSJ', 'LRW', 'XLR', 'MAL', 'VLU', 'VXK', 'VXE', 'VJ1',
+  // Moins courants, gardés pour qu'ils ne soient jamais « corrigés » vers un voisin (VS5, Renault en Espagne, n'est pas VSS).
+  'VS5', 'VSY', 'VSX', 'VSA', 'VSE', 'WMA', 'WKK', 'WJM', 'VF4', 'VF9', 'VFA', 'VG5', 'VBK', 'ZHW', 'ZAM', 'ZLA', 'SAR', 'SFD',
+  'TMP', 'TMT', 'TCC', 'YS2', 'YS4', 'YV2', 'YV4', 'LVS', 'LFV', 'LGX', 'LB3', 'MA1', 'MA3', 'MBH', 'KL1', 'KLA', 'KNC', 'KND',
+  'KNM', 'JF1', 'JF2', 'JKA', 'JMY', 'JN3', 'JN8', 'NM0', 'NM4', 'VNE',
+]);
+const CONFUSIONS = ['WV', 'UV', '0DOQ', '1IL', '8B', '5S', '2Z', '6G', '7T'];
+const confondus = (a: string, b: string) => CONFUSIONS.some((g) => g.includes(a) && g.includes(b));
+
+function wmiCorrige(vin: string): string | null {
+  const wmi = vin.slice(0, 3);
+  if (WMI_CONNUS.has(wmi)) return null;
+  const voisins = [...WMI_CONNUS].filter((w) => [...w].filter((c, i) => c !== wmi[i]).length === 1 && [...w].every((c, i) => c === wmi[i] || confondus(c, wmi[i]!)));
+  return voisins.length === 1 ? voisins[0]! + vin.slice(3) : null;
+}
+
 /** VIN : 17 caractères (sans I, O, Q), éventuellement coupés par une espace ou mal lus (O→0, I→1, Q→0). */
 export function repererVins(pages: string[]): Candidat[] {
   const candidats: Candidat[] = [];
@@ -180,10 +206,13 @@ export function repererVins(pages: string[]): Candidat[] {
       // Les 4 derniers caractères sont des chiffres chez la plupart des constructeurs.
       const finNumerique = /\d{4}$/.test(vin);
       if (!etiquete && !finNumerique) continue;
+      const corrige = wmiCorrige(vin);
+      if (corrige) vin = corrige;
       let confiance = etiquete ? 0.95 : 0.72;
       if (cleVinCorrecte(vin)) confiance += 0.03;
       if (!finNumerique) confiance -= 0.1;
       confiance -= corrections * 0.1 + ((libelleE ? extrait.slice(2) : extrait).includes(' ') ? 0.08 : 0);
+      if (corrige) confiance = Math.min(confiance, 0.6);
       candidats.push({ valeur: vin, format: 'vin', confiance: arrondi(confiance), page: p + 1, debut, fin: debut + extrait.length, extrait: texte.slice(debut, debut + extrait.length), corrections, etiquete });
     }
   });

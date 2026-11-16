@@ -4,4 +4,10 @@
     <string name="title_activity_main">Cockpit auto</string>
     <string name="package_name">fr.cockpitauto.app</string>
     <string name="custom_url_scheme">fr.cockpitauto.app</string>
+    <!-- Raccourcis de l'icône (res/xml/raccourcis.xml) : libellé court 10 caractères conseillés, long 25. -->
+    <string name="raccourci_compteur_court">Compteur</string>
+    <string name="raccourci_compteur">Relever le compteur</string>
+    <string name="raccourci_voiture">Ma voiture</string>
+    <string name="raccourci_garage">Mon garage</string>
+    <string name="raccourci_sauvegarde">Sauvegarde</string>
 </resources>

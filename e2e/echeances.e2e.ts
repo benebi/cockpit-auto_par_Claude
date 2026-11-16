@@ -72,7 +72,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await expect(feuille).toHaveCount(0);
   const tuiles = page.locator('.carte-voiture-chiffres');
   await tuiles.locator('.tuile-compteur').click();
-  await feuille.locator('input').first().fill('97000');
+  await feuille.getByLabel(/Kilométrage affiché/).fill('97000');
   await feuille.locator('button[type=submit]').click();
   await expect(feuille).toHaveCount(0);
   await expect(tuiles.locator('.tuile-compteur')).toContainText(/97\s000\s*km · mettre à jour/);
@@ -135,13 +135,13 @@ test('compteur mal tapé : le relevé faux se corrige sur place, sans chercher l
   await expect(feuille).toHaveCount(0);
   const tuile = page.locator('.carte-voiture-chiffres .tuile-compteur');
   await tuile.click();
-  await feuille.locator('input').first().fill('86000');
+  await feuille.getByLabel(/Kilométrage affiché/).fill('86000');
   await feuille.locator('button[type=submit]').click();
   await expect(feuille).toHaveCount(0);
   await expect(tuile).toContainText(/86.000/);
   // Elle voulait écrire 68 000.
   await tuile.click();
-  await feuille.locator('input').first().fill('68000');
+  await feuille.getByLabel(/Kilométrage affiché/).fill('68000');
   await feuille.locator('button[type=submit]').click();
   await expect(feuille.getByRole('alert')).toContainText('C’est moins que votre dernier relevé');
   await feuille.getByRole('button', { name: /remplacer l’ancien relevé de 86.000 km/ }).click();
