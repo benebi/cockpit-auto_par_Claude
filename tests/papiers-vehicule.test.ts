@@ -18,6 +18,7 @@ const CESSION = "DÉCLARATION DE CESSION D'UN VÉHICULE\ncerfa n° 15776 (spéci
 const ECHEANCE = "ASSURANCES DU BEFFROI\nMme LEFEBVRE CAMILLE\n9 rue Solférino\n59000 LILLE\nAVIS D'ÉCHÉANCE\nContrat automobile AU-26-0047312 - véhicule GH-207-KL. Échéance principale du 03/02/2027.\nCotisation annuelle TTC  684,20 €\nDont taxes  173,10 €\nPrélèvement le  05/02/2027\nVotre attestation (mémo véhicule assuré) pour la nouvelle période vous sera adressée après paiement.\n";
 const RESILIATION = "MOTARDS ASSURÉS DU SUD-OUEST\nM. DUBOS JULIEN\n12 cours Victor-Hugo\n33000 BORDEAUX\nBordeaux, le 20/08/2026\nObjet : confirmation de résiliation\ncscnacoraanvc\ncompter du 14/09/2026 à 24 h. Aucune attestation ne pourra être délivrée au-delà de cette date.\n";
 const FLOTTE = "CAISSE MUTUELLE DES ARTISANS - 69003 LYON\nAttestation d'assurance - contrat flotte\nEntreprise assurée : SARL BÂTI-RHÔNE, 14 rue Garibaldi, 69006 LYON. Contrat flotte n° FL-2026-00813.\nPériode de garantie : du 01/01/2026 au 31/12/2026.\nImmatriculation  Véhicule  Usage\nEK-410-VB  RENAULT TRAFIC  Professionnel\nFP-922-CN  CITROEN BERLINGO  Professionnel\nGD-057-HT  PEUGEOT PARTNER  Professionnel\n";
+const CARTE_FLOUE = "RÉPUBLIQUE FRANÇAISE  CERTIFICAT D'IMMATRICULATION\nPECMEN RICTS\nA EB-SI3PZ  F2 1052\n8  21/06/2016  G 1251\nROUXALEXANDRE  112092019\nC.J S IMAPASSE DES LILAS 44300 NANTES  J ML\nRENAULT\nD.2  RIAGXS  P1 1461\n0.3  CAPTUR  P3\nE VF1RJA00K6L234578  PS  5\n718/2007-1362  2014W\nX1\n";
 
 describe('papiers du véhicule, autres présentations', () => {
   it('une attestation provisoire d’assurance est reconnue et datée', () => {
@@ -53,5 +54,11 @@ describe('papiers du véhicule, autres présentations', () => {
   it('avis d’échéance et courrier de résiliation ne sont pas des attestations', () => {
     expect(classer([ECHEANCE]).type).toBe('inconnu');
     expect(classer([RESILIATION]).type).toBe('inconnu');
+  });
+
+  it('carte grise floue, « B » lu « 8 » sans ponctuation : la date est proposée, pas affirmée', () => {
+    const f = extraire('carte_grise', [CARTE_FLOUE]);
+    expect(val(f, 'vehicule.date_premiere_immatriculation')).toBe('2016-06-21');
+    expect(sur(f, 'vehicule.date_premiere_immatriculation')).toBe(false);
   });
 });

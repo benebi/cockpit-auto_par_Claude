@@ -16,6 +16,8 @@ const UTILITAIRE = 'CENTRE DE CONTRÔLE DES VOLCANS - Agrément S063V112 - 63100
 const PIED = 'SÉCURITEST DU GRAND LARGE (fiCtif) Agrément S017G090 - 17000 LA ROCHELLE\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE PÉRIODIQUE\nVéhicule  VIN  Kilométrage\nFIAT PUNTO - CS-271-WM  ZFA19900001234567  132 045 km\nRésultat du contrôle  À présenter au prochain contrôle avant le\nA - FAvoRABLE (défaillances mineures à réparer)  08/09/2027\nDéfaillances mineures\n1.1.13.a.1 Plaquettes de freins : usure prononcée AV\nFait à La Rochelle, le 09/09/2025 - contrôleur 017G0903 - prestation 79,90 € TTC\n';
 const CONTRE_VISITE = "PROCÈS-VERBAL DE CONTRE-VISITE\nCONTRÔLE TECHNIQUE DU BOCAGE - Agrément S061B045 - Route d'Argentan - 61000 ALENÇON\nImmatriculation  Marque / Modèle  VIN\nDM-117-HS  PEUGEOT 208  VF3LCYHZPHS029114\nDate de la contre-visite  Visite initiale du  Kilométrage  Résultat\n26/11/2025  30/10/2025  A - FAVORABLE\nDate limite du pro\n29/10/2027\nDéfaillances corrigées\n";
 const COLLECTION = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nVéhicule de collection (carte grise « collection »)\nCONTRÔLE AUTO DE L'ÉLORN - Agrément S029E201 - 29800 LANDERNEAU\nImmatriculation  Marque / Modèle  1ère mise en circulation\n4512 RT 29  RENAULT 4L  11/04/1979\nDate du contrôle  Kilométrage relevé (non garanti  Résultat\n14105/2025  87 650 km  A - FAVORABLE\nDate limite de vaidité\n13/05/2030\n";
+const COLLECTION_BASSE_DEF = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nVéhicule de collection (carte grise « collection »)\nCONTRÔLE AUTO DE L'ÉLORN - Agrément S029E201 - 29800 LANDERNEAU\nImatriculation  Marque/ Modile  Lése mise en circalaion\n4512 RT 29  RENAULT 4L  11/04/1979\nDate de contile  Ke ree ()  Rofaluat\n14/05/2025  87 650 km  A- FAVORABLE\nDate lieise de validaé\n13/05/2030\nDéfaillances mineures\n8.2.1.1.a.1 Émissions gazeuses : non mesurables (véhicule antérieur à 1980)\n";
+const COLLECTION_THERMIQUE = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nVéhicule de collection (carte grise « collection »)\nCONTRÔLE AUTO DE L'ÉLORN - Agrément S029E201 - 29800 LANDERNEAU\nImmaticolation  Marque / Modele  Lére mie cn cieculation\n4512 RT 29  RENAULT 4L  11/04/1979\nDate du contrle  Kiloménage velevé (non garani)\n14/05/2025  87 650 km  A - FAVORABLE\nDate limite de validite\n13/05/2030\nDéfaillances mineures\n8.2.1.1.a.1 Émissions gazeuses : non mesurables (véhicule antérieur à 1980)\n";
 
 describe('procès-verbaux de contrôle technique, autres mises en page', () => {
   it('« Contrôle du » en tête de case, et « Fait à …, le … » en pied de page, datent le contrôle', () => {
@@ -80,5 +82,14 @@ describe('assurance du moteur sur chaque morceau de ligne', () => {
     expect(sur(selonLesMots(faits, undefined), 'odometre.releve')).toBe(true);
     // Les autres valeurs, lues ailleurs sur la page, ne sont pas touchées.
     expect(sur(selonLesMots(faits, [mot(0.7)]), 'ct.date')).toBe(true);
+  });
+
+  it('libellés abîmés (« Imatriculation », « Date de contile ») et case « Résultat » perdue : plaque et date du contrôle lues', () => {
+    const b = extraire('pv_ct', [COLLECTION_BASSE_DEF]);
+    expect(val(b, 'vehicule.plaque')).toBe('4512 RT 29');
+    expect(val(b, 'ct.date')).toBe('2025-05-14');
+    const t = extraire('pv_ct', [COLLECTION_THERMIQUE]);
+    expect(val(t, 'ct.date')).toBe('2025-05-14');
+    expect(val(t, 'ct.date')).not.toBe('1979-04-11');
   });
 });

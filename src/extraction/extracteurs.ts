@@ -55,11 +55,12 @@ function toutesDates(pages: string[]): { date: string; t: Trouvaille }[] {
 function identifiants(pages: string[], dateDoc: string | null): FaitExtrait[] {
   const faits = detecterVehicule(pages, dateDoc);
   if (faits.some((f) => f.predicat === 'vehicule.plaque')) return faits;
-  // Ancienne plaque (FNI, « 4512 RT 29 », voitures de collection) : seulement après le libellé « Immatriculation », sur sa
+  // Ancienne plaque (FNI, « 4512 RT 29 », voitures de collection) : seulement après le libellé « Immatriculation » (« Imatriculation »
+  // sur une photo de basse définition), sur sa
   // ligne ou dans la case de tête du dessous. Ailleurs, chiffres-lettres-chiffres peuvent être n'importe quoi.
   const FNI = String.raw`(\d{1,4}[ -]?[A-Z]{1,3}[ -]?(?:\d{2}|2A|2B|97[1-6]))`;
-  const t = chercher(pages, new RegExp(String.raw`immat\w*\.?(?:[ \t]+et[ \t]+pays)?[ \t]*[:.]?[ \t]*${FNI}(?=\s{2}|\s*$|\s*\n)`, 'i'))
-    ?? chercher(pages, new RegExp(String.raw`(?:^|\n)[ \t]*immat\w*\.?(?:[ \t]+et[ \t]+pays)?(?:[ \t]{2,}[^\n]*)?\n[ \t]*${FNI}(?=[ \t]{2}|[ \t]*\n|[ \t]*$)`, 'i'));
+  const t = chercher(pages, new RegExp(String.raw`imm?at\w*\.?(?:[ \t]+et[ \t]+pays)?[ \t]*[:.]?[ \t]*${FNI}(?=\s{2}|\s*$|\s*\n)`, 'i'))
+    ?? chercher(pages, new RegExp(String.raw`(?:^|\n)[ \t]*imm?at\w*\.?(?:[ \t]+et[ \t]+pays)?(?:[ \t]{2,}[^\n]*)?\n[ \t]*${FNI}(?=[ \t]{2}|[ \t]*\n|[ \t]*$)`, 'i'));
   const plaque = t?.groupes[0] ? plaqueFni(t.groupes[0]) : null;
   if (t && plaque) faits.push(fait('vehicule.plaque', { type: 'texte', texte: plaque }, t, 0.85, dateDoc));
   return faits;
@@ -191,6 +192,12 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
     const dates = toutesDates(pages).sort((x, y) => x.date.localeCompare(y.date));
     const plusAncienne = dates[0];
     if (plusAncienne && new Set(dates.map((x) => x.date)).size > 1 && plusAncienne.date !== lireDate(i?.groupes[0])) { b = plusAncienne.t; dateB = plusAncienne.date; }
+  }
+  if (!dateB) {
+    // « 8  21/06/2016 » en tête de ligne : « B » lu « 8 », sans ponctuation. Proposée, à confirmer.
+    const seul = chercher(pages, new RegExp(`(?:^|\\n)[ \\t]*8[ \\t]+(${DATE_LONGUE})(?![\\d/])`));
+    const dateSeul = lireDate(seul?.groupes[0]), dateI = lireDate(i?.groupes[0]);
+    if (seul && dateSeul && (!dateI || dateSeul <= dateI)) { b = seul; dateB = dateSeul; confianceB = CONFIANCE_REPAREE; }
   }
   if (!dateB) {
     // « 8.1605/2016 » : « B » lu « 8 » et première barre de la date perdue. Date reconstituée, proposée à confirmer.
@@ -589,7 +596,13 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   let confianceDate = 0.95;
   // Procès-verbal en cases, autant de valeurs que d'en-têtes : la date est celle de la colonne « Date du contrôle ».
   // « Date do contrle » : l'en-tête de la case abîmé par la lecture (petits caractères), reconnu tant qu'il en reste la forme.
-  d ??= dateDansLaColonne(pages, /^\s*date\s+(?:d[uo]|de\s+la)\s+(?:contr[ôo]?l\w{0,2}|visite)\s*$/i);
+  d ??= dateDansLaColonne(pages, /^\s*date\s+(?:d[uo]|de(?:\s+la)?)\s+(?:contr[ôo]?l\w{0,2}|cont[a-zô]{2,5}|visite)\s*$/i);
+  // Case de tête « Date du contrôle » dont une case voisine de l'en-tête n'a pas été lue (« Résultat » perdu) : la première
+  // case du dessous reste la sienne.
+  if (!d) {
+    d = dateDansLaColonne(pages, /^\s*date\s+(?:d[uo]|de(?:\s+la)?)\s+(?:contr[ôo]?l\w{0,2}|cont[a-zô]{2,5})\s*$/i, true);
+    if (d) confianceDate = 0.88;
+  }
   // « Contrôle du | Résultat | Prochain contrôle avant le » : l'en-tête de la case sans le mot « date ».
   d ??= dateDansLaColonne(pages, /^\s*(?:contr[ôo]le|visite)\s+du\s*$/i);
   // Procès-verbal de contre-visite en cases : « Date de la contre-visite | Date du contrôle initial ». La colonne voisine
