@@ -144,15 +144,15 @@ test.describe("l'essentiel de l'entretien", () => {
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
   });
 
-  test('application installée : « Me prévenir » active les notifications, sur la carte comme sur la feuille, sans fichier calendrier', async ({ page }) => {
+  test('application installée : « Me prévenir » parle de notifications, sur la carte comme sur la feuille', async ({ page }) => {
     await page.evaluate(() => { (globalThis as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android' }; });
     await ligne(page, 'Contrôle technique').click();
     const feuille = page.getByRole('dialog');
-    await expect(feuille.getByRole('button', { name: 'Me prévenir sur ce téléphone' })).toBeVisible();
-    await expect(feuille.getByRole('link', { name: /Me prévenir/ })).toHaveCount(0);
+    // Le lien reste : l'application installée l'intercepte pour programmer les notifications.
+    await expect(feuille.getByRole('link', { name: 'Me prévenir sur ce téléphone' })).toBeVisible();
+    await expect(feuille.getByRole('link', { name: /dans mon calendrier/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await expect(page.locator('.carte-essentiel').getByRole('button', { name: /Me prévenir.*notification sur ce téléphone/ })).toBeVisible();
-    await expect(page.locator('.carte-essentiel a[href$="agenda.ics"]')).toHaveCount(0);
+    await expect(page.locator('.carte-essentiel').getByRole('link', { name: /Me prévenir.*notification sur ce téléphone/ })).toBeVisible();
   });
 
   test('contrôle technique : une date limite déjà passée demande une confirmation avant d’afficher un retard', async ({ page }) => {
