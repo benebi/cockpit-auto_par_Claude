@@ -41,4 +41,13 @@ describe('rappel airbag sur un procès-verbal', () => {
     const f = extraire('pv_ct', [`${ENTETE}Rappel : prochain contrôle avant le 11/02/2028.\nDéfaillances mineures\n1.1.13.a.1 Garnitures ou plaquettes de freins : usure prononcée AV\n`]);
     expect(rappel(f)).toBeUndefined();
   });
+
+  it('rappel absent ou déjà fait : rien n’est dit, et un rappel non réalisé reste lu', () => {
+    for (const l of ['Rappel airbag Takata : néant', 'Aucun rappel airbag en cours pour ce véhicule', 'Campagne de rappel airbag : réalisée le 03/01/2026',
+      'Rappel de sécurité airbag effectué, le véhicule peut circuler', 'Rappel constructeur airbag : non concerné', 'Information rappel airbag : sans objet',
+      'Rappel airbag réalisé. Le véhicule ne doit plus circuler sans contrôle annuel']) {
+      expect(rappel(extraire('pv_ct', [`${ENTETE}A - FAVORABLE\n${l}\n`])), l).toBeUndefined();
+    }
+    expect(rappel(extraire('pv_ct', [`${ENTETE}Observation : rappel airbag non effectué, contactez le constructeur\n`]))?.valeur).toEqual({ type: 'texte', texte: 'rappel_grave' });
+  });
 });

@@ -528,6 +528,8 @@ const RAPPEL = /(?:airbag|coussin\s+gonflable|takata)[^\n]{0,80}\brappel|\brappe
 /** Ordre du constructeur de cesser d'utiliser la voiture (« stop drive »). */
 const ARRET_IMMEDIAT = /stop[- ]?drive|cesser\s+imm[ée]diatement\s+(?:l.|son\s+)?utilisation|ne\s+(?:doit|peut)\s+plus\s+(?:circuler|[êe]tre\s+utilis[ée])/i;
 /** Texte d'information imprimé sur tous les procès-verbaux (« Vérifiez si votre véhicule est concerné… ») : rien sur cette voiture. */
+/** Rappel absent ou déjà fait (« néant », « aucun rappel », « réalisé le … ») : rien n'est dit, jamais « contactez la marque ». */
+const RAPPEL_ECARTE = /n[ée]ant|\baucun|\bpas\s+de\s+(?:campagne|rappel)|sans\s+objet|non\s+concern|(?<!non\s)(?<!pas\s)\b(?:r[ée]alis|effectu|sold|r[ée]par)[ée]e?s?(?![a-zà-ÿ])/i;
 const RAPPEL_GENERIQUE = /v[ée]rifie[zr]|pensez|renseignez|si\s+votre\s+v[ée]hicule|est[- ]il\s+concern|concern[ée]\s+ou\s+non|www\.|\.gouv|\.fr\b|en\s+savoir\s+plus/i;
 
 /**
@@ -539,7 +541,7 @@ const RAPPEL_GENERIQUE = /v[ée]rifie[zr]|pensez|renseignez|si\s+votre\s+v[ée]h
 function rappelConstructeur(pages: string[], dateCt: string | null, defauts: FaitExtrait[]): FaitExtrait[] {
   for (const t of chercherTout(pages, new RegExp(RAPPEL.source, 'i'))) {
     const { ligne } = contexte(pages, t);
-    if (RAPPEL_GENERIQUE.test(ligne)) continue;
+    if (RAPPEL_GENERIQUE.test(ligne) || RAPPEL_ECARTE.test(ligne)) continue;
     const defaut = defauts.find((f) => f.preuve && f.preuve.page === t.page && f.preuve.debut <= t.debut && t.fin <= f.preuve.fin);
     const critique = defaut?.valeur.type === 'defaut_ct' && defaut.valeur.gravite === 'critique';
     const arret = ARRET_IMMEDIAT.test(ligne) || critique;
