@@ -182,10 +182,12 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat === 'pense_bete.note')) titre = 'Note';
     // Ce qui a été dit à la main porte son nom, pas « Note » : la création de la voiture, un entretien, un contrôle.
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'vehicule.marque')) titre = 'Voiture décrite à la main';
-    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'ct.date' || a.predicat === 'ct.date_validite')) titre = 'Contrôle technique';
+    // « Valable jusqu'en mars 2027 », dit le 16 novembre : ce n'est pas un contrôle passé le 16 novembre.
+    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'ct.date_validite') && !as.some((a) => a.predicat === 'ct.date')) titre = 'Validité du contrôle technique';
+    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'ct.date')) titre = 'Contrôle technique';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'operation.realisee')) titre = 'Entretien fait';
     else if (as.some((a) => a.predicat === 'pense_bete.fait')) titre = 'Note faite';
-    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Observation';
+    else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Note';
     else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = `Kilométrage${as[0]?.valeur.type === 'nombre' ? ` : ${as[0].valeur.nombre.toLocaleString('fr-FR')} km` : ''}`;
     evts.push({ lotId, date, titre, details, etat: lot.etat });
   }

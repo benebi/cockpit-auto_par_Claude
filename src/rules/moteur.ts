@@ -21,6 +21,8 @@ export interface Action {
   source?: string;
   echeance?: string;
   joursRestants?: number;
+  /** Retard compté au compteur (vidange d'un gros rouleur) : dit en kilomètres partout, comme sur l'écran principal. */
+  retardKm?: number;
   /** 1 = une photo ou un clic, 3 = un rendez-vous. */
   effort: 1 | 2 | 3;
   score: number;
@@ -90,7 +92,7 @@ export interface VueCockpit {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean; km?: number }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean; km?: number; /** En retard au compteur : de combien de kilomètres. */ retardKm?: number }[];
   kilometrage: VueKilometrage;
   couts: VueCouts;
   dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
@@ -596,6 +598,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     const retard = Math.max(1, Math.round(retardKm && km.rythmeJournalier ? retardKm / km.rythmeJournalier : 1));
     Object.assign(echeanceVidange, { date: dansJours(-retard), joursRestants: -retard, estimee: true });
   }
+  // En retard au compteur : le retard se dit en kilomètres à l'agenda et au garage, comme sur l'écran principal (« en retard de 2 400 km », pas « 11 j »).
+  const retardKmVidange = vidange?.statut === 'depasse' ? Number((/en retard d(?:e|’environ) ([\d\s\u202f\u00a0]+) km/.exec(vidange.restant ?? '')?.[1] ?? '').replace(/\D/g, '')) : 0;
+  if (retardKmVidange && echeanceVidange) echeanceVidange.retardKm = retardKmVidange;
   for (const l of essentiel?.lignes ?? []) {
     // Usure mesurée « à changer » : un rappel au calendrier aussi, un mois après la mesure (ou tout de suite sous le minimum).
     if (l.dateChangement && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
@@ -617,7 +622,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     if (i >= 0 && !enKm && km.dernier.ageJours <= (R.fraicheur_kilometrage.relanceJours ?? 90)) actions.splice(i, 1);
   }
 
-  const notees = actions.map(noter).sort((a, b) => b.score - a.score);
+  const notees = actions.map(noter).map((a) => (retardKmVidange && a.id === 'entretien-vidange' ? { ...a, retardKm: retardKmVidange } : a)).sort((a, b) => b.score - a.score);
   const evts = chronologie(etat, vehiculeId);
   // Une note ou une réponse annulée ne laisse pas de ligne « annulé » ici : elle reste dans l'historique, qui sait la rétablir.
   const recents = [...etat.ordreLots].reverse().map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId && !(l.etat === 'annule' && etat.documents.get(l.documentId)?.type === 'texte_libre')).slice(0, 5);

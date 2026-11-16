@@ -288,7 +288,7 @@ export class Cockpit {
         explication = vehiculeImpose
           ? vehiculeSuggere === vehiculeImpose && !plaques.length && !vins.length && document.type !== 'texte_libre'
             ? 'Rangé avec la voiture affichée : le document ne porte ni plaque ni numéro de série.'
-            : 'Ajouté au véhicule.'
+            : document.type === 'texte_libre' ? 'Noté par vous.' : 'Ajouté au véhicule.'
           : `Rangé avec cette voiture : ${plaques.length && id['vehicule.plaque']?.valeur && plaques.includes(id['vehicule.plaque'].valeur) ? `la plaque ${plaques[0]} lue sur le document est la sienne` : 'le numéro de série lu sur le document est le sien'}.`;
       }
     }

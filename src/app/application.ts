@@ -511,6 +511,16 @@ export class ApplicationCommune {
     const aujourdhui = this.cockpit.aujourdhui();
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
     const comprise = cible && etat.vehicules.has(cible) ? lirePhrasesEntretien(texte, aujourdhui) : null;
+    // La même note retapée le même jour (proposition perdue en rechargeant la page) : l'ancienne est remplacée, pas doublée.
+    // Seulement une note seule (rien d'autre n'est parti avec elle) : la nouvelle redonne la même proposition.
+    if (cible && etat.vehicules.has(cible)) {
+      const memeTexte = (x: string) => x.trim().toLowerCase() === texte.trim().toLowerCase();
+      for (const p of vuePenseBetes(etat, cible, aujourdhui)) {
+        if (!memeTexte(p.texte) || p.fait || p.noteLe !== aujourdhui || etat.lots.get(p.lotId)?.etat !== 'applique') continue;
+        const siennes = [...etat.assertions.values()].filter((a) => a.lotId === p.lotId && a.statut !== 'retiree');
+        if (siennes.every((a) => a.predicat === 'pense_bete.note' || a.predicat === 'observation.symptome')) this.cockpit.annulerLot(p.lotId, MOTIF_CORRIGE);
+      }
+    }
     // « vidange de la clio faite hier » écrit sur la fiche de la 208 : la note nomme une autre voiture du garage, aucun rappel ne change ici.
     const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const nomsDe = (v: string) => ['vehicule.marque', 'vehicule.modele'].flatMap((p) => plat(String(identite(etat, v, true)[p]?.valeur ?? '')).split(/[^a-z0-9]+/)).filter((m) => m.length >= 2);
@@ -989,6 +999,10 @@ export class ApplicationCommune {
         }
         // « 50 000 » hier alors que le compteur dit 71 000 aujourd'hui : plus de 1 000 km par jour, c'est une faute de frappe.
         const jours = Math.abs(Date.parse(r.date) - Date.parse(date)) / 86_400_000;
+        // « 6 500 » pour 65 000 : un zéro oublié. Au moins cinq fois moins que le compteur connu ensuite, avec un rythme qui n'existe presque pas.
+        if (!origine && r.date >= date && km > 0 && km * 5 < r.km && (r.km - km) / Math.max(jours, 1) > 120) {
+          throw new ErreurUtilisateur(`Kilométrage à vérifier : ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, c’est bien moins que les ${r.km.toLocaleString('fr-FR')} km connus le ${r.date.split('-').reverse().join('/')}. Un zéro oublié ?`);
+        }
         if (!origine && Math.abs(r.km - km) > 3000 + 1000 * jours) {
           throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Si c’est ce relevé qui est faux, corrigez-le d’abord dans « Compteur ».`);
         }
@@ -1326,7 +1340,7 @@ export class ApplicationCommune {
         ...v,
         resume: d.resume,
         kilometrage: d.kilometrage.dernier,
-        prioritaire: d.prioritaire && { titre: d.prioritaire.titre, gravite: d.prioritaire.gravite, joursRestants: d.prioritaire.joursRestants ?? null },
+        prioritaire: d.prioritaire && { titre: d.prioritaire.titre, gravite: d.prioritaire.gravite, joursRestants: d.prioritaire.joursRestants ?? null, ...(d.prioritaire.retardKm ? { retardKm: d.prioritaire.retardKm } : {}) },
         nbActions: (d.prioritaire ? 1 : 0) + d.suivantes.length + d.autres.length,
         prochaine,
         depenses12Mois: dep.lignes.filter((l) => l.statut !== 'devis' && (l.date ?? '') >= ilYAUnAn).reduce((s, l) => s + l.centimes, 0),
@@ -1387,7 +1401,7 @@ export class ApplicationCommune {
         return [
           ...d.echeances
             .filter((e) => e.joursRestants <= horizonJours)
-            .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants, ...(e.auMois ? { auMois: true } : {}) })),
+            .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants, ...(e.auMois ? { auMois: true } : {}), ...(e.retardKm ? { retardKm: e.retardKm } : {}) })),
           ...aControlerSansDate(d).map((libelle) => ({ vehiculeId: v.id, vehicule: d.resume, libelle, date: aujourdhui, joursRestants: 0, desQuePossible: true as const })),
         ];
       })

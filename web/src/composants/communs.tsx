@@ -45,7 +45,8 @@ export function BadgeStatut({ statut, active }: { statut: string; active: boolea
   return <span className="badge">{statut}</span>;
 }
 
-export function Delai({ jours }: { jours: number }) {
+export function Delai({ jours, retardKm }: { jours: number; retardKm?: number }) {
+  if (retardKm) return <span className="badge danger">en retard de {retardKm.toLocaleString('fr-FR')} km</span>;
   if (jours < 0) return <span className="badge danger">dépassé de {-jours} j</span>;
   if (jours === 0) return <span className="badge attention">aujourd’hui</span>;
   if (jours <= 30) return <span className="badge attention">dans {jours} j</span>;

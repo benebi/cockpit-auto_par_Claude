@@ -424,7 +424,11 @@ export function vueEssentiel(
       const proche = !!s && pire.profondeur!.mm < s.mm;
       // L'essieu mesuré se redit (« 3,5 mm à l’avant ») ; seules quatre roues égales s'en passent.
       const position_ = roues.length === 4 && roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm) ? '' : ` ${position(pire.roue.split('_')[0]!)}`.trimEnd();
-      lignes.push(ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}`, proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+      // L'autre essieu mesuré se redit aussi (« 4 mm à l’avant, 5,5 mm à l’arrière ») : sa mesure n'est pas perdue.
+      const essieuPire = pire.roue.split('_')[0]!;
+      const autres = roues.filter((r) => r.roue.split('_')[0] !== essieuPire).sort((x, y) => x.profondeur!.mm - y.profondeur!.mm);
+      const autreDit = position_ && autres[0] ? `, ${mmFr(autres[0].profondeur!.mm)} ${position(autres[0].roue.split('_')[0]!)}` : '';
+      lignes.push(ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${autreDit}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}`, proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else if (change) {
       lignes.push(ligneControle(base, change.depart, change.origine, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else {

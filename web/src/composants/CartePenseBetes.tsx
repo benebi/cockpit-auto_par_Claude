@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { noterAvecRetour } from '../noter';
+import { appliquerProposition, noterAvecRetour, propositionDeNote } from '../noter';
 import { compteurDit, intervalleVidangeDit, kmParAnDit, lirePhrasesEntretien, rendezVousDit } from '../../../src/core/phraseEntretien.js';
 import { Check, MessageSquareText, NotebookPen, Plus, Trash2, Undo2 } from 'lucide-react';
 import { FeuilleGarage } from './FeuilleGarage';
@@ -103,6 +103,11 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
                 <div className="petit muet">{p.etat === 'du' && <span className="badge attention" style={{ marginRight: 6 }}>Échéance atteinte</span>}{sousTitre(p)}</div>
               </div>
               <div className="ligne" style={{ gap: 4, flexShrink: 0 }}>
+                {(() => {
+                  // Question restée sans réponse (bandeau fermé, page rechargée) : elle reste à portée, sur la note elle-même.
+                  const prop = propositionDeNote(p.lotId);
+                  return prop && prop.vehiculeId === vehiculeId ? <button className="bouton petit" aria-label={prop.question} title={prop.question} onClick={() => appliquerProposition(vehiculeId, prop, { notifier, rafraichir }, p.lotId)}><Check size={13} /> Mettre à jour le rappel</button> : null;
+                })()}
                 {p.etat !== 'passe' && !dejaFait(p) && <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite')}><Check size={13} /> Fait</button>}
                 <button className="bouton discret petit" title="Supprimer cette note" aria-label={`Supprimer « ${p.texte} »`} onClick={() => agir(api.annulerLot(p.lotId), 'Note supprimée', p.lotId)}><Trash2 size={13} /></button>
               </div>

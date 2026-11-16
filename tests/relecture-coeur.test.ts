@@ -1665,6 +1665,10 @@ describe('dix-septième essai à froid : gros rouleur (70 000 km par an)', () =>
     // Un vrai relevé au-delà du repère : là, c'est un retard.
     app.noter('191500 km', vehiculeId);
     expect(ligne('vidange')).toMatchObject({ statut: 'depasse', restant: 'en retard de 500 km' });
+    // Le même retard, en kilomètres, à l'agenda et au garage.
+    expect(app.rappels().find((r) => /^Vidange/.test(r.libelle))).toMatchObject({ retardKm: 500 });
+    const t = app.tableauDeBord(vehiculeId);
+    expect([t.prioritaire, ...t.suivantes, ...t.autres].find((x) => x?.id === 'entretien-vidange')?.retardKm).toBe(500);
   });
 
   it('plaquettes à 4 mm, posées 21 000 km plus tôt : contrôle dans 3 000 km, pas 10 000', () => {
@@ -1689,5 +1693,42 @@ describe('dix-septième essai à froid : vidange « il y a 1 mois » à un compt
     const e = app.tableauDeBord(vehiculeId).echeances.find((x) => /^Vidange/.test(x.libelle))!;
     expect(e.auMois).toBeFalsy();
     expect(e.date.slice(8)).not.toBe('01');
+  });
+});
+
+describe('dix-septième essai à froid : points restants', () => {
+  const nouvelle = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-reste17-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Dacia', modele: 'Sandero', energie: 'ES', km: '70000', miseEnCirculation: '2017-03-01' } as never);
+    return { app, vehiculeId, ligne: (cle: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === cle)! };
+  };
+
+  it('« pneus 4 neufs michelin » : la marque ne bloque pas la question, et la même note retapée ne fait pas de doublon', () => {
+    const { app, vehiculeId } = nouvelle();
+    expect(app.noter('pneus 4 neufs michelin', vehiculeId).proposition?.question).toBe('Mettre à jour vos rappels : pneus changés aujourd’hui ?');
+    expect(app.noter('pneus 4 neufs michelin', vehiculeId).proposition).toBeTruthy();
+    expect(app.penseBetes(vehiculeId).filter((p) => p.texte === 'pneus 4 neufs michelin')).toHaveLength(1);
+  });
+
+  it('vidange « il y a 1 an » à 6 500 km quand le compteur dit 70 000 : un zéro oublié, demandé', () => {
+    const { app, vehiculeId } = nouvelle();
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-16', km: '6500', approx: true })).toThrow(/zéro oublié/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-16', km: '60000', approx: true })).not.toThrow();
+  });
+
+  it('historique : une date limite dite n’est pas un contrôle passé ce jour-là ; une note reste « Note »', () => {
+    const { app, vehiculeId } = nouvelle();
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-03-01' });
+    app.noter('bruit à l’avant en freinant', vehiculeId);
+    const titres = app.historique(vehiculeId).map((e) => e.titre);
+    expect(titres).toContain('Validité du contrôle technique');
+    expect(titres).not.toContain('Observation');
+  });
+
+  it('pneus mesurés à l’avant et à l’arrière : la ligne redit les deux', () => {
+    const { app, vehiculeId, ligne } = nouvelle();
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', km: '', ou: 'avant', mm: '4' });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', km: '', ou: 'arriere', mm: '5,5' });
+    expect(ligne('pneus').detail).toMatch(/4 mm à l’avant, 5,5 mm à l’arrière/);
   });
 });
