@@ -105,10 +105,10 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
           {duMois.map((r) => (
             <li key={r.vehiculeId + r.libelle + r.date}>
               <button type="button" className="ligne-agenda" onClick={() => choisir(r.vehiculeId, 'cockpit')}>
-                <span className="chiffre" style={{ minWidth: 92 }}>{r.auMois ? nomMois(r.date.slice(0, 7)) : dateFr(r.date)}</span>
+                <span className="chiffre" style={{ minWidth: 92 }}>{r.desQuePossible ? 'Maintenant' : r.auMois ? nomMois(r.date.slice(0, 7)) : dateFr(r.date)}</span>
                 <span style={{ flex: '1 1 180px', minWidth: 0 }}>{nomEcheance(r.libelle)}</span>
                 <span className="badge ligne" style={{ gap: 5 }}><i className="pastille-vehicule" style={{ background: couleur(r.vehiculeId) }} />{plaque(r.vehiculeId)}</span>
-                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{delaiFr(r)}</span>
+                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.desQuePossible ? 'dès que possible' : r.auMois && r.date.slice(0, 7) === aujourdhui.slice(0, 7) ? 'ce mois-ci' : r.joursRestants < 0 ? `dépassée de ${-r.joursRestants} j` : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
               </button>
             </li>
           ))}

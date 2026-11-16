@@ -148,7 +148,9 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   // Les kilomètres viennent d'abord : on dit aussi vers quel mois, pour que l'écran et le calendrier parlent de la même date.
   const aCeRythme = kmDabord && km! > 0 && kmEnJours !== null && kmEnJours >= 45 ? `vers ${moisFr(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + Math.round(kmEnJours) * 86_400_000).toISOString().slice(0, 10))}` : null;
   // À ce rythme, les kilomètres arrivent des mois avant la date : la date n'est plus la bonne réponse, elle n'est pas redite (« vers 165 000 km », pas « ou novembre 2027 »).
-  const ouDit = kmDabord && km! > 0 && cible.km !== null && jours !== null && kmEnJours !== null && jours - kmEnJours > 14 ? `vers ${kmFr(cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 : cible.km)}` : ou;
+  const ouDit = kmDabord && km! > 0 && cible.km !== null && jours !== null && kmEnJours !== null && (jours - kmEnJours > 14
+    // Réponse au mois : les kilomètres atteints un mois plus tôt (avril, la date disant mai) font l'échéance d'avril, comme au calendrier.
+    || (approx && !!cible.date && new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + Math.round(kmEnJours) * 86_400_000).toISOString().slice(0, 7) < cible.date.slice(0, 7))) ? `vers ${kmFr(cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 : cible.km)}` : ou;
   return { statut, ou: ouDit, restant, joursEstimes, aCeRythme };
 }
 
@@ -182,6 +184,17 @@ function kmDeDepartEstime(depart: Repere, repereKm: number | null, repereMois: n
  * Dernier remplacement, essieu par essieu : changer les pneus avant ne dit rien de l’arrière.
  * Le rappel part du plus ancien des deux ; si un essieu n’a jamais été renseigné, le détail le dit.
  */
+/**
+ * Première mesure « à changer » (au repère ou moins) depuis le dernier remplacement : c'est d'elle que court le délai d'un mois.
+ * Une mesure plus récente, encore plus basse, ne le remet pas à zéro (plus usé ne doit jamais devenir moins urgent).
+ */
+function premiereMesureAChanger(etat: Etat, vehiculeId: string, predicat: 'pneu.mesure' | 'frein.mesure', seuil: number, depuis: string | null): string | null {
+  return assertionsDe(etat, vehiculeId, predicat)
+    .filter((a) => a.dateEffet && (!depuis || a.dateEffet > depuis) && typeof (a.valeur as { valeur?: unknown }).valeur === 'number' && (a.valeur as { valeur: number }).valeur <= seuil
+      && (predicat === 'pneu.mesure' ? (a.valeur as { mesure?: string }).mesure === 'profondeur' : (a.valeur as { element?: string }).element === 'plaquettes'))
+    .map((a) => a.dateEffet!).sort()[0] ?? null;
+}
+
 function remplacementParEssieu(etat: Etat, vehiculeId: string, concerne: (libelle: string) => boolean, feminin: boolean): { depart: Repere; origine: string } | null {
   const av = dernierRemplacement(etat, vehiculeId, (t) => concerne(t) && (/avant/i.test(t) || !/arri[èe]re/i.test(t)));
   const ar = dernierRemplacement(etat, vehiculeId, (t) => concerne(t) && (/arri[èe]re/i.test(t) || !/avant/i.test(t)));
@@ -206,7 +219,8 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
   return {
     ...base, statut: e.statut === 'ok' ? 'ok' : 'bientot',
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
-    restant: atteint ? null : e.restant,
+    // Repère passé : un conseil, pas une obligation (la ligne reste orange), mais depuis combien de temps se dit, sinon rien ne distingue un mois de deux ans.
+    restant: atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, 'repère passé de ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
     ...(!atteint && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
@@ -330,10 +344,11 @@ export function vueEssentiel(
     if (pire && pire.valeur <= conseil) {
       // Mesurée « à changer » il y a plus d'un mois : le délai conseillé est passé, c'est maintenant (l'écran et le calendrier disent la même chose).
       const sousMinimum = pire.valeur < R.plaquettes.minimumMm;
-      const urgent = sousMinimum || (!!pire.date && ajouterMois(pire.date, 1) < aujourdhui);
+      const debut = (pire.date && premiereMesureAChanger(etat, vehiculeId, 'frein.mesure', conseil, change?.depart.date ?? null)) || pire.date;
+      const urgent = sousMinimum || (!!debut && ajouterMois(debut, 1) < aujourdhui);
       lignes.push({
         ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer', restant: null,
-        ...(pire.date ? { dateChangement: sousMinimum ? pire.date : ajouterMois(pire.date, 1) } : {}),
+        ...(pire.date ? { dateChangement: sousMinimum ? pire.date : ajouterMois(debut!, 1) } : {}),
         aChangerDit: `${nomEssieu(pire.essieu)}${mmFr(pire.valeur)} mesurés`,
         detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}. Repère : à changer à ${mmFr(conseil)} ou moins.`.replace(/ ,/, ','),
       });
@@ -370,7 +385,8 @@ export function vueEssentiel(
     if (pire && R2 && pire.profondeur!.mm <= R2.conseilMm) {
       // Sous le minimum légal, ou mesurés « à changer » il y a plus d'un mois : c'est maintenant, comme au calendrier.
       const sousLegal = !d.deuxRoues && pire.profondeur!.mm < R2.minimumLegalMm;
-      const sous = sousLegal || (!!pire.profondeur!.date && ajouterMois(pire.profondeur!.date, 1) < aujourdhui);
+      const debut = (pire.profondeur!.date && premiereMesureAChanger(etat, vehiculeId, 'pneu.mesure', R2.conseilMm, change?.depart.date ?? null)) || pire.profondeur!.date;
+      const sous = sousLegal || (!!debut && ajouterMois(debut, 1) < aujourdhui);
       const tous = roues.length === 4 && roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm);
       // Les deux roues d'un essieu à la même mesure : « à l'arrière », pas « à l'arrière gauche » (personne n'a dit gauche).
       const essieu = pire.roue.split('_')[0]!;
@@ -378,7 +394,7 @@ export function vueEssentiel(
       const ou = paire.length === 2 && paire.every((r) => r.profondeur!.mm === pire.profondeur!.mm) ? essieu : pire.roue;
       lignes.push({
         ...base, statut: sous ? 'depasse' : 'bientot', quand: sous ? 'À changer maintenant' : 'À changer bientôt', restant: null,
-        ...(pire.profondeur!.date ? { dateChangement: sousLegal ? pire.profondeur!.date : ajouterMois(pire.profondeur!.date, 1) } : {}),
+        ...(pire.profondeur!.date ? { dateChangement: sousLegal ? pire.profondeur!.date : ajouterMois(debut!, 1) } : {}),
         aChangerDit: `${tous ? '' : nomEssieu(ou)}${mmFr(pire.profondeur!.mm)} mesurés`,
         detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sousLegal ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
       });

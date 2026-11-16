@@ -9,6 +9,7 @@ import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
 import { ecouterQuestionsEssentiel } from '../essentielSuite';
 import { concerneParAge, RappelAirbag } from './RappelAirbag';
+import { activerNotifications } from '../notifications';
 import '../essentiel.css';
 
 /**
@@ -56,6 +57,32 @@ function direRappels(echeances: Echeances, notifier: ReturnType<typeof useApp>['
   };
   window.addEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
   window.setTimeout(() => window.removeEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier), 60_000);
+}
+
+/** Application installée depuis un store (emballage Capacitor) : les rappels sont des notifications du téléphone, pas un fichier calendrier. */
+const estInstallee = () => (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true;
+
+/**
+ * « Me prévenir », sur la carte comme sur la feuille d'une échéance : la même règle partout.
+ * Dans l'application installée, un toucher active les notifications du téléphone ; dans un navigateur, il donne le fichier calendrier.
+ */
+function Prevenir({ vehiculeId, echeances, essentiel, feuille }: { vehiculeId: string; echeances: Echeances; essentiel: Essentiel; feuille?: boolean }) {
+  const { notifier } = useApp();
+  if (estInstallee()) {
+    const activer = async () => {
+      const ok = await activerNotifications().catch(() => false);
+      notifier(ok
+        ? { type: 'ok', titre: 'Notifications activées', texte: 'Ce téléphone vous préviendra 4 semaines puis 2 semaines avant chaque échéance, même application fermée.' }
+        : { type: 'danger', titre: 'Notifications refusées', texte: 'Autorisez les notifications de Cockpit dans les réglages du téléphone, puis touchez à nouveau « Me prévenir ».' });
+    };
+    return feuille
+      ? <button type="button" className="bouton feuille-bouton" onClick={() => void activer()}><CalendarPlus size={18} /> Me prévenir sur ce téléphone</button>
+      : <button type="button" className="essentiel-prevenir" onClick={() => void activer()}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Une notification sur ce téléphone, 4 puis 2 semaines avant.</span></span></button>;
+  }
+  const href = `/api/vehicules/${vehiculeId}/agenda.ics`;
+  return feuille
+    ? <a className="bouton feuille-bouton" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={18} /> Me prévenir dans mon calendrier</a>
+    : <a className="essentiel-prevenir" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>;
 }
 
 export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances }) {
@@ -111,7 +138,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
         ))}
       </ul>
       {dansLeCalendrier(echeances).length > 0 && (
-        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> {estNatif() ? 'Une notification sur ce téléphone, 4 puis 2 semaines avant.' : 'Dans mon calendrier, 4 puis 2 semaines avant.'}</span></span></a>
+        <Prevenir vehiculeId={vehiculeId} echeances={echeances} essentiel={essentiel} />
       )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} rouvrir={rouvrir} />}
     </section>
@@ -482,7 +509,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         </details>
       )}
       {dansLeCalendrier(echeances).some((l) => l.cle === ligne.cle) && (
-        <a className="bouton feuille-bouton" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={18} /> Me prévenir dans mon calendrier</a>
+        <Prevenir vehiculeId={vehiculeId} echeances={echeances} essentiel={essentiel} feuille />
       )}
       {usure && <p className="petit muet essentiel-source">{essentiel.source}</p>}
     </Feuille>

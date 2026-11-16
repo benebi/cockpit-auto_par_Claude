@@ -800,8 +800,9 @@ export function App() {
           <p className="second feuille-aide">Une phrase suffit{vehicule ? `, pour ${nomVehicule(vehicule)}` : ''} : tout se range seul.</p>
           <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
-            {['vidange faite hier', 'bruit à l’avant en freinant', '91 200 km', 'plein 42 L 76,50 € à 88 500 km'].filter((x) => x !== texteNoter).map((x) => (
-              <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{insecable(x)}</button>
+            {/* Une électrique n'a ni vidange ni plein : ses exemples parlent de ce qu'elle a. */}
+            {(vehicule?.energie === 'EL' ? ['pneus avant changés hier', 'bruit à l’avant en freinant', '91 200 km', 'recharge 30 kWh 6,20 € maison'] : ['vidange faite hier', 'bruit à l’avant en freinant', '91 200 km', 'plein 42 L 76,50 € à 88 500 km']).filter((x) => x !== texteNoter).map((x) => (
+              <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
             ))}
           </div>
         </Feuille>
