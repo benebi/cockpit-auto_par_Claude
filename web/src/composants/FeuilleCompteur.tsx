@@ -3,7 +3,10 @@ import { Camera, Check, Loader2 } from 'lucide-react';
 import { api, type TableauDeBord, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { Feuille } from './Feuilles';
-import { lectureCompteurDisponible, lireCompteur } from '../local/lireCompteur';
+import * as lecteur from '../local/lireCompteur';
+
+/** La vraie lecture n'a pas de `LECTURE_FACTICE` : le bouton photo n'apparaît qu'avec elle. */
+const lectureCompteurDisponible = !('LECTURE_FACTICE' in lecteur);
 import { ecouterReleveCompteur } from '../releveCompteur';
 
 const nom = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || v.plaque || 'Voiture';
@@ -86,8 +89,8 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     if (!fichier) return;
     setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]);
     try {
-      const l = await lireCompteur(fichier);
-      if (l.unite === 'mi') setAide('Ce compteur semble être en miles : vérifiez, puis tapez le chiffre en kilomètres s’il le faut. Rien n’est converti.');
+      const l = await lecteur.lireCompteur(fichier, { precedent: dernier?.km ?? null });
+      if (l.unite === 'mi') setAide(`${l.km !== null ? `Lu : ${l.km.toLocaleString('fr-FR')} miles. ` : ''}Ce compteur semble être en miles : tapez le kilométrage en kilomètres. Rien n’est converti.`);
       else if (l.km !== null) { setKm(l.km.toLocaleString('fr-FR')); setAide(`Lu sur la photo : ${l.km.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }
       else if (l.candidats.length) { setCandidats(l.candidats.slice(0, 3)); setAide('Lequel est le compteur total ?'); }
       else setAide(l.raison === 'journalier_seul' ? 'C’est le compteur journalier : affichez le total (kilométrage complet) et reprenez la photo, ou tapez-le.' : l.raison === 'flou' ? 'Photo floue : reprenez-la de plus près, ou tapez le chiffre.' : 'Aucun kilométrage lu : tapez-le ci-dessous.');

@@ -1,8 +1,7 @@
 /**
- * Lecture du compteur sur une photo du tableau de bord. Interface convenue avec le fil « lecture des documents » :
- * il remplace ce fichier par la vraie lecture, au même chemin et sous les mêmes noms.
- * Règle : `km` n'est rendu qu'à partir de 0,6 de confiance ; sinon `km` est null et `candidats` (trois au plus) sont proposés d'un geste.
- * Des miles ne sont jamais convertis sans le dire.
+ * Lecture du compteur sur une photo du tableau de bord : place réservée, remplacée telle quelle par la vraie lecture
+ * du fil « lecture des documents » (PR 124, même chemin, mêmes noms). `LECTURE_FACTICE` n'existe que dans ce fichier :
+ * tant qu'il est là, le bouton « Photographier le compteur » reste caché, aucun bouton mort.
  */
 export interface LectureCompteur {
   km: number | null;
@@ -12,9 +11,9 @@ export interface LectureCompteur {
   raison?: 'flou' | 'aucun_nombre' | 'ambigu' | 'journalier_seul';
 }
 
-/** Faux tant que la vraie lecture n'est pas livrée : le bouton « Photographier » reste caché, aucun bouton mort. */
-export const lectureCompteurDisponible = false;
+export const SEUIL_COMPTEUR = 0.6;
+export const LECTURE_FACTICE = true;
 
-export async function lireCompteur(_photo: Blob): Promise<LectureCompteur> {
+export async function lireCompteur(_photo: Blob, _options: { precedent?: number | null } = {}): Promise<LectureCompteur> {
   return { km: null, unite: 'km', confiance: 0, candidats: [], raison: 'aucun_nombre' };
 }
