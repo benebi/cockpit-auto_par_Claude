@@ -143,7 +143,7 @@ export async function fichiersPartages(): Promise<{ fichiers: File[]; oublier: (
   const rien = { fichiers: [], oublier: async () => {} };
   try {
     // Application Android : les documents arrivent par le système (module PartageRecu), pas par le service worker.
-    if (plateformeNative() === 'android') return await documentsPartagesNatifs();
+    if (plateformeNative() === 'android') return { fichiers: await documentsPartagesNatifs(), oublier: async () => {} };
     // La file d'attente n'existe que le temps d'un partage : ne pas la créer pour regarder, et la retirer une fois vide.
     if (typeof caches === 'undefined' || !(await caches.has('cockpit-recus'))) return rien;
     const cache = await caches.open('cockpit-recus');
