@@ -36,3 +36,12 @@ describe('papiers étrangers ou rares', () => {
     expect(valeur(extraire('facture', [FACTURE_FNI]), 'vehicule.plaque')).toBe('782 KZ 75');
   });
 });
+
+describe('plaque FNI : jamais une motorisation', () => {
+  it('« 1.4 HDI 70 » après « Véhicule : » n’est pas une ancienne plaque', () => {
+    const t = 'GARAGE MARTINEAU  FACTURE\nVéhicule : CITROEN C3 1.4 HDI 70  IMMAT. : D5-84O-LK\nTOTAL TTC  314,16 €';
+    expect(valeur(extraire('facture', [t]), 'vehicule.plaque')).not.toBe('4 HDI 70');
+    const u = 'GARAGE MARTINEAU  FACTURE\nVéhicule : PEUGEOT 206 2.0 HDI 90\nTOTAL TTC  314,16 €';
+    expect(valeur(extraire('facture', [u]), 'vehicule.plaque')).toBeNull();
+  });
+});

@@ -112,10 +112,12 @@ export function repererPlaques(pages: string[]): Candidat[] {
       candidats.push({ valeur: m[1]!, format: 'siv', confiance: 0.8, page: p + 1, debut, fin: debut + m[1]!.length, extrait: m[1]!, corrections: 1, etiquete: false });
     }
     // Anciennes plaques FNI : « 3456 RS 29 », « 123 ABC 75 », « 45 AB 2A », « 812 QZ 974 ».
-    const fni = /(?<![\p{L}\p{N}])(\d{1,4})[ -]([A-Z]{1,3})[ -](\d{2}|2A|2B|97[1-6])(?![\p{L}\p{N}])/gu;
+    // « 1.4 HDI 70 » (cylindrée, motorisation, puissance) n'en est pas une : ni après un chiffre et sa virgule, ni un nom de moteur.
+    const fni = /(?<![\p{L}\p{N}]|\d[.,])(\d{1,4})[ -]([A-Z]{1,3})[ -](\d{2}|2A|2B|97[1-6])(?![\p{L}\p{N}])/gu;
     for (const m of texte.matchAll(fni)) {
       const [extrait, chiffres, lettres, dep] = m as unknown as [string, string, string, string];
       if (chiffres.length + lettres.length < 3 || /[IOU]/.test(lettres.slice(0, 1)) && lettres.length === 1) continue;
+      if (MOTORISATION.test(lettres)) continue;
       const departement = Number(dep);
       if (!Number.isNaN(departement) && (departement < 1 || departement > 95 || departement === 20)) continue;
       const debut = m.index ?? 0;
@@ -130,6 +132,9 @@ export function repererPlaques(pages: string[]): Candidat[] {
   });
   return trier(candidats);
 }
+
+/** Noms de motorisation suivis de leur puissance (« HDI 70 », « TDI 90 », « DCI 85 ») : jamais les lettres d'une plaque FNI. */
+const MOTORISATION = /^(?:HDI|TDI|DCI|CDI|CRDI|TCE|TSI|TFSI|VTI|THP|GTI|PURETECH|BLUEHDI|ECOBLUE|TDCI|JTD|JTDM|MJT|SCE|TCI|CV|KW|CH)$/;
 
 const CHIFFRE_RESSEMBLANT: Record<string, string> = { S: '5', B: '8', Z: '2', G: '6', D: '0', U: '0', T: '7', L: '1', A: '4' };
 
