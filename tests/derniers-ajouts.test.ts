@@ -13,14 +13,12 @@ function garage() {
 }
 
 describe('derniers ajouts', () => {
-  it('une note retirée ne parle ni de document ni de date inconnue', () => {
+  it('une note retirée disparaît des derniers ajouts (règle de la PR 83 du 16/11)', () => {
     const { c, v } = garage();
     const n = c.noter('plein 50 € le 01/11/2026', v);
     c.annulerLot(n.lotId!);
-    const ligne = calculerCockpit(c.etat(), v, '2026-11-12').dernieres.find((d) => d.lotId === n.lotId)!;
-    expect(ligne.titre).toBe('Note retirée');
-    expect(ligne.saisie).toBe(true);
-    expect(`${ligne.titre} ${ligne.explication}`).not.toMatch(/document|annulé|inconnu/i);
+    const ligne = calculerCockpit(c.etat(), v, '2026-11-12').dernieres.find((d) => d.lotId === n.lotId);
+    expect(ligne).toBeUndefined();
   });
 
   it('un document retiré garde son nom, et rien ne laisse croire qu’il est effacé', () => {
