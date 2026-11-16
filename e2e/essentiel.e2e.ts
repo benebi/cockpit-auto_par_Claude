@@ -144,6 +144,17 @@ test.describe("l'essentiel de l'entretien", () => {
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
   });
 
+  test('application installée : « Me prévenir » active les notifications, sur la carte comme sur la feuille, sans fichier calendrier', async ({ page }) => {
+    await page.evaluate(() => { (globalThis as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android' }; });
+    await ligne(page, 'Contrôle technique').click();
+    const feuille = page.getByRole('dialog');
+    await expect(feuille.getByRole('button', { name: 'Me prévenir sur ce téléphone' })).toBeVisible();
+    await expect(feuille.getByRole('link', { name: /Me prévenir/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.carte-essentiel').getByRole('button', { name: /Me prévenir.*notification sur ce téléphone/ })).toBeVisible();
+    await expect(page.locator('.carte-essentiel a[href$="agenda.ics"]')).toHaveCount(0);
+  });
+
   test('contrôle technique : une date limite déjà passée demande une confirmation avant d’afficher un retard', async ({ page }) => {
     await ligne(page, 'Contrôle technique').click();
     const feuille = page.getByRole('dialog');
