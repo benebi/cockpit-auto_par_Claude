@@ -58,7 +58,9 @@ async function toucher(page: Page, b: Locator, nom: string) {
   // Comme un doigt : on fait défiler jusqu'à avoir le bouton au milieu de l'écran, puis on touche.
   // Une feuille qui monte encore du bas (animation de 0,2 s) n'est pas encore sous le doigt : on attend qu'elle soit posée.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))).catch(() => undefined);
-  await b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' })).catch(() => undefined);
+  // Défilement immédiat (pas l'animation douce de la page), refait si la fenêtre bougeait encore : on mesure l'écran posé.
+  const centrer = () => b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })).catch(() => undefined);
+  await centrer();
   // Ce qu'un doigt toucherait réellement au centre du bouton : le bouton lui-même, ou autre chose posé dessus.
   const sonder = () => b.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -67,6 +69,8 @@ async function toucher(page: Page, b: Locator, nom: string) {
     return `${t?.closest('.toasts') ? 'notification ' : ''}${Math.round(r.top)}/${innerHeight} ${t?.outerHTML.slice(0, 90) ?? 'hors écran'}`;
   }).catch(() => 'bouton disparu');
   let dessus = await sonder();
+  // Encore hors de l'écran (fenêtre qui se positionnait pendant le défilement) : une image plus tard, on recentre et on regarde de nouveau.
+  if (dessus?.endsWith('hors écran')) { await page.waitForTimeout(250); await centrer(); dessus = await sonder(); }
   // Une notification passagère posée sur un bouton du bas de page n'est pas un bouton mort : comme l'utilisateur, on la ferme (sa croix doit marcher) et on regarde de nouveau.
   if (dessus?.startsWith('notification ')) {
     for (const croix of await page.locator('.toasts .fermer-toast').all()) await croix.click({ timeout: 2_000 }).catch(() => undefined);
