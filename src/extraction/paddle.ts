@@ -336,8 +336,10 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   if (plat) {
     g = plat.image;
     const v2 = redimensionner(g, L, H);
-    for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t[c * L * H + i] = (v2[i]! / 255 - moyenne[c]!) / ecart[c]!;
-    boites = boitesDepuisCarte(await moteur.detecter(t, L, H), L, H, g.largeur / L, g.hauteur / H);
+    // Un nouveau tableau : le premier a été transféré au fil de calcul (onnxruntime-web, proxy) et n'est plus lisible ici.
+    const t2 = new Float32Array(3 * L * H);
+    for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t2[c * L * H + i] = (v2[i]! / 255 - moyenne[c]!) / ecart[c]!;
+    boites = boitesDepuisCarte(await moteur.detecter(t2, L, H), L, H, g.largeur / L, g.hauteur / H);
   }
   if (options.apercu) boites = [...boites].sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0)).slice(0, options.apercu);
   for (const b of boites) {
@@ -373,7 +375,7 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
       // Les mots sont placés sur la page reçue (preuves surlignées), pas sur la page aplanie.
       const haut = plat ? Math.min(plat.versOrigine(b.x0, b.y0), plat.versOrigine(b.x1, b.y0)) : b.y0;
       const bas = plat ? Math.max(plat.versOrigine(b.x0, b.y1), plat.versOrigine(b.x1, b.y1)) : b.y1;
-      mots.push({ debut: texte.length, fin: texte.length + b.texte.length, x0: Math.round(b.x0), y0: Math.round(haut), x1: Math.round(b.x1), y1: Math.round(bas) });
+      mots.push({ debut: texte.length, fin: texte.length + b.texte.length, x0: Math.round(b.x0), y0: Math.round(haut), x1: Math.round(b.x1), y1: Math.round(bas), score: Math.round(b.score * 1000) / 1000 });
       texte += b.texte;
     });
     texte += '\n';

@@ -1,20 +1,20 @@
 /**
- * Lecture du compteur sur une photo du tableau de bord. Interface convenue avec le fil « lecture des documents » :
- * il remplace ce fichier par la vraie lecture, au même chemin et sous les mêmes noms.
- * Règle : `km` n'est rendu qu'à partir de 0,6 de confiance ; sinon `km` est null et `candidats` (trois au plus) sont proposés d'un geste.
- * Des miles ne sont jamais convertis sans le dire.
+ * Relevé rapide du kilométrage : lecture d'une photo du compteur, entièrement sur le téléphone.
+ * `km` n'est rendu que si la lecture est sûre (confiance ≥ 0,6) ; sinon `candidats` (au plus trois) sont à proposer
+ * d'un geste, et la saisie au clavier reste toujours possible. Les miles ne sont jamais convertis.
+ * Raisons : 'flou' (reprendre la photo), 'aucun_nombre', 'ambigu' (plusieurs totaux possibles),
+ * 'journalier_seul' (seul le compteur journalier est visible : photographier le total).
  */
-export interface LectureCompteur {
-  km: number | null;
-  unite: 'km' | 'mi';
-  confiance: number;
-  candidats: number[];
-  raison?: 'flou' | 'aucun_nombre' | 'ambigu' | 'journalier_seul';
-}
+import type { LectureCompteur } from '../../../src/extraction/compteur.js';
 
-/** Faux tant que la vraie lecture n'est pas livrée : le bouton « Photographier » reste caché, aucun bouton mort. */
-export const lectureCompteurDisponible = false;
+export type { LectureCompteur } from '../../../src/extraction/compteur.js';
+export { SEUIL_COMPTEUR } from '../../../src/extraction/compteur.js';
 
-export async function lireCompteur(_photo: Blob): Promise<LectureCompteur> {
-  return { km: null, unite: 'km', confiance: 0, candidats: [], raison: 'aucun_nombre' };
+/** La vraie lecture est livrée : le bouton « Photographier » du relevé est visible. */
+export const lectureCompteurDisponible = true;
+
+/** Le moteur OCR n'est chargé qu'au premier relevé : l'ouverture de l'application n'en paie pas le prix. */
+export async function lireCompteur(photo: Blob, options: { precedent?: number | null } = {}): Promise<LectureCompteur> {
+  const { lireCompteurNavigateur } = await import('./lecteur');
+  return lireCompteurNavigateur(photo, options);
 }
