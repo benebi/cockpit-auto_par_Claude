@@ -90,7 +90,9 @@ démarre et l'emballage réserve bien les deux bandes (barre d'état en haut, ba
 fond de l'application) alors qu'Android 15 impose le bord à bord ; capture
 `/mnt/project-files/store/captures/emulateur-android15-bandes-reservees.png` (icônes du système pas encore
 dessinées). La page elle-même n'a pas eu le temps de s'afficher : le système entier de l'émulateur a fini par
-planter (lenteur sans accélération). Ce n'est donc pas encore le contrôle à l'écran attendu.
+planter (lenteur sans accélération). Second essai le même jour, petit écran (768 × 1280) et applications Google
+coupées : le système lui-même ne répond plus. Ce n'est donc pas encore le contrôle à l'écran attendu ; il
+faut un vrai téléphone ou l'émulateur accéléré de GitHub.
 
 ### Contrôle à l'écran (émulateur) et captures
 
