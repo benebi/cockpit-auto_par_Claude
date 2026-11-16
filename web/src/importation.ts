@@ -1,3 +1,4 @@
+import { documentsPartagesNatifs, plateformeNative } from './natif/pont';
 import { api, ErreurApi, type ResultatImport } from './api';
 import { preparerPhoto } from './photo';
 import { chargerPdfjs } from './pdf';
@@ -139,6 +140,8 @@ export async function importerFichiers(fichiers: File[], vehiculeId: string | un
  */
 export async function fichiersPartages(): Promise<File[]> {
   try {
+    // Application Android : les documents arrivent par le système (module PartageRecu), pas par le service worker.
+    if (plateformeNative() === 'android') return await documentsPartagesNatifs();
     // La file d'attente n'existe que le temps d'un partage : ne pas la créer pour regarder, et la retirer une fois vide.
     if (typeof caches === 'undefined' || !(await caches.has('cockpit-recus'))) return [];
     const cache = await caches.open('cockpit-recus');

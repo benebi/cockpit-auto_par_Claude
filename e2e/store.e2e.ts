@@ -21,7 +21,12 @@ type Scanner = { page: string } | 'annule' | 'absent';
 
 async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true, scanner: Scanner = 'absent', plateforme: 'android' | 'ios' = 'android') {
   await page.addInitScript(({ pont, permission, accorde, scanner, plateforme }) => {
-    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown };
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0 };
+    // Partage reçu du système : avant l'ouverture (intention de lancement) ou pendant (le module prévient la page).
+    (window as unknown as { __partager: (f: { b64: string; nom: string; type: string }[]) => void }).__partager = (fichiers) => {
+      for (const f of fichiers) tel.partages.push({ chemin: `data:${f.type};base64,${f.b64}`, nom: f.nom, type: f.type });
+      if (tel.ecoutePartage) w.Capacitor.fromNative({ callbackId: tel.ecoutePartage, pluginId: 'PartageRecu', methodName: 'addListener', success: true, save: true, data: {} });
+    };
     const w = window as unknown as { __telephone: typeof tel; androidBridge: unknown; Capacitor: { fromNative(r: unknown): void; PluginHeaders: unknown } };
     w.__telephone = tel;
     const methodes: Record<string, (o: { notifications?: { id: number }[] }) => unknown> = {
@@ -39,6 +44,16 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
         if (m.pluginId === 'App') {
           if (m.methodName === 'addListener' && m.options.eventName === 'backButton') tel.ecouteRetour = m.callbackId;
           if (m.methodName === 'minimizeApp') { tel.minimisations++; setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'minimizeApp', success: true, data: {} }), 5); }
+          return;
+        }
+        // Module PartageRecu (Android) : documents reçus par « Partager », remis une fois puis oubliés.
+        if (m.pluginId === 'PartageRecu') {
+          if (m.methodName === 'addListener') { tel.ecoutePartage = m.callbackId; return; }
+          if (m.methodName === 'recuperer') {
+            const fichiers = tel.partages.splice(0);
+            tel.recuperations++;
+            setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data: { fichiers } }), 5);
+          }
           return;
         }
         if (m.pluginId === 'DocumentScanner' && m.methodName === 'scanDocument') {
@@ -59,7 +74,7 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
     else w.androidBridge = systeme;
     (0, eval)(pont);
     const entete = (name: string, noms: string[]) => ({ name, methods: [...noms, 'addListener', 'removeListener'].map((n) => ({ name: n, rtype: n.endsWith('Listener') ? 'callback' : 'promise' })) });
-    w.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['minimizeApp']), entete('DocumentScanner', ['scanDocument'])];
+    w.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['minimizeApp']), entete('DocumentScanner', ['scanDocument']), entete('PartageRecu', ['recuperer'])];
     // Pression du bouton Retour d'Android, telle que le système l'annonce à la page (avec « peut-on revenir en arrière ? »).
     (w as unknown as { __retour: () => boolean }).__retour = () => {
       if (!tel.ecouteRetour) return false;
@@ -278,5 +293,35 @@ test.describe('application installée : scanner de documents du système', () =>
     await photographier(page);
     await expect.poll(() => choix.n).toBe(1);
     expect((await telephone(page)).scans).toBe(0);
+  });
+});
+
+/**
+ * Application Android : « Partager vers Cockpit » depuis la galerie, le courriel ou les fichiers. Le module du système
+ * (PartageRecu.java) recopie les documents ; la page les lit comme un document choisi. Système simulé.
+ */
+test.describe('application Android : documents reçus par « Partager »', () => {
+  const ct = () => ({ b64: readFileSync(photo('controle-technique--net.jpg')).toString('base64'), nom: 'IMG_2041.jpg', type: 'image/jpeg' });
+
+  test('application fermée : le document partagé est lu dès l’ouverture', async ({ page }) => {
+    test.setTimeout(240_000);
+    await installerTelephone(page);
+    const f = ct();
+    await page.addInitScript((f) => { (window as unknown as { __partager: (x: unknown[]) => void }).__partager([f]); }, f);
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    expect(((await telephone(page)) as unknown as { partages: unknown[] }).partages).toHaveLength(0);
+  });
+
+  test('application ouverte : le document partagé est lu sans rien toucher, et une seule fois', async ({ page }) => {
+    test.setTimeout(240_000);
+    await installerTelephone(page);
+    await ouvrir(page);
+    await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
+    await expect.poll(async () => !!((await telephone(page)) as unknown as { ecoutePartage: string }).ecoutePartage).toBe(true);
+    await page.evaluate((f) => { (window as unknown as { __partager: (x: unknown[]) => void }).__partager([f]); }, ct());
+    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.waitForTimeout(500);
+    expect(((await telephone(page)) as unknown as { partages: unknown[] }).partages).toHaveLength(0);
   });
 });

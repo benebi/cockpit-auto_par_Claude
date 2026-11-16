@@ -35,7 +35,7 @@ import { PageAgenda } from './pages/Agenda';
 import { PagePersonnaliser } from './pages/Personnaliser';
 import { useModules } from './modules';
 import { surveillerEcheances, verifierEcheances } from './notifications';
-import { scannerDisponible, scannerDocument } from './natif/pont';
+import { ecouterPartagesNatifs, scannerDisponible, scannerDocument } from './natif/pont';
 import { Feuille, FeuilleAjout, FeuilleQuitterDemo } from './composants/Feuilles';
 import { calquesDansHistorique } from './calques';
 
@@ -590,6 +590,8 @@ export function App() {
     };
     void reprendre();
     document.addEventListener('visibilitychange', reprendre);
+    // Application Android : un partage peut arriver sans que la page change de visibilité.
+    ecouterPartagesNatifs(() => void reprendre());
     return () => document.removeEventListener('visibilitychange', reprendre);
   }, [vehicules === null]);
 

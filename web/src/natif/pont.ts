@@ -165,3 +165,46 @@ export async function scannerDocument(maintenant = new Date()): Promise<File[] |
   }));
   return pages;
 }
+
+/** Module propre à l'application Android (android/app/…/PartageRecu.java) : documents reçus par « Partager ». */
+type PartageRecuModule = {
+  recuperer(): Promise<{ fichiers: { chemin: string; nom: string; type: string }[] }>;
+  addListener(evenement: 'recu', rappel: () => void): Promise<unknown>;
+};
+let partageRecu: PartageRecuModule | undefined;
+// Le module natif reste dans cette variable et n'est jamais rendu par une promesse (voir plus haut).
+async function avecPartage<T>(f: (m: PartageRecuModule) => Promise<T>): Promise<T> {
+  const { registerPlugin } = await import('@capacitor/core');
+  partageRecu ??= registerPlugin<PartageRecuModule>('PartageRecu');
+  return f(partageRecu);
+}
+
+/**
+ * Application Android : documents reçus par « Partager vers Cockpit » depuis une autre application, remis une seule
+ * fois. Liste vide ailleurs (le navigateur passe par le service worker, l'iPhone n'a pas encore d'extension).
+ */
+export async function documentsPartagesNatifs(): Promise<File[]> {
+  if (plateformeNative() !== 'android') return [];
+  const { fichiers } = await avecPartage((m) => m.recuperer());
+  const c = capacitor() as (CapacitorGlobal & { convertFileSrc?: (p: string) => string }) | undefined;
+  const recus: File[] = [];
+  for (const f of fichiers) {
+    try {
+      const reponse = await fetch(c?.convertFileSrc ? c.convertFileSrc(f.chemin) : f.chemin);
+      if (!reponse.ok) continue;
+      const contenu = await reponse.blob();
+      recus.push(new File([contenu], f.nom || 'document partagé', { type: f.type || contenu.type }));
+    } catch { /* copie illisible : les autres documents passent quand même */ }
+  }
+  return recus;
+}
+
+/** Un partage arrivé pendant que l'application est ouverte : `rappel` va chercher les documents. */
+let rappelPartage: (() => void) | undefined;
+export function ecouterPartagesNatifs(rappel: () => void) {
+  if (plateformeNative() !== 'android') return;
+  // Une seule écoute, qui appelle toujours le dernier rappel donné.
+  const premiere = !rappelPartage;
+  rappelPartage = rappel;
+  if (premiere) void avecPartage((m) => m.addListener('recu', () => rappelPartage?.())).then(() => undefined).catch(() => { rappelPartage = undefined; });
+}

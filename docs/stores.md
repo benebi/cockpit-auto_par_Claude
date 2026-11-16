@@ -161,12 +161,41 @@ feuille ouverte, sinon revient à l'écran précédent, et quand il n'y a plus r
 arrière-plan sans être tuée. Testé avec le vrai pont dans `e2e/store.e2e.ts` ; la vraie touche est à l'étape 8 du
 contrôle à l'écran.
 
+### Scanner de documents du système (16/11/2026)
+
+« Photographier » ouvre, dans l'application installée sur iPhone, le scanner de documents d'Apple (VisionKit, par
+`@capgo/capacitor-document-scanner`) : bords de la feuille trouvés, perspective redressée, page recadrée, puis lue
+comme une photo (`scannerDocument` dans `web/src/natif/pont.ts`). Aucun filtre ni « nettoyage », plusieurs pages
+permises (chacune lue comme un document). S'il ne peut pas servir, l'appareil photo ordinaire prend le relais sans
+message, et le scanner n'est plus proposé jusqu'à la prochaine ouverture. VisionKit ne transmet rien.
+
+Android : le scanner de Google (ML Kit, livré par les services Google Play) lit aussi sur le téléphone (« the entire
+document scanner flow operates on-device »), mais ML Kit envoie à Google des mesures d'usage : modèle et version du
+système, nom et version de l'application, identifiant, durées, codes d'erreur
+(https://developers.google.com/ml-kit/android-data-disclosure). Cela contredit « rien n'est envoyé » et devrait être
+déclaré sur Google Play. Il n'est donc **pas embarqué** sur Android : `android.includePlugins` dans
+`capacitor.config.ts` (liste fermée : tout nouveau module Capacitor doit y être ajouté pour exister sur Android) et
+`SCANNER_ANDROID = false` dans `pont.ts`. Décision du propriétaire du projet, demandée le 16/11/2026. Le scanner
+de Google ne fonctionne pas dans un émulateur : à essayer sur un vrai téléphone s'il est activé.
+
+### « Partager vers Cockpit » (Android, 16/11/2026)
+
+Un PDF ou une photo partagé depuis une autre application (courriel, galerie, fichiers) ouvre Cockpit et y est lu
+comme un document choisi. Module propre à l'application, sans dépendance : `android/app/src/main/java/fr/cockpitauto/app/PartageRecu.java`
+(déclaré dans `MainActivity.java`), filtre d'intentions `SEND` et `SEND_MULTIPLE` dans `AndroidManifest.xml`
+(PDF, JPEG, PNG, WebP, HEIC). Les documents sont recopiés dans le cache (60 Mo et 20 documents au plus, copies de
+plus d'un jour retirées), attendent dans une file et sont remis une seule fois à la page (`documentsPartagesNatifs`,
+appelé par `fichiersPartages` dans `web/src/importation.ts`), application fermée (intention de lancement) comme
+ouverte (événement `recu`). iPhone : il faudrait une extension de partage (cible Xcode à part), pas encore faite.
+
 ## Tests
 
 - `tests/notifications-natives.test.ts` : le plan (dates, heure, plaque, annulation, plafond).
 - `e2e/store.e2e.ts` : le vrai pont JavaScript de Capacitor Android est chargé dans la page, seul le module système
   est simulé. Vérifie : rien à l'ouverture, « Me prévenir », reprogrammation après « C'est fait », refus,
-  notification d'essai, et l'image de l'original sans service worker (iPhone simulé).
+  notification d'essai, l'image de l'original sans service worker (iPhone simulé), le scanner du système (iPhone
+  simulé : page lue, scanner refermé, scanner indisponible ; Android : appareil photo direct) et « Partager vers
+  Cockpit » (application fermée et ouverte).
 
 ## Reste à faire
 
@@ -175,10 +204,12 @@ contrôle à l'écran.
 2. Fait (par simulation) : sur iPhone, images du coffre et liens `/api/…` sans service worker, voir « iPhone ».
    Sur Android, le service worker fonctionne dans la vue web (à confirmer sur un vrai téléphone).
 3. Fait : « Me prévenir » et la carte de l'agenda disent « notification sur ce téléphone » dans l'application installée.
-4. Icône et écran de lancement (`@capacitor/assets`) : trois propositions attendent le choix du propriétaire, réception « Partager vers Cockpit » (intention Android, extension
-   de partage iOS).
-5. Politique de sécurité du contenu : les en-têtes de `web/public/_headers` ne s'appliquent pas dans la vue web ;
-   la reporter dans une balise `<meta>` de la version installée.
+4. Icône et écran de lancement (`@capacitor/assets`) : trois propositions attendent le choix du propriétaire.
+   « Partager vers Cockpit » : fait sur Android (voir plus haut), extension de partage iOS à faire.
+5. Politique de sécurité du contenu : les en-têtes de `web/public/_headers` ne s'appliquent pas dans la vue web.
+   Volontairement pas encore reportée en `<meta>` : l'emballage Android peut injecter son pont en script intégré à
+   la page, qu'une politique `script-src 'self'` bloquerait (application morte). À faire seulement avec un essai sur
+   un vrai écran. L'application ne charge de toute façon rien de l'extérieur (vérifié par `store:essai-emballage`).
 6. Sauvegarde du système : `allowBackup="false"` côté Android (rien ne part vers le compte Google) ; à décider pour iCloud.
 
 Ce qui dépend du propriétaire du projet (comptes, signature, fiches) et ce que les stores exigent :
