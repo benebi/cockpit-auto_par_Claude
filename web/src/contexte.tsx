@@ -78,7 +78,8 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     let avant = ecran();
     const surHash = () => {
       const apres = ecran();
-      if (apres !== avant) setToasts((l) => l.filter((x) => x.action || x.type === 'danger'));
+      // Une confirmation née avec ce changement d'écran (« Tout est revenu », puis retour au cockpit) le suit.
+      if (apres !== avant) { const seuil = Date.now() - 2000; setToasts((l) => l.filter((x) => x.action || x.type === 'danger' || x.id > seuil)); }
       avant = apres;
     };
     window.addEventListener('hashchange', surHash);
