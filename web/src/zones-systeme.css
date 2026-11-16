@@ -53,3 +53,10 @@ main .ligne-liste { flex-wrap: wrap; }
 main .ligne-liste-corps { flex: 1 1 8em; }
 main .ligne-liste-valeur { margin-left: auto; }
 @media (max-width: 820px) { main .grille.g4, main .grille.g3 { grid-template-columns: repeat(auto-fit, minmax(min(8.5em, 100%), 1fr)); } }
+
+/* Mois de la vignette (question du contrôle technique) : six par ligne tant qu'ils tiennent, sinon quatre,
+   pour que « sept. » ou « janv. » ne se coupent pas en texte agrandi. */
+:has(> .essentiel-mois) { container-type: inline-size; }
+@container (max-width: 18em) {
+  .essentiel-mois { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
