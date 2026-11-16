@@ -35,3 +35,5 @@
 .accueil { padding-top: calc(max(20px, 4vh) + env(safe-area-inset-top, 0px)); padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 .accueil-tuiles { grid-template-columns: repeat(auto-fit, minmax(min(9em, 100%), 1fr)); }
 @media (max-height: 600px) { .accueil-illustration { display: none; } }
+/* Chiffres de la carte voiture : à 150 % sur un petit écran, les deux tuiles s'empilent au lieu de couper « Plaquettes ». */
+main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(6.3em, 100%), 1fr)); }

@@ -21,7 +21,7 @@ export function delaiFr({ joursRestants: j, estimee, auMois }: QuandEcheance): s
 
 /** Nom d'une échéance pour l'écran : sans « (repère courant) » ni « (votre rappel) », qui servent au réglage. */
 /** « 90 € », « 11 500,00 € » et « 120 000 km » ne se coupent jamais en fin de ligne. */
-export const insecable = (t: string) => t.replace(/(\d) (€|km\b|mm\b|bar\b|L\b)/g, '$1\u00a0$2');
+export const insecable = (t: string) => t.replace(/(\d) (\d{3}\b)/g, '$1\u202f$2').replace(/(\d) (€|km\b|mm\b|bar\b|L\b)/g, '$1\u00a0$2');
 /** Nom d'une échéance à l'écran. */
 export const nomEcheance = (libelle: string) => insecable(libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Note : /, ''));
 
