@@ -46,7 +46,9 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
   const [tout, setTout] = useState(false);
   const [actif, setActif] = useState(() => notificationsPossibles() && Notification.permission === 'granted' && lire(CLE_ACTIF) === '1');
   useEffect(() => {
-    api.rappels().then(setRappels).catch(() => setRappels([]));
+    // Un avis de contravention a plusieurs paliers (minorée, forfaitaire, majorée) : seul le prochain compte ici, le détail est sur le cockpit.
+    const premierPalier = (r: Rappel[]) => r.filter((x, i) => !/^Amende /.test(x.libelle) || r.findIndex((y) => y.vehiculeId === x.vehiculeId && /^Amende /.test(y.libelle)) === i);
+    api.rappels().then((r) => setRappels(premierPalier(r))).catch(() => setRappels([]));
   }, [version]);
 
   const basculer = async () => {
