@@ -26,6 +26,11 @@
     .carte-voiture-chiffres strong { font-variant-numeric: tabular-nums; }
     .carte { padding: 16px; }
     .ligne-liste { min-height: 52px; padding: 8px 0; }
+    /* Chiffres plus grands que dans le thème d'origine : les deux tuiles passent l'une sous l'autre plus tôt,
+       jamais un mot ni un nombre coupé (« Plaquet / tes », « 96 / 044 »). */
+    main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(8.5em, 100%), 1fr)); }
+    /* Garage : le badge « À l'étude » passe sous le nom quand la place manque. */
+    .carte-vehicule .ligne-espacee { flex-wrap: wrap; row-gap: 6px; }
   }
 }
 

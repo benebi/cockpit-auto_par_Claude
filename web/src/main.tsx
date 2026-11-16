@@ -14,13 +14,18 @@ import './correctifs-tactiles.css';
 import './zones-systeme.css';
 import './directions.css';
 
-// APERÇU SEULEMENT : direction de thème choisie par l'adresse (?theme=a, b, c ; ?theme=0 pour l'original), retenue sur cet appareil.
+/**
+ * Thème de l'appli. null : thème d'origine. 'a', 'b' ou 'c' : la direction choisie par Ben (voir directions.css).
+ * Appliquer son choix = changer cette seule ligne ; l'aperçu par l'adresse (?theme=a, b, c ou 0) reste possible.
+ */
+const THEME_CHOISI: 'a' | 'b' | 'c' | null = null;
 try {
   const demande = new URLSearchParams(location.search).get('theme');
-  if (demande !== null) { if (/^[abc]$/.test(demande)) localStorage.setItem('cockpit.direction', demande); else localStorage.removeItem('cockpit.direction'); }
-  const direction = localStorage.getItem('cockpit.direction');
+  if (demande !== null) { if (/^[abc0]$/.test(demande)) localStorage.setItem('cockpit.direction', demande); else localStorage.removeItem('cockpit.direction'); }
+  const apercu = localStorage.getItem('cockpit.direction');
+  const direction = apercu === '0' ? null : apercu ?? THEME_CHOISI;
   if (direction) document.documentElement.dataset.direction = direction;
-} catch { /* stockage indisponible : thème d'origine */ }
+} catch { if (THEME_CHOISI) document.documentElement.dataset.direction = THEME_CHOISI; }
 
 // Interface installable : le service worker ne met en cache que l'interface, jamais les données (voir public/sw.js).
 // Version téléphone : il relaie aussi au moteur de la page les images et les liens /api/ (voir local/moteur.ts),
