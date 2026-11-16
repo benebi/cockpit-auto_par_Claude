@@ -336,8 +336,10 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   if (plat) {
     g = plat.image;
     const v2 = redimensionner(g, L, H);
-    for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t[c * L * H + i] = (v2[i]! / 255 - moyenne[c]!) / ecart[c]!;
-    boites = boitesDepuisCarte(await moteur.detecter(t, L, H), L, H, g.largeur / L, g.hauteur / H);
+    // Un nouveau tableau : le premier a été transféré au fil de calcul (onnxruntime-web, proxy) et n'est plus lisible ici.
+    const t2 = new Float32Array(3 * L * H);
+    for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t2[c * L * H + i] = (v2[i]! / 255 - moyenne[c]!) / ecart[c]!;
+    boites = boitesDepuisCarte(await moteur.detecter(t2, L, H), L, H, g.largeur / L, g.hauteur / H);
   }
   if (options.apercu) boites = [...boites].sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0)).slice(0, options.apercu);
   for (const b of boites) {
