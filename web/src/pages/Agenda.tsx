@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { jourLocal } from '../jour';
 import { Bell, BellOff, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { essayerNotification, estNatif } from '../natif/pont';
 import { activerNotifications, desactiverNotifications, notificationsActives, permission } from '../notifications';
 import { api, APPAREIL, dateFr, type Rappel, type Vehicule } from '../api';
 import { useApp } from '../contexte';
@@ -14,7 +16,7 @@ const nomMois = (cle: string) => new Date(`${cle}-15T12:00:00Z`).toLocaleDateStr
 export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choisir: (id: string, page: string) => void }) {
   const { version } = useApp();
   const [rappels, setRappels] = useState<Rappel[] | null>(null);
-  const [aujourdhui, setAujourdhui] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [aujourdhui, setAujourdhui] = useState<string>(jourLocal());
   const [mois, setMois] = useState<string | null>(null);
   useEffect(() => {
     api.rappels(730).then(setRappels).catch(() => setRappels([]));
@@ -125,18 +127,30 @@ function CarteNotifications() {
       <div style={{ flex: '1 1 320px' }}>
         <h2 className="ligne" style={{ margin: 0, fontSize: 15 }}>{actives ? <Bell size={16} /> : <BellOff size={16} />} Me prévenir sur {APPAREIL}</h2>
         <p className="second petit" style={{ margin: '4px 0 0' }}>
-          {p === 'denied'
+          {estNatif()
+            ? (p === 'denied'
+              ? "Les notifications sont bloquées pour cette application : autorisez-les dans les réglages du téléphone, puis revenez ici."
+              : "Une notification 4 semaines puis 2 semaines avant chaque échéance, même application fermée. Elle ne montre que l'échéance et le modèle du véhicule, sans plaque ; rien ne passe par Internet.")
+            : p === 'denied'
             ? "Les notifications sont bloquées pour ce site dans le navigateur : autorisez-les dans les réglages du site (icône à gauche de l'adresse), puis revenez ici."
             : "Une notification quand une échéance arrive dans les 7 jours, puis si elle est dépassée. Elle ne montre que l'échéance et le modèle du véhicule, sans plaque ; rien ne passe par Internet. La vérification a lieu à l'ouverture de l'application, puis toutes les 6 heures tant qu'elle reste ouverte."}
         </p>
       </div>
       {actives ? (
-        <button className="bouton" onClick={() => { desactiverNotifications(); setActives(false); }}><BellOff size={14} /> Désactiver</button>
+        <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {estNatif() && (
+            <button className="bouton discret" onClick={async () => {
+              const ok = await essayerNotification().catch(() => false);
+              notifier(ok ? { type: 'ok', titre: 'Notification d’essai dans 10 secondes', texte: 'Vous pouvez quitter l’application : elle arrivera quand même.' } : { type: 'attention', titre: 'Notification d’essai impossible', texte: 'Le téléphone a refusé ; vérifiez les réglages de notification.' });
+            }}><Bell size={14} /> Essayer</button>
+          )}
+          <button className="bouton" onClick={() => { desactiverNotifications(); setActives(false); }}><BellOff size={14} /> Désactiver</button>
+        </div>
       ) : (
         <button className="bouton primaire" disabled={p === 'denied'} onClick={async () => {
           const ok = await activerNotifications();
           setActives(ok);
-          notifier(ok ? { type: 'ok', titre: 'Notifications activées', texte: `Les échéances proches s’afficheront sur ${APPAREIL}.` } : { type: 'attention', titre: 'Notifications non autorisées', texte: 'Le navigateur a refusé ; rien ne change.' });
+          notifier(ok ? { type: 'ok', titre: 'Notifications activées', texte: estNatif() ? 'Ce téléphone vous préviendra 4 semaines puis 2 semaines avant chaque échéance.' : `Les échéances proches s’afficheront sur ${APPAREIL}.` } : { type: 'attention', titre: 'Notifications non autorisées', texte: estNatif() ? 'Le téléphone a refusé ; rien ne change.' : 'Le navigateur a refusé ; rien ne change.' });
         }}><Bell size={14} /> Activer</button>
       )}
     </div>

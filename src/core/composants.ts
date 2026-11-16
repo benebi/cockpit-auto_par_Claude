@@ -1,6 +1,7 @@
 import { assertionsDe, identite, texteValeur, type Etat } from './etat.js';
 import type { Assertion } from './types.js';
 import { vueKilometrage } from './vues.js';
+import { ajouterMois } from './reglesCt.js';
 
 /**
  * Suivi des organes d'entretien à partir des opérations prouvées par facture.
@@ -164,7 +165,8 @@ export function vueEntretien(
       id: def.id, libelle: def.libelle, famille: def.famille, derniere, nbInterventions: ops.length, depuis,
       repere: r ? { ...r, source: perso ? 'Votre réglage : vous pouvez le modifier ou revenir au repère général.' : sourceReperes, personnel: !!perso } : null,
       prochaine: r && derniere ? {
-        date: r.mois && derniere.date ? new Date(Date.parse(`${derniere.date}T00:00:00Z`) + Math.round(r.mois * 30.4375) * 86_400_000).toISOString().slice(0, 10) : null,
+        // Même jour du calendrier, un an (ou deux) plus tard : pas 365 jours, qui tombent la veille après un 29 février.
+        date: r.mois && derniere.date ? (Number.isInteger(r.mois) ? ajouterMois(derniere.date, r.mois) : new Date(Date.parse(`${derniere.date}T00:00:00Z`) + Math.round(r.mois * 30.4375) * 86_400_000).toISOString().slice(0, 10)) : null,
         km: r.km && derniere.km !== null ? derniere.km + r.km : null,
       } : null,
       statut, raison, recommandations: ouvertes, defautsCt: defauts,

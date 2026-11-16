@@ -395,7 +395,8 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const montant = (t: string) => extraire('avis_fps', [t], '2026-11-12').find((f) => f.predicat === 'stationnement.montant');
     const lu = montant("AVIS DE PAIEMENT  FPS\nDate et heure du constat : 20/01/2024 à 17h17\nImmatriculation du véhicule : GQ-310-JL\nMontant à régler\nMtan40,00€\nMontant minoré si paiement sos 7 h:30,00 €\n");
     expect(lu?.valeur).toMatchObject({ centimes: 4000 });
-    expect(lu!.confiance).toBeLessThan(0.8);
+    // Sous le seuil d'acceptation d'office (0,6) : le montant d'un libellé illisible reste à confirmer.
+    expect(lu!.confiance).toBeLessThan(0.6);
     expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nMotat  f pt-tionnemen0,00€\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
     expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
     expect(montant("AVIS DE PAIEMENT  FPS\nGQ-310-JL\nMontant à régler\nFrais 20,00 €\nMontant minoré si paiement sous 72 h : 30,00 €\n")).toBeUndefined();
@@ -405,6 +406,8 @@ describe('du document lu aux rappels de l’essentiel', () => {
     const { extraire } = await import('../src/extraction/extracteurs.js');
     const plein = (t: string) => extraire('ticket_energie', [t], '2026-11-12').find((f) => f.predicat === 'energie.plein')?.valeur;
     expect(plein("STATION RN12\n25/09/2024 21:57\nPOMPE 5 GAZOLE\nVOLUME  15,22 L\nPRIX/L 1,950 EUR\nTOTAL 29, 68 EUR\n")).toMatchObject({ centimes: 2968, quantite: 15.22 });
+    // Un total bien lu l'emporte sur un montant à espace placé avant lui.
+    expect(plein("STATION RN12\n25/09/2024 21:57\nVOLUME  15,22 L\nMontant 12, 50 € lavage\nTOTAL 45,00 €\n")).toMatchObject({ centimes: 4500 });
     expect(plein("STATION RN12\n25/09/2024 21:57\nVOLUME  15,22 L\nTOTAL 29, 68 points fidélité\nTOTAL 31,00 EUR\n")).toMatchObject({ centimes: 3100 });
   });
 });

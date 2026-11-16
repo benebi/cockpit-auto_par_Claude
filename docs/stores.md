@@ -1,0 +1,254 @@
+# Application pour les stores (Android et iPhone)
+
+La version téléphone (`npm run build:telephone`) est emballée telle quelle par [Capacitor](https://capacitorjs.com) :
+même interface, même lecture des documents, mêmes données, toutes sur le téléphone. Aucun serveur, aucun compte.
+La version web n'est pas modifiée : dans un navigateur, `estNatif()` est faux et rien de natif n'est chargé.
+
+État : **prototype**. Rien n'est publié. Les projets `android/` et `ios/` sont générés ; ils n'ont pas encore été
+compilés ni essayés sur un téléphone.
+
+## Ce qui change dans l'application installée
+
+| Sujet | Web | Application installée |
+| --- | --- | --- |
+| Rappels | fichier calendrier (.ics) | notifications programmées dans le téléphone, 4 puis 2 semaines avant, à 9 h |
+| « Me prévenir » | télécharge le calendrier | demande l'autorisation puis programme les notifications |
+| Fichiers (sauvegarde, exports) | téléchargement ou partage du navigateur | feuille de partage du système |
+| Invitation à installer | affichée | jamais (l'application est installée) |
+
+Fichiers :
+
+- `web/src/natif/plan.ts` : fonction pure, alertes du cœur (`src/core/alertes.ts`) → notifications à programmer et à annuler.
+- `web/src/natif/pont.ts` : appels aux modules Capacitor (notifications locales, fichiers, partage), chargés à la demande.
+- `web/src/notifications.ts`, `web/src/telechargement.ts` : aiguillage web / installée.
+- `GET /api/alertes` (`src/app/routeur.ts`) : la liste que le téléphone programme.
+- `capacitor.config.ts` : identifiant (provisoire), nom, dossier embarqué.
+
+Règles tenues par le plan : jamais la plaque dans le texte (écran verrouillé) ; même alerte, même numéro (pas de
+doublon) ; à chaque changement des échéances la liste entière est redonnée, ce qui n'a plus lieu d'être est annulé ;
+60 notifications au plus (l'iPhone en garde 64) ; rien dans le passé. L'autorisation n'est demandée que sur un geste.
+
+## Commandes
+
+```
+npm run store:preparer     # construit la version téléphone et la copie dans android/ et ios/
+npm run store:apk-essai    # + fabrique android/app/build/outputs/apk/debug/app-debug.apk (JDK 21 et SDK Android requis)
+npm run store:aab          # + fabrique le paquet Google Play : android/app/build/outputs/bundle/release/app-release.aab
+npx cap open ios           # ouvre le projet dans Xcode (Mac)
+```
+
+Le workflow « Application Android d'essai » (`.github/workflows/apk-essai.yml`, lancement manuel) fabrique le même APK.
+
+Fabrication locale vérifiée le 15/11/2026 : SDK Android (plateforme 36, outils 36.0.0 et 35.0.0) sous `ANDROID_HOME`,
+puis `gradle assembleDebug` dans `android/` (APK de 27 Mo, moteur de lecture compris). L'APK n'a pas été lancé :
+pas d'émulateur dans l'environnement de fabrication.
+
+Piège Android : la fabrication décompresse les fichiers `.gz` du dossier embarqué et leur retire ce suffixe
+(`ocr/fra.traineddata.gz` devient `ocr/fra.traineddata`). Le lecteur tesseract le sait (`gzip` désactivé sur Android,
+`web/src/local/lecteur.ts`). Dans l'application installée, le moteur de lecture n'est ni préchargé ni recopié dans le
+cache du service worker : il est déjà dans le paquet.
+
+### Paquet Google Play (AAB) et signature
+
+`npm run store:aab` produit le paquet au format exigé par Google Play. Vérifié le 15/11/2026 avec une clé jetable
+(paquet de 24 Mo, signature valide) ; cette clé et ce paquet n'ont pas été conservés.
+
+La vraie clé d'envoi est créée une fois par le propriétaire du projet, qui la garde hors du dépôt :
+
+```
+keytool -genkeypair -keystore cle-envoi.jks -alias envoi -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Ses coordonnées vont dans `android/keystore.properties` (ignoré par git) : `storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`. Sans ce fichier, le paquet sort non signé. Avec la signature par Google Play activée, cette clé ne sert
+qu'à l'envoi : perdue, elle se remplace sur demande à Google ; la clé de l'application reste chez Google.
+
+Avant chaque envoi : augmenter `versionCode` (entier, strictement croissant) et `versionName` dans
+`android/app/build.gradle`.
+
+Diagnostic : dans l'application installée, la carte des notifications de l'agenda propose « Essayer », qui programme
+une notification d'essai dix secondes plus tard.
+
+### Barre d'état et barre de navigation (Android)
+
+Défaut vu sur un vrai téléphone le 15/11/2026 : le haut de l'application passait sous l'heure et le wifi. Cause :
+avec `viewport-fit=cover`, l'emballage laisse la page s'étendre sous les barres du système (moteur web 140 et plus),
+et le CSS ne réserve le haut qu'en mode « web app installée ». Correction : la copie Android n'a plus
+`viewport-fit=cover` (`scripts/store-android.mjs`, lancé par `store:preparer`, qui refuse la fabrication sinon ;
+`compat.js` le retire aussi à l'exécution). L'emballage réserve alors lui-même les deux bandes, sur toutes les
+versions, y compris en défilant ; elles prennent la couleur de fond de l'application (clair et sombre).
+iPhone : `ios.contentInset: 'always'` décale la vue web sous la barre d'état ; non vérifié sur un iPhone. Si un
+thème porte un jour lui-même cette marge (`env(safe-area-inset-top)` dans la barre du haut, comme la PR 114 mise de
+côté), retirer ce réglage pour ne pas la compter deux fois. Sur Android la question ne se pose pas : la marge vaut 0.
+
+Non vérifié à l'écran : l'émulateur Android démarre dans l'environnement de fabrication, mais sans accélération
+matérielle il ne répond pas assez pour afficher l'application. À faire dès que GitHub Actions revient : lancer
+l'application dans un émulateur accéléré et contrôler que la vue web ne chevauche aucune barre du système.
+
+### Contrôle à l'écran (émulateur) et captures
+
+- `scripts/essai-emulateur.mjs` + `.github/workflows/essai-ecran.yml` : lance le vrai APK dans un émulateur accéléré
+  et contrôle les barres du système, l'ouverture, la lecture d'une photo, la demande d'autorisation et l'arrivée d'une
+  notification. Écrit le 15/11/2026, **jamais encore exécuté** (GitHub Actions bloqué, pas d'accélération en local) :
+  prévoir des retouches à la première exécution.
+- `node scripts/store-captures.mjs dossier` : captures de fiche aux formats Google Play (1080 × 1920) et App Store
+  6,9 pouces (1290 × 2796), prises dans la version téléphone construite, voiture de démonstration, plus un document
+  lu par photo (procès-verbal fictif des jeux d'essai).
+
+### Hors connexion et mise à jour
+
+- `npm run store:essai-emballage` : sert la copie Android comme dans le paquet (fichiers `.gz` décompressés et
+  renommés), charge le vrai pont Capacitor, refuse et compte toute requête vers l'extérieur. Vérifié le 16/11/2026 :
+  ouverture, pas de bord à bord, photo d'un contrôle technique lue par le moteur embarqué, voiture et choix
+  « Me prévenir » retrouvés après fermeture et réouverture, service worker actif, **aucune requête vers l'extérieur**.
+  Ce n'est pas un téléphone (moteur web de Chromium, modules du système simulés).
+- Mise à jour : les données (IndexedDB de la vue web) sont gardées quand un paquet remplace le précédent **signé par
+  la même clé**. Les fichiers d'essai sont désormais signés par une clé de débogage gardée dans le dépôt
+  (`android/app/essai-debug.keystore`, mot de passe public, sans valeur de sécurité, même empreinte que les essais du
+  15/11) : chaque essai s'installe par-dessus le précédent, quelle que soit la machine qui le fabrique.
+- Passage d'un fichier d'essai à la version du store : la clé change, Android refuse le remplacement, il faut
+  désinstaller l'essai, donc **enregistrer une sauvegarde avant** et la restaurer après.
+- `scripts/essai-emulateur.mjs` rejoue ces deux points sur le vrai paquet (mode avion, réinstallation), jamais exécuté.
+
+### iPhone
+
+- Projet `ios/` : français déclaré, iOS 16.4 au minimum, textes d'autorisation de l'appareil photo et de la
+  photothèque dans `Info.plist`. Les notifications locales ne demandent aucun texte dans `Info.plist` : la demande
+  est celle du système, faite au toucher de « Me prévenir ».
+- Pas de service worker dans la vue web embarquée : l'image de l'original passe par `web/src/natif/adresse.ts`
+  (adresse `blob:` demandée au moteur de la page) et tout lien `/api/…` (original, carnet, bilan imprimables) est
+  préparé dans la page puis remis par la feuille de partage. Testé par simulation dans `e2e/store.e2e.ts`
+  (service worker interdit, plateforme annoncée « ios »), **jamais sur un iPhone**.
+- `.github/workflows/iphone-essai.yml` : compile pour le simulateur sur une machine macOS de GitHub (sans compte
+  Apple ni signature), lance l'application et joint des captures. Jamais exécuté (quota GitHub).
+- Restent sans Mac ni compte Apple impossibles : signature, TestFlight, essai sur un vrai iPhone.
+
+### Poids, démarrage, exigences techniques (16/11/2026)
+
+**Poids.** Fichier d'essai : 27,1 Mo → 23,2 Mo. Paquet de publication : **19,0 Mo** (APK), 19,6 Mo (AAB).
+- Retirés des copies Android et iPhone (`scripts/store-android.mjs`) : deux des trois variantes du lecteur de
+  secours (3,4 Mo ; `lecteur.ts` n'en charge qu'une dans l'application installée, vérifié par
+  `store:essai-emballage` en coupant le moteur principal), l'aperçu pour réseaux sociaux, les fichiers de l'hébergeur.
+- Paquet de publication : code Java inutilisé retiré (R8, `minifyEnabled` + `shrinkResources`), 3,5 Mo → 0,5 Mo.
+  Les règles de conservation viennent de Capacitor ; les modules sont bien présents dans le paquet réduit, mais
+  **ce paquet réduit n'a jamais tourné** : le contrôle à l'écran devra le lancer lui aussi.
+- Le service worker ne garde plus le moteur de lecture en cache dans l'application installée (`sw.js?natif=1`) :
+  il est déjà dans le paquet, le cache doublait la place prise sur le téléphone (24 Mo).
+- Ce qui reste : modèles de lecture 11,9 Mo (incompressibles), moteur d'exécution 3,5 Mo, lecteur de secours 2,4 Mo,
+  application 1,2 Mo. Descendre plus bas demanderait de toucher aux modèles de lecture : non fait, la qualité de
+  lecture passe avant.
+
+**Démarrage à froid.** `store:essai-emballage` : accueil utilisable en 0,5 s avec un processeur ralenti 4 fois
+(1 Mo chargé ; le moteur de lecture n'est chargé qu'à la première photo). Ordre de grandeur seulement : le temps de
+lancement de la vue web du téléphone s'y ajoute et ne se mesure que sur un appareil.
+
+**Google Play.** Niveau d'API cible 36, minimum 24. Pages mémoire de 16 Ko : le paquet ne contient aucune
+bibliothèque native (`.so`) et son alignement est vérifié (`zipalign -c -P 16`). Autorisations du paquet final :
+`INTERNET` (exigée par la vue web même pour un contenu local ; l'application ne fait aucune requête extérieure),
+`POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` (reprogrammer les rappels après redémarrage), `WAKE_LOCK` (déclarée
+par le module de notifications). Ni appareil photo (la photo passe par l'application Appareil photo du téléphone),
+ni stockage, ni position, ni alarme exacte.
+
+**App Store.** Manifeste de confidentialité `ios/App/App/PrivacyInfo.xcprivacy` : pas de suivi, aucune donnée
+collectée, deux interfaces à motif déclaré (dates de fichiers C617.1 pour la remise de fichiers, préférences CA92.1).
+Appareils arm64, iOS 16.4 au minimum. À vérifier à la première compilation (jamais compilé).
+
+### Bouton Retour d'Android
+
+Sans le module `@capacitor/app`, Retour fermait l'application depuis n'importe quel écran (c'était le cas des
+fichiers d'essai du 15/11). Règle unique désormais (`ecouterRetour` dans `web/src/natif/pont.ts`) : Retour ferme la
+feuille ouverte, sinon revient à l'écran précédent, et quand il n'y a plus rien derrière l'application passe en
+arrière-plan sans être tuée. Testé avec le vrai pont dans `e2e/store.e2e.ts` ; la vraie touche est à l'étape 8 du
+contrôle à l'écran.
+
+## Tests
+
+- `tests/notifications-natives.test.ts` : le plan (dates, heure, plaque, annulation, plafond).
+- `e2e/store.e2e.ts` : le vrai pont JavaScript de Capacitor Android est chargé dans la page, seul le module système
+  est simulé. Vérifie : rien à l'ouverture, « Me prévenir », reprogrammation après « C'est fait », refus,
+  notification d'essai, et l'image de l'original sans service worker (iPhone simulé).
+
+## Reste à faire
+
+1. Compiler et essayer sur de vrais téléphones (notification application fermée et après redémarrage, appareil
+   photo, vitesse de lecture, clavier, bords d'écran).
+2. Fait (par simulation) : sur iPhone, images du coffre et liens `/api/…` sans service worker, voir « iPhone ».
+   Sur Android, le service worker fonctionne dans la vue web (à confirmer sur un vrai téléphone).
+3. Fait : « Me prévenir » et la carte de l'agenda disent « notification sur ce téléphone » dans l'application installée.
+4. Icône et écran de lancement (`@capacitor/assets`) : trois propositions attendent le choix du propriétaire, réception « Partager vers Cockpit » (intention Android, extension
+   de partage iOS).
+5. Politique de sécurité du contenu : les en-têtes de `web/public/_headers` ne s'appliquent pas dans la vue web ;
+   la reporter dans une balise `<meta>` de la version installée.
+6. Sauvegarde du système : `allowBackup="false"` côté Android (rien ne part vers le compte Google) ; à décider pour iCloud.
+
+Ce qui dépend du propriétaire du projet (comptes, signature, fiches) et ce que les stores exigent :
+voir le document « Cockpit auto : passage sur les stores » du projet.
+
+## Fiche store : brouillon
+
+Textes à valider par le propriétaire du projet. Le nom public n'est pas choisi : « Cockpit auto » est le nom de travail.
+
+| Champ | Limite | Proposition |
+| --- | --- | --- |
+| Nom | 30 caractères (les deux stores) | Cockpit auto |
+| Sous-titre (Apple) | 30 caractères | L'entretien, prévenu à temps |
+| Description courte (Google) | 80 caractères | Vidange, contrôle technique, plaquettes, pneus : prévenu à temps. Sans compte. |
+| Catégorie | | Google : Auto et véhicules. Apple : Utilitaires (ou Style de vie) |
+| Mots-clés (Apple) | 100 caractères | entretien,voiture,vidange,contrôle technique,carnet,pneus,plaquettes,rappel,facture |
+
+Description longue (les deux stores) :
+
+> Votre voiture vous prévient à temps.
+>
+> Vidange, contrôle technique, plaquettes, pneus : Cockpit auto vous dit quand s'en occuper, et vous le rappelle
+> 4 semaines puis 2 semaines avant.
+>
+> Photographiez une facture ou un contrôle technique : l'application lit le document sur votre téléphone et en tire
+> les dates et le kilométrage. Pas de photo ? Répondez à quatre questions simples.
+>
+> Sans compte, sans publicité, rien à vendre. Vos documents et vos données restent sur votre téléphone :
+> rien n'est envoyé, l'application fonctionne sans réseau.
+>
+> Cockpit auto ne fait pas de diagnostic et ne remplace pas un professionnel : il garde la mémoire de votre voiture.
+
+Captures à produire (mêmes écrans sur les deux stores, issus des tests e2e, sans plaque réelle) : l'essentiel
+(quatre réponses), photo d'une facture lue, « C'est fait » en un geste, notification reçue, thème sombre.
+Formats : Google, au moins 2 captures téléphone, icône 512 × 512, bannière 1024 × 500 ; Apple, captures iPhone
+grand format (6,9 pouces), icône 1024 × 1024 sans transparence.
+
+Réponses aux questionnaires (à confirmer au dépôt) :
+
+- Données collectées : aucune. Données partagées : aucune. Pas de suivi, pas de publicité, pas d'achat intégré.
+- Public : tout public, sans contenu sensible. Pas d'application destinée aux enfants.
+- Compte : aucun, donc pas d'identifiants de démonstration à fournir à la revue.
+- Note pour la revue Apple (règle 4.2) : lecture de documents sur l'appareil, appareil photo, notifications
+  locales, fonctionnement hors ligne ; l'application n'affiche aucun site distant.
+
+## Liste de contrôle avant dépôt
+
+Règles connues à la date du prototype, non revérifiées en ligne : à confirmer sur les pages officielles.
+
+Les deux stores
+- [ ] Nom public et `appId` définitifs (irréversible après publication)
+- [ ] Politique de confidentialité à une adresse publique
+- [ ] Icône et écran de lancement de l'application (ceux de Capacitor sont encore en place)
+- [ ] Numéro de version et numéro de construction incrémentés
+- [ ] Essai sur de vrais téléphones (voir « Reste à faire », point 1)
+- [ ] Statut au sens du règlement européen DSA (professionnel ou non) déclaré
+
+Google Play
+- [ ] Compte développeur (25 $ une fois), identité vérifiée
+- [ ] Paquet `.aab` signé ; clé d'envoi conservée par le propriétaire, signature par Google Play activée
+- [ ] Niveau d'API visé conforme à l'exigence de l'année (le projet vise 36)
+- [ ] Formulaire « Sécurité des données », classification du contenu, public cible
+- [ ] Compte personnel récent : test fermé, 12 testeurs inscrits 14 jours d'affilée, puis demande de production
+- [ ] `POST_NOTIFICATIONS` demandé sur un geste seulement (fait) ; pas d'autorisation « alarme exacte » (fait)
+
+App Store
+- [ ] Compte Apple Developer (99 $ par an)
+- [ ] Mac avec Xcode, ou compilation en ligne ; certificat et profil de distribution
+- [ ] Étiquette de confidentialité « aucune donnée collectée » ; manifeste de confidentialité vérifié dans l'archive
+- [ ] Phrases d'usage de l'appareil photo et de la photothèque (faites dans `Info.plist`)
+- [ ] Question sur le chiffrement : l'application chiffre des sauvegardes (`src/chiffrement.ts`), réponse à donner par le propriétaire
+- [ ] Images du coffre et pages imprimables servies sans service worker (voir « Reste à faire », point 2)
+- [ ] L'application reste utilisable notifications refusées (fait : le calendrier et l'affichage restent)

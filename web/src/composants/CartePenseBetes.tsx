@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { noterAvecRetour } from '../noter';
 import { lirePhrasesEntretien } from '../../../src/core/phraseEntretien.js';
 import { Check, NotebookPen, Plus, Undo2 } from 'lucide-react';
@@ -32,6 +32,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   const [faits, setFaits] = useState(false);
   const [tout, setTout] = useState(false);
   const [saisie, setSaisie] = useState(false);
+  const envoi = useRef(false);
   const { actif } = useModules();
   useEffect(() => { api.penseBetes(vehiculeId).then(setListe).catch(() => setListe([])); }, [vehiculeId, version]);
   if (!liste || !actif('pensebetes')) return null;
@@ -39,6 +40,9 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   const fermerSaisie = () => { setSaisie(false); setEcheance(false); setTexte(''); setDate(''); setKmCible(''); };
   const ajouter = async (e: FormEvent) => {
     e.preventDefault();
+    // Deux touchers de suite : une seule note, un seul entretien.
+    if (envoi.current) return;
+    envoi.current = true;
     try {
       // Un entretien dit en clair (« vidange faite hier ») est compris comme partout ailleurs : il met le rappel à jour. Le reste demeure un pense-bête.
       if (!date && !kmCible && lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE'))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
@@ -50,6 +54,8 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
       rafraichir();
     } catch (err) {
       notifier({ type: 'danger', titre: 'Note non enregistrée', texte: (err as Error).message });
+    } finally {
+      envoi.current = false;
     }
   };
   // Chaque geste est un lot séparé : « Rétablir » le défait, sans rien perdre.

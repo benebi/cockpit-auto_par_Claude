@@ -114,7 +114,8 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect.poll(() => ligne(page, 'Vidange').innerText()).toBe(avant);
   });
 
-  test('l’échéance s’ajoute au calendrier du téléphone', async ({ page }) => {
+  test('l’échéance s’ajoute au calendrier du téléphone', async ({ page }, info) => {
+    test.skip(info.project.name === 'iphone', 'Sur iPhone le fichier passe par la feuille de partage, sans téléchargement : Android seulement.');
     await ligne(page, 'Contrôle technique').click();
     const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('dialog').getByRole('link', { name: 'Me prévenir dans mon calendrier' }).click()]);
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
@@ -133,7 +134,49 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(feuille.getByRole('alert')).toHaveCount(0);
   });
 
-  test('« Me prévenir » dit ce qui vient de se passer et ce que le fichier contient', async ({ page }) => {
+  test('contrôle technique passé hier : « Fait le », puis « Hier », un toucher suffit et s’annule', async ({ page }) => {
+    const avant = await ligne(page, 'Contrôle technique').innerText();
+    await ligne(page, 'Contrôle technique').click();
+    const feuille = page.getByRole('dialog');
+    await feuille.getByRole('radio', { name: 'Fait le' }).click();
+    await feuille.getByRole('button', { name: 'Hier', exact: true }).click();
+    await expect(feuille).toHaveCount(0);
+    const message = page.locator('.toast', { hasText: 'Contrôle technique : c’est noté' });
+    await expect(message).toContainText('Noté : hier.');
+    await expect(ligne(page, 'Contrôle technique')).toContainText(/Jusqu’au .* 2028/);
+    await message.getByRole('button', { name: 'Annuler' }).click();
+    await expect.poll(() => ligne(page, 'Contrôle technique').innerText()).toBe(avant);
+  });
+
+  test('stockage du téléphone plein : la réponse n’est pas confirmée à tort, le message dit quoi faire, et tout remarche ensuite', async ({ page, erreurs }) => {
+    const avant = await ligne(page, 'Vidange').innerText();
+    // Le téléphone refuse d'écrire, comme quand son espace est plein.
+    await page.evaluate(() => {
+      const w = window as unknown as { __add?: IDBObjectStore['add'] };
+      w.__add = IDBObjectStore.prototype.add;
+      IDBObjectStore.prototype.add = function () { throw new DOMException('plein', 'QuotaExceededError'); };
+    });
+    await ligne(page, 'Vidange').click();
+    const feuille = page.getByRole('dialog');
+    await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
+    await expect(feuille.getByRole('alert')).toContainText('l’espace de stockage est plein');
+    await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(0);
+    // L'échec est journalisé dans la console, et rien d'autre : c'est attendu ici.
+    expect(erreurs.filter((e) => !/QuotaExceededError|507|Insufficient Storage/.test(e))).toEqual([]);
+    erreurs.length = 0;
+    // De la place est revenue : la même réponse passe, sans doublon ni donnée fantôme.
+    await page.evaluate(() => { const w = window as unknown as { __add: IDBObjectStore['add'] }; IDBObjectStore.prototype.add = w.__add; });
+    await page.keyboard.press('Escape');
+    await expect(feuille).toHaveCount(0);
+    await expect.poll(() => ligne(page, 'Vidange').innerText()).toBe(avant);
+    await ligne(page, 'Vidange').click();
+    await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
+    await expect(page.locator('.toast', { hasText: 'Vidange : c’est noté' })).toBeVisible();
+    await expect(ligne(page, 'Vidange')).toContainText('dans 12 mois');
+  });
+
+  test('« Me prévenir » dit ce qui vient de se passer et ce que le fichier contient', async ({ page }, info) => {
+    test.skip(info.project.name === 'iphone', 'Sur iPhone le fichier passe par la feuille de partage, sans téléchargement : Android seulement.');
     const [fichier] = await Promise.all([page.waitForEvent('download'), page.locator('.essentiel-prevenir').click()]);
     expect(fichier.suggestedFilename()).toMatch(/\.ics$/);
     const message = page.locator('.toast', { hasText: 'Fichier de rappels téléchargé' });
@@ -283,7 +326,8 @@ test.describe("l'essentiel de l'entretien", () => {
     await feuille.getByLabel(/Kilométrage affiché/).fill('50000');
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille.getByRole('alert')).toContainText(/incohérent|vérif/i);
-    await feuille.getByLabel(/Kilométrage affiché/).fill('97 500');
+    // Les dixièmes du compteur ne deviennent pas un chiffre de plus.
+    await feuille.getByLabel(/Kilométrage affiché/).fill('97 500,4');
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille).toHaveCount(0);
     await expect(tuile).toContainText(/97.500/);

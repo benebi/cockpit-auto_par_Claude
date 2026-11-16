@@ -37,7 +37,7 @@ function dateDe(t: string, aujourdhui: string): string {
   return dateDite(t, aujourdhui) ?? aujourdhui;
 }
 
-export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitExtrait[] {
+export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCompteur = false): FaitExtrait[] {
   const t = normaliser(texte);
   const date = dateDe(t, aujourdhui);
   const preuve = { page: 1, extrait: texte.trim(), debut: 0, fin: texte.length };
@@ -73,7 +73,8 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string): FaitE
     faits.push({ ...base, predicat: 'cout.depense', confiance: 0.9, valeur: { type: 'montant', centimes, devise: 'EUR', categorie } });
   }
 
-  if (km && kmVal !== null) {
+  // Dans une phrase d’entretien (« vidange faite l’an dernier à 80 000 km »), le kilométrage est celui de l’entretien, pas le relevé du jour.
+  if (km && kmVal !== null && !sansCompteur) {
     faits.push({ ...base, predicat: 'odometre.releve', confiance: 0.9, valeur: { type: 'nombre', nombre: kmVal, unite: 'km' } });
   }
 

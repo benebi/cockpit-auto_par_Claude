@@ -1,6 +1,9 @@
+import { estNatif } from '../natif/pont';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
-import { api, type Essentiel, type LigneEssentiel } from '../api';
+import { api, LOCAL, type Essentiel, type LigneEssentiel } from '../api';
+import { IOS } from '../protection';
+import { EVENEMENT_FICHIER_PRODUIT } from '../telechargement';
 import { useApp } from '../contexte';
 import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
@@ -35,7 +38,20 @@ function dansLeCalendrier(echeances: Echeances): { cle: 'vidange' | 'ct' | 'plaq
 /** Le téléchargement est silencieux : on dit ce qui vient de se passer, ce que le fichier contient et quoi en faire. */
 function direRappels(echeances: Echeances, notifier: ReturnType<typeof useApp>['notifier']) {
   const noms = dansLeCalendrier(echeances).map((x) => x.nom);
-  notifier({ type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Dans vos téléchargements. Ouvrez-le pour ajouter ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} à votre calendrier.` });
+  const liste = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0];
+  // Sur iPhone le fichier passe par la feuille de partage : rien n'arrive dans les téléchargements.
+  const dire = () => notifier(IOS
+    ? { type: 'ok', titre: 'Fichier de rappels prêt', texte: `Ouvrez-le avec Calendrier pour ajouter ${liste}.` }
+    : { type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Dans vos téléchargements. Ouvrez-le pour ajouter ${liste} à votre calendrier.` });
+  if (!LOCAL) return dire();
+  // Sur le téléphone, le fichier est préparé dans la page : on n'annonce rien avant qu'il existe vraiment.
+  const surFichier = (e: Event) => {
+    if (!(e as CustomEvent<{ chemin: string }>).detail.chemin.endsWith('/agenda.ics')) return;
+    window.removeEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
+    dire();
+  };
+  window.addEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
+  window.setTimeout(() => window.removeEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier), 60_000);
 }
 
 export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances }) {
@@ -83,7 +99,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
         ))}
       </ul>
       {dansLeCalendrier(echeances).length > 0 && (
-        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>
+        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> {estNatif() ? 'Une notification sur ce téléphone, 4 puis 2 semaines avant.' : 'Dans mon calendrier, 4 puis 2 semaines avant.'}</span></span></a>
       )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} />}
     </section>
@@ -92,7 +108,8 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
 
 /** Date d’il y a n mois, au jour près : pour répondre « il y a environ un an » sans chercher dans un calendrier. */
 const ilYA = (mois: number) => { const d = new Date(); const j = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - mois); d.setDate(Math.min(j, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const QUAND: [number, string][] = [[0, 'Aujourd’hui'], [6, 'Il y a 6 mois'], [12, 'Il y a 1 an'], [24, 'Il y a 2 ans']];
+const hier = () => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const QUAND: [number, string][] = [[0, 'Aujourd’hui'], [1, 'Il y a 1 mois'], [3, 'Il y a 3 mois'], [6, 'Il y a 6 mois'], [12, 'Il y a 1 an'], [24, 'Il y a 2 ans']];
 
 const KM_VIDANGE = [10_000, 15_000, 20_000, 30_000];
 const MOIS_VIDANGE = [12, 24];
@@ -228,7 +245,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </label>
         )}
         {ligne.cle === 'ct' && (
-          <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
+          <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setErreur(''); if (v === 'limite') setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
         )}
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
@@ -236,6 +253,14 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
               <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ ') }) : changerDate(ilYA(mois)))} disabled={enCours}>{libelle}</button>
             ))}
             {ligne.statut === 'inconnu' && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>}
+          </div>
+        )}
+        {ligne.cle === 'ct' && !limite && (
+          // Contrôle passé : la date fixe une échéance légale, donc seulement des réponses exactes, d’un toucher.
+          <div className="essentiel-quand-vite" role="group" aria-label="C’était quand">
+            {([[aujourdhui, 'Aujourd’hui'], [hier(), 'Hier']] as const).map(([jour, libelle]) => (
+              <button key={libelle} type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: jour, dit: libelle.toLowerCase() })}>{libelle}</button>
+            ))}
           </div>
         )}
         <div className="essentiel-champs">

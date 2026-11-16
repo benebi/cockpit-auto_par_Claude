@@ -1,4 +1,5 @@
 import { IOS } from './protection';
+import { estNatif, plateformeNative, remettreNatif } from './natif/pont';
 import { estTelechargement, nomDuFichier } from './formats';
 
 export { estTelechargement, nomDuFichier } from './formats';
@@ -46,6 +47,8 @@ async function partager(fichier: File): Promise<boolean> {
 
 /** Remet un fichier déjà prêt : feuille de partage du système sur iPhone et iPad, sinon téléchargement par lien local. */
 export async function remettre(fichier: File): Promise<void> {
+  // Application installée : la vue web ne sait pas télécharger, le fichier passe par le partage du système.
+  if (estNatif()) return remettreNatif(fichier);
   if (!(await partager(fichier))) parLien(fichier);
 }
 
@@ -53,6 +56,13 @@ export async function remettre(fichier: File): Promise<void> {
 export async function livrer(href: string): Promise<void> {
   const url = new URL(href, location.origin);
   try {
+    // Application installée : « Me prévenir » programme les notifications du téléphone, sans passer par le calendrier.
+    if (estNatif() && url.pathname.endsWith('.ics')) {
+      const { activerNotifications } = await import('./notifications');
+      if (await activerNotifications()) notifier({ type: 'ok', titre: 'Rappels activés', texte: 'Ce téléphone vous préviendra 4 semaines puis 2 semaines avant chaque échéance.' });
+      else notifier({ type: 'info', titre: 'Notifications non autorisées', texte: 'Autorisez-les dans les réglages du téléphone pour être prévenu.' });
+      return;
+    }
     const { reponseLocale } = await import('./local/moteur');
     const r = await reponseLocale(url.pathname + url.search);
     if (!r.ok) {
@@ -83,7 +93,11 @@ export function intercepterTelechargements() {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
     if (!a) return;
     const url = new URL(a.href, location.origin);
-    if (url.origin !== location.origin || !estTelechargement(url.pathname, a.hasAttribute('download'))) return;
+    if (url.origin !== location.origin) return;
+    // Application iPhone : pas de service worker dans la vue web embarquée, donc tout lien /api/… (original d'un
+    // document, page imprimable) est préparé ici et remis par la feuille de partage (Imprimer, Enregistrer…).
+    const sansRelais = plateformeNative() === 'ios' && url.pathname.startsWith('/api/');
+    if (!sansRelais && !estTelechargement(url.pathname, a.hasAttribute('download'))) return;
     e.preventDefault();
     void livrer(url.href);
   });

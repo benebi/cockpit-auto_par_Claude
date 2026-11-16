@@ -7,6 +7,8 @@
  */
 // Version téléphone (enregistrée avec ?local=1) : l'application tourne entièrement dans la page, hors ligne.
 const LOCAL = new URL(self.location.href).searchParams.get('local') === '1';
+// Application installée (store) : le moteur de lecture est dans le paquet, le garder aussi en cache doublerait la place prise.
+const NATIF = new URL(self.location.href).searchParams.get('natif') === '1';
 // Remplacés à la construction de la version téléphone (web/vite.config.ts) : chaque déploiement change ce fichier,
 // le navigateur installe alors la nouvelle version et son précache, sans toucher à celle qui tourne.
 const VERSION = 'dev';
@@ -199,7 +201,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then((cles) => Promise.all(cles.filter((k) => k.startsWith('cockpit-') && k !== CACHE && k !== CACHE_OCR && k !== CACHE_RECUS).map((k) => caches.delete(k))))
-      .then(() => purgerOcr())
+      .then(() => (NATIF ? caches.delete(CACHE_OCR) : purgerOcr()))
       .then(() => purgerRecus().catch(() => undefined))
       .then(() => self.clients.claim()),
   );
@@ -272,7 +274,7 @@ self.addEventListener('fetch', (e) => {
   }
 
   // Fichiers versionnés par leur empreinte : cache d'abord, ils ne changent jamais.
-  if (LOCAL && url.pathname.startsWith('/ocr/')) {
+  if (LOCAL && !NATIF && url.pathname.startsWith('/ocr/')) {
     e.respondWith(repondreOcr(url.pathname, e.request, e));
     return;
   }

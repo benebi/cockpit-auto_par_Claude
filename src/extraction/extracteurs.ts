@@ -596,8 +596,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
 }
 
 /** Saisie en langage naturel : voir langage.ts. */
-export function extraireTexteLibre(texte: string, aujourdhui: string): FaitExtrait[] {
-  return extraireLangageNaturel(texte, aujourdhui);
+export function extraireTexteLibre(texte: string, aujourdhui: string, sansCompteur = false): FaitExtrait[] {
+  return extraireLangageNaturel(texte, aujourdhui, sansCompteur);
 }
 
 /** Ticket de station ou reçu de recharge. */
@@ -607,8 +607,8 @@ function extraireTicketEnergie(pages: string[]): FaitExtrait[] {
   const date = lireDate(d?.groupes[0]);
   const kwh = chercher(pages, /(\d+(?:[.,]\d+)?)\s*kwh\b/i);
   const litres = chercher(pages, /(?:volume|quantit[ée])?\s*[:.]?\s*(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/i);
-  // « TOTAL 29, 68 EUR » : une espace lue après la virgule, tolérée seulement quand la monnaie suit.
-  const total = chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+, \d{2})\s*(?:€|eur)/i) ?? chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i);
+  // « TOTAL 29, 68 EUR » : une espace lue après la virgule, tolérée seulement quand la monnaie suit et qu'aucun total ordinaire n'est lu.
+  const total = chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i) ?? chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+, \d{2})\s*(?:€|eur)/i);
   const q = kwh ?? litres;
   if (!q?.groupes[0]) return faits;
   const quantite = Number(q.groupes[0].replace(',', '.'));
@@ -717,7 +717,7 @@ function extraireAvisFps(pages: string[]): FaitExtrait[] {
   // Feuille froissée : « Montant à régler » seul sur sa ligne, puis une ligne au libellé illisible qui finit par le montant
   // (« Mtan40,00€ »). Proposé à confirmer, et seulement s'il dépasse le montant minoré lu par ailleurs.
   const suite = fps ? null : somme(new RegExp(`(?:^|\\n)[ \\t]*montant [àa] r[ée]gler[ \\t]*\\n(?!.*(?:minor|major))[^\\n\\d]{0,60}?${MONTANT}[ \\t]*(?:\\n|$)`, 'i'));
-  if (suite && (!minore || suite.c > minore.c)) faits.push(fait('stationnement.montant', { type: 'montant', centimes: suite.c, devise: 'EUR' }, suite.t, 0.7, dateDoc, 'declaration_tiers'));
+  if (suite && (!minore || suite.c > minore.c)) faits.push(fait('stationnement.montant', { type: 'montant', centimes: suite.c, devise: 'EUR' }, suite.t, CONFIANCE_REPAREE, dateDoc, 'declaration_tiers'));
   if (fps) faits.push(fait('stationnement.montant', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, 0.88, dateDoc, 'declaration_tiers'));
   if (minore && (!fps || minore.c < fps.c)) faits.push(fait('stationnement.montant_minore', { type: 'montant', centimes: minore.c, devise: 'EUR' }, minore.t, 0.88, dateDoc, 'declaration_tiers'));
   faits.push(...identifiants(pages, dateDoc));

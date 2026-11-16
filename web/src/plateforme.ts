@@ -1,3 +1,5 @@
+import { estNatif } from './natif/pont';
+
 /**
  * Intégration au téléphone : service worker et mises à jour, clavier virtuel, modules périmés après un déploiement.
  */
@@ -116,6 +118,8 @@ export function suivreClavier() {
 
 /** Vrai quand le moteur de lecture des photos (24 Mo) est déjà enregistré sur le téléphone. */
 export async function moteurLecturePret(): Promise<boolean> {
+  // Application installée : le moteur fait partie du paquet, il n'y a rien à télécharger.
+  if (estNatif()) return true;
   try {
     const cles = await (await caches.open('cockpit-ocr')).keys();
     return cles.some((r) => new URL(r.url).pathname === '/ocr/paddle/reconnaissance-latin.onnx');
@@ -129,6 +133,7 @@ export async function moteurLecturePret(): Promise<boolean> {
  * le moteur y est toujours préchargé).
  */
 export function prechargerMoteurLecture() {
+  if (estNatif()) return;
   if (!('serviceWorker' in navigator)) return;
   const econome = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
   if (econome) return;
