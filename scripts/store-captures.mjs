@@ -2,6 +2,9 @@
 // (npm run build:telephone), avec la voiture de démonstration (données fictives, plaque fictive).
 // Usage : node scripts/store-captures.mjs [dossier de sortie]
 // Formats : Google Play 1080 × 1920 (9:16) ; App Store iPhone 6,9 pouces 1290 × 2796.
+// Barre d'état et barre du bas du système affichées, comme sur le téléphone : l'application est capturée dans la
+// hauteur qui lui reste, puis posée entre les deux barres (couleur de fond de l'application, comme l'emballage les
+// peint ; heure 9:41, réseau, wifi et batterie dessinés). `--sans-barres` retrouve les captures plein écran.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -9,10 +12,29 @@ import { chromium } from '@playwright/test';
 
 const sortie = path.resolve(process.argv[2] ?? 'captures-store');
 const PORT = 4191;
+const SANS_BARRES = process.argv.includes('--sans-barres');
+// haut / bas : hauteur des barres du système en points (Android : barre d'état 24 dp, barre de gestes 24 dp ;
+// iPhone 6,9 pouces : zone de l'îlot 62 pt, indicateur d'accueil 34 pt).
 const FORMATS = [
-  { nom: 'google-play', viewport: { width: 360, height: 640 }, deviceScaleFactor: 3 },
-  { nom: 'app-store-6.9', viewport: { width: 430, height: 932 }, deviceScaleFactor: 3 },
+  { nom: 'google-play', viewport: { width: 360, height: 640 }, deviceScaleFactor: 3, systeme: 'android', haut: 24, bas: 24 },
+  { nom: 'app-store-6.9', viewport: { width: 430, height: 932 }, deviceScaleFactor: 3, systeme: 'ios', haut: 62, bas: 34 },
 ];
+const FOND = { light: '#f4f6fa', dark: '#0e131c' };
+
+/** Les deux barres du système autour de la capture de l'application (`image`, PNG). */
+function ecranComplet(format, theme, image) {
+  const encre = theme === 'light' ? '#111' : '#fff';
+  const { width: l, height: h } = format.viewport;
+  const icones = `<svg width="${format.systeme === 'ios' ? 78 : 62}" height="14" viewBox="0 0 78 14" fill="${encre}">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/><rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M31 13.5l-2.6-3a4 4 0 0 1 5.2 0zM26.3 8.3a7.3 7.3 0 0 1 9.4 0l1.6-1.8a9.8 9.8 0 0 0-12.6 0zM23.1 4.6a12.2 12.2 0 0 1 15.8 0l1.6-1.8a14.7 14.7 0 0 0-19 0z"/>
+    <rect x="46" y="1" width="25" height="12" rx="3.5" fill="none" stroke="${encre}" stroke-opacity=".45"/><rect x="48" y="3" width="18" height="8" rx="2"/><rect x="72.5" y="4.5" width="2" height="5" rx="1" fill-opacity=".45"/></svg>`;
+  const haut = format.systeme === 'ios'
+    ? `<div style="height:${format.haut}px;display:flex;align-items:center;justify-content:space-between;padding:0 30px 0 50px;box-sizing:border-box"><b style="font:600 17px -apple-system,system-ui,sans-serif">9:41</b><span style="width:125px;height:37px;border-radius:20px;background:#000"></span>${icones}</div>`
+    : `<div style="height:${format.haut}px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;box-sizing:border-box"><b style="font:500 13px Roboto,system-ui,sans-serif">9:41</b>${icones}</div>`;
+  const bas = `<div style="height:${format.bas}px;display:grid;place-items:center"><span style="width:${format.systeme === 'ios' ? 140 : 108}px;height:5px;border-radius:3px;background:${encre};opacity:${format.systeme === 'ios' ? 1 : .55}"></span></div>`;
+  return `<html><body style="margin:0;width:${l}px;height:${h}px;background:${FOND[theme]};color:${encre};display:flex;flex-direction:column">${haut}<img src="data:image/png;base64,${image.toString('base64')}" style="display:block;width:${l}px;height:${h - format.haut - format.bas}px">${bas}</body></html>`;
+}
 
 const PHOTO = readFileSync(path.resolve(import.meta.dirname, '../tests/fixtures/photos/controle-technique--net.jpg')).toString('base64');
 
@@ -24,16 +46,29 @@ try {
     for (const theme of ['light', 'dark']) {
       const dossier = path.join(sortie, format.nom);
       mkdirSync(dossier, { recursive: true });
-      const contexte = await navigateur.newContext({ ...format, colorScheme: theme, locale: 'fr-FR', timezoneId: 'Europe/Paris', isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+      const vue = SANS_BARRES ? format.viewport : { width: format.viewport.width, height: format.viewport.height - format.haut - format.bas };
+      const options = { viewport: vue, deviceScaleFactor: format.deviceScaleFactor, colorScheme: theme, locale: 'fr-FR', timezoneId: 'Europe/Paris', isMobile: true, hasTouch: true, serviceWorkers: 'block' };
+      const contexte = await navigateur.newContext(options);
       const page = await contexte.newPage();
-      const capture = (nom) => page.screenshot({ path: path.join(dossier, `${nom}-${theme === 'light' ? 'clair' : 'sombre'}.png`) });
+      const montage = await (await navigateur.newContext({ viewport: format.viewport, deviceScaleFactor: format.deviceScaleFactor })).newPage();
+      const ecrire = async (p, fichier) => {
+        if (SANS_BARRES) { await p.screenshot({ path: fichier }); return; }
+        await montage.setContent(ecranComplet(format, theme, await p.screenshot()));
+        await montage.locator('img').evaluate((i) => i.decode());
+        await montage.screenshot({ path: fichier });
+      };
+      const capture = (nom) => ecrire(page, path.join(dossier, `${nom}-${theme === 'light' ? 'clair' : 'sombre'}.png`));
       await page.goto(`http://localhost:${PORT}/`);
       await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
       if (theme === 'light') await capture('1-accueil');
       await page.getByRole('button', { name: /voiture de démo/i }).click();
       await page.locator('.carte-essentiel').waitFor();
       await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => undefined);
-      await page.locator('.carte-essentiel').evaluate((e) => window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + window.scrollY - 96)));
+      // La carte juste sous la barre du haut de l'application (sans le bas de la carte précédente).
+      await page.locator('.carte-essentiel').evaluate((e) => {
+        const barre = document.querySelector('header')?.getBoundingClientRect().bottom ?? 64;
+        window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + window.scrollY - barre - 12));
+      });
       await capture('2-essentiel');
       if (theme === 'light') {
         await page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' }).click();
@@ -43,7 +78,7 @@ try {
       }
       if (theme === 'light') {
         // Un document lu : photo d'essai du dépôt (procès-verbal fictif), dans une installation neuve.
-        const neuve = await contexte.browser().newContext({ ...format, colorScheme: theme, locale: 'fr-FR', timezoneId: 'Europe/Paris', isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+        const neuve = await contexte.browser().newContext(options);
         const lecture = await neuve.newPage();
         await lecture.goto(`http://localhost:${PORT}/`);
         await lecture.getByRole('button', { name: /voiture de démo/i }).waitFor();
@@ -56,7 +91,7 @@ try {
         }, PHOTO);
         await lecture.getByRole('dialog').filter({ hasText: /contrôle technique/i }).first().waitFor({ timeout: 180_000 });
         await lecture.waitForTimeout(600);
-        await lecture.screenshot({ path: path.join(dossier, '4-document-lu-clair.png') });
+        await ecrire(lecture, path.join(dossier, '4-document-lu-clair.png'));
         await neuve.close();
       }
       await contexte.close();
