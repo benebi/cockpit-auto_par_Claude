@@ -36,6 +36,7 @@ import { PageAgenda } from './pages/Agenda';
 import { PagePersonnaliser } from './pages/Personnaliser';
 import { useModules } from './modules';
 import { surveillerEcheances, verifierEcheances } from './notifications';
+import { ecouterPartagesNatifs, scannerDisponible, scannerDocument } from './natif/pont';
 import { Feuille, FeuilleAjout, FeuilleQuitterDemo } from './composants/Feuilles';
 import { calquesDansHistorique } from './calques';
 
@@ -486,13 +487,15 @@ export function App() {
   const entree = useRef<HTMLInputElement>(null);
   const entreeDossier = useRef<HTMLInputElement>(null);
   const entreePhoto = useRef<HTMLInputElement>(null);
+  // Appareil photo : le scanner du système dans l'application installée, sinon le champ fichier (renseigné plus bas).
+  const photographierRef = useRef<() => void>(() => entreePhoto.current?.click());
   // Téléphone : galerie (photos seules) et documents (sans type image) séparés, sinon Android propose aussi l'appareil photo.
   const entreeGalerie = useRef<HTMLInputElement>(null);
   const entreeDocuments = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const ouvrir = (e: Event) => ((e as CustomEvent<string>).detail === 'galerie' ? entreeGalerie : entreeDocuments).current?.click();
     // Une carte peut demander l'appareil photo (« photographier le procès-verbal ») sans connaître les champs fichier.
-    const photo = () => entreePhoto.current?.click();
+    const photo = () => photographierRef.current();
     const decrire = () => setNouvelleVoiture(true);
     const choisirVehicule = (e: Event) => setVehiculeId((e as CustomEvent<string>).detail);
     window.addEventListener('cockpit:choisir-vehicule', choisirVehicule);
@@ -638,6 +641,8 @@ export function App() {
     };
     void reprendre();
     document.addEventListener('visibilitychange', reprendre);
+    // Application Android : un partage peut arriver sans que la page change de visibilité.
+    ecouterPartagesNatifs(() => void reprendre());
     return () => document.removeEventListener('visibilitychange', reprendre);
   }, [vehicules === null, notifier]);
 
@@ -656,7 +661,16 @@ export function App() {
 
   // Écran tactile : « choisir » passe par la feuille d'ajout (galerie ou fichiers), jamais par un sélecteur qui mêle l'appareil photo.
   const choisirFichiers = () => (tactile ? setFeuilleAjout(true) : entree.current?.click());
-  const photographier = () => entreePhoto.current?.click();
+  // Application installée : scanner de documents du système (bords trouvés, page redressée). S'il ne peut pas servir
+  // sur ce téléphone, ou s'il échoue, l'appareil photo ordinaire prend le relais, sans message.
+  const photographier = () => {
+    if (!scannerDisponible()) { entreePhoto.current?.click(); return; }
+    void scannerDocument().then((pages) => {
+      if (pages === null) entreePhoto.current?.click();
+      else if (pages.length) void dernierImport.current(pages, true);
+    }).catch(() => entreePhoto.current?.click());
+  };
+  photographierRef.current = photographier;
   const choisirDossier = () => entreeDossier.current?.click();
   const vehicule = vehicules?.find((v) => v.id === vehiculeId);
   const titrePage = page === 'personnaliser' && profil === 'simple' ? 'Plus de fonctions' : page === 'cockpit' && vehicule ? `Cockpit · ${nomVehicule(vehicule)}` : TITRES[page] ?? 'Cockpit';
