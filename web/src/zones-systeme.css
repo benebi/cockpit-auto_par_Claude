@@ -23,3 +23,9 @@
 @media (max-width: 380px) { .bandeau-demo .demo-precision { display: none; } }
 /* Choix du véhicule en tête : quand le nom ne tient pas, il finit par « … » au lieu d'être coupé net (Chrome, Firefox). */
 .entete select.champ { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+/* Échéance du cockpit : quand le nom n'a plus la place à côté du délai (texte agrandi), le délai passe dessous au lieu de couper les mots. */
+.echeance { display: flex; flex-wrap: wrap; }
+.echeance > :first-child { flex: 1 1 9em; min-width: 0; }
+.echeance > :nth-child(3) { flex-basis: 100%; }
+/* Titre de l'action principale : sur un écran étroit, il ne grandit plus au point de couper « recommandations ». */
+@media (max-width: 380px) { .action-principale h2.titre-action { font-size: min(1.3125rem, 6.4vw); } }
