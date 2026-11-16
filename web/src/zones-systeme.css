@@ -37,3 +37,6 @@
 @media (max-height: 600px) { .accueil-illustration { display: none; } }
 /* Chiffres de la carte voiture : à 150 % sur un petit écran, les deux tuiles s'empilent au lieu de couper « Plaquettes ». */
 main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(6.3em, 100%), 1fr)); }
+/* « Écrire une note » : quand le texte agrandi ne laisse plus la place, le champ prend toute la ligne et les boutons passent dessous. */
+.saisie-feuille { flex-wrap: wrap; }
+.saisie-feuille .champ { flex: 1 1 7em; width: auto; }
