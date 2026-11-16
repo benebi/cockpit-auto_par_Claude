@@ -1056,7 +1056,7 @@ export class ApplicationCommune {
         const d = this.tableauDeBord(v.id);
         return d.echeances
           .filter((e) => e.joursRestants <= horizonJours)
-          .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants }));
+          .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants, ...(e.estimee ? { estimee: true } : {}), ...(e.auMois ? { auMois: true } : {}) }));
       })
       .sort((a, b) => a.date.localeCompare(b.date));
   }

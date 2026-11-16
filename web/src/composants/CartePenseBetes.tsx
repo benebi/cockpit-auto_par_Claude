@@ -7,6 +7,7 @@ import { dateLongue } from './dates';
 import { useApp } from '../contexte';
 import { ressembleASymptome } from '../../../src/core/symptome.js';
 import { useModules } from '../modules';
+import { delaiFr } from '../delai';
 
 const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
 const VISIBLES = 4;
@@ -14,7 +15,7 @@ const VISIBLES = 4;
 function sousTitre(p: PenseBete) {
   if (p.origine === 'remarque') return ressembleASymptome(p.texte) ? `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''} · à signaler au prochain passage au garage` : p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Note';
   const parts: string[] = [];
-  if (p.date) parts.push(p.joursRestants! < 0 ? `prévu le ${dateFr(p.date)}, dépassé de ${-p.joursRestants!} j` : p.joursRestants === 0 ? "prévu aujourd’hui" : `le ${dateFr(p.date)}, dans ${p.joursRestants} j`);
+  if (p.date) parts.push(p.joursRestants === 0 ? 'prévu aujourd’hui' : `${p.joursRestants! < 0 ? 'prévu le' : 'le'} ${dateFr(p.date)}, ${delaiFr({ joursRestants: p.joursRestants! })}`);
   if (p.km !== null) parts.push(p.kmRestants === null ? `à ${km(p.km)}` : p.kmRestants <= 0 ? `à ${km(p.km)}, atteint` : `à ${km(p.km)}, encore ${km(p.kmRestants)}`);
   return parts.join(' ou ') || (p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Sans date');
 }

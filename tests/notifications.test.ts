@@ -22,7 +22,7 @@ describe('notifications locales', () => {
   it("n'affiche ni plaque ni retard ancien, et oublie les échéances disparues", () => {
     const r = aNotifier([e('Fin de l’assurance', 2), e('Vieille échéance', -45, '2026-09-28')], {});
     expect(r.notifications).toHaveLength(1);
-    expect(r.notifications[0]!.corps).toBe('PEUGEOT 308 · le 15/11/2026, dans 2 j');
+    expect(r.notifications[0]!.corps).toBe('PEUGEOT 308 · le 15/11/2026, dans 2 jours');
     expect(r.notifications[0]!.corps).not.toContain('FN-318-QR');
     expect(aNotifier([], r.etat).etat).toEqual({});
     expect(sansPlaque('RENAULT ZOE GK-552-ZE')).toBe('RENAULT ZOE');

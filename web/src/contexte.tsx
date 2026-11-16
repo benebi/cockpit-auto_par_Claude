@@ -35,7 +35,8 @@ export const datesEnClair = (t: string) =>
  * (WCAG 2.2.1). Une erreur n'est pas permanente : posée en bas de l'écran, elle cacherait le contenu jusqu'à ce qu'on la ferme.
  */
 // Une question (« Oui ») attend sa réponse une minute : elle ne s'efface pas pendant qu'on la lit.
-const duree = (t: Toast) => (t.action?.libelle === 'Oui' ? 60000 : t.action ? 15000 : t.type === 'danger' ? 8000 : 6000);
+// Une confirmation sans texte se lit d'un coup d'œil : elle part plus vite et ne reste pas sur la ligne qu'elle confirme.
+const duree = (t: Toast) => (t.action?.libelle === 'Oui' ? 60000 : t.action ? 15000 : t.type === 'danger' ? 8000 : t.texte ? 6000 : 4000);
 
 function ToastVue({ t, retirer }: { t: Toast; retirer: (id: number) => void }) {
   const minuteur = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -67,7 +68,21 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     const id = Date.now() + Math.random();
     // Deux notifications au plus : sur téléphone, une pile plus haute recouvre le haut des feuilles (bouton Fermer).
     // Réponses à la suite (les questions de l'essentiel) : une seule confirmation de la série reste à l'écran.
-    setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie)).slice(-1), { ...t, id }]);
+    // Une simple confirmation remplace la précédente : elles ne s'empilent plus au-dessus de la ligne modifiée (essais à froid).
+    const simple = (x: Omit<Toast, 'id'>) => !x.action && x.type !== 'danger';
+    setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie) && !(simple(t) && simple(x))).slice(-1), { ...t, id }]);
+  }, []);
+  // Changer d'écran retire les simples confirmations de l'écran quitté ; « Rétablir », « Annuler » et les erreurs restent.
+  useEffect(() => {
+    const ecran = () => window.location.hash.replace(/^#\/?/, '').split('/')[0] ?? '';
+    let avant = ecran();
+    const surHash = () => {
+      const apres = ecran();
+      if (apres !== avant) setToasts((l) => l.filter((x) => x.action || x.type === 'danger'));
+      avant = apres;
+    };
+    window.addEventListener('hashchange', surHash);
+    return () => window.removeEventListener('hashchange', surHash);
   }, []);
   // Hauteur occupée par les notifications : une feuille ouverte s'arrête dessous, son bouton Fermer n'est jamais recouvert
   // (texte agrandi dans les réglages du téléphone, où une notification prend trois ou quatre lignes).
