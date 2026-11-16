@@ -24,7 +24,9 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   const [lecture, setLecture] = useState<'' | 'en-cours'>('');
   const [aide, setAide] = useState('');
   const [candidats, setCandidats] = useState<number[]>([]);
+  // Compteur en miles : le chiffre lu (s'il l'a été), ou celui que vous tapez, se convertit d'un toucher.
   const [miles, setMiles] = useState<number | null>(null);
+  const [enMiles, setEnMiles] = useState(false);
   const [erreur, setErreur] = useState('');
   const photo = useRef<HTMLInputElement>(null);
   const champ = useRef<HTMLInputElement>(null);
@@ -91,12 +93,13 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   // Photo du tableau de bord : le chiffre lu remplit le champ, rien n'est enregistré sans « Enregistrer ».
   const lirePhoto = async (fichier: File | undefined) => {
     if (!fichier) return;
-    setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]); setMiles(null); setKm('');
+    setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]); setMiles(null); setEnMiles(false); setKm('');
     try {
       const l = await lecteur.lireCompteur(fichier, { precedent: dernier?.km ?? null });
       if (l.unite === 'mi') {
         // Converti seulement sur demande : le chiffre lu reste visible, et la conversion se choisit d'un toucher.
-        setAide(`${l.km !== null ? `Lu : ${l.km.toLocaleString('fr-FR')} miles. ` : ''}Ce compteur semble être en miles.${l.km !== null ? '' : ' Tapez le kilométrage en kilomètres.'}`);
+        setAide(`${l.km !== null ? `Lu : ${l.km.toLocaleString('fr-FR')} miles. ` : ''}Ce compteur semble être en miles.${l.km !== null ? '' : ' Tapez le chiffre affiché, puis convertissez-le, ou tapez directement des kilomètres.'}`);
+        setEnMiles(true);
         if (l.km !== null) setMiles(l.km);
       } else if (l.km !== null && dernier && l.km < dernier.km) setAide(`Lu : ${l.km.toLocaleString('fr-FR')}, moins que votre dernier relevé : sans doute le compteur journalier. Affichez le total et reprenez la photo, ou tapez-le.`);
       else if (l.km !== null) { setKm(l.km.toLocaleString('fr-FR')); setAide(`Lu sur la photo : ${l.km.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }
@@ -114,7 +117,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
       {possedees.length > 1 && (
         <div className="essentiel-quand-vite" role="group" aria-label="Quelle voiture">
           {possedees.map((v) => (
-            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setMiles(null); setKm(''); setErreur(''); setAide(''); setCandidats([]); champ.current?.focus(); }}>{nom(v)}</button>
+            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setMiles(null); setEnMiles(false); setKm(''); setErreur(''); setAide(''); setCandidats([]); champ.current?.focus(); }}>{nom(v)}</button>
           ))}
         </div>
       )}
@@ -131,9 +134,9 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
           </>
         )}
         {aide && <p className="petit" role="status">{aide}</p>}
-        {miles !== null && (
+        {enMiles && (miles ?? valeur) > 0 && (
           <div className="essentiel-quand-vite" role="group" aria-label="Conversion des miles">
-            <button type="button" className="puce-choix" aria-pressed={valeur === Math.round(miles * 1.609344)} onClick={() => { const c = Math.round(miles * 1.609344); setKm(c.toLocaleString('fr-FR')); setAide(`${miles.toLocaleString('fr-FR')} miles font ${c.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }}>Convertir : ≈ {Math.round(miles * 1.609344).toLocaleString('fr-FR')} km</button>
+            <button type="button" className="puce-choix" onClick={() => { const m = miles ?? valeur; const c = Math.round(m * 1.609344); setKm(c.toLocaleString('fr-FR')); setEnMiles(false); setMiles(null); setAide(`${m.toLocaleString('fr-FR')} miles font ${c.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }}>Convertir {(miles ?? valeur).toLocaleString('fr-FR')} miles : ≈ {Math.round((miles ?? valeur) * 1.609344).toLocaleString('fr-FR')} km</button>
           </div>
         )}
         {candidats.length > 0 && (

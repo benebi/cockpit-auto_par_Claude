@@ -52,8 +52,9 @@ test.describe('relever le compteur', () => {
     await donner('compteur-miles.png');
     await expect(feuille.getByRole('status')).toContainText('miles', { timeout: 120_000 });
     await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue('');
-    // La conversion ne se fait que sur demande, d'un toucher.
-    await feuille.getByRole('button', { name: /^Convertir : ≈/ }).click();
-    await expect(feuille.getByLabel(/Kilométrage affiché/)).not.toHaveValue('');
+    // La conversion ne se fait que sur demande, d'un toucher : le chiffre tapé (en miles) devient des kilomètres.
+    await feuille.getByLabel(/Kilométrage affiché/).fill('60000');
+    await feuille.getByRole('button', { name: /^Convertir 60.000 miles : ≈ 96.561 km$/ }).click();
+    await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue(/96.561/);
   });
 });
