@@ -1,5 +1,6 @@
 import { redresserPhoto } from '../../src/extraction/pretraitement.js';
 import { COTE_MAX, QUALITE_JPEG } from './photo-reglages';
+import { decoderPhoto } from './decodage';
 
 /**
  * Préparation d'une photo hors du fil principal : décodage (orientation EXIF), réduction, repérage et redressement
@@ -12,7 +13,7 @@ const portee = self as unknown as { onmessage: ((e: MessageEvent<{ fichier: Blob
 portee.onmessage = async (e) => {
   let img: ImageBitmap;
   try {
-    img = await createImageBitmap(e.data.fichier, { imageOrientation: 'from-image' });
+    img = await decoderPhoto(e.data.fichier, COTE_MAX);
   } catch {
     portee.postMessage({ illisible: true });
     return;

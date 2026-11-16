@@ -163,8 +163,17 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   if (!dateB) {
     // Code « B. » illisible : la première immatriculation est la plus ancienne date de la carte grise, sauf si c'est celle
     // du champ I (date du certificat) : la date du champ B n'a alors pas été lue, et rien n'est affirmé.
-    const plusAncienne = toutesDates(pages).sort((x, y) => x.date.localeCompare(y.date))[0];
-    if (plusAncienne && plusAncienne.date !== lireDate(i?.groupes[0])) { b = plusAncienne.t; dateB = plusAncienne.date; }
+    // Une seule date lisible sur toute la carte : rien ne dit si c'est la première immatriculation ou la date du certificat
+    // (« 1.01/08/2025 », champ I lu « 1 » sur une photo floue) : on s'abstient plutôt que d'affirmer une date fausse.
+    const dates = toutesDates(pages).sort((x, y) => x.date.localeCompare(y.date));
+    const plusAncienne = dates[0];
+    if (plusAncienne && new Set(dates.map((x) => x.date)).size > 1 && plusAncienne.date !== lireDate(i?.groupes[0])) { b = plusAncienne.t; dateB = plusAncienne.date; }
+  }
+  if (!dateB) {
+    // « 8.1605/2016 » : « B » lu « 8 » et première barre de la date perdue. Date reconstituée, proposée à confirmer.
+    const colle = chercher(pages, /(?:^|[ \t]{2,}|\n)[B8][ \t]?[.,:][ \t]?(\d{2})(\d{2})\/((?:19|20)\d{2})(?![\d/])/);
+    const dateColle = colle ? lireDate(`${colle.groupes[0]}/${colle.groupes[1]}/${colle.groupes[2]}`) : null, dateI = lireDate(i?.groupes[0]);
+    if (colle && dateColle && (!dateI || dateColle <= dateI)) { b = colle; dateB = dateColle; confianceB = CONFIANCE_REPAREE; }
   }
   const dateDoc = lireDate(i?.groupes[0]) ?? dateB;
   // Plaque SIV (AB-123-CD) ou ancienne plaque FNI (3456 RS 29), toujours dans le champ A. Une carte barrée
@@ -598,7 +607,8 @@ function extraireTicketEnergie(pages: string[]): FaitExtrait[] {
   const date = lireDate(d?.groupes[0]);
   const kwh = chercher(pages, /(\d+(?:[.,]\d+)?)\s*kwh\b/i);
   const litres = chercher(pages, /(?:volume|quantit[ée])?\s*[:.]?\s*(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/i);
-  const total = chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i);
+  // « TOTAL 29, 68 EUR » : une espace lue après la virgule, tolérée seulement quand la monnaie suit.
+  const total = chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+, \d{2})\s*(?:€|eur)/i) ?? chercher(pages, /(?:total|montant|[àa] payer)\s*(?:ttc)?\s*[:.]?\s*(\d+(?:[.,]\d{2}))\s*(?:€|eur)?/i);
   const q = kwh ?? litres;
   if (!q?.groupes[0]) return faits;
   const quantite = Number(q.groupes[0].replace(',', '.'));
@@ -704,6 +714,10 @@ function extraireAvisFps(pages: string[]): FaitExtrait[] {
   const minore = somme(new RegExp(`(?:montant|forfait|tarif)?[^\\n\\d]{0,30}minor[ée][^\\n]{0,50}?${MONTANT}`, 'i'));
   // Tolère un « forfait de » mal lu (feuille froissée) : « Montant du foait d post-stationnemen: 35,00 € ».
   const fps = somme(new RegExp(`(?:montant|forfait)\\b(?:(?!minor)[^\\n\\d]){0,25}?(?:post[- ]?station\\w*|fps|à payer|dû)(?!\\s*minor)[^\\n\\d]{0,40}?${MONTANT}`, 'i'));
+  // Feuille froissée : « Montant à régler » seul sur sa ligne, puis une ligne au libellé illisible qui finit par le montant
+  // (« Mtan40,00€ »). Proposé à confirmer, et seulement s'il dépasse le montant minoré lu par ailleurs.
+  const suite = fps ? null : somme(new RegExp(`(?:^|\\n)[ \\t]*montant [àa] r[ée]gler[ \\t]*\\n(?!.*(?:minor|major))[^\\n\\d]{0,60}?${MONTANT}[ \\t]*(?:\\n|$)`, 'i'));
+  if (suite && (!minore || suite.c > minore.c)) faits.push(fait('stationnement.montant', { type: 'montant', centimes: suite.c, devise: 'EUR' }, suite.t, CONFIANCE_REPAREE, dateDoc, 'declaration_tiers'));
   if (fps) faits.push(fait('stationnement.montant', { type: 'montant', centimes: fps.c, devise: 'EUR' }, fps.t, 0.88, dateDoc, 'declaration_tiers'));
   if (minore && (!fps || minore.c < fps.c)) faits.push(fait('stationnement.montant_minore', { type: 'montant', centimes: minore.c, devise: 'EUR' }, minore.t, 0.88, dateDoc, 'declaration_tiers'));
   faits.push(...identifiants(pages, dateDoc));
