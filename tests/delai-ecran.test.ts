@@ -26,5 +26,7 @@ describe('délai dit à l’écran', () => {
     expect(nomEcheance('Vidange (repère courant)')).toBe('Vidange');
     expect(nomEcheance('Vidange (votre rappel)')).toBe('Vidange');
     expect(nomEcheance('Note : rdv garage')).toBe('rdv garage');
+    expect(nomEcheance('Amende minorée (90 €)')).toBe('Amende minorée (90\u00a0€)');
+    expect(nomEcheance('Courroie à 120 000 km')).toBe('Courroie à 120 000\u00a0km');
   });
 });

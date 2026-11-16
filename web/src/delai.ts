@@ -20,7 +20,8 @@ export function delaiFr({ joursRestants: j, estimee, auMois }: QuandEcheance): s
 }
 
 /** Nom d'une échéance pour l'écran : sans « (repère courant) » ni « (votre rappel) », qui servent au réglage. */
-export const nomEcheance = (libelle: string) => libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Note : /, '');
+/** Nom d'une échéance à l'écran ; « 90 € » et « 120 000 km » ne se coupent jamais en fin de ligne. */
+export const nomEcheance = (libelle: string) => libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Note : /, '').replace(/(\d) (€|km\b)/g, '$1\u00a0$2');
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 /** La date d'une échéance : au mois si elle a été donnée à peu près, « vers le » si elle est estimée. */
