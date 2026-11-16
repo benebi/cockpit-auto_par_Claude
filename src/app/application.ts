@@ -30,7 +30,7 @@ import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { compteurDit, dateRefusee, lirePhrasesEntretien, rendezVousDit, type PhraseEntretien } from '../core/phraseEntretien.js';
+import { compteurDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -509,10 +509,13 @@ export class ApplicationCommune {
       return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. ${releve.toLocaleString('fr-FR')} km, c’est très loin de votre dernier relevé${dernier ? ` (${dernier.km.toLocaleString('fr-FR')} km)` : ''} : le compteur n’est pas modifié. Un chiffre en trop ?` };
     }
     // « rdv garage mardi pr les freins », « vidange prévue le 20/12 » : un rappel à cette date, qui part aussi au calendrier.
-    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVousDit(texte, aujourdhui) : null;
+    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVous(texte, aujourdhui) : null;
     if (rdv && cible) {
-      const lotId = this.noterPenseBete(cible, texte, rdv, '');
-      return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Noté, avec un rappel pour le ${rdv.split("-").reverse().join("/")}.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
+      const lotId = this.noterPenseBete(cible, texte, rdv.date, '');
+      const jour = rdv.date === aujourdhui ? 'aujourd’hui' : `pour le ${rdv.date.split('-').reverse().join('/')}`;
+      const heure = rdv.heure ? ` à ${heureFr(rdv.heure)}` : '';
+      const explication = rdv.debutDeSemaine ? `Noté, avec un rappel lundi ${rdv.date.split('-').reverse().join('/')}, au début de la semaine : le jour n’est pas dit.` : `Noté, avec un rappel ${jour}${heure}.`;
+      return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: 1, nbProposes: 0 };
     }
     // « rdv garage annulé » : le rappel de ce rendez-vous se retire, s'il n'y en a qu'un ; sinon on dit où le retirer.
     if (!lue && cible && /\b(rdv|rendez[- ]vous)\b.*\b(annule|reporte|decommande)/.test(plat(texte))) {
@@ -609,7 +612,9 @@ export class ApplicationCommune {
         const fait = { vidange: 'vidange faite', ct: 'contrôle technique passé', plaquettes: `plaquettes${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changées`, pneus: `pneus${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changés` }[e.type];
         return `${fait} ${quand}${e.km ? ` à ${Number(e.km).toLocaleString('fr-FR')} km` : ''}`;
       };
-      const question = `Mettre à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
+      const question = phrases.ecartCt && phrases.entretiens.length === 1
+        ? `Un contrôle passé le ${jourFr(phrases.entretiens[0]!.date!)} est valable jusqu’au ${jourFr(phrases.ecartCt.attendue)}, pas le ${jourFr(phrases.ecartCt.dite)}. Vérifiez la vignette du pare-brise. Noter le contrôle du ${jourFr(phrases.entretiens[0]!.date!)} ?`
+        : `Mettre à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
       return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.date ?? aujourdhui, km: e.km, ou: e.ou })) } };
     }
     return r;
@@ -730,7 +735,7 @@ export class ApplicationCommune {
         faits = essieux.map((e) => op(`Remplacement des plaquettes de frein ${nom(e)}`));
         break;
       case 'plaquettes-mesure': {
-        const v = mm(20);
+        const v = mm(15);
         texte = `Plaquettes de frein${lieu} : ${v.toLocaleString('fr-FR')} mm mesurés ${quand}`;
         faits = [{ predicat: 'frein.mesure', valeur: { type: 'frein', element: 'plaquettes', essieu: ou, valeur: v, unite: 'mm' } }];
         break;
@@ -740,7 +745,7 @@ export class ApplicationCommune {
         faits = essieux.map((e) => op(`Remplacement des pneus ${nom(e)}`));
         break;
       case 'pneus-mesure': {
-        const v = mm(12);
+        const v = mm(10);
         texte = `Pneus${lieu} : ${v.toLocaleString('fr-FR')} mm de profondeur mesurés ${quand}`;
         faits = [{ predicat: 'pneu.mesure', valeur: { type: 'pneu', mesure: 'profondeur', position: ou, valeur: v, unite: 'mm' } }];
         break;
@@ -1110,12 +1115,21 @@ export class ApplicationCommune {
       return vue.echeances.filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         const uid = sha256Hex(`${id}|${e.libelle}|${e.date}`).slice(0, 24);
+        // Un rendez-vous noté avec son heure (« rdv garage jeudi 8h30 ») : à cette heure-là, heure locale du téléphone, pour une heure.
+        const heure = /^Note : /.test(e.libelle) ? heureDite(e.libelle.slice(7)) : null;
+        const quand = heure
+          ? [`DTSTART:${compact(e.date)}T${heure.replace(':', '')}00`, `DTEND:${compact(e.date)}T${String(Number(heure.slice(0, 2)) + 1).padStart(2, '0')}${heure.slice(3)}00`]
+          : [`DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`];
+        // Deux alertes : quatre semaines avant (le temps de prendre rendez-vous), puis deux semaines avant.
+        // Seulement celles qui peuvent encore sonner ; à 9 h du matin (l'événement dure la journée, qui commence à minuit).
+        // Avec une heure : la veille à la même heure, puis une heure avant.
+        const alarmes = heure
+          ? [['-P1D', 'Demain'], ['-PT1H', 'Dans une heure']].filter(([d]) => d === '-PT1H' || e.date > aujourdhui).map(([d, t]) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${d}`, `DESCRIPTION:${echapper(`${t} : ${e.libelle.slice(7)}`)}`, 'END:VALARM'])
+          : alertesEcheances(id, vue.resume, [e], aujourdhui).map((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']);
         return [
-          'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(fin)}`,
-          `SUMMARY:${echapper(titreEcheance(e, vue.resume))}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
-          // Deux alertes : quatre semaines avant (le temps de prendre rendez-vous), puis deux semaines avant.
-          // Seulement celles qui peuvent encore sonner ; à 9 h du matin (l'événement dure la journée, qui commence à minuit).
-          ...alertesEcheances(id, vue.resume, [e], aujourdhui).flatMap((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']),
+          'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, ...quand,
+          `SUMMARY:${echapper(titreEcheance(e, vue.resume))}${heure ? echapper(` · ${heureFr(heure)}`) : ''}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
+          ...alarmes.flat(),
           'END:VEVENT',
         ].map(plier).join('\r\n');
       });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compteurDit, lirePhrasesEntretien, rendezVousDit } from '../src/core/phraseEntretien.js';
+import { compteurDit, heureDite, lirePhrasesEntretien, rendezVous, rendezVousDit } from '../src/core/phraseEntretien.js';
 
 // Points relevés à la relecture de la PR 83 : aucune de ces phrases ne doit mettre un rappel à jour à tort.
 const J = '2026-11-16';
@@ -727,5 +727,85 @@ describe('sixième essai à froid : reste', () => {
     app.noter('contrôle pollution fait le 10/11/2026', vehiculeId);
     expect(t().echeances.some((e) => /pollution/i.test(e.libelle))).toBe(false);
     expect(t().essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).toBe('Jusqu’au 19 déc. 2027');
+  });
+});
+
+describe('septième lot : rendez-vous, validité du contrôle, projets de pneus', () => {
+  const creer = (jour = '2026-11-16') => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-lot7-')), () => new Date(`${jour}T10:00:00Z`));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Skoda', modele: 'Octavia', energie: 'GO', km: '124000', miseEnCirculation: '2021-09-09' });
+    return { app, vehiculeId, t: () => app.tableauDeBord(vehiculeId) };
+  };
+
+  it('l’heure dite est lue, et seulement une heure plausible', () => {
+    expect(heureDite('rdv garage jeudi 26 à 8h30')).toBe('08:30');
+    expect(heureDite('rdv ct le 3 décembre à 14 h')).toBe('14:00');
+    expect(heureDite('rdv 9:15 chez Midas')).toBe('09:15');
+    expect(heureDite('rdv garage jeudi')).toBeNull();
+    expect(heureDite('rdv dans 2h')).toBeNull();
+    expect(heureDite('rdv à 3h du matin')).toBeNull();
+    expect(heureDite('vidange 15 000 km')).toBeNull();
+  });
+
+  it('« ce soir », « la semaine prochaine », contre-visite : un rappel daté, dit comme tel', () => {
+    // Le 16/11/2026 est un lundi : « la semaine prochaine » part le lundi 23.
+    expect(rendezVous('rdv ce soir chez midas', J)).toEqual({ date: J });
+    expect(rendezVous('rdv garage la semaine prochaine', J)).toEqual({ date: '2026-11-23', debutDeSemaine: true });
+    expect(rendezVous('rdv garage mardi la semaine prochaine', J)?.debutDeSemaine).toBeUndefined();
+    expect(rendezVous('contre-visite le 12 décembre', J)).toEqual({ date: '2026-12-12' });
+    expect(rendezVous('contre-visite le 12 décembre à 10h', J)).toEqual({ date: '2026-12-12', heure: '10:00' });
+    // Une contre-visite passée, ou à prendre, n'est pas un rendez-vous.
+    expect(rendezVous('contre-visite passée le 12 novembre', J)).toBeNull();
+    expect(rendezVous('contre-visite à prendre avant le 12 décembre', J)).toBeNull();
+    const { app, vehiculeId } = creer();
+    expect(app.noter('rdv garage la semaine prochaine', vehiculeId).explication).toBe('Noté, avec un rappel lundi 23/11/2026, au début de la semaine : le jour n’est pas dit.');
+    expect(app.noter('rdv ce soir chez midas', vehiculeId).explication).toBe('Noté, avec un rappel aujourd’hui.');
+    expect(app.noter('rdv garage jeudi 26 à 8h30', vehiculeId).explication).toBe('Noté, avec un rappel pour le 26/11/2026 à 8 h 30.');
+    expect(app.noter('contre-visite le 12 décembre à 10h', vehiculeId).explication).toBe('Noté, avec un rappel pour le 12/12/2026 à 10 h.');
+  });
+
+  it('le calendrier reprend l’heure du rendez-vous, avec un rappel la veille et une heure avant', () => {
+    const { app, vehiculeId } = creer();
+    app.noter('rdv garage jeudi 26 à 8h30', vehiculeId);
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    const evt = ics.split('BEGIN:VEVENT').find((x) => /rdv garage/.test(x))!;
+    expect(evt).toContain('DTSTART:20261126T083000');
+    expect(evt).toContain('DTEND:20261126T093000');
+    expect(evt).toMatch(/SUMMARY:.*· 8 h 30/);
+    expect(evt.match(/TRIGGER:[^\r\n]+/g)).toEqual(['TRIGGER:-P1D', 'TRIGGER:-PT1H']);
+    // Sans heure : la journée entière, comme avant.
+    app.noter('rdv pneus le 3 décembre', vehiculeId);
+    const autre = app.agenda(vehiculeId).replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => /rdv pneus/.test(x))!;
+    expect(autre).toContain('DTSTART;VALUE=DATE:20261203');
+  });
+
+  it('une date limite qui ne colle pas avec la date du contrôle est signalée, rien n’est appliqué', () => {
+    const r = lire('ct fait le 4 septembre 2025 valable jusqu’au 10 octobre 2027');
+    expect(r).toMatchObject({ doute: true, entretiens: [{ type: 'ct', date: '2025-09-04' }], ecartCt: { dite: '2027-10-10', attendue: '2027-09-03' } });
+    // Concordantes : la date limite est gardée telle quelle.
+    expect(lire('ct fait le 4 septembre 2025 valable jusqu’au 3 septembre 2027')?.entretiens[0]).toMatchObject({ type: 'ct-validite', date: '2027-09-03' });
+    const { app, vehiculeId, t } = creer();
+    const n = app.noter('ct fait le 4 septembre 2025 valable jusqu’au 10 octobre 2027', vehiculeId);
+    expect(n.proposition?.question).toBe('Un contrôle passé le 04/09/2025 est valable jusqu’au 03/09/2027, pas le 10/10/2027. Vérifiez la vignette du pare-brise. Noter le contrôle du 04/09/2025 ?');
+    expect(t().essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).not.toContain('2027');
+  });
+
+  it('« pneus à changer avant l’hiver » reste une note : aucun pneu neige déclaré monté', () => {
+    const { app, vehiculeId } = creer();
+    for (const phrase of ['pneus à changer avant l’hiver', 'penser à monter les pneus neige', 'pneus hiver à mettre bientôt']) {
+      const r = app.noter(phrase, vehiculeId);
+      expect([...app.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId).map((a) => a.predicat)).toEqual(['observation.symptome']);
+    }
+    expect(app.penseBetes(vehiculeId).map((p) => p.texte)).toContain('pneus à changer avant l’hiver');
+    // Le montage fait, lui, est toujours compris.
+    const fait = app.noter('pneus hiver montés hier', vehiculeId);
+    expect([...app.cockpit.etat().assertions.values()].filter((a) => a.lotId === fait.lotId).map((a) => a.predicat)).toContain('pneu.montage');
+  });
+
+  it('mesures invraisemblables refusées : 11 mm de pneu, 16 mm de plaquettes', () => {
+    const { app, vehiculeId } = creer();
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: J, mm: '11', ou: 'tous' })).toThrow(/0 à 10/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: J, mm: '16', ou: 'avant' })).toThrow(/0 à 15/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: J, mm: '8', ou: 'tous' })).not.toThrow();
   });
 });

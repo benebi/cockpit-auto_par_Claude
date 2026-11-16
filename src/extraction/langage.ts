@@ -103,8 +103,10 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
   const t = texte.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b/g, (m) => ' '.repeat(m.length));
   const faits: FaitExtrait[] = [];
   const saison = /hiver|neige/.test(t) ? 'hiver' : /4 saisons|quatre saisons|toutes saisons/.test(t) ? 'toutes_saisons' : /\bete\b/.test(t) ? 'ete' : null;
-  if (saison && /mont|pose|chang|passe|install/.test(t)) {
-    const position = POSITIONS.find(([m]) => m.test(t))?.[1] ?? 'tous';
+  // « pneus à changer avant l'hiver », « penser à monter les pneus neige » : un projet, pas un montage fait. La phrase reste une note.
+  const projet = /\b(a|à) (chang|mont|mettre|pos|install|pass)\w*|\b(prevoir|prévoir|penser|faut|faudra|faudrait|bientot|bientôt|avant l|pour l|rdv|rendez|prevue?s?|prévue?s?|dois|doit|vais|va)\b|\?/.test(t);
+  if (saison && !projet && /mont|pose|chang|passe|install/.test(t)) {
+    const position = POSITIONS.find(([m]) => m.test(t.replace(/\bavant l\W?\s?(hiver|ete|été)\b/g, '')))?.[1] ?? 'tous';
     faits.push({ ...base, predicat: 'pneu.montage', confiance: 0.9, valeur: { type: 'pneu', mesure: 'montage', position, valeur: null, unite: null, saison } });
   }
   // Chaque valeur est rattachée à la position citée entre elle et la valeur précédente.
@@ -121,7 +123,8 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
       const v = Number(m[1]!.replace(',', '.'));
       if (!unite || !Number.isFinite(v)) continue;
       // Garde-fous de plausibilité : au-delà, la saisie est ignorée plutôt que mal interprétée.
-      if ((unite === 'mm' && (v < 0 || v > 12)) || (unite === 'bar' && (v < 0.8 || v > 5))) continue;
+      // Un pneu neuf a 8 à 9 mm de rainures, 10 au plus pour un pneu neige : au-delà, c'est une faute de frappe.
+      if ((unite === 'mm' && (v < 0 || v > 10)) || (unite === 'bar' && (v < 0.8 || v > 5))) continue;
       faits.push({ ...base, predicat: 'pneu.mesure', confiance: 0.9, valeur: { type: 'pneu', mesure: unite === 'mm' ? 'profondeur' : 'pression', position: derniere, valeur: v, unite } });
     }
   }
