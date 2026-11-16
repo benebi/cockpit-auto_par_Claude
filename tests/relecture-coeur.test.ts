@@ -1257,3 +1257,17 @@ describe('treizième lot : « à faire contrôler » au calendrier', () => {
     expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261117\r\nDTEND;VALUE=DATE:20261118\r\nSUMMARY:Faire contrôler les plaquettes de frein · DACIA SANDERO · dès que possible/);
   });
 });
+
+describe('treizième lot : pneus hiver et été', () => {
+  it('« pneus hiver montés en novembre » : note gardée, rappel « Remettre les pneus été » le 1er avril ; « pneus hiver à monter » n’en crée pas', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-saison-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Dacia', modele: 'Sandero', energie: 'ES', km: '64000', miseEnCirculation: '2019-05-22' });
+    expect(app.noter('pneus hiver à monter', vehiculeId).explication).not.toMatch(/rappel/);
+    const r = app.noter('pneus hiver montés en novembre', vehiculeId);
+    expect(r.explication).toBe('Ajouté à vos notes, avec un rappel « Remettre les pneus été » le 01/04/2027.');
+    expect(r.lots).toHaveLength(2);
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toMatch(/DTSTART;VALUE=DATE:20270401[\s\S]*?SUMMARY:Note : Remettre les pneus été/);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.statut).toBe('inconnu');
+    expect(app.noter('remis les pneus été hier', vehiculeId).explication).toContain('« Remonter les pneus hiver » le 01/11/2027');
+  });
+});

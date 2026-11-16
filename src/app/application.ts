@@ -584,6 +584,18 @@ export class ApplicationCommune {
         return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Rendez-vous déplacé au ${jourSemaine(nouveau.date)}${heure ? ` à ${heureFr(heure)}` : ''}. L’ancien rappel du ${ancien.date!.split('-').reverse().join('/')} est retiré.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
       }
     }
+    // « pneus hiver montés », « remis les pneus été » : un changement de saison, pas une usure. La note est gardée, avec le rappel
+    // de l'autre saison (fin de la période hiver : 1er avril ; début : 1er novembre), qui se coche ou se retire comme tout pense-bête.
+    const saison = !lue && cible ? /\bpneus? (?:d |de |a |)(hiver|neige|ete)\b/.exec(plat(texte)) : null;
+    if (saison && cible && /\b(montee?s?|monte|mis|mise?s?|remise?s?|posee?s?|pose|installee?s?|chausse\w*|montage|passe\w*|change\w*)\b/.test(plat(texte)) && !/\?|\b(a (?:faire|monter|mettre|changer)|faut|faudra|prevoir|bientot|demain|rdv|rendez)\b/.test(plat(texte))) {
+      const hiver = saison[1] !== 'ete';
+      const an = Number(aujourdhui.slice(0, 4));
+      const date = hiver ? (aujourdhui < `${an}-04-01` ? `${an}-04-01` : `${an + 1}-04-01`) : (aujourdhui < `${an}-11-01` ? `${an}-11-01` : `${an + 1}-11-01`);
+      const r = this.cockpit.noter(texte, cible, true);
+      const rappel = hiver ? 'Remettre les pneus été' : 'Remonter les pneus hiver';
+      const lots = [r.lotId, this.noterPenseBete(cible, rappel, date, '')].filter(Boolean) as string[];
+      return { ...r, lots, explication: `Ajouté à vos notes, avec un rappel « ${rappel} » le ${date.split('-').reverse().join('/')}.` };
+    }
     // « contre-visite à refaire avant le 12 décembre » alors que le dernier contrôle, récent, est noté sans contre-visite :
     // c'est ce contrôle qui en demande une. La question est posée ; sans elle, la carte resterait au vert.
     if (!lue && cible && /\bcontre[- ]?visite\b/.test(plat(texte)) && /\b(a (?:re)?faire|a (?:re)?passer|a prendre|avant le|au plus tard|jusqu)\b/.test(plat(texte)) && !/\?/.test(texte)) {
