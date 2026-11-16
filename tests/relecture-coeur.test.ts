@@ -1059,3 +1059,30 @@ describe('huitième essai à froid', () => {
     expect(g.autres).toEqual([]);
   });
 });
+
+describe('neuvième lot : rendez-vous du jour même', () => {
+  it('« rdv garage vendredi 8h30 » écrit le vendredi à 7 h : c’est aujourd’hui ; à 10 h, c’est vendredi prochain', () => {
+    expect(rendezVous('rdv garage vendredi 8h30', '2026-11-20', '07:05')?.date).toBe('2026-11-20');
+    expect(rendezVous('rdv garage vendredi 8h30', '2026-11-20', '10:00')?.date).toBe('2026-11-27');
+    expect(rendezVous('rdv garage vendredi prochain 8h30', '2026-11-20', '07:05')?.date).toBe('2026-11-27');
+    expect(rendezVous('rdv garage vendredi', '2026-11-20', '07:05')?.date).toBe('2026-11-27');
+  });
+  it('dans une note, avec l’heure du téléphone', () => {
+    let maintenant = new Date('2026-11-20T07:05:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid9-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Dacia', modele: 'Duster', energie: 'GO', km: '63500', miseEnCirculation: '2020-06-10' });
+    expect(app.noter('rdv garage vendredi 8h30', vehiculeId).explication).toBe('Noté, avec un rappel aujourd’hui à 8 h 30.');
+  });
+});
+
+describe('neuvième lot : compteur repris', () => {
+  it('le compteur proposé (dernier relevé de la semaine) garde sa date : pas de relevé neuf au jour de l’entretien', () => {
+    let maintenant = new Date('2026-11-14T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid9b-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Dacia', modele: 'Duster', energie: 'GO', km: '63500', miseEnCirculation: '2020-06-10' });
+    maintenant = new Date('2026-11-20T10:00:00');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2026-11-20', km: '63 500' });
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier).toMatchObject({ date: '2026-11-14', km: 63500 });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'plaquettes')!.quand).toMatch(/83.500 km/);
+  });
+});

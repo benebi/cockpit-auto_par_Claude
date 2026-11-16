@@ -102,6 +102,12 @@ export class Cockpit {
     return projeter(this.journal.toutes());
   }
 
+  /** L'heure du téléphone (« 07:05 »), pour un rendez-vous dit le jour même (« vendredi 8h30 » écrit le vendredi à 7 h). */
+  heure(): string {
+    const d = this.horloge();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
   aujourdhui(): string {
     // Le jour du téléphone, pas celui de Greenwich : à minuit et demi en France, on est déjà demain pour l'utilisateur,
     // et une échéance du jour ne doit pas rester « aujourd'hui » une ou deux heures de trop.
@@ -819,7 +825,7 @@ export class Cockpit {
   }
 
   /** Entretien déclaré par l'utilisateur (« c'est fait ») : opérations, mesures et, s'il est donné, le kilométrage du jour. */
-  declarerEntretien(vehiculeId: string, texte: string, date: string, km: number | null, faits: { predicat: string; valeur: Valeur }[]): string {
+  declarerEntretien(vehiculeId: string, texte: string, date: string, km: number | null, faits: { predicat: string; valeur: Valeur }[], dateKm?: string): string {
     // Deux touchers de suite sur la même réponse : une seule entrée, pas un doublon dans l'historique.
     const explication = `Déclaré par vous : ${texte}.`;
     const dernier = [...this.etat().lots.values()].filter((l) => l.vehiculeId === vehiculeId).at(-1);
@@ -831,7 +837,7 @@ export class Cockpit {
     }
     return this.declarer(vehiculeId, 'entretien', texte, `Déclaré par vous : ${texte}.`, [
       ...faits.map((f) => ({ ...f, nature: 'declaration_utilisateur' as const, dateEffet: date })),
-      ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' }, nature: 'declaration_utilisateur' as const, dateEffet: date }] : []),
+      ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' }, nature: 'declaration_utilisateur' as const, dateEffet: dateKm ?? date }] : []),
     ]);
   }
 

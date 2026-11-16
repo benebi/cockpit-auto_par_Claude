@@ -566,7 +566,7 @@ export class ApplicationCommune {
         return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Rendez-vous déplacé au ${jourSemaine(nouveau.date)}${heure ? ` à ${heureFr(heure)}` : ''}. L’ancien rappel du ${ancien.date!.split('-').reverse().join('/')} est retiré.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
       }
     }
-    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVous(texte, aujourdhui) : null;
+    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
     if (rdv && cible) {
       const lotId = this.noterPenseBete(cible, texte, rdv.date, '');
       const jour = rdv.date === aujourdhui ? 'aujourd’hui' : `pour ${jourSemaine(rdv.date)}`;
@@ -939,7 +939,11 @@ export class ApplicationCommune {
         if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) this.cockpit.annulerLot(lot);
       }
     }
-    return this.cockpit.declarerEntretien(vehiculeId, texte, date, km, faits);
+    // Le compteur repris du dernier relevé (proposé par la fiche, moins d'une semaine avant) : c'est ce relevé-là, à sa date.
+    // Le redater au jour de l'entretien ferait croire à un relevé neuf et à des jours sans rouler.
+    const dernierReleve = km !== null ? vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).dernier : null;
+    const dateKm = dernierReleve && dernierReleve.km === km && dernierReleve.date < date && Date.parse(date) - Date.parse(dernierReleve.date) <= 7 * 86_400_000 ? dernierReleve.date : undefined;
+    return this.cockpit.declarerEntretien(vehiculeId, texte, date, km, faits, dateKm);
   }
 
   /** Consommation habituelle, mesures inhabituelles, prix payé et dépenses mensuelles d'énergie. */

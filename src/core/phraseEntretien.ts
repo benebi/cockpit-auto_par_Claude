@@ -377,10 +377,13 @@ export function heureDite(texte: string): string | null {
  * Un rendez-vous ou une intervention prévue : sa date, et son heure si elle est dite. Null si rien n'est prévu
  * clairement (question, doute, date floue ou passée). Une contre-visite datée en est un (« contre-visite le 12 décembre »).
  */
-export function rendezVous(texte: string, aujourdhui: string): RendezVous | null {
-  const date = dateDuRendezVous(texte, aujourdhui);
+export function rendezVous(texte: string, aujourdhui: string, maintenant?: string): RendezVous | null {
+  let date = dateDuRendezVous(texte, aujourdhui);
   if (!date) return null;
   const heure = heureDite(texte);
+  // « rdv vendredi 8h30 » écrit le vendredi à 7 h : c'est tout à l'heure, pas dans une semaine.
+  const jourDit = new RegExp(`\\b(${JOURS.join('|')})\\b`).exec(corriger(aplatir(texte)))?.[1];
+  if (maintenant && heure && heure > maintenant && jourDit && JOURS.indexOf(jourDit) === new Date(`${aujourdhui}T00:00:00Z`).getUTCDay() && !/\b(prochain|suivant|en huit)\b/.test(aplatir(texte)) && Date.parse(date) - Date.parse(aujourdhui) === 7 * 86_400_000) date = aujourdhui;
   const semaine = /\bsemaine prochaine\b/.test(aplatir(texte)) && !/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|le \d)/.test(aplatir(texte));
   return { date, ...(heure ? { heure } : {}), ...(semaine ? { debutDeSemaine: true } : {}) };
 }
