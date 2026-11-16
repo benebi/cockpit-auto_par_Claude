@@ -23,7 +23,9 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
 
-  const connue = marqueConnue(marque);
+  // « Toyotta » : à une lettre près d’une seule marque connue, c’est elle (la proposition n’a pas besoin d’être touchée).
+  const voisines = marque.trim().length >= 5 && !marqueConnue(marque) ? proposer(NOMS_MARQUES, marque, 2) : [];
+  const connue = marqueConnue(marque) ?? (voisines.length === 1 ? voisines[0]! : null);
   // Un modèle qui n’existe qu’en électrique : l’énergie est connue sans la demander, et reste modifiable d’un toucher.
   const energie = energieChoisie ?? (toutElectrique(marque, modele) ? 'EL' : '');
   // Le modèle tapé à la place de la marque (« clio ») ou avec elle (« renault clio ») : la voiture entière est proposée.

@@ -242,7 +242,7 @@ describe('réponse rapide sans kilométrage', () => {
     const v = ligne('vidange');
     expect(v.quand).toMatch(/^Vers 15\d.\d00 km ou août 2027$/);
     expect(v.restant).toMatch(/^dans environ \d+.\d00 km$/);
-    expect(v.detail).toContain('Compteur d’alors estimé');
+    expect(v.detail).toContain('Compteur de ce jour-là estimé');
     expect(v.detail.length).toBeLessThanOrEqual(120);
     // Plaquettes changées il y a un an : 20 000 km à ce rythme, c'est à faire contrôler, pas « dans 12 mois ».
     app.declarerEntretien(id, { type: 'plaquettes', date: '2025-11-16', ou: 'tous' });
@@ -319,5 +319,115 @@ describe('derniers ajouts', () => {
     const d = app.tableauDeBord(vehiculeId).dernieres;
     expect(d.length).toBe(1);
     expect(d.some((x) => /annulé/.test(x.titre))).toBe(false);
+  });
+});
+
+describe('cinquième essai à froid', () => {
+  const creer = (corps: Record<string, unknown> = {}, jour = '2026-11-16') => {
+    let maintenant = new Date(`${jour}T10:00:00Z`);
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid5-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Volkswagen', modele: 'Polo', energie: 'ES', km: '163000', miseEnCirculation: '2014-02-14', ...corps });
+    const ligne = (cle: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === cle)!;
+    return { app, vehiculeId, ligne, le: (j: string) => { maintenant = new Date(`${j}T10:00:00Z`); } };
+  };
+
+  it('réponse « il y a 1 an » : aucun jour affiché, retard sans nombre de jours, calendrier « vers »', () => {
+    const { app, vehiculeId, ligne, le } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-16', approx: true, remplace: true });
+    expect(ligne('vidange').detail).toMatch(/Dernière : vers novembre 2025/);
+    expect(ligne('vidange').detail).not.toMatch(/16 nov/);
+    expect(app.tableauDeBord(vehiculeId).dernieres[0]!.explication).toBe('Déclaré par vous : Vidange faite vers novembre 2025.');
+    le('2026-12-07');
+    expect(ligne('vidange').statut).toBe('depasse');
+    expect(ligne('vidange').restant).toBe('d’après une date approximative');
+    expect(app.tableauDeBord(vehiculeId).echeances.find((e) => /^Vidange/.test(e.libelle))!.estimee).toBe(true);
+  });
+
+  it('la réponse précise remplace la réponse à peu près, même plus récente ; le contrôle redonné à cinq jours près aussi', () => {
+    const { app, vehiculeId, ligne } = creer({}, '2026-12-07');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-16', approx: true, remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-18', km: '151200', remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-10-01', remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-10-06', remplace: true });
+    const etat = app.cockpit.etat();
+    const actives = [...etat.assertions.values()].filter((a) => (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && etat.lots.get(a.lotId)?.etat === 'applique');
+    expect(actives.map((a) => a.dateEffet).sort()).toEqual(['2025-11-18', '2026-10-06']);
+    expect(ligne('vidange').detail).toMatch(/le 18 nov\. 2025 à 151.200 km/);
+    expect(ligne('ct').quand).toBe('Jusqu’au 5 oct. 2028');
+  });
+
+  it('une vraie vidange un an après la précédente ne remplace rien', () => {
+    const { app, vehiculeId } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-06-01', remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-06-10', remplace: true });
+    const etat = app.cockpit.etat();
+    expect([...etat.lots.values()].filter((l) => /Vidange faite/.test(l.explication) && l.etat === 'applique').length).toBe(2);
+  });
+
+  it('« Finalement, je ne sais pas » retire la réponse à peu près', () => {
+    const { app, vehiculeId, ligne } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-05-16', approx: true, remplace: true });
+    expect(ligne('pneus').approx).toBe(true);
+    expect(ligne('pneus').detail).toMatch(/vers mai 2026/);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-inconnu', remplace: true });
+    expect(ligne('pneus').sansReponse).toBe(true);
+    expect(ligne('pneus').detail).not.toMatch(/mai 2026/);
+  });
+
+  it('relevé corrigé : une faute de frappe ne remplace pas un chiffre juste', () => {
+    const { app, vehiculeId } = creer({ km: '96000' });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-11-16', km: '98500' });
+    const k = app.tableauDeBord(vehiculeId).kilometrage;
+    const id = k.releves.find((r) => r.km === 98500)!.assertionId;
+    expect(() => app.corriger(id, '10200')).toThrow(/96.000 km sont connus/);
+    app.corriger(id, '97500');
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier!.km).toBe(97500);
+  });
+
+  it('kilométrage d’une intervention sans rapport avec le compteur : demandé, pas un retard inventé', () => {
+    const { app, vehiculeId } = creer({ km: '71000' });
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-11-15', km: '50000' })).toThrow(/Kilométrage à vérifier/);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-02-05', km: '62000' });
+  });
+
+  it('contrôle technique daté du jour de la mise en circulation : refusé', () => {
+    const { app, vehiculeId } = creer({ miseEnCirculation: '2025-04-08', km: '14000' });
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-04-08' })).toThrow(/mise en circulation/);
+  });
+
+  it('pneus et plaquettes d’origine : dits sans inventer un remplacement daté', () => {
+    const { app, vehiculeId, ligne } = creer({ miseEnCirculation: '2025-04-08', km: '14000' });
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', origine: true, remplace: true });
+    expect(ligne('plaquettes').detail).toMatch(/^D’origine, depuis le 8 avr\. 2025/);
+    expect(ligne('plaquettes').statut).toBe('ok');
+  });
+
+  it('vidange dépassée au compteur : plus d’échéance future dans le calendrier', () => {
+    const { app, vehiculeId, ligne, le } = creer({ marque: 'Renault', modele: 'Trafic', energie: 'GO', km: '148000', miseEnCirculation: '2020-09-12' });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-08-16', approx: true, remplace: true });
+    le('2027-04-15');
+    app.noter('163000 km', vehiculeId);
+    expect(ligne('vidange').statut).toBe('depasse');
+    const e = app.tableauDeBord(vehiculeId).echeances.find((x) => /^Vidange/.test(x.libelle))!;
+    expect(e.joursRestants).toBeLessThan(0);
+  });
+
+  it('utilitaire : la fenêtre pollution passée ne s’ajoute pas à un contrôle technique lui-même périmé', () => {
+    const { app, vehiculeId } = creer({ marque: 'Renault', modele: 'Trafic', energie: 'GO', km: '148000', miseEnCirculation: '2020-09-12', utilitaire: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2024-09-10' });
+    expect(app.tableauDeBord(vehiculeId).echeances.some((e) => /pollution/i.test(e.libelle))).toBe(false);
+  });
+
+  it('rappel de vidange à 150 000 km : refusé comme un chiffre en trop', () => {
+    const { app, vehiculeId } = creer();
+    expect(() => app.definirIntervalle(vehiculeId, 'vidange', '12', '150000')).toThrow(/chiffre en trop/);
+  });
+
+  it('notes : « passé de date », « périmé » et « c t » ne déclarent aucun contrôle', () => {
+    for (const p of ['ct passé de date depuis le 3 juin', 'jai loupé le ct passé le 3 juin c mort', 'ct périmé depuis le 3 juin', 'mon ct est dépassé depuis le 3 juin']) {
+      expect(lirePhrasesEntretien(p, '2026-11-16'), p).toBeNull();
+    }
+    const r = lirePhrasesEntretien('la vidange c t ya 6 mois', '2026-11-16');
+    expect(r?.entretiens.map((e) => e.type)).toEqual(['vidange']);
   });
 });

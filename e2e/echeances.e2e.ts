@@ -31,7 +31,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
   // Deux retards : les pneus (sécurité) passent avant la vidange, comme dans « À faire en premier ».
   await expect(tuile).toContainText(/En retard\s*Pneus/);
   await expect(essentiel).toContainText('2 en retard, 2 à prévoir');
-  await expect(essentiel.getByRole('button', { name: /Vidange/ })).toContainText(/À faire maintenant.*en retard de 12 mois/s);
+  await expect(essentiel.getByRole('button', { name: /Vidange/ })).toContainText(/À faire maintenant.*en retard d’environ 12 mois/s);
   await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/dans (9|10) jours/);
   await expect(page.locator('.action-principale')).toContainText('Les 4 pneus sous le minimum légal');
   await expect(page.locator('.action-principale')).toContainText(/Votre mesure : 1,5 mm \(\d{2}\/\d{2}\/\d{4}\)\./);
@@ -93,7 +93,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await page.clock.install({ time: new Date(depart + 366 * 86_400_000) });
   await page.reload();
   const vidange = essentiel.getByRole('button', { name: /Vidange/ });
-  await expect(vidange).toContainText(/À faire maintenant.*en retard de \d+ mois/s, { timeout: 30_000 });
+  await expect(vidange).toContainText(/À faire maintenant.*en retard d’environ \d+ mois/s, { timeout: 30_000 });
   await expect(vidange).not.toContainText(/en retard d.* km/);
   await expect(tuiles.locator('.tuile-compteur')).toContainText(/il y a 12 mois/);
 });
@@ -143,7 +143,7 @@ test('compteur mal tapé : le relevé faux se corrige sur place, sans chercher l
   await feuille.locator('input').first().fill('68000');
   await feuille.locator('button[type=submit]').click();
   await expect(feuille.getByRole('alert')).toContainText('C’est moins que votre dernier relevé');
-  await feuille.getByRole('button', { name: /C’est le relevé de 86.000 km qui était faux/ }).click();
+  await feuille.getByRole('button', { name: /remplacer l’ancien relevé de 86.000 km/ }).click();
   await expect(feuille).toHaveCount(0);
   await expect(page.locator('.toast', { hasText: 'Relevé corrigé' })).toBeVisible();
   await expect(tuile).toContainText(/68.000/);

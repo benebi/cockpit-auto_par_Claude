@@ -18,8 +18,10 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
     if (!dernier?.corrigeable || !valeur) return;
     setEnCours(true);
     try {
-      await api.corriger(dernier.corrigeable, String(valeur));
-      notifier({ type: 'ok', titre: 'Relevé corrigé', texte: `${valeur.toLocaleString('fr-FR')} km à la place de ${dernier.km.toLocaleString('fr-FR')} km.` });
+      const ancien = dernier.km;
+      const nouvelle = await api.corriger(dernier.corrigeable, String(valeur));
+      // Comme toute réponse : ce qui vient d'être changé se défait d'un toucher.
+      notifier({ type: 'ok', titre: 'Relevé corrigé', texte: `${valeur.toLocaleString('fr-FR')} km à la place de ${ancien.toLocaleString('fr-FR')} km.`, ...(nouvelle?.id ? { action: { libelle: 'Annuler', faire: async () => { await api.corriger(nouvelle.id, String(ancien)); rafraichir(); } } } : {}) });
       fermer();
       rafraichir();
     } catch (err) {
@@ -66,7 +68,7 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {erreur && dernier?.corrigeable && valeur > 0 && (
-          <button type="button" className="bouton" disabled={enCours} onClick={() => void corriger()}>C’est le relevé de {dernier.km.toLocaleString('fr-FR')} km qui était faux : le corriger</button>
+          <button type="button" className="bouton" disabled={enCours} onClick={() => void corriger()}>Le compteur affiche bien {valeur.toLocaleString('fr-FR')} km : remplacer l’ancien relevé de {dernier.km.toLocaleString('fr-FR')} km</button>
         )}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !valeur}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} Enregistrer

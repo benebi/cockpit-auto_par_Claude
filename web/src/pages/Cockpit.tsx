@@ -53,7 +53,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
-  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
+  // Tant qu'un des quatre entretiens est à faire ou en retard, le relevé du compteur ne prend pas la carte « À faire en premier » : la tuile du haut le propose déjà.
+  const entretienPresse = essentielAffiche && d.essentiel!.lignes.some((l) => (l.statut === 'depasse' || l.statut === 'bientot') && !l.sansReponse);
+  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !(entretienPresse && a.id === 'kilometrage') && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
   // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
   const echeances = d.echeances
     .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange|Faire contrôler les (pneus|plaquettes))/.test(e.libelle))

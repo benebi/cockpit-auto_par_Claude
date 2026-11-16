@@ -205,7 +205,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       }
       // Utilitaire léger : contrôle pollution complémentaire un an après chaque contrôle.
       const pollution = pollutionUtilitaire(profil, R.ct_periodique, ct.dateControlePeriodique);
-      if (pollution && pollution.fin < prochain) {
+      // Fenêtre passée et contrôle technique lui-même périmé : seul le contrôle technique reste à faire, pas deux retards.
+      if (pollution && pollution.fin < prochain && !(pollution.fin < aujourdhui && prochain < aujourdhui)) {
         const r = jours(aujourdhui, pollution.fin);
         echeances.push({ libelle: `Contrôle pollution complémentaire (à partir du ${dateFr(pollution.debut)})`, date: pollution.fin, joursRestants: r });
         if (r <= R.ct_periodique.rappelJoursAvant) {
@@ -225,7 +226,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     if (restants <= R.ct_periodique.rappelJoursAvant) {
       actions.push({
         id: 'ct-periodique', titre: restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’au ${dateFr(validiteDeclaree)})` : `Faire le contrôle technique au plus tard le ${dateFr(validiteDeclaree)}`,
-        pourquoi: `${validiteLue ? 'Date limite de validité lue sur votre carte grise.' : 'Date limite de validité indiquée par vous (timbre de la carte grise ou procès-verbal).'} ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
+        pourquoi: `${validiteLue ? 'Date limite de validité lue sur votre carte grise.' : 'Date limite de validité indiquée par vous (vignette du pare-brise, carte grise ou procès-verbal).'} ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
         fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
         source: regime.source, echeance: validiteDeclaree, joursRestants: restants, effort: 3,
       });
@@ -556,8 +557,21 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   if (vidange && echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14) {
     Object.assign(echeanceVidange, { date: dansJours(vidange.joursEstimes), joursRestants: vidange.joursEstimes, estimee: true });
   }
+  // Réponse « il y a environ un an » : l'échéance qui en découle n'a pas de jour sûr, elle se dit « vers ».
+  if (vidange?.approx && echeanceVidange) Object.assign(echeanceVidange, { estimee: true });
+  // Vidange dépassée au compteur alors que sa date est encore loin : plus aucun rappel futur, le retard est daté d'après le rythme.
+  if (vidange?.statut === 'depasse' && echeanceVidange && echeanceVidange.joursRestants > 30) {
+    const retardKm = Number((/en retard d(?:e|’environ) ([\d\s\u202f\u00a0]+) km/.exec(vidange.restant ?? '')?.[1] ?? '').replace(/\D/g, ''));
+    const retard = Math.max(1, Math.round(retardKm && km.rythmeJournalier ? retardKm / km.rythmeJournalier : 1));
+    Object.assign(echeanceVidange, { date: dansJours(-retard), joursRestants: -retard, estimee: true });
+  }
   for (const l of essentiel?.lignes ?? []) {
-    if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: l.dateControle, joursRestants: jours(aujourdhui, l.dateControle) });
+    if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
+      // Même logique que la vidange : si les kilomètres arrivent bien avant la date, le rappel part à la date estimée.
+      const j = jours(aujourdhui, l.dateControle);
+      const tot = typeof l.joursEstimes === 'number' && l.joursEstimes > 0 && l.joursEstimes < j - 14;
+      echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: tot ? l.joursEstimes! : j, ...(tot || l.approx ? { estimee: true } : {}) });
+    }
   }
 
   // Le kilométrage n'est redemandé que s'il change une réponse : une échéance en kilomètres approche, ou le relevé est vraiment ancien.

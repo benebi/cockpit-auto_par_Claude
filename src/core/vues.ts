@@ -22,7 +22,7 @@ export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: strin
   for (let i = 1; i < releves.length; i++) {
     const p = releves[i - 1]!;
     const c = releves[i]!;
-    if (c.km < p.km) incoherences.push(`${c.km} km le ${c.date} après ${p.km} km le ${p.date}`);
+    if (c.km < p.km) incoherences.push(`${c.km.toLocaleString('fr-FR')} km le ${c.date.split('-').reverse().join('/')}, après ${p.km.toLocaleString('fr-FR')} km le ${p.date.split('-').reverse().join('/')}. Retirez le relevé faux dans « Derniers ajouts »`);
   }
   const d = releves.at(-1);
   const premier = releves[0];

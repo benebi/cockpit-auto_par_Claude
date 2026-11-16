@@ -127,7 +127,15 @@ function Segments<T extends string>({ nom, valeur, choix, changer }: { nom: stri
 }
 
 /** Ce qui fixe la date du contrôle technique et que l’on a pu oublier ou mal taper en décrivant la voiture : rectifiable sur place. */
-function MaVoiture({ vehiculeId, voiture }: { vehiculeId: string; voiture: NonNullable<Essentiel['voiture']> }) {
+function MaVoiture({ vehiculeId, voiture, ouvrir = 0 }: { vehiculeId: string; voiture: NonNullable<Essentiel['voiture']>; ouvrir?: number }) {
+  const bloc = useRef<HTMLDetailsElement>(null);
+  // « Jamais passé : voiture de moins de 4 ans » : la seule chose à dire est la mise en circulation, on y mène.
+  useEffect(() => {
+    if (!ouvrir || !bloc.current) return;
+    bloc.current.open = true;
+    setOuvert(true);
+    bloc.current.scrollIntoView({ block: 'center' });
+  }, [ouvrir]);
   const { rafraichir, notifier } = useApp();
   const [date, setDate] = useState(voiture.miseEnCirculation ?? '');
   const [erreur, setErreur] = useState('');
@@ -140,7 +148,7 @@ function MaVoiture({ vehiculeId, voiture }: { vehiculeId: string; voiture: NonNu
     setErreur('');
     try {
       await api.entretienFait(vehiculeId, corps);
-      notifier({ type: 'ok', serie: 'essentiel', titre: dit, texte: 'La date du contrôle technique est recalculée.' });
+      notifier({ type: 'ok', serie: 'essentiel', titre: dit });
       rafraichir();
     } catch (e) {
       setErreur((e as Error).message);
@@ -149,12 +157,12 @@ function MaVoiture({ vehiculeId, voiture }: { vehiculeId: string; voiture: NonNu
     }
   };
   return (
-    <details className="repli essentiel-rappel" onToggle={(e) => setOuvert((e.currentTarget as HTMLDetailsElement).open)}>
+    <details ref={bloc} className="repli essentiel-rappel" onToggle={(e) => setOuvert((e.currentTarget as HTMLDetailsElement).open)}>
       <summary><span>{voiture.miseEnCirculation ? `Mise en circulation : ${dateLongue(voiture.miseEnCirculation)}` : 'Mise en circulation : non indiquée'}<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{voiture.utilitaire ? 'Utilitaire. ' : ''}Touchez pour {voiture.miseEnCirculation ? 'corriger' : 'l’indiquer'}.</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
       {ouvert && <form className="feuille-formulaire" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); if (date) void envoyer({ type: 'mise-en-circulation', date }, 'Mise en circulation enregistrée'); }}>
         <label className="champ-etiquete">Date de 1re mise en circulation
           <input className="champ" type="date" lang="fr" max={jourLocal()} value={date} onChange={(e) => { setDate(e.target.value); setErreur(''); }} onInvalid={(e) => { e.preventDefault(); setErreur('La date de mise en circulation ne peut pas être dans le futur.'); }} />
-          <span className="petit second">Case B de la carte grise.</span>
+          <span className="petit second">Case B de la carte grise. Le premier contrôle technique se passe avant ses 4 ans.</span>
         </label>
         <button className="bouton" type="submit" disabled={enCours || !date || date === voiture.miseEnCirculation}>Enregistrer cette date</button>
         {voiture.utilitaireModifiable && (
@@ -206,13 +214,17 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const [passeConfirmee, setPasseConfirmee] = useState('');
   const feminin = ligne.cle === 'plaquettes';
 
-  const changerDate = (d: string) => {
+  // Date choisie par une puce « Il y a … » : elle reste une réponse à peu près tant que le champ de date n’est pas retouché.
+  const [datePuce, setDatePuce] = useState('');
+  const [versVoiture, setVersVoiture] = useState(0);
+  const changerDate = (d: string, puce = false) => {
+    setDatePuce(puce ? d : '');
     setDate(d);
     setErreur('');
     if (!kmTouche) setKm(d === aujourdhui ? propose : '');
   };
 
-  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string }, perime = false) => {
+  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false) => {
     e?.preventDefault();
     const date = vite?.date ?? dateSaisie;
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
@@ -226,7 +238,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setErreur('');
     try {
       const type = limite ? 'ct-validite' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
-      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
+      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...(mode === 'fait' && (vite ? vite.approx : datePuce === date && date !== aujourdhui) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
@@ -248,7 +260,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setEnCours(true);
     setErreur('');
     try {
-      const r = await api.entretienFait(vehiculeId, { type });
+      const r = await api.entretienFait(vehiculeId, { type, ...(ligne.approx ? { remplace: true } : {}) });
       notifier({
         type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: type === 'ct-jamais' ? 'Il est en retard : prenez rendez-vous dans un centre de contrôle.' : ligne.cle === 'vidange' ? 'Aucune date inventée. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? 'Aucune date inventée. Elle est sur la vignette du pare-brise : indiquez-la quand vous l’aurez sous les yeux.' : ligne.cle === 'pneus' ? 'Aucune date inventée. Faites-les mesurer au garage ou dans un centre de pneus.' : 'Aucune date inventée. Faites-les contrôler à votre prochain passage au garage.',
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
@@ -304,9 +316,10 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
             {QUAND.map(([mois, libelle]) => (
-              <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question && unToucher ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ ') }) : changerDate(ilYA(mois)))} disabled={enCours}>{libelle}</button>
+              <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question && unToucher ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ '), approx: mois > 0 }) : changerDate(ilYA(mois), mois > 0))} disabled={enCours}>{libelle}</button>
             ))}
-            {ligne.statut === 'inconnu' && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>}
+            {usure && unToucher && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
+            {(ligne.statut === 'inconnu' || ligne.approx) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
           </div>
         )}
         {ligne.cle === 'ct' && !limite && (
@@ -344,6 +357,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         </button>
         {ligne.statut === 'inconnu' && ligne.cle === 'ct' && (
           <>
+            {essentiel.voiture && !essentiel.voiture.miseEnCirculation && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => setVersVoiture((n) => n + 1)}>Jamais passé : voiture de moins de 4 ans</button>}
             {/^Dû au plus tard/.test(ligne.quand) && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas('ct-jamais')}>Pas encore passé</button>}
             <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>
           </>
@@ -353,7 +367,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         )}
       </form>
 
-      {ligne.cle === 'ct' && essentiel.voiture && <MaVoiture vehiculeId={vehiculeId} voiture={essentiel.voiture} />}
+      {ligne.cle === 'ct' && essentiel.voiture && <MaVoiture vehiculeId={vehiculeId} voiture={essentiel.voiture} ouvrir={versVoiture} />}
 
       {ligne.cle === 'vidange' && ligne.repere && (
         <details className="repli essentiel-rappel">

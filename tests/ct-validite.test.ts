@@ -26,7 +26,7 @@ describe('contrôle technique : date limite indiquée sans procès-verbal', () =
 
   it('refuse une date impossible : au-delà de 2 ans pour une voiture, ou mal écrite', () => {
     expect(() => app.declarerEntretien(id, { type: 'ct-validite', date: '2029-01-01' })).toThrow(/trop lointaine/);
-    expect(() => app.declarerEntretien(id, { type: 'ct-validite', date: '' })).toThrow(/timbre/);
+    expect(() => app.declarerEntretien(id, { type: 'ct-validite', date: '' })).toThrow(/vignette/);
     expect(ct().statut).toBe('inconnu');
   });
 
