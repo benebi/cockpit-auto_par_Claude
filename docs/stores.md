@@ -300,8 +300,10 @@ propriétaire du projet ; ⬜ reste à faire. Exigences datées vérifiées en l
 - 🧪 Raccourcis de l'icône, « Partager vers Cockpit » (Android), « Ouvrir dans Cockpit » (iPhone).
 - ✅ Aucune requête vers l'extérieur, données gardées à la réouverture, lecture hors connexion (`store:essai-emballage`).
 - ⬜ Essai sur de vrais téléphones : barre d'état, appareil photo, notification application fermée, Retour, partage.
-- ⬜ Numéro de version (`versionCode`/`versionName` Android, `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` iPhone)
-  augmenté à chaque envoi.
+- ✅ Numéros de version : `npm run store:version` (construction + 1, Android et iPhone ensemble) ou
+  `npm run store:version -- 1.1` à chaque envoi ; `tests/fichiers-natifs.test.ts` refuse des versions désaccordées.
+- ✅ Fichiers natifs gardés par `tests/fichiers-natifs.test.ts` : autorisations, sauvegarde, adresses publiques,
+  scanner de Google absent, textes d'autorisation iPhone, manifeste de confidentialité.
 
 ### Google Play
 - 👤 Compte développeur (25 $ une fois), identité vérifiée ; compte personnel récent : test fermé avec 12 testeurs
@@ -326,5 +328,5 @@ propriétaire du projet ; ⬜ reste à faire. Exigences datées vérifiées en l
 - 🧪 Images du coffre et pages imprimables sans service worker (`web/src/natif/adresse.ts`).
 - 🧪 Scanner de documents d'Apple (VisionKit), repli sur l'appareil photo.
 - ✅ Utilisable notifications refusées (affichage et calendrier restent).
-- ⬜ Règle 4.2 (fonctionnalité minimale) : décrire dans les notes de revue ce qui est natif (notifications locales,
-  scanner, raccourcis, ouverture de documents), pour ne pas passer pour un simple site emballé.
+- 🧪 Règle 4.2 (fonctionnalité minimale) : notes de revue prêtes en français et en anglais
+  (`/mnt/project-files/store/notes-de-revue-brouillon.md`), à relire par le propriétaire.
