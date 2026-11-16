@@ -9,6 +9,7 @@ import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js'
 import { imageDepuisOctets } from '../photo';
 import { chargerPdfjs } from '../pdf';
 import { ErreurUtilisateur } from '../../../src/app/application.js';
+import { coteDetection, filsDeCalcul } from './fils';
 
 /**
  * Lecture des documents dans le navigateur du téléphone : pdf.js pour le texte des PDF ; pour les photos,
@@ -49,13 +50,14 @@ let modeActuel: ModeLecture | null = null;
  * (l'interface reste fluide pendant la lecture). Null si l'appareil ne peut pas le charger : tesseract lit alors seul.
  */
 let paddle: Promise<LecteurDePage | null> | null = null;
+
 let liberationPaddle: (() => void) | null = null;
 function moteurDePage(): Promise<LecteurDePage | null> {
   if (paddle) return paddle;
   const charge: Promise<LecteurDePage | null> = (async () => {
     const ort = await import('onnxruntime-web/wasm');
     ort.env.wasm.wasmPaths = '/ocr/paddle/';
-    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.numThreads = filsDeCalcul();
     ort.env.wasm.proxy = true;
     const octets = async (f: string) => {
       const r = await fetch(`/ocr/paddle/${f}`);
@@ -80,7 +82,8 @@ function moteurDePage(): Promise<LecteurDePage | null> {
         return { donnees: o.data as Float32Array, pas: o.dims[1]!, classes: o.dims[2]! };
       },
     };
-    return ((g, options) => lirePagePaddle(g, moteur, dictionnaire, options)) as LecteurDePage;
+    const cote = coteDetection();
+    return ((g, options) => lirePagePaddle(g, moteur, dictionnaire, { cote, ...options })) as LecteurDePage;
   // Échec (réseau coupé pendant le premier téléchargement, appareil incapable) : tesseract lit cette photo,
   // et la suivante réessaiera le moteur principal.
   })().catch(() => { if (paddle === charge) paddle = null; return null; });

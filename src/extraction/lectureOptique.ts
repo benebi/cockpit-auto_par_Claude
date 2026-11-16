@@ -22,7 +22,7 @@ export interface LecturePhoto extends PageOcr {
  * Les cadres des mots sont replacés sur la photo d'origine, pour que les preuves surlignées tombent juste.
  */
 /** Lecture d'une page entière par un moteur qui trouve et lit lui-même les lignes (PP-OCR). */
-export type LecteurDePage = (g: Gris, options?: { apercu?: number }) => Promise<PageOcr>;
+export type LecteurDePage = (g: Gris, options?: { apercu?: number; sansAplanir?: boolean; cote?: number }) => Promise<PageOcr>;
 
 /** En dessous de cette confiance, ou avec si peu de texte, la page est peut-être à l'envers : on essaie l'autre sens. */
 const CONFIANCE_PAGE_SURE = 0.8;
@@ -75,15 +75,41 @@ export function confianceSelonLisibilite(page: { confiance: number; lisibilite?:
  */
 export const CONFIANCE_PHOTO_PAS_NETTE = 0.6;
 
-const plafonnee = (lu: LecturePhoto, n: number | undefined): LecturePhoto =>
-  n !== undefined && qualitePhoto(n) !== 'nette' && lu.confiance > CONFIANCE_PHOTO_PAS_NETTE ? { ...lu, confiance: CONFIANCE_PHOTO_PAS_NETTE } : lu;
+/**
+ * Clarté du papier : la luminosité que dépassent seulement les 10 % de pixels les plus clairs (0 à 255), sur un pixel sur
+ * quatre de chaque sens. Une photo prise dans le noir (sans flash, sous un tableau de bord) reste sous 50 ; une photo de nuit
+ * ou dans la pénombre, au-dessus de 60.
+ */
+export function claretePapier(photo: ImageRgba): number {
+  const compte = new Uint32Array(256);
+  let n = 0;
+  for (let y = 0; y < photo.hauteur; y += 4) {
+    for (let x = 0; x < photo.largeur; x += 4) {
+      const i = (y * photo.largeur + x) * 4;
+      compte[(photo.pixels[i]! * 77 + photo.pixels[i + 1]! * 150 + photo.pixels[i + 2]! * 29) >> 8]!++;
+      n++;
+    }
+  }
+  let vus = 0;
+  for (let v = 255; v >= 0; v--) { vus += compte[v]!; if (vus >= n * 0.1) return v; }
+  return 0;
+}
+
+/**
+ * Photo trop sombre : même lue avec assurance, un chiffre s'y confond avec un autre (« 11/03/2015 » lu « 11/08/2015 » à 0,92).
+ * Comme une photo pas nette, rien n'en est appliqué d'office.
+ */
+export const CLARTE_PAPIER_MIN = 50;
+
+const plafonnee = (lu: LecturePhoto, n: number | undefined, clarte: number): LecturePhoto =>
+  ((n !== undefined && qualitePhoto(n) !== 'nette') || clarte < CLARTE_PAPIER_MIN) && lu.confiance > CONFIANCE_PHOTO_PAS_NETTE ? { ...lu, confiance: CONFIANCE_PHOTO_PAS_NETTE } : lu;
 
 /** `nettete` : netteté de la photo d'origine, mesurée par l'interface avant de la redresser (version téléphone). */
 export async function lirePhoto(photo: ImageRgba, reconnaitre: Reconnaisseur, options: { redressee?: boolean; lirePage?: LecteurDePage | null; nettete?: number } = {}): Promise<LecturePhoto> {
   // Photo déjà redressée par l'interface (version téléphone) : on ne refait pas ce travail coûteux, la page est lue telle quelle.
   const r: PhotoRedressee = options.redressee ? { image: photo, versOrigine: (x, y) => ({ x, y }), feuille: null, angle: 0 } : redresserPhoto(photo);
   const n = options.nettete ?? r.nettete;
-  return plafonnee(await lireLaPhoto(photo, r, reconnaitre, options.lirePage ?? null), n);
+  return plafonnee(await lireLaPhoto(photo, r, reconnaitre, options.lirePage ?? null), n, claretePapier(photo));
 }
 
 async function lireLaPhoto(photo: ImageRgba, r: PhotoRedressee, reconnaitre: Reconnaisseur, lirePage: LecteurDePage | null): Promise<LecturePhoto> {
@@ -134,6 +160,7 @@ function replacer(m: MotOcr, vers: VersOrigine, photo: ImageRgba): MotOcr {
     debut: m.debut, fin: m.fin,
     x0: borne(Math.min(...xs), photo.largeur), y0: borne(Math.min(...ys), photo.hauteur),
     x1: borne(Math.max(...xs), photo.largeur), y1: borne(Math.max(...ys), photo.hauteur),
+    ...(m.score !== undefined ? { score: Math.round(m.score * 1000) / 1000 } : {}),
   };
 }
 

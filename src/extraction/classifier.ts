@@ -14,7 +14,8 @@ interface Indice {
 
 const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_csv'>, Indice[]> = {
   carte_grise: [
-    { motif: /certificat d.immatriculation|certif\w* d.imma\w*|\w*ficat d.immatricul\w*/, poids: 0.6, titre: true },
+    // « CERTIFICAT DTMMATRICULATION », « CERTFICAT D'MMATRICUATION », « CERTICAT MMARCLATION » : l'intitulé abîmé par une photo très floue.
+    { motif: /certificat d.immatriculation|certif\w* d.imma\w*|\w*ficat d.immatricul\w*|\bcert\w{0,6}cat d.?[a-z]?m{1,2}atric\w*|\bcert\w{0,4}cat\s+(?:d.?\s?)?i?m{1,2}a[a-z]{2,6}ation\b/, poids: 0.6, titre: true },
     { motif: /(^|\s)d\.1\b/, poids: 0.15 },
     { motif: /(^|\s)e[.:,]?\s+[a-z0-9]{17}\b/, poids: 0.15 },
     { motif: /(^|\s)c\.1\b/, poids: 0.1 },
@@ -22,16 +23,19 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /(?:(?:^|\s)(?:d\.[123]|c\.[13]|j\.[1-3]|p\.[1-6]|v\.[79]|f\.[12]|s\.1)\b[\s\S]*){3}/, poids: 0.35 },
   ],
   pv_ct: [
-    { motif: /(?:proces[- ]verbal de )?(?:controle technique|contr\w{0,3}le techn\w*)/, poids: 0.4, titre: true },
+    // « CONTRÔLE TECINIQUE », « TECHINIQUE », « TECHNIQU » : l'intitulé abîmé par une photo très floue.
+    { motif: /(?:proces[- ]?ver[a-z]{0,2}al de )?(?:controle technique|contr\w{0,3}le techn\w*|controle tec\w{0,2}ni\w*)/, poids: 0.4, titre: true },
     { motif: /date du controle|kilometrage releve|visite technique|centre de controle|agrement/, poids: 0.2 },
-    { motif: /proces[- ]verbal/, poids: 0.3, titre: true },
+    { motif: /proces[- ]?ver[a-z]{0,2}al\b/, poids: 0.3, titre: true },
     { motif: /defaillances?/, poids: 0.2 },
     { motif: /contre[- ]visite/, poids: 0.1 },
     { motif: /proces[- ]verbal de contre[- ]visite/, poids: 0.3 },
   ],
   facture: [
     // « FACTUREN » : le « N° » collé au mot sur une photo floue.
-    { motif: /facturen?\b/, poids: 0.5, titre: true },
+    { motif: /(?:ticket[- ])?facturen?\b/, poids: 0.5, titre: true },
+    // Ticket de caisse d'atelier : « FACT 62-2508-00377 », « Fact. 7710-26-00091 » (l'intitulé abrégé suivi de son numéro).
+    { motif: /\bfact(?:\.|\b)\s*(?:n[°o]?\.?\s*)?(?!\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b)\d[\d/-]{4,}/, poids: 0.5, titre: true },
     { motif: /\bfacture n/, poids: 0.2 },
     { motif: /tota\w\s+(ttc|net a payer|a payer)|net a payer|total ht/, poids: 0.3 },
     { motif: /\btva(?:\b|(?=\s?\d))/, poids: 0.1 },
@@ -47,7 +51,7 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /\bvolume\b|prix\s*\/\s*l|\bsp\s?9[58]\b/, poids: 0.2 },
   ],
   attestation_assurance: [
-    { motif: /attestation d.assurance|certificat international d.assurance|carte internationale d.assurance|international motor insurance card|carte verte|memo vehicule assure/, poids: 0.55, titre: true },
+    { motif: /attestation (?:provisoire |temporaire )?d.assurance|certificat international d.assurance|carte internationale d.assurance|international motor insurance card|carte verte|memo vehicule assure/, poids: 0.55, titre: true },
     { motif: /assureur|societe d.assurance/, poids: 0.15 },
     { motif: /(n°|numero|no)\s*(de\s+)?(contrat|police|societaire)/, poids: 0.15 },
     { motif: /periode de validite|valable du|du\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\s+au\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/, poids: 0.2 },
@@ -78,9 +82,11 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
 /** Une « facture pro forma » n'est pas une facture : les travaux qu'elle liste ne sont pas faits. Un avoir les annule. */
 /** Devis d'assurance : un devis, mais pas des travaux à faire sur la voiture. */
 const PAS_UN_DEVIS_DE_GARAGE = /devis d.assurance|devis assurance|formule tous risques|cotisation annuelle/;
+/** Déclaration de cession : elle recopie plaque, VIN et date de première immatriculation, et cite la carte grise barrée. */
+const PAS_UNE_CARTE_GRISE = /declaration de cession|certificat de cession|cerfa\s*(?:n\S{0,2}\s*)?15776/;
 /** Constat amiable : il cite l'assurance et ses dates sans prouver que la voiture est assurée aujourd'hui. */
 const PAS_UNE_ATTESTATION = /constat amiable/;
-const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit|(?:^|\n)\s*(?:releve de (?:compte|factures)|contrat de location|lettre de relance|rappel de (?:facture|paiement)|(?:premiere |deuxieme |derniere )?relance\b|mise en demeure)/;
+const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir\s?n\s?[°o*º.]\s?(?=(?:[a-z]{1,3}[\s-]?)?\d)|total[^\n]{0,15}\ba\s+rembourser|note de credit|(?:^|\n)\s*(?:releve de (?:compte|factures)|contrat de location|lettre de relance|rappel de (?:facture|paiement)|(?:premiere |deuxieme |derniere )?relance\b|mise en demeure)/;
 /** « Pro forma » seul ne compte que dans l'en-tête : les conditions générales d'une vraie facture peuvent le citer. */
 const PRO_FORMA = /pro[- ]?forma/;
 
@@ -107,14 +113,40 @@ function scoreType(indices: Indice[], texte: string, entete: string[]): number {
   return Math.min(1, score);
 }
 
+/**
+ * Plaque au format actuel (« AB-123-CD »), un tiret au moins (« CY 764-HD » lu flou) : sans tiret, « du 160 km » en serait une.
+ * Lettres et chiffres confondus par la lecture (« FM-512-1C », « GA-G71-TP ») sont admis : il ne s'agit que de compter les véhicules.
+ */
+const L2 = '(?:[a-z][a-z0-9]|[a-z0-9][a-z])';
+const PLAQUE_SIV = new RegExp(String.raw`\b(${L2})(?:-([\dog]{3})[- ]|[ ]([\dog]{3})-)(${L2})\b`, 'g');
+/** Deux lectures d'une même plaque diffèrent d'un caractère au plus ; deux véhicules, de deux au moins. */
+const distinctes = (a: string, b: string) => [...a].filter((c, i) => c !== b[i]).length >= 2;
+/** « Total TTC 98,00 » : le total d'une facture. */
+const TOTAL_TTC = /(?:^|\n|\s{2})total\s+t\.?t\.?c\.?\s*[:.]?\s*(\d{1,3}(?:[ .]?\d{3})*[.,]\d{2})/g;
+/** Véhicule prêté pendant les travaux : sa plaque est citée sur la facture. */
+const VEHICULE_PRETE = /\b(?:pret|courtoisie|remplacement|location)\b[^\n]*$/;
+/** Plusieurs véhicules sur une même attestation : seul cas où des plaques différentes vont ensemble. */
+const PLUSIEURS_VEHICULES_PERMIS = /\bflotte\b|v[ée]hicules? assur[ée]s|liste des v[ée]hicules/;
+
 export function classer(pages: string[]): { type: TypeDocument; confiance: number } {
   const texte = normaliser(pages.join('\n'));
+  // Deux plaques différentes sur la photo : deux papiers côte à côte (une facture et une attestation, deux factures). Ses dates,
+  // montants et kilométrages se mélangeraient : rien n'est classé, l'utilisateur choisit.
+  // La plaque d'un véhicule de prêt (« véhicule de courtoisie AB-123-CD ») n'est pas celle d'un second papier.
+  const plaques = [...new Set([...texte.matchAll(PLAQUE_SIV)]
+    .filter((m) => !VEHICULE_PRETE.test(texte.slice(Math.max(0, m.index - 40), m.index)))
+    .map((m) => `${m[1]}${m[2] ?? m[3]}${m[4]}`))];
+  if (plaques.some((a, i) => plaques.slice(i + 1).some((b) => distinctes(a, b))) && !PLUSIEURS_VEHICULES_PERMIS.test(texte)) return { type: 'inconnu', confiance: 0 };
+  // Même chose quand la seconde plaque est illisible : deux « Total TTC » de montants différents, deux factures.
+  const totaux = new Set([...texte.matchAll(TOTAL_TTC)].map((m) => m[1]!.replace(/[\s.]/g, '').replace(',', '.')));
+  if (totaux.size >= 2) return { type: 'inconnu', confiance: 0 };
   const premiere = texte.split('\n')[0] ?? '';
   if (/^"?date"?[;,]/.test(premiere) && /(litre|kwh|km|montant)/.test(premiere)) return { type: 'releve_csv', confiance: 0.95 };
   // L'intitulé est en haut de la première page : les pages suivantes (conditions générales) n'ont pas d'en-tête.
   const entete = normaliser(pages[0] ?? '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, LIGNES_EN_TETE);
   const exclu = (type: string) =>
     (type === 'facture' && (PAS_UNE_FACTURE.test(texte) || entete.some((l) => PRO_FORMA.test(l)))) ||
+    (type === 'carte_grise' && PAS_UNE_CARTE_GRISE.test(texte)) ||
     (type === 'devis' && PAS_UN_DEVIS_DE_GARAGE.test(texte)) ||
     (type === 'attestation_assurance' && PAS_UNE_ATTESTATION.test(texte));
   const scores = Object.entries(INDICES)

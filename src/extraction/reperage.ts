@@ -43,7 +43,8 @@ function etiquetteAuDessus(texte: string, debut: number, etiquette: RegExp): boo
   const ligne = texte.slice(texte.lastIndexOf('\n', finLigne - 1) + 1, finLigne);
   return etiquette.test(ligne) && !/\d{3}/.test(ligne);
 }
-const ENTETE_PLAQUE = /immat\w*|\bplaque\b/i;
+// « Iemmatriculation » : l'en-tête de case mal lu (petits caractères).
+const ENTETE_PLAQUE = /immat\w*|\w*mmatric\w*|\bplaque\b/i;
 const ENTETE_VIN = /\bvin\b|n°\s*(?:de\s*|dans\s*la\s*)?s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification/i;
 
 function corriger(brut: string, attendu: 'lettre' | 'chiffre'): { texte: string; corrections: number } | null {
@@ -112,14 +113,20 @@ export function repererPlaques(pages: string[]): Candidat[] {
       candidats.push({ valeur: m[1]!, format: 'siv', confiance: 0.8, page: p + 1, debut, fin: debut + m[1]!.length, extrait: m[1]!, corrections: 1, etiquete: false });
     }
     // Anciennes plaques FNI : « 3456 RS 29 », « 123 ABC 75 », « 45 AB 2A », « 812 QZ 974 ».
-    const fni = /(?<![\p{L}\p{N}])(\d{1,4})[ -]([A-Z]{1,3})[ -](\d{2}|2A|2B|97[1-6])(?![\p{L}\p{N}])/gu;
+    // « 1.4 HDI 70 » (cylindrée, motorisation, puissance) n'en est pas une : ni après un chiffre et sa virgule, ni un nom de moteur.
+    const fni = /(?<![\p{L}\p{N}]|\d[.,])(\d{1,4})[ -]([A-Z]{1,3})[ -](\d{2}|2A|2B|97[1-6])(?![\p{L}\p{N}])/gu;
     for (const m of texte.matchAll(fni)) {
       const [extrait, chiffres, lettres, dep] = m as unknown as [string, string, string, string];
       if (chiffres.length + lettres.length < 3 || /[IOU]/.test(lettres.slice(0, 1)) && lettres.length === 1) continue;
+      // « 1234 CV 75 » est une vraie plaque : CV, CH, KW (puissance) ne sont écartés que hors d'un libellé d'immatriculation.
+      const libellePlaque = /(?:immat\w*|plaque)[^\n]{0,40}$/i.test(texte.slice(Math.max(0, (m.index ?? 0) - 60), m.index ?? 0));
+      if (MOTORISATION.test(lettres) || (PUISSANCE.test(lettres) && !libellePlaque)) continue;
       const departement = Number(dep);
       if (!Number.isNaN(departement) && (departement < 1 || departement > 95 || departement === 20)) continue;
       const debut = m.index ?? 0;
-      const etiquete = ETIQUETTE_PLAQUE.test(texte.slice(Math.max(0, debut - 60), debut));
+      // Procès-verbal en cases : « Immatriculation » en tête de colonne, la plaque en début de ligne juste dessous.
+      const sousEnTete = (debut === 0 || texte[debut - 1] === '\n') && etiquetteAuDessus(texte, debut, ENTETE_PLAQUE);
+      const etiquete = ETIQUETTE_PLAQUE.test(texte.slice(Math.max(0, debut - 60), debut)) || sousEnTete;
       // Hors étiquette, ce format se confond avec des adresses ou des références : on s'abstient.
       if (!etiquete) continue;
       candidats.push({
@@ -130,6 +137,11 @@ export function repererPlaques(pages: string[]): Candidat[] {
   });
   return trier(candidats);
 }
+
+/** Noms de motorisation suivis de leur puissance (« HDI 70 », « TDI 90 », « DCI 85 ») : jamais les lettres d'une plaque FNI. */
+const MOTORISATION = /^(?:HDI|TDI|DCI|CDI|CRDI|TCE|TSI|TFSI|VTI|THP|GTI|PURETECH|BLUEHDI|ECOBLUE|TDCI|JTD|JTDM|MJT|SCE|TCI)$/;
+/** Unités de puissance (« 110 CV 16 », « 66 KW 90 ») : lettres possibles d'une vraie plaque FNI, écartées seulement hors libellé. */
+const PUISSANCE = /^(?:CV|KW|CH)$/;
 
 const CHIFFRE_RESSEMBLANT: Record<string, string> = { S: '5', B: '8', Z: '2', G: '6', D: '0', U: '0', T: '7', L: '1', A: '4' };
 

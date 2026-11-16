@@ -62,17 +62,41 @@ describe('relevé du compteur : le total, jamais autre chose', () => {
     expect(r.candidats[0]).toBe(120456);
   });
 
+  it('un total de trois chiffres seulement (« ODO 300 km », chiffres de tête perdus) n’est que proposé', () => {
+    const r = interpreterCompteur(page([['ODO', 100, 100, 80], ['300 km', 200, 100, 120]]));
+    expect(r.km).toBeNull();
+    expect(r.candidats[0]).toBe(300);
+  });
+
   it('un compteur qui recule par rapport au dernier relevé n’est que proposé', () => {
     const p = page([['ODO', 100, 100, 80], ['98000 km', 200, 100, 150]]);
     expect(interpreterCompteur(p).km).toBe(98000);
     expect(interpreterCompteur(p, { precedent: 99500 }).km).toBeNull();
   });
 
+  it('un bond invraisemblable depuis le dernier relevé (dixième du rouleau compté) n’est que proposé, la valeur vraisemblable en tête', () => {
+    const avecUnite = page([['578314 km', 500, 640, 400]]);
+    expect(interpreterCompteur(avecUnite).km).toBe(578314);
+    expect(interpreterCompteur(avecUnite, { precedent: 57000 }).km).toBeNull();
+    const nu = interpreterCompteur(page([['578314', 500, 640, 400]]), { precedent: 57000 });
+    expect(nu.km).toBeNull();
+    expect(nu.candidats[0]).toBe(57831);
+  });
+
   it('chiffre de tête peut-être sauté : lettre collée devant (« oDd73033 »), ou morceau lu sans assurance', () => {
     expect(interpreterCompteur(page([['oDd73033 km', 700, 500, 240]])).km).toBeNull();
     expect(interpreterCompteur(page([['23276 km', 700, 500, 220, 0.72]])).km).toBeNull();
-    // Le libellé collé, lui, se décolle : « oD173033 km » est bien le total.
+    // Libellé collé, cinq chiffres : décollé et proposé, jamais affirmé (« oD73033 » peut être « ODO 173033 »).
+    const colle = interpreterCompteur(page([['oD73033 km', 700, 500, 240, 0.97]]));
+    expect(colle.km).toBeNull();
+    expect(colle.candidats[0]).toBe(73033);
+    // Six chiffres : un chiffre de tête avalé ferait plus d'un million de kilomètres, la valeur est affirmée.
     expect(interpreterCompteur(page([['oD173033 km', 700, 500, 240, 0.97]])).km).toBe(173033);
+    // Cinq chiffres, mais le relevé précédent écarte toute valeur à un chiffre de plus : affirmée.
+    expect(interpreterCompteur(page([['oD39043 km', 700, 500, 240, 0.97]]), { precedent: 36000 }).km).toBe(39043);
+    // Cinq chiffres, relevé précédent à 170 000 : « 173033 » est vraisemblable, rien n'est affirmé.
+    expect(interpreterCompteur(page([['oD73033 km', 700, 500, 240, 0.97]]), { precedent: 170000 }).km).toBeNull();
+    expect(interpreterCompteur(page([['ODO 173033 km', 700, 500, 260, 0.97]])).km).toBe(173033);
   });
 
   it('« 95 km » seul (pictogramme de la pompe non lu) n’est que proposé ; il ne fait pas douter d’un total de six chiffres', () => {
@@ -85,6 +109,17 @@ describe('relevé du compteur : le total, jamais autre chose', () => {
     const r = interpreterCompteur(page([['852472', 500, 640, 400]]));
     expect(r.km).toBeNull();
     expect(r.candidats.slice(0, 2)).toEqual([852472, 85247]);
+  });
+
+  it('rien d’inventé : journalier à l’écran et nombre nu (décimale perdue), ou chiffres trop faibles', () => {
+    const trip = interpreterCompteur(page([['TRIP B', 540, 550, 120], ['1001', 700, 550, 100], ['120', 300, 300, 60]]));
+    expect(trip.raison).toBe('journalier_seul');
+    expect(trip.candidats).toEqual([]);
+    const faible = interpreterCompteur(page([['101', 500, 400, 70], ['1', 900, 400, 20]]));
+    expect(faible.candidats).toEqual([]);
+    expect(faible.km).toBeNull();
+    // Un total suivi de son unité reste lu même avec le journalier à côté.
+    expect(interpreterCompteur(page([['TRIP A', 540, 450, 120], ['456.7 km', 700, 450, 130], ['123456 km', 700, 550, 150]])).km).toBe(123456);
   });
 });
 
