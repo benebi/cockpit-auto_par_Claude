@@ -1340,3 +1340,15 @@ describe('quatorzième lot : kilométrage du carnet sans date', () => {
     expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '', km: '160000', dateParKm: true })).toThrow(/plus que votre compteur/);
   });
 });
+
+describe('alertes du téléphone : demain ajouté tard, relances après l’échéance', () => {
+  it('échéance pour demain : la veille et le jour même ; dépassée : 7 jours après puis tous les 30 jours ; coupable', async () => {
+    const { alertesEcheances } = await import('../src/core/alertes.js');
+    const e = [{ libelle: 'Vidange', date: '2026-11-17' }];
+    expect(alertesEcheances('v', 'CLIO', e, '2026-11-16').map((a) => [a.date, a.joursAvant])).toEqual([['2026-11-16', 1], ['2026-11-17', 0]]);
+    expect(alertesEcheances('v', 'CLIO', e, '2026-11-17').map((a) => a.joursAvant)).toEqual([0]);
+    expect(alertesEcheances('v', 'CLIO', e, '2026-11-18').map((a) => [a.date, a.texte])).toEqual([['2026-11-24', 'Vidange : en retard de 7 jours'], ['2026-12-24', 'Vidange : en retard de 37 jours'], ['2027-01-23', 'Vidange : en retard de 67 jours']]);
+    expect(alertesEcheances('v', 'CLIO', e, '2026-11-18', undefined, false)).toEqual([]);
+    expect(alertesEcheances('v', 'CLIO', e, '2026-11-18', undefined, { apresJours: 3, puisTousLesJours: 14, nombre: 1 }).map((a) => a.date)).toEqual(['2026-11-20']);
+  });
+});

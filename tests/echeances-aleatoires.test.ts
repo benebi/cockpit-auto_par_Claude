@@ -86,9 +86,9 @@ describe('échéances : histoires tirées au hasard', () => {
         for (const e of tb.echeances) {
           expect(e.joursRestants, `${contexte} → ${e.libelle} ${e.date}`).toBe(ecart(aujourdhui, e.date));
         }
-        // 4. Les alertes sont utiles : ni passées, ni après l'échéance.
+        // 4. Les alertes sont utiles : jamais passées ; après l'échéance, seulement les relances d'une échéance dépassée.
         for (const a of app.alertes(id)) {
-          expect(a.date >= aujourdhui && a.date <= a.echeance, `${contexte} → alerte ${a.date} pour ${a.echeance} : ${a.titre}`).toBe(true);
+          expect(a.date >= aujourdhui && (a.date <= a.echeance || (a.joursAvant < 0 && a.echeance < aujourdhui)), `${contexte} → alerte ${a.date} pour ${a.echeance} : ${a.titre}`).toBe(true);
         }
         // 5. « Prochain entretien » seulement quand rien n'est à prévoir.
         if (tb.essentiel?.prochain) expect(lignes.filter((l) => l.statut === 'depasse' || l.statut === 'bientot').map((l) => l.cle), contexte).toEqual([]);
