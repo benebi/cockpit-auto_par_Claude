@@ -47,6 +47,16 @@ describe('application installée : fichiers natifs', () => {
     expect(confidentialite).toMatch(/<key>NSPrivacyCollectedDataTypes<\/key>\s*<array\/>/);
   });
 
+  it('iPhone seulement (pas d’iPad, qui exigerait ses propres captures et sa mise en page), paysage permis', () => {
+    const projet = lire('ios/App/App.xcodeproj/project.pbxproj');
+    const familles = [...projet.matchAll(/TARGETED_DEVICE_FAMILY = ([^;]+);/g)].map((m) => m[1]);
+    expect(familles.length).toBeGreaterThan(0);
+    for (const f of familles) expect(f).toBe('1');
+    expect(infoPlist).not.toMatch(/~ipad/);
+    // Le paysage est vérifié par e2e/tailles.e2e.ts : il reste permis, comme sur Android.
+    expect(infoPlist).toMatch(/UIInterfaceOrientationLandscapeLeft/);
+  });
+
   it('versions Android et iPhone identiques (scripts/store-version.mjs)', () => {
     const v = lireVersions();
     expect(v.ios.constructions.length).toBeGreaterThan(0);

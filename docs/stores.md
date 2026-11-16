@@ -320,11 +320,19 @@ propriétaire du projet ; ⬜ reste à faire. Exigences datées vérifiées en l
 
 ### App Store
 - 👤 Compte Apple Developer (99 $ par an) ; Mac avec Xcode 26 ou compilation en ligne ; certificat et profil.
-- ⬜ Première compilation réelle : `.github/workflows/iphone-essai.yml` (simulateur, Xcode 26 choisi) jamais exécuté ;
-  le code Swift des raccourcis n'a jamais été compilé.
+- ⬜ Première compilation réelle : `.github/workflows/iphone-essai.yml` (simulateur, Xcode 26 choisi) jamais exécuté.
+  En attendant, `bash scripts/verifier-swift.sh` contrôle la syntaxe du Swift sans Mac (analyseur tree-sitter, sans
+  vérifier les types) ; les appels à Capacitor des raccourcis ont été relus contre ses sources 8.6.2
+  (`ApplicationDelegateProxy.application(_:open:options:)` et `lastURL`, lu par `getLaunchUrl` au démarrage à froid).
+- ✅ iPhone seulement (`TARGETED_DEVICE_FAMILY = 1`) : pas de version iPad, donc pas de captures iPad exigées ;
+  l'application reste installable sur iPad en mode iPhone. Paysage permis, comme sur Android (`e2e/tailles.e2e.ts`).
 - ✅ Manifeste de confidentialité (`PrivacyInfo.xcprivacy`) ; étiquette « Aucune donnée collectée ».
 - ✅ Textes d'usage de l'appareil photo et de la photothèque ; français déclaré ; iOS 16.4 minimum.
-- 👤 Question sur le chiffrement : l'application chiffre des sauvegardes (`src/chiffrement.ts`), réponse à donner.
+- 👤 Question sur le chiffrement : les sauvegardes sont chiffrées (PBKDF2 puis AES-256-GCM, `src/chiffrement.ts`)
+  uniquement par le chiffrement du système (WebCrypto de WebKit) ; aucune bibliothèque de chiffrement embarquée.
+  Réponse proposée : « chiffrement fourni par le système d'Apple seulement », soit `ITSAppUsesNonExemptEncryption`
+  à `NO` dans `Info.plist` (Apple : « only uses forms of encryption that are exempt »), sans document à fournir, ni
+  pour la France. À confirmer par le propriétaire (déclaration en son nom) avant d'ajouter la clé.
 - 🧪 Images du coffre et pages imprimables sans service worker (`web/src/natif/adresse.ts`).
 - 🧪 Scanner de documents d'Apple (VisionKit), repli sur l'appareil photo.
 - ✅ Utilisable notifications refusées (affichage et calendrier restent).
