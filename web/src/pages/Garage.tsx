@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { nomEcheance } from '../delai';
+import { dateEcheance, delaiFr, nomEcheance } from '../delai';
 import { AlertTriangle, BatteryCharging, ChevronDown, CalendarClock, CalendarRange, Camera, Car, Fuel, Gauge, Inbox, Plus, Trash2, Wallet } from 'lucide-react';
 import { api, dateFr, enDemo, euros, kmFr, LOCAL, type VehiculeGarage } from '../api';
 import { useModules } from '../modules';
@@ -51,7 +51,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
               </div>
               {v.usage === 'etude' && <span className="badge accent">À l'étude</span>}
               {!v.confirme && <span className="badge attention">À confirmer</span>}
-              {v.enAttente > 0 && v.confirme && <span className="badge" title="À valider, quand vous voulez"><Inbox size={12} /> {v.enAttente}</span>}
+              {v.enAttente > 0 && v.confirme && <span className="badge" title="À valider, quand vous voulez"><Inbox size={12} aria-hidden="true" /> {v.enAttente} à valider</span>}
             </div>
             {discret(v) ? null : v.prioritaire ? (
               <div className="prioritaire-garage">
@@ -61,7 +61,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
             ) : <div className="prioritaire-garage muet">Rien à faire d'après les documents connus.</div>}
             <div className="faits-garage petit">
               {v.kilometrage && <span><Gauge size={13} /> {kmFr(v.kilometrage.km)}</span>}
-              {v.prochaine && !(memeJour(v) && !discret(v)) && <span><CalendarClock size={13} /> {nomEcheance(v.prochaine.libelle)} · {dateFr(v.prochaine.date)}</span>}
+              {v.prochaine && !(memeJour(v) && !discret(v)) && <span><CalendarClock size={13} /> {nomEcheance(v.prochaine.libelle)} · {v.prochaine.joursRestants < 0 ? delaiFr(v.prochaine) : dateEcheance(v.prochaine).replace(/^le /, '')}</span>}
               {actif('couts') && v.depenses12Mois > 0 && <span><Wallet size={13} /> {euros(v.depenses12Mois, 0)} sur 12 mois</span>}
               {actif('energie') && v.consommation && <span><Fuel size={13} /> {v.consommation.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} {v.consommation.unite}/100 km</span>}
             </div>

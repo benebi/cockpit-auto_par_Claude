@@ -415,7 +415,7 @@ export interface LigneComparaison {
   coutNetPossession: number | null; coutPossessionParKm: number | null;
   entretienAVerifier: number; entretienProuve: number; entretienTotal: number;
   dernierCt: { date: string | null; resultat: string | null } | null;
-  prochaine: { libelle: string; date: string; joursRestants: number } | null;
+  prochaine: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean } | null;
   couverture: { couvertes: number; annees: number } | null;
   nbActions: number;
 }

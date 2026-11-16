@@ -93,7 +93,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
                       </dl>
                     )}
                     {visiblesFaits.length > limite && <button className="bouton discret petit" onClick={() => setOuverts((o) => new Set(o).add(e.lotId))}>Afficher les {visiblesFaits.length} lignes</button>}
-                    {e.documentId && e.type !== 'texte_libre' && <button className="bouton petit" style={{ marginTop: 8 }} onClick={() => ouvrirDocument(e.documentId!)}><FileText size={14} /> Voir le document</button>}
+                    {e.documentId && <button className="bouton petit" style={{ marginTop: 8 }} onClick={() => ouvrirDocument(e.documentId!)}><FileText size={14} /> {e.type === 'texte_libre' ? 'Voir la note' : 'Voir le document'}</button>}
                   </div>
                 </details>
               </div>

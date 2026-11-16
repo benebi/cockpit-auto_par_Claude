@@ -1,4 +1,4 @@
-import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix } from './outils.js';
+import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix, entrerDemo } from './outils.js';
 
 // « Corriger » après un scan : ce qui a été lu d'abord, une correction en un geste, sans vocabulaire technique.
 test('écran d’un document sur téléphone : valeurs lues en premier, correction d’un geste, jargon absent', async ({ page }) => {
@@ -41,4 +41,20 @@ test('écran d’un document sur téléphone : valeurs lues en premier, correcti
   await expect(ancienne.getByText('Corrigé')).toBeVisible();
   await expect(panneau.getByRole('button', { name: 'Corriger : Kilométrage' })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(361);
+});
+
+// Une note écrite à la main n'est pas un document : on ne parle ni de « reçu », ni d'« original », ni de « version partagée ».
+test('une note ouverte depuis l’historique se dit note, sans vocabulaire de document', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await entrerDemo(page);
+  await page.goto('/#/historique');
+  await page.locator('.evenement summary').filter({ hasText: 'Valeur estimée' }).first().click();
+  await page.getByRole('button', { name: 'Voir la note' }).first().click();
+  const panneau = page.getByRole('dialog');
+  await expect(panneau.getByRole('heading', { name: 'Votre note' })).toBeVisible();
+  await expect(panneau.getByRole('heading', { name: 'Ce qui a été compris' })).toBeVisible();
+  await expect(panneau.getByRole('button', { name: 'Retirer cette note' })).toBeVisible();
+  const lu = (await panneau.innerText()).replace(/\s+/g, ' ');
+  expect(lu).toContain('Écrite le');
+  expect(lu).not.toMatch(/reçu le|Original|Version partagée|ce document|coffre/);
 });
