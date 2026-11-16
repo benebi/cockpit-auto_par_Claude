@@ -39,3 +39,11 @@ describe('forfait de post-stationnement : la somme restant due', () => {
     expect(lu(extraire('avis_fps', [FPS.replace('Montant dû  46,00 €\n', '')]), 'stationnement.montant')).toEqual({ v: 5000, c: 0.55 });
   });
 });
+
+describe('tickets de recharge et papiers voisins', () => {
+  it('recharge rapide en kWh : un ticket d’énergie ; péage et parking : non reconnus', () => {
+    expect(classer(['IONIQUE CHARGE (fictif)\nAire de Beaune-Tailly - A6\nDate : 11/04/2026 14:52\nÉnergie délivrée : 53,0 kWh\nPrix : 0,54 €/kWh\nTOTAL TTC : 28,62 €\n']).type).toBe('ticket_energie');
+    expect(classer(['AUTOROUTES DU SUD (fictif)\nGare de Lançon - A7\n12/04/2026 16:20\nClasse 1\nMONTANT : 21,40 EUR\n']).type).toBe('inconnu');
+    expect(classer(['PARKING GARE CENTRE\nParc de stationnement souterrain\nEntrée 09/03/2026 08:02\nDurée 10 h 45\nTOTAL TTC 14,50 €\n']).type).toBe('inconnu');
+  });
+});

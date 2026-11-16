@@ -44,9 +44,9 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
   ticket_energie: [
     { motif: /\b(sp95|sp98|e10|e85|gazole|gpl|b7)\b/, poids: 0.35 },
     { motif: /\d+(?:[.,]\d+)?\s*(?:l|litres)\b/, poids: 0.2 },
-    { motif: /prix\s*(?:\/|au|par)\s*(?:l|litre)|eur\/l|€\/l/, poids: 0.25 },
+    { motif: /prix\s*(?:\/|au|par)\s*(?:l|litre|kwh)|eur\/(?:l|kwh)\b|€\/(?:l|kwh)\b/, poids: 0.25 },
     { motif: /\bkwh\b/, poids: 0.3 },
-    { motif: /recharge|borne|session/, poids: 0.25 },
+    { motif: /recharge|borne|session|energie delivree/, poids: 0.25 },
     { motif: /station|carburant|pompe/, poids: 0.15 },
     { motif: /\bvolume\b|prix\s*\/\s*l|\bsp\s?9[58]\b/, poids: 0.2 },
   ],
