@@ -283,29 +283,46 @@ Réponses aux questionnaires (à confirmer au dépôt) :
 
 ## Liste de contrôle avant dépôt
 
-Règles connues à la date du prototype, non revérifiées en ligne : à confirmer sur les pages officielles.
+Mise à jour le 16/11/2026. ✅ fait et vérifié ici ; 🧪 fait mais jamais vu sur un vrai téléphone ; 👤 attend le
+propriétaire du projet ; ⬜ reste à faire. Exigences datées vérifiées en ligne le 16/11/2026 (Google : niveau d'API
+36 exigé au 31/08/2026 ; Apple : SDK d'iOS 26 / Xcode 26 exigé depuis le 28/04/2026).
 
-Les deux stores
-- [ ] Nom public et `appId` définitifs (irréversible après publication)
-- [ ] Politique de confidentialité à une adresse publique
-- [ ] Icône et écran de lancement de l'application (ceux de Capacitor sont encore en place)
-- [ ] Numéro de version et numéro de construction incrémentés
-- [ ] Essai sur de vrais téléphones (voir « Reste à faire », point 1)
-- [ ] Statut au sens du règlement européen DSA (professionnel ou non) déclaré
+### Les deux stores
+- 👤 Nom public et `appId` définitifs (irréversibles après la première publication). Changer aussi `targetPackage`
+  des raccourcis Android (vérifié par `tests/raccourcis-natifs.test.ts`).
+- 👤 Adresse publique de la politique de confidentialité (texte prêt : `politique-de-confidentialite-brouillon.md`).
+- 👤 Adresse de contact affichée sur les fiches ; statut au sens du DSA (professionnel ou non).
+- 👤 Icône : choisir A, B ou C, puis `npm run store:icone -- <lettre>` (toutes tailles, écrans de lancement) ✅ prêt.
+- ✅ Captures aux formats exigés, barres du système affichées (`node scripts/store-captures.mjs`).
+- 🧪 Notifications locales programmées, toucher → bonne voiture, reprogrammées au redémarrage (module système).
+- 🧪 Raccourcis de l'icône, « Partager vers Cockpit » (Android), « Ouvrir dans Cockpit » (iPhone).
+- ✅ Aucune requête vers l'extérieur, données gardées à la réouverture, lecture hors connexion (`store:essai-emballage`).
+- ⬜ Essai sur de vrais téléphones : barre d'état, appareil photo, notification application fermée, Retour, partage.
+- ⬜ Numéro de version (`versionCode`/`versionName` Android, `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` iPhone)
+  augmenté à chaque envoi.
 
-Google Play
-- [ ] Compte développeur (25 $ une fois), identité vérifiée
-- [ ] Paquet `.aab` signé ; clé d'envoi conservée par le propriétaire, signature par Google Play activée
-- [ ] Niveau d'API visé conforme à l'exigence de l'année (le projet vise 36)
-- [ ] Formulaire « Sécurité des données », classification du contenu, public cible
-- [ ] Compte personnel récent : test fermé, 12 testeurs inscrits 14 jours d'affilée, puis demande de production
-- [ ] `POST_NOTIFICATIONS` demandé sur un geste seulement (fait) ; pas d'autorisation « alarme exacte » (fait)
+### Google Play
+- 👤 Compte développeur (25 $ une fois), identité vérifiée ; compte personnel récent : test fermé avec 12 testeurs
+  inscrits 14 jours d'affilée avant de pouvoir demander la production.
+- 👤 Clé d'envoi créée et gardée par le propriétaire (`android/keystore.properties`), signature par Google Play activée.
+- ✅ Paquet `.aab` (`npm run store:aab`, 19,6 Mo), R8 en version publiée, aucune bibliothèque native (pages de 16 Ko).
+- ✅ Niveau d'API visé 36 (exigé au 31/08/2026), minimum 24.
+- ✅ Autorisations réduites : INTERNET, POST_NOTIFICATIONS (demandée sur un geste), RECEIVE_BOOT_COMPLETED, WAKE_LOCK ;
+  pas d'alarme exacte, pas d'appareil photo déclaré (l'appareil du système est appelé), pas de localisation.
+- ✅ Scanner de documents de Google non embarqué (choix du propriétaire, 16/11/2026) : « Sécurité des données » =
+  aucune donnée collectée ni partagée (`questionnaires-donnees-brouillon.md`).
+- 👤 Classification du contenu, public cible (18 ans et plus), catégorie Auto et véhicules, fiche (textes prêts).
+- 🧪 `allowBackup="false"` : rien ne part vers la sauvegarde Google ; à confirmer par le propriétaire.
 
-App Store
-- [ ] Compte Apple Developer (99 $ par an)
-- [ ] Mac avec Xcode, ou compilation en ligne ; certificat et profil de distribution
-- [ ] Étiquette de confidentialité « aucune donnée collectée » ; manifeste de confidentialité vérifié dans l'archive
-- [ ] Phrases d'usage de l'appareil photo et de la photothèque (faites dans `Info.plist`)
-- [ ] Question sur le chiffrement : l'application chiffre des sauvegardes (`src/chiffrement.ts`), réponse à donner par le propriétaire
-- [ ] Images du coffre et pages imprimables servies sans service worker (voir « Reste à faire », point 2)
-- [ ] L'application reste utilisable notifications refusées (fait : le calendrier et l'affichage restent)
+### App Store
+- 👤 Compte Apple Developer (99 $ par an) ; Mac avec Xcode 26 ou compilation en ligne ; certificat et profil.
+- ⬜ Première compilation réelle : `.github/workflows/iphone-essai.yml` (simulateur, Xcode 26 choisi) jamais exécuté ;
+  le code Swift des raccourcis n'a jamais été compilé.
+- ✅ Manifeste de confidentialité (`PrivacyInfo.xcprivacy`) ; étiquette « Aucune donnée collectée ».
+- ✅ Textes d'usage de l'appareil photo et de la photothèque ; français déclaré ; iOS 16.4 minimum.
+- 👤 Question sur le chiffrement : l'application chiffre des sauvegardes (`src/chiffrement.ts`), réponse à donner.
+- 🧪 Images du coffre et pages imprimables sans service worker (`web/src/natif/adresse.ts`).
+- 🧪 Scanner de documents d'Apple (VisionKit), repli sur l'appareil photo.
+- ✅ Utilisable notifications refusées (affichage et calendrier restent).
+- ⬜ Règle 4.2 (fonctionnalité minimale) : décrire dans les notes de revue ce qui est natif (notifications locales,
+  scanner, raccourcis, ouverture de documents), pour ne pas passer pour un simple site emballé.
