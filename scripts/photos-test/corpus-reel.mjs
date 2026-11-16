@@ -556,6 +556,147 @@ const DOCS = [
       <p>Compatibilité vérifiée pour : PEUGEOT 308 II 1.6 BLUEHDI (selon les informations saisies)</p>
       <p class="petit">Ce document n'est pas une facture. Votre facture est disponible dans votre espace client.</p>`),
   },
+  {
+    // Ancienne carte grise (avant 2009) : numéro FNI, champs sans les cases du certificat actuel.
+    id: 'reel-carte-grise-fni', type: 'carte_grise',
+    attendu: { plaque: '7845 TV 56', vin: 'VF7NFKFVC27654321', date: '2004-06-18' },
+    html: page(`body{font-family:'Liberation Serif',serif;font-size:17px} td{border:1px solid #555;padding:4px 6px;vertical-align:top} .t{font-size:12px;margin-right:6px;font-weight:bold}`, `
+      <div class="c"><b>RÉPUBLIQUE FRANÇAISE</b> - PRÉFECTURE DU MORBIHAN (spécimen fictif)</div>
+      <div class="c gras" style="font-size:26px;margin:10px 0">CERTIFICAT D'IMMATRICULATION</div>
+      <table><tr><td><span class="t">A</span>N° d'immatriculation : <b style="font-size:22px">7845 TV 56</b></td><td><span class="t">B</span>Date de 1re immatriculation : 18/06/2004</td></tr>
+      <tr><td colspan="2"><span class="t">C.1</span>LE GOFF ANNICK - 5 RUE DU PORT - 56100 LORIENT</td></tr>
+      <tr><td><span class="t">D.1</span>Marque : CITROEN</td><td><span class="t">D.2</span>Type : NFKFVC</td></tr>
+      <tr><td><span class="t">D.3</span>Dénomination commerciale : XSARA PICASSO</td><td><span class="t">E</span>N° dans la série du type : VF7NFKFVC27654321</td></tr>
+      <tr><td><span class="t">J.1</span>Genre national : VP</td><td><span class="t">P.3</span>Énergie : ES</td></tr>
+      <tr><td><span class="t">P.6</span>Puissance fiscale : 7</td><td><span class="t">I</span>Date de la présente carte : 22/02/2008</td></tr></table>
+      <p class="petit">Le titulaire doit déclarer tout changement d'adresse dans le délai d'un mois. Ancien numéro conservé jusqu'à la vente du véhicule.</p>`),
+  },
+  {
+    // Carte internationale d'assurance (carte verte) : codes pays, période de validité, sans « attestation ».
+    id: 'reel-carte-verte', type: 'attestation_assurance',
+    attendu: { plaque: 'GF-903-LM', date: '2026-01-01' },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:16px;background:#fff} .vert{border:3px solid #2e7d32;padding:14px} td{border:1px solid #2e7d32;padding:5px 7px;vertical-align:top} .t{display:block;font-size:11px;color:#2e7d32}`, `
+      <div class="vert"><div class="c"><b style="font-size:22px">CARTE INTERNATIONALE D'ASSURANCE AUTOMOBILE</b><br>INTERNATIONAL MOTOR INSURANCE CARD</div>
+      <table style="margin-top:10px"><tr><td><span class="t">1. Valable du / Valid from</span>01/01/2026</td><td><span class="t">au / to (inclus)</span>31/12/2026</td><td><span class="t">2. Code pays / Code de l'assureur / Numéro</span>F / 412 / 88 015 774</td></tr>
+      <tr><td><span class="t">3. N° d'immatriculation / Registration n°</span><b>GF-903-LM</b></td><td><span class="t">4. Catégorie du véhicule</span>A</td><td><span class="t">5. Marque du véhicule</span>KIA</td></tr>
+      <tr><td colspan="3"><span class="t">6. Validité territoriale</span>A B BG CY CZ D DK E EST F FIN GB GR H HR I IRL IS L LT LV M N NL P PL RO S SK SLO CH AND SRB</td></tr>
+      <tr><td colspan="2"><span class="t">8. Nom et adresse du souscripteur</span>M. FAURE THOMAS<br>12 AVENUE JEAN JAURÈS - 38000 GRENOBLE</td><td><span class="t">9. Délivrée par</span>ALPES ASSURANCES MUTUELLES<br>Bureau central français</td></tr></table>
+      <p class="petit">Cette carte doit être présentée en cas de contrôle à l'étranger. Contrat n° 88 015 774, renouvelé le 15/12/2025.</p></div>`),
+  },
+  {
+    // Avis de contravention de stationnement (amende fixe 35 €), sans excès de vitesse.
+    id: 'reel-contravention-stationnement', type: 'avis_contravention',
+    attendu: { plaque: 'HB-217-KC', date: '2026-02-11', montant: 13500 },
+    html: page(`body{font-family:'Liberation Sans',sans-serif;font-size:16px} td{padding:5px 7px;border:1px solid #000;vertical-align:top}`, `
+      <table><tr><td style="border:0"><b>RÉPUBLIQUE FRANÇAISE</b><br>Centre national de traitement (spécimen fictif)</td><td style="border:0" class="d"><b style="font-size:22px">AVIS DE CONTRAVENTION</b><br>N° 7 104 662 908 - édité le 15/02/2026</td></tr></table>
+      <p style="margin-left:55%">M. ROUSSEL ANTOINE<br>3 PLACE DU MARCHÉ<br>59000 LILLE</p>
+      <table><tr><td>Date et heure de l'infraction</td><td>11/02/2026 à 08 h 12</td></tr>
+      <tr><td>Nature</td><td>ARRÊT OU STATIONNEMENT GÊNANT D'UN VÉHICULE SUR UN TROTTOIR (Art. R. 417-10 du Code de la route)</td></tr>
+      <tr><td>Lieu</td><td>RUE NATIONALE - 59000 LILLE</td></tr>
+      <tr><td>Véhicule</td><td>PEUGEOT - <b>HB-217-KC</b> - FRANCE</td></tr>
+      <tr><td>Classe</td><td>Contravention de 4e classe - sans retrait de points</td></tr></table>
+      <p><b>Montant de l'amende forfaitaire : 135 €</b> &nbsp; (amende minorée : 90 € si paiement dans les 15 jours)</p>
+      <p class="petit">À défaut de paiement ou de requête en exonération dans le délai de 45 jours, l'amende sera majorée à 375 €.</p>`),
+  },
+  {
+    // Distribution en concession : courroie et pompe à eau, kilométrage au compteur, prochain remplacement annoncé.
+    id: 'reel-distribution', type: 'facture',
+    attendu: { plaque: 'DL-338-YJ', date: '2025-09-30', montant: 89640, km: 159870 },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:16px} td,th{border:1px solid #666;padding:5px} th{background:#e8e8e8}`, `
+      <div style="display:flex;justify-content:space-between"><div><b style="font-size:24px">GARAGE DE LA VALLÉE - AGENT RENAULT</b><br>8 rue de la Gare - 68500 GUEBWILLER<br>SIRET 000 000 685 00018</div><div class="d"><b>FACTURE N° 25/1847</b><br>Guebwiller, le 30/09/2025</div></div>
+      <table style="margin-top:14px"><tr><th>Immatriculation</th><th>Véhicule</th><th>Kilométrage</th><th>1re MEC</th></tr><tr><td>DL-338-YJ</td><td>RENAULT MEGANE III 1.5 DCI 110</td><td>159 870</td><td>03/11/2014</td></tr></table>
+      <table style="margin-top:12px"><tr><th>Désignation</th><th>Qté</th><th>Montant TTC</th></tr>
+      <tr><td>Kit de distribution avec pompe à eau</td><td>1</td><td class="d">356,40</td></tr>
+      <tr><td>Courroie accessoires et galet</td><td>1</td><td class="d">98,20</td></tr>
+      <tr><td>Liquide de refroidissement 5 L</td><td>1</td><td class="d">31,00</td></tr>
+      <tr><td>Main d'œuvre distribution (4,2 h)</td><td>1</td><td class="d">411,00</td></tr></table>
+      <table style="width:40%;margin-left:60%;margin-top:10px"><tr><td>Total HT</td><td class="d">747,00</td></tr><tr><td>TVA 20 %</td><td class="d">149,40</td></tr><tr><td><b>Total TTC</b></td><td class="d"><b>896,40 €</b></td></tr></table>
+      <p>Prochain remplacement de la distribution : 279 870 km ou 6 ans (septembre 2031).</p>`),
+  },
+  {
+    // Carrosserie après sinistre : le total de la facture n'est pas ce que le client paie (franchise).
+    id: 'reel-carrosserie-sinistre', type: 'facture',
+    attendu: { plaque: 'FW-441-BN', date: '2025-07-08', montant: 184260 },
+    html: page(`body{font-family:'Liberation Sans',sans-serif;font-size:16px} td,th{border:1px solid #888;padding:5px}`, `
+      <p><b style="font-size:26px">CARROSSERIE DU LAC</b><br>Réparateur agréé assurances - 12 rue des Pêcheurs - 74000 ANNECY - SIRET 000 000 740 00026</p>
+      <p class="d">FACTURE N° C-2025-0412<br>Date de facture : 08/07/2025</p>
+      <p>Sinistre n° 25-778104 du 21/06/2025 - Assureur : ALPES ASSURANCES MUTUELLES - Expert : cabinet MONTAGNE EXPERTISES</p>
+      <p>Véhicule : TOYOTA C-HR - FW-441-BN - Kilométrage non relevé</p>
+      <table><tr><th>Désignation</th><th>Montant HT</th></tr>
+      <tr><td>Bouclier avant (pièce + peinture)</td><td class="d">682,50</td></tr>
+      <tr><td>Aile avant droite (redressage + peinture)</td><td class="d">418,00</td></tr>
+      <tr><td>Optique avant droit</td><td class="d">434,00</td></tr></table>
+      <table style="width:50%;margin-left:50%;margin-top:10px"><tr><td>Total HT</td><td class="d">1 535,50</td></tr><tr><td>TVA 20 %</td><td class="d">307,10</td></tr><tr><td><b>Total TTC</b></td><td class="d"><b>1 842,60 €</b></td></tr>
+      <tr><td>Pris en charge par l'assureur</td><td class="d">1 542,60</td></tr><tr><td>Franchise à la charge du client</td><td class="d">300,00</td></tr></table>`),
+  },
+  {
+    // Contrôle technique d'une moto (catégorie L, depuis 2024).
+    id: 'reel-ct-moto', type: 'pv_ct',
+    attendu: { plaque: 'FR-559-ZD', vin: 'JYARN23E0KA012345', date: '2025-05-20', km: 23870, resultat: 'favorable', echeance: '2028-05-19' },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:16px} td{border:1px solid #000;padding:5px 7px;vertical-align:top} .t{display:block;font-size:12px}`, `
+      <div class="c gras" style="font-size:22px">PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE - VÉHICULE DE CATÉGORIE L</div>
+      <p>MOTO CONTRÔLE GIRONDE - Agrément S033M011 - 33600 PESSAC</p>
+      <table><tr><td><span class="t">Immatriculation</span>FR-559-ZD</td><td><span class="t">Catégorie</span>L3e - MTT2</td><td><span class="t">Marque / Modèle</span>YAMAHA MT-07</td></tr>
+      <tr><td><span class="t">N° d'identification</span>JYARN23E0KA012345</td><td><span class="t">Kilométrage</span>23 870 km</td><td><span class="t">Énergie</span>ES</td></tr>
+      <tr><td><span class="t">Date du contrôle</span>20/05/2025</td><td><span class="t">Résultat</span><b>A - FAVORABLE</b></td><td><span class="t">Date limite du prochain contrôle</span>19/05/2028</td></tr></table>
+      <p><b>Défaillances mineures</b></p><table><tr><td>4.1.2.a.1 Feu de croisement : orientation incorrecte<br>5.2.3.e.1 Pneumatique AR : usure proche de la limite</td></tr></table>
+      <p class="petit">Prestation : 55,00 € TTC. Prochain contrôle dans 3 ans.</p>`),
+  },
+  {
+    // Page de carnet d'entretien tamponnée : doit rester « non reconnue » (décision produit, voir la mémoire du projet).
+    id: 'reel-carnet-entretien', type: 'inconnu',
+    attendu: { plaque: 'EK-702-SV' },
+    html: page(`body{font-family:'Liberation Serif',serif;font-size:18px} .case{border:2px solid #444;padding:12px;margin-bottom:14px}`, `
+      <div class="c gras" style="font-size:24px">CARNET DE GARANTIE ET D'ENTRETIEN</div>
+      <p>Véhicule : RENAULT CAPTUR - Immatriculation EK-702-SV - Mise en circulation 14/03/2017</p>
+      <div class="case"><b>Révision des 60 000 km</b><br>Effectuée le 12/05/2022 à 60 210 km<br>Vidange, filtre à huile, filtre à air, contrôle 40 points<br><i>Tampon : GARAGE CENTRAL - 44000 NANTES</i></div>
+      <div class="case"><b>Révision des 90 000 km</b><br>Effectuée le 03/06/2024 à 89 540 km<br>Vidange, filtres, bougies<br><i>Tampon : AUTO SERVICE NANTES SUD</i></div>
+      <div class="case"><b>Révision des 120 000 km</b><br>Effectuée le ............ à ............ km</div>`),
+  },
+  {
+    // Ticket de péage : un ticket de caisse d'autoroute, ni carburant ni facture d'atelier.
+    id: 'reel-ticket-peage', type: 'inconnu',
+    attendu: {},
+    html: page(`body{font-family:'Liberation Mono',monospace;font-size:22px} .page{padding:80px 340px}`, `
+      <div class="c gras">AUTOROUTES DU SUD (fictif)</div>
+      <div class="c">Gare de péage de VIENNE<br>SAS au capital de 000 000 €</div>
+      <p>--------------------------------</p>
+      <p>CLASSE 1<br>ENTREE : LYON SUD<br>SORTIE : VIENNE</p>
+      <p>MONTANT TTC ........ 4,20 EUR<br>DONT TVA 20% ....... 0,70 EUR<br>PAYE PAR CB</p>
+      <p>--------------------------------</p>
+      <p class="c">14/08/2025 18:42<br>VOIE 07 TICKET 0418</p>
+      <p class="c">BONNE ROUTE</p>`),
+  },
+  {
+    // Facture d'entretien en lettres capitales sans accents, date sur deux chiffres, total « A PAYER ».
+    id: 'reel-entretien-capitales', type: 'facture',
+    attendu: { plaque: 'AX-064-PB', date: '2025-01-17', montant: 21340, km: 204310, operations: 'filtre_huile+plaquettes+vidange' },
+    html: page(`body{font-family:'Liberation Mono',monospace;font-size:17px} td{padding:3px 6px}`, `
+      <p>GARAGE DES QUATRE ROUTES<br>RN 12 - 22200 GUINGAMP<br>TEL 02 00 00 22 20<br>SIRET 000 000 222 00013</p>
+      <p>FACTURE NO 25017 DU 17/01/25</p>
+      <p>CLIENT : LE BRIS JEAN-YVES<br>VEHICULE : PEUGEOT PARTNER 1.6 HDI<br>IMMAT : AX-064-PB &nbsp;&nbsp; KM : 204310</p>
+      <table><tr><td>VIDANGE HUILE MOTEUR 5W30 5L</td><td class="d">52,00</td></tr>
+      <tr><td>FILTRE A HUILE</td><td class="d">12,40</td></tr>
+      <tr><td>PLAQUETTES AVANT</td><td class="d">48,90</td></tr>
+      <tr><td>MAIN D OEUVRE 1,3 H</td><td class="d">78,00</td></tr>
+      <tr><td>PRODUITS ATELIER</td><td class="d">22,10</td></tr></table>
+      <p>TOTAL HT 177,83<br>TVA 20% 35,57<br>A PAYER 213,40 EUR</p>
+      <p>PNEUS AR A 3 MM A REMPLACER PROCHAINEMENT</p>`),
+  },
+  {
+    // Facture de batterie posée en centre auto, avec reprise de l'ancienne batterie.
+    id: 'reel-batterie', type: 'facture',
+    attendu: { plaque: 'GL-085-WT', date: '2025-12-02', montant: 16990, km: 12480 },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:18px} .page{padding:60px 220px} td{padding:4px 0}`, `
+      <div class="c gras" style="font-size:28px">AUTO CENTRE DES DUNES</div>
+      <div class="c">Route de Royan - 17200 SAINT-SULPICE<br>SIRET 000 000 172 00019</div>
+      <p>Facture 172-25-11804 - le 02/12/2025<br>Immatriculation GL-085-WT - Compteur 12 480 km</p>
+      <table><tr><td>Batterie 70 Ah 680 A EN (pose comprise)</td><td class="d">169,90</td></tr>
+      <tr><td>Reprise ancienne batterie</td><td class="d">0,00</td></tr>
+      <tr><td>Test du circuit de charge</td><td class="d">0,00</td></tr>
+      <tr><td><b>Total TTC</b></td><td class="d"><b>169,90 €</b></td></tr></table>
+      <p class="petit">Dont TVA 20 % : 28,32 €. Garantie batterie 3 ans.</p>`),
+  },
 ];
 
 export function corpusReel() {
