@@ -56,3 +56,13 @@ describe('tickets de caisse d’atelier', () => {
     expect(faits.some((f) => f.predicat === 'operation.realisee' && f.valeur.type === 'operation' && /disques/i.test(f.valeur.libelle))).toBe(true);
   });
 });
+
+describe('contrôle offert ou pièce remplacée', () => {
+  it('une pièce nommée après le contrôle reste un remplacement ; le contrôle seul ne l’est pas', () => {
+    const ops = (l: string) => extraire('facture', [`FACTURE\nDate : 05/02/2025\n${l}\nTotal TTC  145,00\n`]).filter((x) => x.predicat === 'operation.realisee');
+    for (const l of ['Contrôle freins, plaquettes AV   65,00 €', 'Vérification freins + plaquettes avant   89,00 €', 'Contrôle freins et kit plaquettes AV   72,00 €', 'Contrôle batterie, batterie 70Ah   129,00 €']) {
+      expect(ops(l).length, l).toBeGreaterThan(0);
+    }
+    expect(ops('CONTROLE DISQUES AV   0,00')).toHaveLength(0);
+  });
+});
