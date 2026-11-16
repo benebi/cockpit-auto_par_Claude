@@ -29,3 +29,4 @@
 .echeance > :nth-child(3) { flex-basis: 100%; }
 /* Titre de l'action principale : sur un écran étroit, il ne grandit plus au point de couper « recommandations ». */
 @media (max-width: 380px) { .action-principale h2.titre-action { font-size: min(1.3125rem, 6.4vw); } }
+.sans-coupure { white-space: nowrap; }

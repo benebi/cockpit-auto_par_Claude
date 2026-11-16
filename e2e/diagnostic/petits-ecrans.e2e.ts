@@ -13,6 +13,7 @@ for (const texte of [100, 130]) {
     test.setTimeout(240_000);
     fs.mkdirSync(DOSSIER, { recursive: true });
     await zonesSysteme(page, 'iphone', true);
+    if (process.env.SOMBRE) await page.emulateMedia({ colorScheme: 'dark' });
     if (texte !== 100) await page.addInitScript((t) => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = `${t}%`; }); }, texte);
     await page.goto('/');
     await page.getByRole('button', { name: /voiture de démo/i }).click();
