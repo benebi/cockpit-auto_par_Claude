@@ -308,6 +308,8 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
       if (!dit && !suivant) {
         // Sans verbe : « vidange hier », « ct le 3/11 ». Très probablement fait, à confirmer ; jamais pour plaquettes ou pneus (mesure ? usure ?).
         if ((sujet !== 'vidange' && sujet !== 'ct') || !d || voisins.includes(sujet)) return null;
+        // « ct en juin » : le mois seul, sans verbe ni année, se lit aussi bien comme l'échéance à venir. Rien n'est proposé.
+        if (sujet === 'ct' && /\b(?:en|au mois de|debut|fin|mi) (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b(?! \d)/.test(t) && !/\bdernier\b/.test(t)) return null;
         doute = true;
       }
       // « pneus neufs samedi », « plaquettes à changer lundi » : samedi dernier ou samedi prochain ? Un adjectif ou un infinitif ne le dit pas.
@@ -455,6 +457,11 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
   const i = t.indexOf('contrevisite');
   const avant = t.slice(0, i);
   const apres = t.slice(i + 'contrevisite'.length);
+  // « ct pas bon le 2 novembre, contre visite à faire » : le contrôle est daté, la contre-visite reste à passer.
+  if (/^[ ,.;:-]*(?:est |reste )?a (?:faire|passer|prendre|repasser)\b/.test(apres) && /\bct\b/.test(avant) && !/\?/.test(t)) {
+    const d = lireDate(avant, aujourdhui);
+    if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
+  }
   if (/\b(defavorable|refusee?|ratee?|echec|ko|recalee?|a passer|a faire|a prendre|a repasser|prevue?|rdv|rendez|demain|prochaine?|dans \d|avant le|jusqu|pas|non|peut[- ]etre|pense|crois)\b/.test(apres)) return null;
   // « contre visite faite 05/03 », « ct fait 12/02 » : le jour et le mois juste après « fait », c'est une date (comme « le 05/03 »).
   const precise = (x: string) => { const y = x.replace(/\b(faite?s?|ok|passee?s?|effectuee?s?) (\d{1,2}\/\d{1,2})\b(?!\/)/, '$1 le $2'); const d = lireDate(y, aujourdhui, /\ble \d{1,2}\/\d{1,2}\b/.test(y)); return d && d !== 'invalide' && !d.approx && d.date <= aujourdhui ? d.date : null; };

@@ -141,7 +141,7 @@ describe('contrôle technique : contre-visite et validité (T4 à T10, T27)', ()
     expect(a.pourquoi).toContain("n'a plus de contrôle valide");
     expect(a.pourquoi).toContain('135 €');
     expect(a.gravite).toBe('legal');
-    expect(k.echeances.find((e) => e.libelle === 'Validité du contrôle technique')?.date).toBe('2026-05-01');
+    expect(k.echeances.find((e) => e.libelle === 'Validité du contrôle technique (contrôle complet à refaire)')?.date).toBe('2026-05-01');
   });
 
   it('défavorable dans le délai : validité jusqu’à la limite, pas de prochain contrôle à 2 ans', () => {

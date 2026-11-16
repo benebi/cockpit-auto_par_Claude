@@ -186,7 +186,7 @@ describe('cockpit', () => {
     expect(vue.suivantes).toHaveLength(2);
     // Un contrôle défavorable ne donne jamais 2 ans de validité.
     expect(vue.echeances.find((e) => e.libelle === 'Prochain contrôle technique')).toBeUndefined();
-    expect(vue.echeances.find((e) => e.libelle === 'Validité du contrôle technique')?.date).toBe('2025-03-14');
+    expect(vue.echeances.find((e) => e.libelle === 'Validité du contrôle technique (contrôle complet à refaire)')?.date).toBe('2025-03-14');
     expect(vue.kilometrage.dernier?.km).toBe(88120);
     expect(vue.resume).toBe('RENAULT CLIO GH-482-KT');
   });

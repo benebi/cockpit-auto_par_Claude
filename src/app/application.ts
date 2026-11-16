@@ -584,6 +584,18 @@ export class ApplicationCommune {
         return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Rendez-vous déplacé au ${jourSemaine(nouveau.date)}${heure ? ` à ${heureFr(heure)}` : ''}. L’ancien rappel du ${ancien.date!.split('-').reverse().join('/')} est retiré.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
       }
     }
+    // « contre-visite à refaire avant le 12 décembre » alors que le dernier contrôle, récent, est noté sans contre-visite :
+    // c'est ce contrôle qui en demande une. La question est posée ; sans elle, la carte resterait au vert.
+    if (!lue && cible && /\bcontre[- ]?visite\b/.test(plat(texte)) && /\b(a (?:re)?faire|a (?:re)?passer|a prendre|avant le|au plus tard|jusqu)\b/.test(plat(texte)) && !/\?/.test(texte)) {
+      const ct = vueDernierCt(etat, cible);
+      const delai = this.pack.regles.contre_visite?.delaiMois ?? 2;
+      if (ct && !ct.estContreVisite && !/^defavorable/.test(ct.resultat ?? '') && ct.dateControlePeriodique <= aujourdhui && ajouterMois(ct.dateControlePeriodique, delai) >= aujourdhui) {
+        const r = this.cockpit.noter(texte, vehiculeId, true);
+        const jourFr = (d: string) => d.split('-').reverse().join('/');
+        const question = `Votre contrôle technique du ${jourFr(ct.dateControlePeriodique)} demande une contre-visite, à passer au plus tard le ${jourFr(ajouterMois(ct.dateControlePeriodique, delai))} : l’enregistrer ?`;
+        return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: [{ type: 'ct-defavorable', date: ct.dateControlePeriodique, km: '', ou: 'tous' }] } };
+      }
+    }
     const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
     if (rdv && cible) {
       const lotId = this.noterPenseBete(cible, texte, rdv.date, '');
@@ -735,8 +747,12 @@ export class ApplicationCommune {
     }
     if (phrases && cible && r.etat === 'applique') {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
+      // « en octobre », « juillet 2023 » : un mois nommé sans jour. La date est gardée et redite au mois, jamais comme un jour précis.
+      const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
+      const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct' && e.type !== 'ct-validite' && MOIS_DIT.test(plat(texte)) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
       const dire = (e: PhraseEntretien) => {
-        const quand = e.date ? `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}` : 'aujourd’hui';
+        // Une date dite au mois (« en octobre ») est redite au mois : le 15 n'a jamais été dit.
+        const quand = e.date ? (auMoisDit(e) ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}` : `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}`) : 'aujourd’hui';
         // « jusqu’au 12/2027 » : le mois de la vignette, sans jour. Le rappel part dès le 1er.
         if (e.type === 'ct-validite') return e.approx ? `contrôle technique à refaire en ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(e.date!.slice(5, 7)) - 1]} ${e.date!.slice(0, 4)} au plus tard (rappel dès le 1er)` : `contrôle technique à refaire au plus tard le ${jourFr(e.date!)}`;
         const fait = { vidange: 'vidange faite', ct: 'contrôle technique passé', plaquettes: `plaquettes${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changées`, pneus: `pneus${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changés` }[e.type];
@@ -745,7 +761,7 @@ export class ApplicationCommune {
       const question = phrases.ecartCt && phrases.entretiens.length === 1
         ? `Un contrôle passé le ${jourFr(phrases.entretiens[0]!.date!)} est valable jusqu’au ${jourFr(phrases.ecartCt.attendue)}, pas le ${jourFr(phrases.ecartCt.dite)}. Vérifiez la vignette du pare-brise. Noter le contrôle du ${jourFr(phrases.entretiens[0]!.date!)} ?`
         : `${phrases.avantHier ? '« Avant hier » se lit de deux façons. Si c’était avant-hier, avant et arrière : ' : ''}${phrases.avantHier ? 'mettre' : 'Mettre'} à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
-      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou })) } };
+      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) ? { approx: true } : {}) })) } };
     }
     return r;
   }
@@ -809,6 +825,10 @@ export class ApplicationCommune {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > aujourdhui) throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
       const jourFr = (d: string) => d.split('-').reverse().join('/');
       if (String(corps.type) === 'ct-defavorable') {
+        // Le même contrôle déjà déclaré « fait le » ce jour-là : c'est lui qui demandait une contre-visite. Il est remplacé, pas doublé.
+        const etat = this.cockpit.etat();
+        const memeJour = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.predicat === 'ct.date' && a.dateEffet === date && estActive(etat, a) && a.nature === 'declaration_utilisateur' && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous')).map((a) => a.lotId);
+        for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot);
         return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique du ${jourFr(date)}, contre-visite à passer`, date, null, [
           { predicat: 'ct.date', valeur: { type: 'date', date } },
           { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'defavorable_majeure' } },

@@ -46,6 +46,7 @@ const reculer = (iso: string, jours: number) => new Date(Date.parse(`${iso}T00:0
 export function titreEcheance(e: EcheanceDatee, voiture: string): string {
   const quand = e.auMois ? ` · en ${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`
     : /\(à partir du /i.test(e.libelle) ? ''
+    : /complet à refaire\)$/.test(e.libelle) ? ` · délai de contre-visite dépassé le ${jourLong(e.date)}`
     : /^validité/i.test(e.libelle) ? ` · jusqu’au ${jourLong(e.date)}`
     : /^(fin |note)/i.test(e.libelle) ? ` · le ${jourLong(e.date)}`
     : /^faire contrôler/i.test(e.libelle) || e.estimee ? ` · vers le ${jourLong(e.date)}`
@@ -54,7 +55,7 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
   // « (repère courant) » sert à l'écran de réglage, pas dans une notification.
   // « à 70 000 km ou avant le 10 juillet » : le premier des deux ; une date estimée d'après le rythme découle des kilomètres (« à 173 500 km, vers le … »).
   const km = e.km ? ` · à ${e.km.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} km${quand ? (e.estimee ? ',' : ' ou') : ''}` : '';
-  return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · ${voiture}${km}${km ? quand.replace(/^ · /, ' ') : quand}`;
+  return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Validité du contrôle technique \(contrôle complet à refaire\)$/, 'Contrôle technique complet à refaire')} · ${voiture}${km}${km ? quand.replace(/^ · /, ' ') : quand}`;
 }
 
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);

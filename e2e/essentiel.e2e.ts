@@ -182,6 +182,18 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect.poll(() => ligne(page, 'Contrôle technique').innerText()).toBe(avant);
   });
 
+  test('contrôle avec contre-visite demandée : la case, puis « Hier » ; la carte dit la contre-visite à passer', async ({ page }) => {
+    await ligne(page, 'Contrôle technique').click();
+    const feuille = page.getByRole('dialog');
+    await feuille.getByRole('radio', { name: 'Fait le' }).click();
+    await feuille.getByLabel('Une contre-visite a été demandée').check();
+    await expect(feuille).toContainText('la contre-visite est à passer dans les deux mois');
+    await feuille.getByRole('button', { name: 'Hier', exact: true }).click();
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(ligne(page, 'Contrôle technique')).toContainText(/Contre-visite jusqu’au/);
+  });
+
   test('stockage du téléphone plein : la réponse n’est pas confirmée à tort, le message dit quoi faire, et tout remarche ensuite', async ({ page, erreurs }) => {
     const avant = await ligne(page, 'Vidange').innerText();
     // Le téléphone refuse d'écrire, comme quand son espace est plein.

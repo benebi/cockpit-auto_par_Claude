@@ -168,7 +168,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const calcul = ct.dateLimiteContreVisite ? '' : ` Date calculée : contrôle du ${dateFr(ct.dateControlePeriodique)} + ${R.contre_visite.delaiMois} mois.`;
       const cvDefavorable = ct.estContreVisite ? ` La contre-visite du ${dateFr(ct.date)} est elle aussi défavorable : le délai reste compté depuis le contrôle initial.` : '';
       if (restants < 0) {
-        echeances.push({ libelle: 'Validité du contrôle technique', date: limite, joursRestants: restants });
+        echeances.push({ libelle: 'Validité du contrôle technique (contrôle complet à refaire)', date: limite, joursRestants: restants });
         actions.push({
           id: 'ct-complet',
           titre: 'Délai de contre-visite dépassé : un nouveau contrôle technique complet est nécessaire',

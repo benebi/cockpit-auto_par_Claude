@@ -196,7 +196,7 @@ describe('quatrième essai à froid : gros rouleur et notes redondantes', () => 
 
   it('un kilométrage écrit seul dans la note est lu', () => {
     const r = app.noter('plaquettes avant changées en mars 120000', id);
-    expect(r.proposition?.entretiens).toEqual([{ type: 'plaquettes', date: '2026-03-15', km: '120000', ou: 'avant' }]);
+    expect(r.proposition?.entretiens).toEqual([{ type: 'plaquettes', date: '2026-03-15', km: '120000', ou: 'avant', approx: true }]);
     rmSync(dossier, { recursive: true, force: true });
   });
 });
@@ -1192,5 +1192,54 @@ describe('douzième lot : usure à changer au calendrier', () => {
     expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261210\r\nDTEND;VALUE=DATE:20261211\r\nSUMMARY:Changer les pneus/);
     app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-15', mm: '1,4', ou: 'arriere' });
     expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261117\r\nDTEND;VALUE=DATE:20261118\r\nSUMMARY:En retard : Changer les pneus/);
+  });
+});
+
+describe('douzième essai : contrôle technique dit dans une note', () => {
+  it('« ct sandero en juin » ne se lit pas comme un contrôle passé (ce peut être l’échéance)', () => {
+    expect(lire('ct sandero en juin')).toBeNull();
+    expect(lire('ct en mars')).toBeNull();
+    expect(lire('ct le 3 juin')?.entretiens[0]).toMatchObject({ type: 'ct', date: '2026-06-03' });
+    expect(lire('ct passé en juin')?.entretiens[0]).toMatchObject({ type: 'ct' });
+  });
+
+  it('« contre visite à refaire avant le 12 décembre » après un contrôle noté sans : la contre-visite est proposée, et remplace ce contrôle', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-cv-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '188000', miseEnCirculation: '2012-03-10' });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-10-12' });
+    const r = app.noter('ct kangoo contre visite a refaire avant le 12 decembre (pneu ar)', vehiculeId);
+    expect(r.proposition?.question).toMatch(/contrôle technique du 12\/10\/2026 demande une contre-visite, à passer au plus tard le 12\/12\/2026/);
+    expect(r.proposition?.entretiens).toEqual([{ type: 'ct-defavorable', date: '2026-10-12', km: '', ou: 'tous' }]);
+    app.declarerEntretien(vehiculeId, r.proposition!.entretiens[0]!);
+    const ct = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!;
+    expect(ct.quand).toMatch(/contre-visite/i);
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toMatch(/contre-visite/i);
+  });
+});
+
+describe('douzième essai : contre-visite à faire et dates au mois', () => {
+  it('« ct pas bon le 2 novembre… contre visite a faire » propose la contre-visite ; passé le délai, un contrôle complet est à refaire', () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-cv2-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '206', energie: 'ES', km: '96000', miseEnCirculation: '2004-05-01' });
+    const r = app.noter('controle technique pas bon le 2 novembre, les feux et un pneu. contre visite a faire', vehiculeId);
+    expect(r.proposition?.entretiens).toEqual([{ type: 'ct-defavorable', date: '2026-11-02', km: '', ou: 'tous' }]);
+    app.declarerEntretien(vehiculeId, r.proposition!.entretiens[0]!);
+    const ct = () => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!;
+    expect(ct().quand).toBe('Contre-visite jusqu’au 2 janv. 2027');
+    maintenant = new Date('2027-01-04T10:00:00');
+    expect(ct().quand).toBe('Contrôle complet à refaire');
+    expect(ct().detail).toMatch(/^Délai de contre-visite dépassé le 2 janv\. 2027 : un contrôle complet est à refaire\./);
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toContain('SUMMARY:En retard : Contrôle technique complet à refaire · PEUGEOT 206 · délai de contre-visite dépassé le 2 janvier 2027');
+  });
+
+  it('« vidange faite a 187500 en octobre » : gardée au mois (« vers octobre 2026 »), pas au 15 octobre', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-mois-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '188000', miseEnCirculation: '2012-03-10' });
+    const r = app.noter('vidange kangoo faite a 187500 en octobre', vehiculeId);
+    expect(r.explication.replace(/[  ]/g, ' ')).toContain('vidange faite vers octobre 2026 à 187 500 km ?');
+    app.declarerEntretien(vehiculeId, r.proposition!.entretiens[0]!);
+    const v = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'vidange')!;
+    expect(v.approx).toBe(true);
   });
 });

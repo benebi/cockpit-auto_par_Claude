@@ -127,7 +127,10 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
         case 'possession': return json(200, app.possession(id));
         case 'achat': return json(200, app.achat(id));
         case 'agenda.ics': {
-          return fichier(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances.ics"`, 'Cache-Control': 'no-store' }, app.agenda(id));
+          // Un fichier par voiture, nommé d'après elle : deux calendriers téléchargés ne s'écrasent pas et se reconnaissent.
+          const v = app.vehicules().find((x) => x.id === id);
+          const nom = [v?.marque, v?.modele].filter(Boolean).join('-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+          return fichier(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances${nom ? `-${nom}` : ''}.ics"`, 'Cache-Control': 'no-store' }, app.agenda(id));
         }
         case 'bilan.html': {
           return fichier(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP_PAGE }, app.bilanImprimable(id, Number(url.searchParams.get('annee')) || undefined));

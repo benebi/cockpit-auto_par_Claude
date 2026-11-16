@@ -47,6 +47,8 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   // « 112000,5 » : les dixièmes ne comptent pas, et ne doivent surtout pas devenir un chiffre de plus.
   const valeur = Number(km.trim().replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '').slice(0, 7));
   // Faute de frappe sur le relevé précédent (86 000 pour 68 000, 187 pour 187 000) : on le corrige ici, sans chercher l'historique.
+  // « 960 000 » tapé pour 96 000 : l'ancien relevé a un zéro de trop. Le remplacer est alors proposé, même s'il est dix fois plus grand.
+  const zeroEnTrop = (n: number) => !!dernier && n >= 1000 && Math.abs(dernier.km / 10 - n) <= Math.max(1000, n * 0.05);
   const corriger = async () => {
     if (!dernier?.corrigeable || !valeur) return;
     setEnCours(true);
@@ -67,7 +69,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     if (!n) return;
     if (dernier && n < dernier.km) {
       // Un compteur ne recule pas : dire pourquoi rien ne change, plutôt qu'un « mis à jour » sans effet.
-      setErreur(`C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km). Vérifiez le chiffre.${dernier.corrigeable ? '' : ' Si c’est l’ancien relevé qui est faux, retirez-le dans « Derniers ajouts », en bas de l’écran.'}`);
+      setErreur(zeroEnTrop(n) ? `Votre dernier relevé dit ${dernier.km.toLocaleString('fr-FR')} km : un zéro de trop, sans doute.${dernier.corrigeable ? '' : ' Retirez-le dans « Derniers ajouts », en bas de l’écran.'}` : `C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km). Vérifiez le chiffre.${dernier.corrigeable ? '' : ' Si c’est l’ancien relevé qui est faux, retirez-le dans « Derniers ajouts », en bas de l’écran.'}`);
       return;
     }
     // Un bond inhabituel (plus de 400 km par jour depuis le dernier relevé) : souvent le compteur d'une autre voiture, ou un chiffre en trop.
@@ -160,7 +162,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
           <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => { setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10)); setErreur(''); }} />
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
-        {erreur && dernier?.corrigeable && valeur >= dernier.km / 2 && confirme !== valeur && (
+        {erreur && dernier?.corrigeable && (valeur >= dernier.km / 2 || zeroEnTrop(valeur)) && confirme !== valeur && (
           <button type="button" className="bouton" disabled={enCours} onClick={() => void corriger()}>Le compteur affiche bien {valeur.toLocaleString('fr-FR')} km : remplacer l’ancien relevé de {dernier.km.toLocaleString('fr-FR')} km</button>
         )}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !valeur || !d}>
