@@ -115,9 +115,15 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
   if (pression || profondeur) {
     let derniere: PositionPneu = 'tous';
     let fin = 0;
+    // « pneus arrière à 3 mm et les plaquettes avant à 4 » : une fois les plaquettes (ou les freins) nommées, les nombres suivants ne sont plus des pneus.
+    let surPneus = true;
     for (const m of t.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*(mm|bars?|b)?\b/g)) {
       const segment = t.slice(fin, m.index);
       fin = m.index! + m[0].length;
+      const autre = segment.search(/plaquette|disque|frein/);
+      const pneu = Math.max(segment.lastIndexOf('pneu'), segment.lastIndexOf('sculpture'), segment.lastIndexOf('profondeur'));
+      if (autre >= 0 || pneu >= 0) surPneus = pneu > Math.max(...[...segment.matchAll(/plaquette|disque|frein/g)].map((x) => x.index!), -1);
+      if (!surPneus) continue;
       derniere = POSITIONS.find(([r]) => r.test(segment))?.[1] ?? derniere;
       const unite = m[2]?.startsWith('b') ? 'bar' : m[2] === 'mm' ? 'mm' : pression && !profondeur ? 'bar' : profondeur && !pression ? 'mm' : null;
       const v = Number(m[1]!.replace(',', '.'));
@@ -154,7 +160,8 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
   let fin = 0;
   const valeurs = [...t.matchAll(/(\d+(?:[.,]\d+)?)\s*mm\b/g)];
   // « reste 4 mm de plaquettes à l'arrière » : une seule mesure, l'élément et l'essieu sont dits après le nombre.
-  if (valeurs.length === 1 && !/liquide/.test(t)) {
+  // Seulement si rien d'autre n'est mesuré dans la phrase : « pneus à 6 mm… et les plaquettes j'en sais rien » ne donne pas 6 mm aux plaquettes.
+  if (valeurs.length === 1 && !/liquide/.test(t) && !/pneu|sculpture/.test(t)) {
     const cites = new Set((t.match(/plaquettes?|disques?/g) ?? []).map((x) => (x.startsWith('plaquette') ? 'plaquettes' : 'disques')));
     if (cites.size === 1) { element = [...cites][0] as 'plaquettes' | 'disques'; ou = essieu(t) ?? 'tous'; }
   }
@@ -168,6 +175,8 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
       continue;
     }
     const cite = segment.match(/plaquettes?|disques?/g)?.at(-1);
+    // Les pneus nommés après les plaquettes : la valeur est la leur, pas celle des freins.
+    if (/pneu|sculpture/.test(segment) && (!cite || segment.lastIndexOf('pneu') > segment.lastIndexOf(cite))) { element = null; continue; }
     if (cite) {
       element = cite.startsWith('plaquette') ? 'plaquettes' : 'disques';
       if (valeurs.length > 1) ou = 'tous';

@@ -1371,3 +1371,14 @@ describe('quinzième lot : contre-visite saisie après une erreur', () => {
     expect(app2.tableauDeBord(v2).essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).toBe('Jusqu’au 19 juin 2027');
   });
 });
+
+describe('quatorzième essai : notes dictées', () => {
+  it('« pneus arriere a 3 mm et les plaquettes avant a 4 » : seulement les pneus arrière ; « plaquettes j’en sais rien » ne reçoit pas les 6 mm des pneus', async () => {
+    const { extraireLangageNaturel } = await import('../src/extraction/langage.js');
+    const lu = (t: string) => extraireLangageNaturel(t, '2026-11-16').map((f) => [f.predicat, (f.valeur as { position?: string; essieu?: string }).position ?? (f.valeur as { essieu?: string }).essieu, (f.valeur as { valeur?: number }).valeur]);
+    expect(lu('le garage ma dit que les pneus arriere du berlingo sont a 3 mm et les plaquettes avant a 4 il faut prevoir')).toEqual([['pneu.mesure', 'arriere', 3]]);
+    expect(lu('jai remis les pneus hiver sur la twingo ils sont a 6 mm partout et les plaquettes jen sais rien')).toEqual([['pneu.mesure', 'tous', 6]]);
+    expect(lu('plaquettes avant 4 mm, pneus arriere 3 mm')).toEqual([['pneu.mesure', 'arriere', 3], ['frein.mesure', 'avant', 4]]);
+    expect(lu('reste 4 mm de plaquettes à l’arrière')).toEqual([['frein.mesure', 'arriere', 4]]);
+  });
+});

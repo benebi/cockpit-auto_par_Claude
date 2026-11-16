@@ -49,7 +49,12 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
     envoi.current = true;
     try {
       // Un entretien dit en clair (« vidange faite hier ») est compris comme partout ailleurs : il met le rappel à jour. Le reste demeure un pense-bête.
-      if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null || kmParAnDit(texte) !== null || intervalleVidangeDit(texte) !== null || /\b(pneus?|plaquettes?|freins?)\b.*\d(?:[.,]\d+)? ?mm\b|\bcontre[- ]?visite\b/i.test(texte))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
+      // Une note qui nomme une autre voiture du garage (« le compteur de la twingo… ») : comprise comme partout ailleurs, elle va chez elle.
+      const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const mots = new Set(plat(texte).split(/[^a-z0-9]+/));
+      const autreNommee = !date && !kmCible && (await api.vehicules().catch(() => null))?.vehicules.some((v) => v.id !== vehiculeId && plat(String(v.modele ?? '')).split(/[^a-z0-9]+/).some((m) => m.length >= 3 && !/^\d+$/.test(m) && mots.has(m)));
+      if (autreNommee || (!date && !kmCible && /\bpneus?\b.*\b(hiver|neige|ete|été)\b/i.test(texte))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
+      else if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null || kmParAnDit(texte) !== null || intervalleVidangeDit(texte) !== null || /\b(pneus?|plaquettes?|freins?)\b.*\d(?:[.,]\d+)? ?mm\b|\bcontre[- ]?visite\b/i.test(texte))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       else {
         await api.noterPenseBete(vehiculeId, texte, date, kmCible);
         notifier({ type: 'ok', titre: 'Note ajoutée', ...(date ? { texte: `Elle apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });
