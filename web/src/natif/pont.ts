@@ -4,6 +4,7 @@
  * Tout reste sur le téléphone : les notifications sont programmées localement, aucun serveur ne les envoie.
  */
 import { planifier, type AlerteAPlanifier } from './plan';
+import { ecranDuRaccourci } from './raccourcis';
 
 type CapacitorGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string };
 const capacitor = () => (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
@@ -235,4 +236,19 @@ export function ecouterPartagesNatifs(rappel: () => void) {
     // Application lancée par le document : l'adresse est celle du lancement.
     recevoir((await m.App.getLaunchUrl())?.url);
   }).catch(() => { rappelPartage = undefined; });
+}
+
+let raccourcisEcoutes = false;
+/** Appui long sur l'icône de l'application installée : le raccourci choisi ouvre son écran, lancement compris. */
+export function ecouterRaccourcis() {
+  if (raccourcisEcoutes || !estNatif()) return;
+  raccourcisEcoutes = true;
+  const aller = (adresse: string | undefined) => {
+    const ecran = ecranDuRaccourci(adresse);
+    if (ecran && location.hash !== ecran) location.hash = ecran;
+  };
+  void import('@capacitor/app').then(async (m) => {
+    await m.App.addListener('appUrlOpen', ({ url }) => aller(url));
+    aller((await m.App.getLaunchUrl())?.url);
+  }).catch(() => { raccourcisEcoutes = false; });
 }

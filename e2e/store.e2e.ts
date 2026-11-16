@@ -21,11 +21,11 @@ type Scanner = { page: string } | 'annule' | 'absent';
 
 async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true, scanner: Scanner = 'absent', plateforme: 'android' | 'ios' = 'android') {
   await page.addInitScript(({ pont, permission, accorde, scanner, plateforme }) => {
-    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecouteOuverture: '', lancement: '' };
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecoutesOuverture: [] as string[], lancement: '' };
     // iPhone, « Ouvrir dans Cockpit » : iOS prévient la page par une adresse file:// (au lancement ou application ouverte).
     (window as unknown as { __ouvrirIos: (url: string, auLancement: boolean) => void }).__ouvrirIos = (url, auLancement) => {
       if (auLancement) { tel.lancement = url; return; }
-      w.Capacitor.fromNative({ callbackId: tel.ecouteOuverture, pluginId: 'App', methodName: 'addListener', success: true, save: true, data: { url } });
+      for (const callbackId of tel.ecoutesOuverture) w.Capacitor.fromNative({ callbackId, pluginId: 'App', methodName: 'addListener', success: true, save: true, data: { url } });
     };
     // Les fichiers de l'application sont servis par le moteur de la vue web sous cette adresse.
     (window as unknown as { WEBVIEW_SERVER_URL: string }).WEBVIEW_SERVER_URL = location.origin;
@@ -50,7 +50,7 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
         // Module « App » du système : il prévient la page quand le bouton Retour d'Android est pressé.
         if (m.pluginId === 'App') {
           if (m.methodName === 'addListener' && m.options.eventName === 'backButton') tel.ecouteRetour = m.callbackId;
-          if (m.methodName === 'addListener' && m.options.eventName === 'appUrlOpen') tel.ecouteOuverture = m.callbackId;
+          if (m.methodName === 'addListener' && m.options.eventName === 'appUrlOpen') tel.ecoutesOuverture.push(m.callbackId);
           if (m.methodName === 'getLaunchUrl') setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'getLaunchUrl', success: true, data: tel.lancement ? { url: tel.lancement } : {} }), 5);
           if (m.methodName === 'minimizeApp') { tel.minimisations++; setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'minimizeApp', success: true, data: {} }), 5); }
           return;
@@ -337,6 +337,8 @@ test.describe('application Android : documents reçus par « Partager »', () =>
 
 /** iPhone : « Ouvrir dans Cockpit » depuis Mail, Fichiers ou Photos. iOS recopie le document ; simulé ici. */
 test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit »', () => {
+  // Pas de service worker dans la vue web de l'iPhone (sinon il servirait lui-même l'adresse du fichier reçu).
+  test.use({ serviceWorkers: 'block' });
   const servir = async (page: Page) => {
     const octets = readFileSync(photo('controle-technique--net.jpg'));
     await page.route('**/_capacitor_file_/**', (r) => r.fulfill({ body: octets, contentType: 'image/jpeg' }));
@@ -360,9 +362,32 @@ test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit 
     page.on('request', (r) => { if (r.url().includes('_capacitor_file_')) lectures++; });
     await ouvrir(page);
     await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
-    await expect.poll(async () => !!((await telephone(page)) as unknown as { ecouteOuverture: string }).ecouteOuverture).toBe(true);
+    await expect.poll(async () => ((await telephone(page)) as unknown as { ecoutesOuverture: string[] }).ecoutesOuverture.length).toBe(2);
     await page.evaluate((url) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, false); }, adresse);
     await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
     expect(lectures).toBe(1);
   });
+});
+
+/** Appui long sur l'icône : les raccourcis (Android et iPhone) ouvrent leur écran. Système simulé. */
+test.describe('application installée : raccourcis de l’icône', () => {
+  const ouvrirParRaccourci = (page: Page, url: string, auLancement: boolean) => page.evaluate(({ url, auLancement }) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, auLancement); }, { url, auLancement });
+
+  for (const plateforme of ['android', 'ios'] as const) {
+    test(`${plateforme} : au lancement puis application ouverte, et jamais vers un écran inconnu`, async ({ page }) => {
+      await installerTelephone(page, 'prompt', true, 'absent', plateforme);
+      await entrerDemo(page);
+      // Application relancée par le raccourci « Mon garage » (les données restent sur le téléphone).
+      await page.addInitScript(() => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos('fr.cockpitauto.app://raccourci/garage', true); });
+      await ouvrir(page);
+      await expect(page).toHaveURL(/#\/garage$/);
+      await expect(page.locator('main')).toBeVisible();
+      await ouvrirParRaccourci(page, 'fr.cockpitauto.app://raccourci/journal', false);
+      await expect(page).toHaveURL(/#\/journal$/);
+      await ouvrirParRaccourci(page, 'fr.cockpitauto.app://raccourci/effacer-tout', false);
+      await ouvrirParRaccourci(page, 'https://exemple.fr/#/garage', false);
+      await page.waitForTimeout(300);
+      await expect(page).toHaveURL(/#\/journal$/);
+    });
+  }
 });
