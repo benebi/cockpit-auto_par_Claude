@@ -131,11 +131,11 @@ function CarteNotifications() {
         <p className="second petit" style={{ margin: '4px 0 0' }}>
           {estNatif()
             ? (p === 'denied'
-              ? "Les notifications sont bloquées pour cette application : autorisez-les dans les réglages du téléphone, puis revenez ici."
-              : "Une notification 4 semaines puis 2 semaines avant chaque échéance, même application fermée. Elle ne montre que l'échéance et le modèle du véhicule, sans plaque ; rien ne passe par Internet.")
+              ? "Bloquées : autorisez-les dans les réglages du téléphone, puis revenez ici."
+              : "4 puis 2 semaines avant chaque échéance, même appli fermée. Sans la plaque, et rien ne passe par Internet.")
             : p === 'denied'
-            ? "Les notifications sont bloquées pour ce site dans le navigateur : autorisez-les dans les réglages du site (icône à gauche de l'adresse), puis revenez ici."
-            : "Une notification quand une échéance arrive dans les 7 jours, puis si elle est dépassée. Elle ne montre que l'échéance et le modèle du véhicule, sans plaque ; rien ne passe par Internet. La vérification a lieu à l'ouverture de l'application, puis toutes les 6 heures tant qu'elle reste ouverte."}
+            ? "Bloquées par le navigateur : autorisez-les dans les réglages du site (icône à gauche de l'adresse), puis revenez ici."
+            : "Une semaine avant chaque échéance, puis si elle est dépassée, quand l'appli est ouverte. Sans la plaque, et rien ne passe par Internet."}
         </p>
       </div>
       {actives ? (
