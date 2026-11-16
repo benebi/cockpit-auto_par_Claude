@@ -1,6 +1,6 @@
 /**
  * Quand prévenir : pour chaque échéance datée, une alerte quatre semaines avant (le temps de prendre rendez-vous),
- * puis deux semaines avant. Fonction pure, sans horloge ni interface : le fichier de calendrier s'en sert aujourd'hui,
+ * puis deux semaines avant ; contre-visite, papiers et paiements suivent leur propre rythme (voir `avancesPour`). Fonction pure, sans horloge ni interface : le fichier de calendrier s'en sert aujourd'hui,
  * et une application installée depuis un store y branchera les notifications locales du téléphone.
  */
 export interface EcheanceDatee { libelle: string; date: string; /** Date estimée d'après le rythme de roulage (échéance en kilomètres) : dite « vers le ». */ estimee?: boolean; /** Échéance tirée d'une réponse « à peu près » : dite au mois, sans jour. */ auMois?: boolean }
@@ -22,6 +22,18 @@ export interface Alerte {
 
 /** Avances des alertes, en jours : quatre semaines, puis deux. */
 export const AVANCES_ALERTES = [28, 14] as const;
+/** Contre-visite : le délai est court (deux mois au plus), on prévient deux semaines, une semaine et la veille. */
+export const AVANCES_CONTRE_VISITE = [14, 7, 1] as const;
+/** Papiers et paiements (assurance, amende, stationnement, démarches) : 30 jours, 7 jours et la veille. */
+export const AVANCES_PAPIERS = [30, 7, 1] as const;
+
+/** Avances adaptées à l'échéance : contrôle technique et entretien à 4 puis 2 semaines, sauf contre-visite et papiers. */
+export function avancesPour(libelle: string): readonly number[] {
+  if (/^contre-visite/i.test(libelle)) return AVANCES_CONTRE_VISITE;
+  if (/contr[ôo]le|vidange|^note|^faire |\((?:repère courant|votre rappel)\)$/i.test(libelle)) return AVANCES_ALERTES;
+  if (/assurance|amende|stationnement|:/i.test(libelle)) return AVANCES_PAPIERS;
+  return AVANCES_ALERTES;
+}
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const jourLong = (iso: string) => `${Number(iso.slice(8, 10)) === 1 ? '1er' : Number(iso.slice(8, 10))} ${MOIS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
@@ -51,11 +63,12 @@ const delai = (jours: number) => (jours % 7 === 0 && jours >= 14 ? `dans ${jours
  * Avec `aPartirDe` (aujourd'hui), on ne rend que ce qui peut encore servir : les avances dont le jour est passé sont
  * laissées de côté ; si toutes le sont et que l'échéance est encore devant, une seule alerte reste, la veille
  * (ou le jour même si l'échéance est demain ou aujourd'hui). Une échéance déjà dépassée n'a plus d'alerte : l'appli le dit à l'écran.
- * Sans `aPartirDe`, toutes les avances sont rendues.
+ * Sans `aPartirDe`, toutes les avances sont rendues. Les avances suivent l'échéance (voir `avancesPour`), sauf si `avancesImposees` est donné.
  */
-export function alertesEcheances(vehiculeId: string, voiture: string, echeances: EcheanceDatee[], aPartirDe?: string, avances: readonly number[] = AVANCES_ALERTES): Alerte[] {
+export function alertesEcheances(vehiculeId: string, voiture: string, echeances: EcheanceDatee[], aPartirDe?: string, avancesImposees?: readonly number[]): Alerte[] {
   return echeances
     .flatMap((e) => {
+      const avances = avancesImposees ?? avancesPour(e.libelle);
       const une = (joursAvant: number): Alerte => ({
         id: `${vehiculeId}|${e.libelle}|${e.date}|${joursAvant}`,
         vehiculeId, date: reculer(e.date, joursAvant), echeance: e.date, joursAvant,
