@@ -101,6 +101,24 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
     // Le mois en cours : jamais plus tard qu'aujourd'hui.
     return environ(d > aujourdhui && d.slice(0, 7) === aujourdhui.slice(0, 7) ? aujourdhui : d);
   }
+  if (courte) {
+    const auPlus = (d: string) => environ(d > aujourdhui ? aujourdhui : d);
+    // Facture ancienne dite à peu près : « 12/2025 », « en 2023 », « fin 2025 », « cet été », « au printemps ».
+    if ((m = t.match(/(?<![\d/.-])(0?[1-9]|1[0-2])\/(20\d{2})(?![\d/])/))) return auPlus(`${m[2]}-${m[1]!.padStart(2, '0')}-15`);
+    if ((m = t.match(/\b(en|debut|mi|fin|courant)[- ](20\d{2})\b/))) {
+      if (m[2]! > aujourdhui.slice(0, 4)) return 'invalide';
+      return auPlus(`${m[2]}-${m[1] === 'debut' ? '01-15' : m[1] === 'fin' ? '12-15' : '07-01'}`);
+    }
+    const SAISONS: [RegExp, string][] = [[/\b(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
+    for (const [re, jourMois] of SAISONS) {
+      if (re.test(t)) {
+        const an = Number(aujourdhui.slice(0, 4));
+        return environ(`${an}-${jourMois}` <= aujourdhui ? `${an}-${jourMois}` : `${an - 1}-${jourMois}`);
+      }
+    }
+    // « il y a longtemps » : c'est du passé, mais sans date. Surtout ne pas proposer « aujourd'hui ».
+    if (/\b(il y a|y a|ca fait|depuis) (tres |bien |bien trop |trop )?(longtemps|un moment|un bail|un certain temps|quelque temps|des annees|des mois|plusieurs (mois|annees|ans))\b|\b(autrefois|jadis|a l epoque)\b/.test(t)) return 'invalide';
+  }
   return null;
 }
 

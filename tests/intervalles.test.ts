@@ -22,10 +22,10 @@ describe("rappels d'entretien personnalisés", () => {
     app.definirIntervalle(id, 'vidange', '6', '10000');
     const v = vidange();
     expect(v.repere).toMatchObject({ mois: 6, km: 10000, personnel: true });
-    expect(v.prochaine).toEqual({ date: '2026-11-19', km: 96120 }); // facture du 20/05/2026 à 86 120 km
+    expect(v.prochaine).toEqual({ date: '2026-11-20', km: 96120 }); // facture du 20/05/2026 à 86 120 km
     expect(v.statut).toBe('a_jour');
     const e = app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'));
-    expect(e).toMatchObject({ date: '2026-11-19', joursRestants: 7 });
+    expect(e).toMatchObject({ date: '2026-11-20', joursRestants: 8 });
     expect(app.agenda(id)).toContain('Vidange et filtre à huile (votre rappel)');
   });
 

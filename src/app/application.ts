@@ -484,6 +484,11 @@ export class ApplicationCommune {
     const r = this.cockpit.noter(texte, vehiculeId);
     // Dit en clair plutôt que de laisser croire à un rappel mis à jour.
     if (lue && !phrases) return { ...r, explication: 'Ajouté à vos notes. Une voiture électrique n’a pas de vidange : aucun rappel n’est modifié.' };
+    // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
+    const dernierKm = cible ? vueKilometrage(etat, cible, aujourdhui).dernier?.km ?? null : null;
+    if (phrases && dernierKm !== null && phrases.entretiens.some((e) => !e.date && e.km && Number(e.km) < dernierKm - 500)) {
+      return { ...r, explication: 'Ajouté à vos notes. Pour mettre à jour le rappel, ajoutez la date, même à peu près (« en mars », « l’an dernier »).' };
+    }
     if (phrases && cible && r.etat === 'applique') {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       const dire = (e: PhraseEntretien) => {

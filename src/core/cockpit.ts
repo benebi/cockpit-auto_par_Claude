@@ -102,7 +102,10 @@ export class Cockpit {
   }
 
   aujourdhui(): string {
-    return this.horloge().toISOString().slice(0, 10);
+    // Le jour du téléphone, pas celui de Greenwich : à minuit et demi en France, on est déjà demain pour l'utilisateur,
+    // et une échéance du jour ne doit pas rester « aujourd'hui » une ou deux heures de trop.
+    const d = this.horloge();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   importerDocument(entree: EntreeDocument): ResultatImport {
