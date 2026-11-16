@@ -67,11 +67,21 @@ export async function annulerNotifications(): Promise<void> {
 }
 
 let ecoute = false;
-/** Un toucher sur une notification ouvre l'application sur la voiture concernée. */
+/**
+ * Un toucher sur une notification ouvre l'application sur la voiture concernée, application fermée comprise (le
+ * système garde l'événement jusqu'à ce que la page l'écoute). La voiture est retenue comme voiture choisie.
+ */
 export function ecouterNotifications() {
   if (ecoute || !estNatif()) return;
   ecoute = true;
-  void module().then((m) => m.LocalNotifications.addListener('localNotificationActionPerformed', () => { location.hash = '#/cockpit'; })).then(() => undefined).catch(() => undefined);
+  void module().then((m) => m.LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
+    const vehiculeId = (action?.notification?.extra as { vehiculeId?: unknown } | undefined)?.vehiculeId;
+    if (typeof vehiculeId === 'string' && vehiculeId) {
+      try { localStorage.setItem('vehicule', vehiculeId); } catch { /* stockage refusé : la page suit l'événement */ }
+      window.dispatchEvent(new CustomEvent('cockpit:choisir-vehicule', { detail: vehiculeId }));
+    }
+    location.hash = '#/cockpit';
+  })).then(() => undefined).catch(() => { ecoute = false; });
 }
 
 /**

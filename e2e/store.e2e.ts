@@ -21,7 +21,9 @@ type Scanner = { page: string } | 'annule' | 'absent';
 
 async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true, scanner: Scanner = 'absent', plateforme: 'android' | 'ios' = 'android') {
   await page.addInitScript(({ pont, permission, accorde, scanner, plateforme }) => {
-    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecoutesOuverture: [] as string[], lancement: '' };
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecoutesOuverture: [] as string[], lancement: '', ecouteNotification: '' };
+    // Toucher d'une notification, tel que le système l'annonce à la page.
+    (window as unknown as { __toucherNotification: (n: unknown) => void }).__toucherNotification = (notification) => w.Capacitor.fromNative({ callbackId: tel.ecouteNotification, pluginId: 'LocalNotifications', methodName: 'addListener', success: true, save: true, data: { actionId: 'tap', notification } });
     // iPhone, « Ouvrir dans Cockpit » : iOS prévient la page par une adresse file:// (au lancement ou application ouverte).
     (window as unknown as { __ouvrirIos: (url: string, auLancement: boolean) => void }).__ouvrirIos = (url, auLancement) => {
       if (auLancement) { tel.lancement = url; return; }
@@ -74,6 +76,7 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
           setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, ...reponse }), 5);
           return;
         }
+        if (m.pluginId === 'LocalNotifications' && m.methodName === 'addListener' && m.options.eventName === 'localNotificationActionPerformed') { tel.ecouteNotification = m.callbackId; return; }
         if (m.pluginId !== 'LocalNotifications' || !methodes[m.methodName]) return;
         const data = methodes[m.methodName]!(m.options);
         setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data }), 5);
@@ -153,6 +156,27 @@ test.describe('application installée : notifications du téléphone', () => {
     expect(new Set(apres.map((n) => n.extra.cle)).size).toBe(apres.length);
     const clesAvant = avant.filter((n) => /^Vidange/.test(n.title)).map((n) => n.extra.cle);
     for (const cle of clesAvant) expect(apres.map((n) => n.extra.cle)).not.toContain(cle);
+  });
+
+  test('toucher une notification ouvre le cockpit de la voiture concernée', async ({ page }) => {
+    await installerTelephone(page, 'granted');
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    const tel = await telephone(page);
+    const actuelle = await page.evaluate(() => localStorage.getItem('vehicule'));
+    // La démo a plusieurs voitures : on touche l'alerte d'une autre que celle affichée.
+    const autre = tel.enAttente.find((n) => n.extra.vehiculeId !== actuelle)!;
+    expect(autre).toBeTruthy();
+    const titreAvant = await page.title();
+    await page.evaluate(() => { location.hash = '#/agenda'; });
+    await expect.poll(async () => !!((await telephone(page)) as unknown as { ecouteNotification: string }).ecouteNotification).toBe(true);
+    await page.evaluate((n) => (window as unknown as { __toucherNotification: (n: unknown) => void }).__toucherNotification(n), autre);
+    await expect(page).toHaveURL(/#\/cockpit$/);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('vehicule'))).toBe(autre.extra.vehiculeId);
+    // Le cockpit affiché est bien celui de l'autre voiture.
+    await expect.poll(() => page.title()).toMatch(/^Cockpit · /);
+    expect(await page.title()).not.toBe(titreAvant);
   });
 
   test('autorisation refusée : rien n’est programmé, et c’est dit', async ({ page }) => {
