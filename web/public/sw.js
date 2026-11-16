@@ -180,8 +180,10 @@ async function purgerOcr() {
   } catch { /* le ménage attendra */ }
 }
 
+// Application installée : ses fichiers sont dans le paquet, toujours là, même sans réseau. Rien à précacher, et la
+// nouvelle version prend la main tout de suite : après une mise à jour par le store, c'est elle qui s'ouvre.
 self.addEventListener('install', (e) => {
-  e.waitUntil(LOCAL && PRECACHE_LOCAL.length
+  e.waitUntil(LOCAL && PRECACHE_LOCAL.length && !NATIF
     ? precacherLocal()
     : caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
 });
@@ -264,10 +266,13 @@ self.addEventListener('fetch', (e) => {
   }
   // API, coffre et pages partagées : toujours le réseau, jamais de cache (un lien coupé l'est aussitôt).
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/partage/')) return;
+  // Application installée : pages et fichiers viennent du paquet, présent même sans réseau. Le service worker ne fait
+  // que relayer /api/ ; une copie en cache ne servirait qu'à rouvrir l'ancienne version après une mise à jour.
+  if (NATIF) return;
 
   // Version téléphone : l'interface précachée s'ouvre tout de suite, avec ou sans réseau (elle est mise à jour
   // par l'installation d'une nouvelle version du service worker, jamais pendant l'utilisation).
-  if (LOCAL && e.request.mode === 'navigate') {
+  if (LOCAL && !NATIF && e.request.mode === 'navigate') {
     e.respondWith(caches.open(CACHE).then((c) => c.match('/')).then((r) => r ?? fetch(e.request).catch(() =>
       new Response(PAGE_SANS_RESEAU, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }))));
     return;
