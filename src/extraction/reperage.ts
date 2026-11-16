@@ -43,7 +43,8 @@ function etiquetteAuDessus(texte: string, debut: number, etiquette: RegExp): boo
   const ligne = texte.slice(texte.lastIndexOf('\n', finLigne - 1) + 1, finLigne);
   return etiquette.test(ligne) && !/\d{3}/.test(ligne);
 }
-const ENTETE_PLAQUE = /immat\w*|\bplaque\b/i;
+// « Iemmatriculation » : l'en-tête de case mal lu (petits caractères).
+const ENTETE_PLAQUE = /immat\w*|\w*mmatric\w*|\bplaque\b/i;
 const ENTETE_VIN = /\bvin\b|n°\s*(?:de\s*|dans\s*la\s*)?s[ée]rie|ch[aâ]ssis|n°\s*d.identification|num[ée]ro\s*d.identification/i;
 
 function corriger(brut: string, attendu: 'lettre' | 'chiffre'): { texte: string; corrections: number } | null {
@@ -123,7 +124,9 @@ export function repererPlaques(pages: string[]): Candidat[] {
       const departement = Number(dep);
       if (!Number.isNaN(departement) && (departement < 1 || departement > 95 || departement === 20)) continue;
       const debut = m.index ?? 0;
-      const etiquete = ETIQUETTE_PLAQUE.test(texte.slice(Math.max(0, debut - 60), debut));
+      // Procès-verbal en cases : « Immatriculation » en tête de colonne, la plaque en début de ligne juste dessous.
+      const sousEnTete = (debut === 0 || texte[debut - 1] === '\n') && etiquetteAuDessus(texte, debut, ENTETE_PLAQUE);
+      const etiquete = ETIQUETTE_PLAQUE.test(texte.slice(Math.max(0, debut - 60), debut)) || sousEnTete;
       // Hors étiquette, ce format se confond avec des adresses ou des références : on s'abstient.
       if (!etiquete) continue;
       candidats.push({

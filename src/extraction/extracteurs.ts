@@ -689,7 +689,14 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   let parPaire = false;
   if (!d) {
     const paire = paireControleEcheance(pages);
-    if (paire) { d = paire; confianceDate = CONFIANCE_REPAREE; parPaire = true; }
+    // PV de contre-visite : l'échéance court depuis le contrôle initial, pas depuis la contre-visite. Le jour de la contre-visite
+    // est la seule autre date dans les cent jours qui suivent ; sinon rien n'est retenu.
+    if (paire && /proc[èe]s[- ]verbal\s+de\s+contre[- ]?visite/i.test(pages.join('\n'))) {
+      const initial = Date.parse(lireDate(paire.groupes[0])!);
+      const apres = [...new Set(toutesDates(pages).map((x) => x.date).filter((x) => { const j = (Date.parse(x) - initial) / 864e5; return j > 0 && j <= 100; }))];
+      const cv = apres.length === 1 ? toutesDates(pages).find((x) => x.date === apres[0]) : undefined;
+      if (cv) { d = cv.t; confianceDate = CONFIANCE_REPAREE; parPaire = true; }
+    } else if (paire) { d = paire; confianceDate = CONFIANCE_REPAREE; parPaire = true; }
   }
   const dateCt = lireDate(d?.groupes[0]) ?? lireDate(chercher(pages, new RegExp(String.raw`\bdate\b[^\n\d]{0,24}?(${DATE_LONGUE})`, 'i'))?.groupes[0]);
   if (d && dateCt) faits.push(fait('ct.date', { type: 'date', date: dateCt }, d, confianceDate, dateCt));

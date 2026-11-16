@@ -54,3 +54,12 @@ describe('plaque FNI : une puissance n’écarte pas une vraie plaque', () => {
     expect(valeur(extraire('facture', [u]), 'vehicule.plaque')).toBeNull();
   });
 });
+
+describe('plaque FNI sous l’en-tête de sa case', () => {
+  it('« Iemmatriculation » en tête de colonne, « 4512 RT 29 » en début de ligne dessous : lue ; sans en-tête, rien', async () => {
+    const { detecterVehicule } = await import('../src/extraction/reperage.js');
+    const t = 'PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nIemmatriculation  Marque Modte  Lére mise en circulation\n4512 RT 29  RENAULT 4L  11/04/1979\n';
+    expect(detecterVehicule([t])[0]?.valeur).toEqual({ type: 'texte', texte: '4512 RT 29' });
+    expect(detecterVehicule([t.replace('Iemmatriculation', 'Margie/ Mode')])).toEqual([]);
+  });
+});

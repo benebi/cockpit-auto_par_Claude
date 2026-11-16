@@ -18,6 +18,15 @@ describe('contrôle technique : libellés des cases illisibles', () => {
     expect(lu(u, 'ct.date_validite')?.date).toBe('2026-07-21');
   });
 
+  it('PV de contre-visite : la paire donne le contrôle initial, la date retenue est celle de la contre-visite', () => {
+    const t = 'PROCÈS-VERBAL DE CONTRE-VISITE\nCONTRÔLE TECHNIQUE DU BOCAGE - Agrément S061BO4S\nDM-117-HS  PEUGEOT 208  VF3LCYHZPHS029114\n26/11/2025  Cale de Is co  30/10/2025  151 377  A- FAVORABLE\n29/10/2027\n';
+    const f = extraire('pv_ct', [t]);
+    expect(lu(f, 'ct.date')).toEqual({ date: '2025-11-26', confiance: 0.55 });
+    expect(lu(f, 'ct.date_validite')?.date).toBe('2027-10-29');
+    // Deux dates possibles pour la contre-visite : aucune n'est retenue.
+    expect(lu(extraire('pv_ct', [t.replace('29/10/2027', '29/10/2027  02/12/2025')]), 'ct.date')).toBeNull();
+  });
+
   it('sans paire exacte, ou avec deux paires possibles, aucune date de contrôle n’est inventée', () => {
     expect(lu(extraire('pv_ct', [DEUX_COLONNES.replace('10/02/2028', '12/02/2028')]), 'ct.date')).toBeNull();
     expect(lu(extraire('pv_ct', [`${DEUX_COLONNES}04/03/2024  03/03/2026\n`]), 'ct.date')).toBeNull();
