@@ -56,6 +56,7 @@ const SUITES = { payee: 'Payée', contestee: 'Contestée', conducteur_designe: '
 export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
   const { version, rafraichir, notifier, ouvrirDocument } = useApp();
   const [liste, setListe] = useState<Contravention[]>([]);
+  const [regle, setRegle] = useState<string | null>(null);
   const [paiement, setPaiement] = useState<Contravention | null>(null);
   useEffect(() => { api.contraventions(vehiculeId).then(setListe).catch(() => setListe([])); }, [vehiculeId, version]);
   if (!liste.length) return null;
@@ -81,7 +82,7 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
             <li key={c.id} className="contravention">
               <div className="ligne-espacee" style={{ alignItems: 'flex-start' }}>
                 <div style={{ minWidth: 0 }}>
-                  <strong>{c.infraction ?? 'Avis de contravention'}</strong>
+                  <strong>{c.infraction ? c.infraction.charAt(0).toUpperCase() + c.infraction.slice(1) : 'Avis de contravention'}</strong>
                   <div className="muet petit">
                     {[c.dateInfraction ? `le ${dateFr(c.dateInfraction)}` : null, c.points ? `${c.points} point${c.points > 1 ? 's' : ''} en jeu` : null, c.numero ? `avis ${c.numero}` : null].filter(Boolean).join(' · ')}
                   </div>
@@ -98,9 +99,9 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
                 ) : null;
               })()}
               {c.suite?.type === 'payee' && c.suite.centimesPayes === null && <div className="muet petit">Montant payé non indiqué : non compté dans les coûts.</div>}
-              {!c.suite && (montants.length > 1 || c.limites) && (
+              {!c.suite && (
                 <details className="repli details-avis">
-                  <summary><span className="petit">Tous les montants et délais</span><ChevronDown size={16} aria-hidden="true" /></summary>
+                  <summary><span className="petit">Montants, délais, contester</span><ChevronDown size={16} aria-hidden="true" /></summary>
                   <ul className="montants-avis" aria-label="Montants indiqués sur l’avis">
                     {montants.map((m) => (
                       <li key={m.cle} className={m.cle === enCours ? 'en-cours' : undefined}>
@@ -111,6 +112,7 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
                   </ul>
                   {c.limites && <div className="muet petit" style={{ marginTop: 6 }}>Contestation ou désignation avant le {dateFr(c.limites.contestation)}.</div>}
                   <div className="muet petit" style={{ marginTop: 6 }}>Délais officiels comptés depuis la date d’envoi de l’avis (service-public.gouv.fr). L’application ne paie rien et n’envoie rien.</div>
+                  <a className="bouton petit" style={{ marginTop: 8 }} href="https://www.antai.gouv.fr" target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Contester ou désigner sur antai.gouv.fr</a>
                 </details>
               )}
               {!c.suite && !c.limites && <div className="petit" style={{ color: 'var(--attention)' }}>Date d’envoi non lue : vérifiez-la sur l’avis, les délais en dépendent.</div>}
@@ -118,14 +120,15 @@ export function CarteContraventions({ vehiculeId }: { vehiculeId: string }) {
                 <>
                   <div className="ligne" style={{ flexWrap: 'wrap', gap: 8 }}>
                     <a className="bouton primaire" href="https://www.amendes.gouv.fr" target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Payer sur amendes.gouv.fr</a>
-                    <a className="bouton" href="https://www.antai.gouv.fr" target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Contester ou désigner</a>
+                    <button className="bouton" aria-expanded={regle === c.id} onClick={() => setRegle((x) => (x === c.id ? null : c.id))}><CheckCircle2 size={14} /> Déjà réglée</button>
                   </div>
-                  <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}>
-                    <span className="muet petit">C’est fait ?</span>
-                    {(Object.keys(SUITES) as (keyof typeof SUITES)[]).map((t) => (
-                      <button key={t} className="bouton petit" onClick={() => (t === 'payee' ? setPaiement(c) : void indiquer(c, t))}>{SUITES[t]}</button>
-                    ))}
-                  </div>
+                  {regle === c.id && (
+                    <div className="ligne" role="group" aria-label="Comment l’avis a été réglé" style={{ flexWrap: 'wrap', gap: 6 }}>
+                      {(Object.keys(SUITES) as (keyof typeof SUITES)[]).map((t) => (
+                        <button key={t} className="bouton petit" onClick={() => (t === 'payee' ? setPaiement(c) : void indiquer(c, t))}>{SUITES[t]}</button>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
               {c.documentId && <button className="bouton discret petit" onClick={() => ouvrirDocument(c.documentId!)}><FileText size={13} /> Voir l’avis</button>}
