@@ -121,7 +121,7 @@ export async function moteurLecturePret(): Promise<boolean> {
   // Application installée : le moteur fait partie du paquet, il n'y a rien à télécharger.
   if (estNatif()) return true;
   try {
-    const cles = await (await caches.open('cockpit-ocr')).keys();
+    const cles = await (await caches.open('cockpit-ocr-2')).keys();
     return cles.some((r) => new URL(r.url).pathname === '/ocr/paddle/reconnaissance-latin.onnx');
   } catch { return false; }
 }

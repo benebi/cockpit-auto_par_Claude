@@ -456,14 +456,16 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
   const avant = t.slice(0, i);
   const apres = t.slice(i + 'contrevisite'.length);
   if (/\b(defavorable|refusee?|ratee?|echec|ko|recalee?|a passer|a faire|a prendre|a repasser|prevue?|rdv|rendez|demain|prochaine?|dans \d|avant le|jusqu|pas|non|peut[- ]etre|pense|crois)\b/.test(apres)) return null;
-  const precise = (x: string) => { const d = lireDate(x, aujourdhui, false); return d && d !== 'invalide' && !d.approx && d.date <= aujourdhui ? d.date : null; };
+  // « contre visite faite 05/03 », « ct fait 12/02 » : le jour et le mois juste après « fait », c'est une date (comme « le 05/03 »).
+  const precise = (x: string) => { const y = x.replace(/\b(faite?s?|ok|passee?s?|effectuee?s?) (\d{1,2}\/\d{1,2})\b(?!\/)/, '$1 le $2'); const d = lireDate(y, aujourdhui, /\ble \d{1,2}\/\d{1,2}\b/.test(y)); return d && d !== 'invalide' && !d.approx && d.date <= aujourdhui ? d.date : null; };
   const controle = /\bct\b/.test(avant) ? precise(avant) : null;
   const contreVisite = precise(apres);
   // « contre-visite le 3 décembre » tout court : passée ou à venir ? Seul un mot qui dit qu'elle est faite, ou la date du contrôle, le dit.
   const faite = /\b(ok|favorable|passee?|faite?|validee?|reussie|bonne|effectuee?)\b/.test(apres) || !!controle;
   if (contreVisite) return !faite || (controle && controle >= contreVisite) ? null : { controle, contreVisite };
   // « ct le 20 octobre avec contre-visite » : le contrôle est daté, la contre-visite reste à passer.
-  if (controle && /\b(avec|et|plus)( une)?$/.test(avant.trim())) return { controle, contreVisite: null };
+  // « ct fait 12/02/2027 contre visite » : la contre-visite nommée à la fin, sans date, est aussi celle qui reste à passer.
+  if (controle && (/\b(avec|et|plus)( une)?$/.test(avant.trim()) || !apres.trim())) return { controle, contreVisite: null };
   return null;
 }
 
@@ -498,7 +500,10 @@ export function kmParAnDit(texte: string): number | null {
  * le rappel de vidange que la personne veut, dit en clair. Une question, ou un passé (« je la faisais »), n'en est pas un.
  */
 export function intervalleVidangeDit(texte: string): { mois: number | null; km: number | null } | null {
-  const t = aplatir(texte).replace(/\b(\d{1,3}) ?k\b/g, '$1000');
+  // « tout les » (la faute la plus courante), « ts les », « vidanges » : compris comme « tous les ».
+  const t = aplatir(texte).replace(/\b(\d{1,3}) ?k\b/g, '$1000').replace(/\b(?:tout|ts|tou)s? les\b/g, 'tous les').replace(/\btoute les\b/g, 'toutes les')
+    // « non en fait », « en fait c'est » : une tournure, pas un entretien fait. « kms » : des kilomètres.
+    .replace(/\ben fait\b/g, ' ').replace(/(\d) ?kms\b/g, '$1 km');
   if (t.length > 100 || !/\bvidanges?\b/.test(t) || /\?|\b(faisais|faisait|avant|combien|ancienne|autre|moto|fait|faite|faites|passee?)\b/.test(t)) return null;
   if (!/\b(tous les|toutes les|chaque|tous|par an|une fois par)\b/.test(t)) return null;
   const kmM = t.match(/(?<!\d)(\d{1,2}(?: ?\d{3})|\d{4,5}) ?(?:km|kilometres?|bornes)?\b(?! ?(?:mois|ans?)\b)/);

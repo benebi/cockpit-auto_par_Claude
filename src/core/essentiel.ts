@@ -39,6 +39,8 @@ export interface LigneEssentiel {
   joursEstimes?: number | null;
   /** Date du prochain contrôle conseillé (plaquettes, pneus), quand la ligne l’affiche : elle part aussi dans le calendrier. */
   dateControle?: string;
+  /** Usure mesurée « à changer » : date du rappel (la mesure, plus un mois si l'on est encore au-dessus du minimum). Elle part au calendrier. */
+  dateChangement?: string;
   /** L’utilisateur a répondu « Je ne sais pas » : la ligne ne réclame plus, mais la prochaine réponse reste une première réponse. */
   sansReponse?: true;
   /** La réponse était « il y a environ … » : aucun jour n’est affiché, l’échéance se dit au mois et « vers ». */
@@ -131,7 +133,8 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const km = cible.km !== null && kmActuel !== null ? cible.km - kmActuel : null;
   const statut: StatutEssentiel = (jours !== null && jours < 0) || (km !== null && km < 0) ? 'depasse'
     : (jours !== null && jours <= R.bientotJours) || (km !== null && km <= R.bientotKm) ? 'bientot' : 'ok';
-  const ou = [cible.km !== null ? `vers ${kmRond(cible.km)}` : '', cible.date ? `${cible.km !== null ? '' : 'en '}${moisFr(cible.date)}` : ''].filter(Boolean).join(' ou ');
+  // Une échéance en kilomètres s'arrondit vers le bas : 112 050 km se dit « vers 112 000 km », jamais plus tard que le calcul.
+  const ou = [cible.km !== null ? `vers ${kmFr(cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 : cible.km)}` : '', cible.date ? `${cible.km !== null ? '' : 'en '}${moisFr(cible.date)}` : ''].filter(Boolean).join(' ou ');
   // Ce qui arrive en premier : les kilomètres sont convertis en jours d’après le rythme observé, quand il est connu.
   const kmEnJours = km !== null && rythme ? km / rythme : null;
   // Compteur estimé (dernier relevé ancien) : une date dépassée se dit d’abord, elle est sûre ; les kilomètres ne sont qu'« environ ».
@@ -320,6 +323,7 @@ export function vueEssentiel(
       const urgent = pire.valeur < R.plaquettes.minimumMm;
       lignes.push({
         ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer', restant: null,
+        ...(pire.date ? { dateChangement: urgent ? pire.date : ajouterMois(pire.date, 1) } : {}),
         detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}. Repère : à changer à ${mmFr(conseil)} ou moins.`.replace(/ ,/, ','),
       });
     } else if (pire && pire.valeur < conseil + (R.plaquettes.margeMm ?? 0)) {
@@ -358,6 +362,7 @@ export function vueEssentiel(
       const ou = paire.length === 2 && paire.every((r) => r.profondeur!.mm === pire.profondeur!.mm) ? essieu : pire.roue;
       lignes.push({
         ...base, statut: sous ? 'depasse' : 'bientot', quand: sous ? 'À changer maintenant' : 'À changer bientôt', restant: null,
+        ...(pire.profondeur!.date ? { dateChangement: sous ? pire.profondeur!.date : ajouterMois(pire.profondeur!.date, 1) } : {}),
         detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sous ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
       });
     } else if (pire) {

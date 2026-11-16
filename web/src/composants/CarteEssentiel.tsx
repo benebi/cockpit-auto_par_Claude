@@ -27,21 +27,21 @@ const kmFr = (n: number) => n.toLocaleString('fr-FR');
 type Echeances = { libelle: string; date: string; joursRestants: number }[];
 /** Ce que le fichier de calendrier contient vraiment pour les lignes de l’essentiel : seules les échéances datées y sont. */
 function dansLeCalendrier(echeances: Echeances): { cle: 'vidange' | 'ct' | 'plaquettes' | 'pneus'; nom: string }[] {
-  // Une date passée n’a plus rien à faire dans un calendrier de rappels.
-  const a = (re: RegExp) => echeances.some((e) => e.joursRestants >= 0 && re.test(e.libelle));
+  // Un entretien en retard reste au calendrier (dès le lendemain, « en retard ») : il ne disparaît pas avec sa date.
+  const a = (re: RegExp) => echeances.some((e) => re.test(e.libelle));
   return [
     ...(a(/contrôle technique|contre-visite/i) ? [{ cle: 'ct' as const, nom: 'contrôle technique' }] : []),
     ...(a(/^vidange/i) ? [{ cle: 'vidange' as const, nom: 'vidange' }] : []),
-    ...(a(/contrôler les plaquettes/i) ? [{ cle: 'plaquettes' as const, nom: 'plaquettes' }] : []),
-    ...(a(/contrôler les pneus/i) ? [{ cle: 'pneus' as const, nom: 'pneus' }] : []),
+    ...(a(/contrôler les plaquettes|changer les plaquettes/i) ? [{ cle: 'plaquettes' as const, nom: 'plaquettes' }] : []),
+    ...(a(/contrôler les pneus|changer les pneus/i) ? [{ cle: 'pneus' as const, nom: 'pneus' }] : []),
   ];
 }
 /** Le téléchargement est silencieux : on dit ce qui vient de se passer, ce que le fichier contient et quoi en faire. */
 function direRappels(echeances: Echeances, notifier: ReturnType<typeof useApp>['notifier'], essentiel?: Essentiel) {
   const noms = dansLeCalendrier(echeances).map((x) => x.nom);
-  // Ce qui est déjà en retard n'a pas de rappel à venir : on le dit, pour ne pas laisser croire que tout est couvert.
-  const retard = (essentiel?.lignes ?? []).filter((l) => l.statut === 'depasse').map((l) => l.libelle.toLowerCase());
-  const enRetard = retard.length ? ` Déjà en retard, donc sans rappel : ${retard.join(', ')}.` : '';
+  // Ce qui est déjà en retard sonne dès demain matin : on le dit, pour que ce rappel ne surprenne pas.
+  const retard = (essentiel?.lignes ?? []).filter((l) => l.statut === 'depasse' && noms.some((n) => n === l.libelle.toLowerCase() || (l.cle === 'ct' && n === 'contrôle technique'))).map((l) => l.libelle.toLowerCase());
+  const enRetard = retard.length ? ` Déjà en retard : ${retard.join(', ')}, rappel dès demain matin.` : '';
   const liste = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0];
   // Sur iPhone le fichier passe par la feuille de partage : rien n'arrive dans les téléchargements.
   const dire = () => notifier(IOS
@@ -262,13 +262,13 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
     // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.
     if (ligne.cle === 'ct' && !limite && !vite && !nature && ligne.dernierControle && date > ligne.dernierControle && Date.parse(date) - Date.parse(ligne.dernierControle) <= 62 * 86_400_000) {
-      setErreur(`Vous aviez noté un contrôle le ${dateLongue(ligne.dernierControle).toLowerCase()}. Est-ce sa contre-visite ?`);
+      setErreur(`Vous aviez noté un contrôle le ${dateLongue(ligne.dernierControle).toLowerCase()}. Est-ce sa contre-visite ?`);
       setQuestionCv(date);
       return;
     }
     if (limite && date && date < aujourdhui && !perime) {
       setPasseConfirmee(date);
-      setErreur('Cette date est déjà passée. Est-ce le jour où le contrôle a été fait ?');
+      setErreur('Cette date est déjà passée. Est-ce le jour où le contrôle a été fait ?');
       return;
     }
     setEnCours(true);
@@ -319,7 +319,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     }
   };
 
-  const titreAction = ligne.cle === 'vidange' ? (ligne.statut === 'inconnu' || ligne.sansReponse ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ? Dites quand.') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
+  const titreAction = ligne.cle === 'vidange' ? (ligne.statut === 'inconnu' || ligne.sansReponse ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ? Dites quand.') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
   return (
     <Feuille titre={ligne.libelle} fermer={fermer}>
       {etape && <p className="petit muet etape-question">Question {etape.n} sur {etape.total}</p>}
@@ -353,7 +353,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {kmAvant && (
           // Le compteur d’abord : une puce enregistre d’un toucher, le kilométrage doit déjà être là.
           <label className="champ-etiquete">Compteur ce jour-là, si vous l’avez (km)
-            <input className="champ" inputMode="numeric" value={km} placeholder="Facultatif" onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+            <input className="champ" inputMode="numeric" value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
           </label>
         )}
         {mode === 'fait' && ligne.cle !== 'ct' && (
@@ -401,12 +401,12 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </label>
           {ligne.cle !== 'ct' && !kmAvant && (
             <label className="champ-etiquete">Compteur (km)
-              <input className="champ" inputMode="numeric" value={km} placeholder={date === aujourdhui ? environ : 'Facultatif'} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+              <input className="champ" inputMode="numeric" value={km} placeholder={date === aujourdhui ? environ : 'Facultatif'} onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
               <span className="date-lisible">{!kmTouche && km && date === aujourdhui ? 'Dernier relevé connu' : km ? '' : 'Pour un rappel plus juste'}</span>
             </label>
           )}
         </div>
-        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : 'Si vous n’avez que le mois, indiquez le 1er. Contre-visite : photographiez plutôt le procès-verbal.'}</p>}
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : 'Si vous n’avez que le mois, indiquez le 1er. Avec une contre-visite : indiquez d’abord la date du contrôle, puis celle de la contre-visite.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {!limite && questionCv !== '' && questionCv === date && erreur && (
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>

@@ -1125,3 +1125,72 @@ describe('relecture : rappel de vidange dit sur une électrique', () => {
     expect(app.noter('vidange tous les 20 000 km', vehiculeId).explication).not.toMatch(/^Rappel de vidange/);
   });
 });
+
+describe('dixième essai à froid', () => {
+  it('« vidange tout les 10000 km » : la faute courante est comprise', () => {
+    expect(intervalleVidangeDit('vidange tout les 10000 km')).toEqual({ mois: null, km: 10000 });
+    expect(intervalleVidangeDit('vidange ts les 2 ans')).toEqual({ mois: 24, km: null });
+  });
+
+  it('un contrôle « fait le » ne se dit ni « Favorable » ni « sans contre-visite » dans l’historique, et l’échéance en km s’arrondit vers le bas', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid10-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '101900', miseEnCirculation: '2014-06-03' });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-01' });
+    const tout = JSON.stringify(app.historique(vehiculeId));
+    expect(tout).not.toMatch(/Résultat : Favorable/);
+    expect(tout).toMatch(/Résultat : non indiqué \(date donnée par vous\)/);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).toMatch(/2028/);
+    app.definirIntervalle(vehiculeId, 'vidange', '12', '10000');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-11-16', km: '102 050' });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'vidange')!.quand).toMatch(/^Vers 112.000 km/);
+  });
+});
+
+describe('dixième essai à froid : gros rouleur', () => {
+  it('« non en fait vidange tous les 15k bornes », « 15000 kms » ; ce qui dit autre chose est gardé en note', () => {
+    expect(intervalleVidangeDit('non en fait vidange tous les 15k bornes')).toEqual({ mois: null, km: 15000 });
+    expect(intervalleVidangeDit('vidange tous les 15000 kms')).toEqual({ mois: null, km: 15000 });
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid10k-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Corolla', energie: 'EH', km: '210000', miseEnCirculation: '2021-09-15' });
+    const r = app.noter('vidange tous les 10000km, je roule beaucoup', vehiculeId);
+    expect(r.explication).toMatch(/^Ajouté à vos notes\. Rappel de vidange : tous les 10.000 km/);
+    expect(app.penseBetes(vehiculeId).some((p) => /je roule beaucoup/.test(p.texte))).toBe(true);
+    // Deux semaines de relevés suffisent pour un rythme.
+    maintenant = new Date('2026-11-30T10:00:00');
+    app.cockpit.noter('212300 km', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.rythmeJournalier).toBeGreaterThan(150);
+  });
+});
+
+describe('onzième essai à froid', () => {
+  it('« ct fait 12/02/2027 contre visite » pose la question ; « contre visite faite 05/03 » est comprise', () => {
+    expect(contreVisiteDite('ct fait 12/02/2027 contre visite', '2027-05-17')).toEqual({ controle: '2027-02-12', contreVisite: null });
+    expect(contreVisiteDite('contre visite faite 05/03', '2027-05-17')).toEqual({ controle: null, contreVisite: '2027-03-05' });
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid11-')), () => new Date('2027-05-17T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '187000', miseEnCirculation: '2016-02-08' });
+    expect(app.noter('ct fait 12/02/2027 contre visite', vehiculeId).proposition?.entretiens[0]).toMatchObject({ type: 'ct-defavorable', date: '2027-02-12' });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2027-02-12' });
+    expect(app.noter('contre visite faite 05/03', vehiculeId).explication).toMatch(/^Contre-visite du 05\/03\/2027 notée\. La validité part du contrôle du 12\/02\/2027/);
+  });
+
+  it('un zéro de trop à la création, ou une vidange au même compteur un an plus tôt : refusés sur place', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid11b-')), () => new Date('2026-11-16T10:00:00'));
+    expect(() => app.creerVehicule({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '1870000', miseEnCirculation: '2016-02-08' })).toThrow(/un chiffre en trop/);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '187000', miseEnCirculation: '2016-02-08' });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-10-15', km: '186 500' });
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-10-15', km: '186 500', remplace: true })).toThrow(/Vérifiez l’année/);
+  });
+});
+
+describe('douzième lot : usure à changer au calendrier', () => {
+  it('pneus mesurés à 2,5 mm : un rappel « Changer les pneus » un mois après la mesure ; sous 1,6 mm, dès demain', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-usure-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '64000', miseEnCirculation: '2019-05-22' });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-10', mm: '2,5', ou: 'arriere' });
+    const ics = () => app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261210\r\nDTEND;VALUE=DATE:20261211\r\nSUMMARY:Changer les pneus/);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-15', mm: '1,4', ou: 'arriere' });
+    expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261117\r\nDTEND;VALUE=DATE:20261118\r\nSUMMARY:En retard : Changer les pneus/);
+  });
+});

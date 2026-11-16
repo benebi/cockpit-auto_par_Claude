@@ -25,6 +25,18 @@ test.describe('relever le compteur', () => {
     await expect(page.getByRole('button', { name: /^Compteur.*mettre à jour$/ })).toContainText(/97.200/);
   });
 
+  test('un bond inhabituel (le compteur d’une autre voiture ?) se fait confirmer avant d’être gardé', async ({ page }) => {
+    await page.goto('/#/compteur');
+    const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
+    await expect(feuille).toContainText(/Dernier relevé : 96.044 km/);
+    const champ = feuille.getByLabel(/Kilométrage affiché/);
+    await champ.fill('130000');
+    await champ.press('Enter');
+    await expect(feuille.getByRole('alert')).toContainText(/km de plus en \d+ jours?.*est-ce bien le compteur de cette voiture/);
+    await expect(feuille.getByRole('button', { name: /remplacer l’ancien relevé/ })).toHaveCount(0);
+    await expect(feuille).toBeVisible();
+  });
+
   test('la feuille s’ouvre aussi depuis la tuile du cockpit', async ({ page }) => {
     await page.getByRole('button', { name: /^Compteur.*mettre à jour$/ }).click();
     await expect(page.getByRole('dialog', { name: 'Relever le compteur' })).toBeVisible();
@@ -38,13 +50,20 @@ test.describe('relever le compteur', () => {
     const bouton = feuille.getByRole('button', { name: 'Photographier le compteur' });
     await expect(feuille).toContainText('Dernier relevé');
     test.skip(await bouton.count() === 0, 'lecture photo pas encore fusionnée');
+    // Comme chez un vrai utilisateur : le moteur déjà enregistré par le service worker, la page rechargée sert ses fichiers depuis le cache (page isolée).
+    await page.waitForFunction(async () => (await (await caches.open('cockpit-ocr-2')).keys()).some((r) => r.url.endsWith('.mjs')), null, { timeout: 120_000 }).catch(() => undefined);
+    await page.goto('/#/compteur');
+    await expect(feuille).toContainText('Dernier relevé');
     const donner = async (nom: string) => {
       const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), bouton.click()]);
       expect(await selecteur.element().getAttribute('capture')).toBe('environment');
       await selecteur.setFiles(photo(nom));
     };
     await donner('compteur-lcd.png');
-    await expect(feuille.getByRole('status')).toContainText(/Lu sur la photo : 173.033 km/, { timeout: 120_000 });
+    // Affirmé (« Lu sur la photo ») ou seulement proposé (libellé collé au chiffre) : dans les deux cas, un toucher au plus remplit le champ.
+    await expect(feuille.getByRole('status')).toContainText(/Lu sur la photo : 173.033 km|compteur total/, { timeout: 120_000 });
+    const puce = feuille.getByRole('button', { name: /^173.033 km$/ });
+    if (await puce.count()) await puce.click();
     await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue(/173.033/);
     // 77 000 km de plus en trois semaines : refusé sur place, rien n'est gardé.
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();

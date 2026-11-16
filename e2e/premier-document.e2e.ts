@@ -64,7 +64,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('contrôle technique dépassé : la tuile du haut le dit, la ligne tient en peu de mots, pas de rappel au passé', async ({ page }) => {
+  test('contrôle technique dépassé : la tuile du haut le dit, la ligne tient en peu de mots, le rappel reste proposé', async ({ page }) => {
     await ouvrir(page);
     await chargerDepuisAccueil(page, [texte('carte-grise.txt'), texte('pv-ct-2025.txt')]);
     await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
@@ -75,8 +75,8 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(ct).toContainText(/en retard de/);
     // La tuile ne rassure pas à tort avec une date à venir.
     await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard\s*Contrôle technique/);
-    // Rien n'est à venir : le calendrier n'est pas proposé pour une date déjà passée.
-    await expect(page.locator('.essentiel-prevenir')).toHaveCount(0);
+    // En retard, le rappel reste proposé : le calendrier le place dès demain matin, « en retard ».
+    await expect(page.locator('.essentiel-prevenir')).toHaveCount(1);
   });
 
   test('« Aller à l’accueil » après la création mène au cockpit du véhicule', async ({ page }) => {
@@ -318,6 +318,19 @@ test.describe('Sans aucun document', () => {
     await expect(ct.locator('form.essentiel-saisie').getByRole('alert')).toContainText('dans le futur');
     await page.keyboard.press('Escape');
     await expect(page.locator('.carte-essentiel .essentiel-ligne', { hasText: 'Contrôle technique' })).toContainText('2028');
+  });
+
+  test('« renaut clio » dans la case Marque, puis « clio » : la voiture s’appelle RENAULT CLIO, sans faute ni doublon', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('textbox', { name: 'Marque' }).fill('renaut clio');
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('clio');
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await page.keyboard.press('Escape');
+    const haut = page.locator('.barre-haut, header').first();
+    await expect(haut).toContainText(/RENAULT CLIO/i);
+    await expect(haut).not.toContainText(/CLIO CLIO|RENAUT/i);
   });
 
   test('réponses à peu près : aucun jour inventé, « D’origine » pour une voiture récente, « Finalement, je ne sais pas »', async ({ page }) => {
