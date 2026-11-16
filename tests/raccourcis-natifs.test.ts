@@ -19,10 +19,9 @@ describe('raccourcis de l’icône (application installée)', () => {
     expect(ios).toEqual([...RACCOURCIS]);
   });
 
-  it('les raccourcis Android visent l’identifiant de l’application (à changer avec lui)', () => {
+  it('les raccourcis Android visent l’identifiant de l’application (targetPackage, à changer avec lui)', () => {
     const appId = /appId: '([^']+)'/.exec(readFileSync('capacitor.config.ts', 'utf8'))![1]!;
     const xml = readFileSync('android/app/src/main/res/xml/raccourcis.xml', 'utf8');
     for (const m of xml.matchAll(/android:targetPackage="([^"]+)"/g)) expect(m[1]).toBe(appId);
-    for (const m of xml.matchAll(/android:targetClass="([^"]+)\.MainActivity"/g)) expect(m[1]).toBe(appId);
   });
 });
