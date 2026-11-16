@@ -45,3 +45,12 @@ describe('plaque FNI : jamais une motorisation', () => {
     expect(valeur(extraire('facture', [u]), 'vehicule.plaque')).toBeNull();
   });
 });
+
+describe('plaque FNI : une puissance n’écarte pas une vraie plaque', () => {
+  it('« Immatriculation 1234 CV 75 » est lue, « Véhicule : RENAULT CLIO 90 CV 16 » ne l’est pas', () => {
+    const t = 'ATELIER DES ANCIENNES  FACTURE\nImmatriculation  1234 CV 75\nTOTAL TTC  148,80 €';
+    expect(valeur(extraire('facture', [t]), 'vehicule.plaque')).toBe('1234 CV 75');
+    const u = 'ATELIER DES ANCIENNES  FACTURE\nVéhicule : RENAULT CLIO 90 CV 16\nTOTAL TTC  148,80 €';
+    expect(valeur(extraire('facture', [u]), 'vehicule.plaque')).toBeNull();
+  });
+});

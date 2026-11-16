@@ -117,7 +117,9 @@ export function repererPlaques(pages: string[]): Candidat[] {
     for (const m of texte.matchAll(fni)) {
       const [extrait, chiffres, lettres, dep] = m as unknown as [string, string, string, string];
       if (chiffres.length + lettres.length < 3 || /[IOU]/.test(lettres.slice(0, 1)) && lettres.length === 1) continue;
-      if (MOTORISATION.test(lettres)) continue;
+      // « 1234 CV 75 » est une vraie plaque : CV, CH, KW (puissance) ne sont écartés que hors d'un libellé d'immatriculation.
+      const libellePlaque = /(?:immat\w*|plaque)[^\n]{0,40}$/i.test(texte.slice(Math.max(0, (m.index ?? 0) - 60), m.index ?? 0));
+      if (MOTORISATION.test(lettres) || (PUISSANCE.test(lettres) && !libellePlaque)) continue;
       const departement = Number(dep);
       if (!Number.isNaN(departement) && (departement < 1 || departement > 95 || departement === 20)) continue;
       const debut = m.index ?? 0;
@@ -134,7 +136,9 @@ export function repererPlaques(pages: string[]): Candidat[] {
 }
 
 /** Noms de motorisation suivis de leur puissance (« HDI 70 », « TDI 90 », « DCI 85 ») : jamais les lettres d'une plaque FNI. */
-const MOTORISATION = /^(?:HDI|TDI|DCI|CDI|CRDI|TCE|TSI|TFSI|VTI|THP|GTI|PURETECH|BLUEHDI|ECOBLUE|TDCI|JTD|JTDM|MJT|SCE|TCI|CV|KW|CH)$/;
+const MOTORISATION = /^(?:HDI|TDI|DCI|CDI|CRDI|TCE|TSI|TFSI|VTI|THP|GTI|PURETECH|BLUEHDI|ECOBLUE|TDCI|JTD|JTDM|MJT|SCE|TCI)$/;
+/** Unités de puissance (« 110 CV 16 », « 66 KW 90 ») : lettres possibles d'une vraie plaque FNI, écartées seulement hors libellé. */
+const PUISSANCE = /^(?:CV|KW|CH)$/;
 
 const CHIFFRE_RESSEMBLANT: Record<string, string> = { S: '5', B: '8', Z: '2', G: '6', D: '0', U: '0', T: '7', L: '1', A: '4' };
 

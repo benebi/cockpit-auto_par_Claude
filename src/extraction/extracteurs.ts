@@ -582,6 +582,26 @@ function rappelConstructeur(pages: string[], dateCt: string | null, defauts: Fai
   return [];
 }
 
+/** Date du contrôle trouvée par sa seule échéance : la veille d'un anniversaire (1, 2 ou 5 ans, ou 2 mois). Une seule paire, ou rien. */
+function paireControleEcheance(pages: string[]): Trouvaille | null {
+  // « 22.07 2025 » : le second point perdu par la lecture.
+  const dates = chercherTout(pages, /(?<![\d/.-])(\d{2})[/.-](\d{2})[/. -](\d{4})(?![\d/.-])/).flatMap((t) => {
+    const iso = `${t.groupes[2]}-${t.groupes[1]}-${t.groupes[0]}`;
+    const ms = Date.parse(iso);
+    return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== iso ? [] : [{ iso, t }];
+  });
+  const veille = (iso: string, ans: number, mois: number) => {
+    const [a, m, j] = iso.split('-').map(Number) as [number, number, number];
+    const x = new Date(Date.UTC(a + ans, m - 1 + mois, j));
+    if (x.getUTCDate() !== j) return null; // 29 février, 31 du mois : pas d'anniversaire exact
+    return new Date(x.getTime() - 864e5).toISOString().slice(0, 10);
+  };
+  const paires = dates.filter((a) => dates.some((b) => [[1, 0], [2, 0], [5, 0], [0, 2]].some(([n, m]) => veille(a.iso, n!, m!) === b.iso)));
+  if (new Set(paires.map((p) => p.iso)).size !== 1) return null;
+  const t = paires[0]!.t;
+  return { ...t, groupes: [`${t.groupes[0]}/${t.groupes[1]}/${t.groupes[2]}`] };
+}
+
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   // Sur la même ligne : sous un en-tête « Date de 1re mise en circulation  Date du contrôle », la première date du dessous
@@ -648,6 +668,11 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       const rang = cases(haut).findIndex((c) => /\bdate\s+du\b/i.test(c));
       const caseDate = cases(bas).findIndex((c) => c.includes(seule.groupes[0]!));
       if (rang >= 0 && cases(haut).length >= 2 && caseDate > rang) confianceDate = CONFIANCE_REPAREE;
+      // « 19/05/2010  27/03/20 » sous « Date de 1re mise en circulation | Date du contrôle » : la date du contrôle, plus à
+      // droite, a perdu son année (reflet). La seule date entière est la mise en circulation : rien n'est retenu.
+      const apres = texte.slice(seule.fin).split('\n')[0] ?? '';
+      const avantEnTete = dessus.slice(-4).join('\n');
+      if (/(?<![\d/.-])\d{1,2}[/.-]\d{1,2}[/.-]\d{0,3}(?![\d/.-])/.test(apres) && /circulation|1\s?[eè]?re?\s+mise/i.test(avantEnTete)) dates.length = 0;
     }
     d = dates[0] ?? null;
   }
@@ -657,6 +682,14 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     d = chercher(pages, new RegExp(String.raw`contr[ôo]le\s+(?:effectu[ée]|r[ée]alis[ée])\s+le\s+(${DATE_LONGUE})`, 'i')) ?? chercher(pages, new RegExp(String.raw`(?:^|\n)[ \t]*date\s*[:.]?\s*(${DATE_LONGUE})`, 'i'))
       ?? chercher(pages, new RegExp(String.raw`(?:^|\n)[ \t]*fait\s+[àa]\s+[A-ZÀ-Ý][^\n,\d]{1,40},?\s+le\s+(${DATE_LONGUE})`, 'i'));
     confianceDate = 0.85;
+  }
+  // Libellés des cases illisibles (photo floue, petits caractères) : deux dates dont la seconde tombe exactement la veille
+  // d'un anniversaire de la première (un, deux ou cinq ans, ou deux mois pour une contre-visite) sont le jour du contrôle et
+  // son échéance. Rien d'autre sur un procès-verbal ne tombe ainsi ; les deux sont seulement proposées.
+  let parPaire = false;
+  if (!d) {
+    const paire = paireControleEcheance(pages);
+    if (paire) { d = paire; confianceDate = CONFIANCE_REPAREE; parPaire = true; }
   }
   const dateCt = lireDate(d?.groupes[0]) ?? lireDate(chercher(pages, new RegExp(String.raw`\bdate\b[^\n\d]{0,24}?(${DATE_LONGUE})`, 'i'))?.groupes[0]);
   if (d && dateCt) faits.push(fait('ct.date', { type: 'date', date: dateCt }, d, confianceDate, dateCt));
@@ -795,7 +828,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     // La date du prochain contrôle complémentaire pollution (utilitaires) n'est pas l'échéance du contrôle périodique.
     const candidates = toutesDates(pages).filter(({ date, t }) => { const j = jours(dateCt, date); return !/compl[ée]mentaire/i.test(contexte(pages, t).ligne) && (favorable ? j > 150 && j <= 5 * 366 : j > 0 && j <= 100); });
     if (candidates.length && new Set(candidates.map((c) => c.date)).size === 1) {
-      faits.push(fait(favorable ? 'ct.date_validite' : 'ct.date_limite_contre_visite', { type: 'date', date: candidates[0]!.date }, candidates[0]!.t, 0.8, dateCt));
+      faits.push(fait(favorable ? 'ct.date_validite' : 'ct.date_limite_contre_visite', { type: 'date', date: candidates[0]!.date }, candidates[0]!.t, parPaire ? CONFIANCE_REPAREE : 0.8, dateCt));
     }
   }
   // Un procès-verbal périodique est valable un, deux, trois (deux-roues) ou cinq ans, jusqu'à la veille de la date anniversaire (ou ce jour-là).
