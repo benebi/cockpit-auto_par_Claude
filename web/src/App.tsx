@@ -1,3 +1,4 @@
+import { insecable } from './delai';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { noterAvecRetour } from './noter';
 import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
@@ -799,7 +800,7 @@ export function App() {
           <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
             {['vidange faite hier', 'bruit à l’avant en freinant', '91 200 km', 'plein 42 L 76,50 € à 88 500 km'].filter((x) => x !== texteNoter).map((x) => (
-              <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{x}</button>
+              <button key={x} className="puce-exemple" onClick={() => window.dispatchEvent(new CustomEvent('cockpit:saisie', { detail: x }))}>{insecable(x)}</button>
             ))}
           </div>
         </Feuille>
