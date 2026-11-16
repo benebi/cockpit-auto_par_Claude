@@ -3,7 +3,7 @@
  * puis deux semaines avant. Fonction pure, sans horloge ni interface : le fichier de calendrier s'en sert aujourd'hui,
  * et une application installée depuis un store y branchera les notifications locales du téléphone.
  */
-export interface EcheanceDatee { libelle: string; date: string }
+export interface EcheanceDatee { libelle: string; date: string; /** Date estimée d'après le rythme de roulage (échéance en kilomètres) : dite « vers le ». */ estimee?: boolean }
 
 export interface Alerte {
   /** Stable pour une même voiture, une même échéance et une même avance : sert à ne pas programmer deux fois la même. */
@@ -35,7 +35,7 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
   const quand = /\(à partir du /i.test(e.libelle) ? ''
     : /^validité/i.test(e.libelle) ? ` · jusqu’au ${jourLong(e.date)}`
     : /^(fin |note)/i.test(e.libelle) ? ` · le ${jourLong(e.date)}`
-    : /^faire contrôler/i.test(e.libelle) ? ` · vers le ${jourLong(e.date)}`
+    : /^faire contrôler/i.test(e.libelle) || e.estimee ? ` · vers le ${jourLong(e.date)}`
     : /contrôle technique|contre-visite/i.test(e.libelle) ? ` · au plus tard le ${jourLong(e.date)}`
     : ` · avant le ${jourLong(e.date)}`;
   // « (repère courant) » sert à l'écran de réglage, pas dans une notification.

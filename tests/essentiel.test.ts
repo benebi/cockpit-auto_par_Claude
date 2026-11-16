@@ -109,7 +109,8 @@ describe("l’essentiel de l’entretien", () => {
   });
 
   it('la prochaine vidange apparaît dans les échéances (agenda), même sans rappel réglé', () => {
-    expect(app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'))).toMatchObject({ libelle: 'Vidange (repère courant)', date: '2027-05-20' });
+    // Les kilomètres arriveront avant la date (mai 2027) : l'agenda part à la date estimée d'après le rythme de roulage.
+    expect(app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'))).toMatchObject({ libelle: 'Vidange (repère courant)', date: '2027-03-10', estimee: true });
   });
 
   it('« vidange faite » avec date et kilométrage : la prochaine se recalcule, et tout s’annule', () => {

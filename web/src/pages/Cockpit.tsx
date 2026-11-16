@@ -90,7 +90,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           </div>
         </div>
       )}
-      {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
+      {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours, corrigeable: k.dernier.nature === 'declaration_utilisateur' ? k.releves.find((r) => r.km === k.dernier!.km && r.date === k.dernier!.date)?.assertionId ?? null : null } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}

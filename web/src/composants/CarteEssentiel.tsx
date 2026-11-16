@@ -35,13 +35,16 @@ function dansLeCalendrier(echeances: Echeances): { cle: 'vidange' | 'ct' | 'plaq
   ];
 }
 /** Le téléchargement est silencieux : on dit ce qui vient de se passer, ce que le fichier contient et quoi en faire. */
-function direRappels(echeances: Echeances, notifier: ReturnType<typeof useApp>['notifier']) {
+function direRappels(echeances: Echeances, notifier: ReturnType<typeof useApp>['notifier'], essentiel?: Essentiel) {
   const noms = dansLeCalendrier(echeances).map((x) => x.nom);
+  // Ce qui est déjà en retard n'a pas de rappel à venir : on le dit, pour ne pas laisser croire que tout est couvert.
+  const retard = (essentiel?.lignes ?? []).filter((l) => l.statut === 'depasse').map((l) => l.libelle.toLowerCase());
+  const enRetard = retard.length ? ` Déjà en retard, donc sans rappel : ${retard.join(', ')}.` : '';
   const liste = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0];
   // Sur iPhone le fichier passe par la feuille de partage : rien n'arrive dans les téléchargements.
   const dire = () => notifier(IOS
-    ? { type: 'ok', titre: 'Fichier de rappels prêt', texte: `Ouvrez-le avec Calendrier pour ajouter ${liste}.` }
-    : { type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Dans vos téléchargements. Ouvrez-le pour ajouter ${liste} à votre calendrier.` });
+    ? { type: 'ok', titre: 'Fichier de rappels prêt', texte: `Ouvrez-le avec Calendrier pour ajouter ${liste}.${enRetard}` }
+    : { type: 'ok', titre: 'Fichier de rappels téléchargé', texte: `Dans vos téléchargements. Ouvrez-le pour ajouter ${liste} à votre calendrier.${enRetard}` });
   if (!LOCAL) return dire();
   // Sur le téléphone, le fichier est préparé dans la page : on n'annonce rien avant qu'il existe vraiment.
   const surFichier = (e: Event) => {
@@ -98,7 +101,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
         ))}
       </ul>
       {dansLeCalendrier(echeances).length > 0 && (
-        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>
+        <a className="essentiel-prevenir" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>
       )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} />}
     </section>
@@ -132,6 +135,15 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const [mode, setModeBrut] = useState<'fait' | 'mesure'>('fait');
   /** Rien n’est jamais présélectionné : ouvrir une ligne pour la lire, puis toucher le gros bouton, n’enregistre pas un entretien du jour jamais fait. */
   const question = ligne.cle !== 'ct';
+  // Une ligne sans réponse se règle d’un toucher. Une ligne déjà renseignée se consulte : un toucher égaré sur une puce ne doit rien réécrire, il choisit la date et « Enregistrer » confirme.
+  const unToucher = ligne.statut === 'inconnu' || !!ligne.sansReponse;
+  // Questions en série : la feuille suivante arrive sous le doigt. Un double toucher sur la réponse précédente ne doit pas répondre à celle-ci.
+  useEffect(() => {
+    if (!etape || etape.n < 2) return;
+    document.body.style.pointerEvents = 'none';
+    const t = window.setTimeout(() => { document.body.style.pointerEvents = ''; }, 450);
+    return () => { window.clearTimeout(t); document.body.style.pointerEvents = ''; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [ou, setOu] = useState<'avant' | 'arriere' | 'tous'>(ligne.cle === 'plaquettes' ? 'avant' : 'tous');
   // Contrôle technique sans date connue : une seule question, la date limite écrite sur le timbre de la carte grise.
   const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && !/Dernier contrôle/.test(ligne.detail) ? 'limite' : 'passe');
@@ -158,20 +170,21 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     if (!kmTouche) setKm(d === aujourdhui ? propose : '');
   };
 
-  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string }) => {
+  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string }, perime = false) => {
     e?.preventDefault();
     const date = vite?.date ?? dateSaisie;
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
-    if (limite && date && date < aujourdhui && passeConfirmee !== date) {
+    // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
+    if (limite && date && date < aujourdhui && !perime) {
       setPasseConfirmee(date);
-      setErreur('Cette date est déjà passée. Si c’est le jour du contrôle, choisissez « Fait le ». Sinon, touchez encore « Enregistrer ».');
+      setErreur('Cette date est déjà passée. Est-ce le jour où le contrôle a été fait ?');
       return;
     }
     setEnCours(true);
     setErreur('');
     try {
       const type = limite ? 'ct-validite' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
-      const r = await api.entretienFait(vehiculeId, { type, date, km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
+      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
@@ -189,13 +202,13 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   };
 
   // « Je ne sais pas » est une vraie réponse : la ligne cesse de réclamer, sans inventer d’échéance.
-  const neSaitPas = async () => {
+  const neSaitPas = async (type = `${ligne.cle}-inconnu`) => {
     setEnCours(true);
     setErreur('');
     try {
-      const r = await api.entretienFait(vehiculeId, { type: `${ligne.cle}-inconnu` });
+      const r = await api.entretienFait(vehiculeId, { type });
       notifier({
-        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: ligne.cle === 'vidange' ? 'Aucune date inventée. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? 'Aucune date inventée. Elle est sur la vignette du pare-brise : indiquez-la quand vous l’aurez sous les yeux.' : ligne.cle === 'pneus' ? 'Aucune date inventée. Faites-les mesurer au garage ou dans un centre de pneus.' : 'Aucune date inventée. Faites-les contrôler à votre prochain passage au garage.',
+        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: type === 'ct-jamais' ? 'Il est en retard : prenez rendez-vous dans un centre de contrôle.' : ligne.cle === 'vidange' ? 'Aucune date inventée. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? 'Aucune date inventée. Elle est sur la vignette du pare-brise : indiquez-la quand vous l’aurez sous les yeux.' : ligne.cle === 'pneus' ? 'Aucune date inventée. Faites-les mesurer au garage ou dans un centre de pneus.' : 'Aucune date inventée. Faites-les contrôler à votre prochain passage au garage.',
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
       apres();
@@ -249,7 +262,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
             {QUAND.map(([mois, libelle]) => (
-              <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ ') }) : changerDate(ilYA(mois)))} disabled={enCours}>{libelle}</button>
+              <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question && unToucher ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ ') }) : changerDate(ilYA(mois)))} disabled={enCours}>{libelle}</button>
             ))}
             {ligne.statut === 'inconnu' && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>}
           </div>
@@ -258,7 +271,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           // Contrôle passé : la date fixe une échéance légale, donc seulement des réponses exactes, d’un toucher.
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand">
             {([[aujourdhui, 'Aujourd’hui'], [hier(), 'Hier']] as const).map(([jour, libelle]) => (
-              <button key={libelle} type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: jour, dit: libelle.toLowerCase() })}>{libelle}</button>
+              <button key={libelle} type="button" className="puce-choix" disabled={enCours} aria-pressed={date === jour} onClick={() => (unToucher ? void enregistrer(null, { date: jour, dit: libelle.toLowerCase() }) : changerDate(jour))}>{libelle}</button>
             ))}
           </div>
         )}
@@ -277,11 +290,20 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         </div>
         {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Si vous n’avez que le mois, indiquez le 1er.` : 'S’il y a eu une contre-visite, photographiez plutôt le procès-verbal.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
+        {limite && passeConfirmee !== '' && passeConfirmee === date && erreur && (
+          <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="bouton" disabled={enCours} onClick={() => { setCtMode('passe'); setErreur(''); setPasseConfirmee(''); }}>Oui, fait ce jour-là</button>
+            <button type="button" className="bouton discret" disabled={enCours} onClick={() => void enregistrer(null, undefined, true)}>Non, il est périmé depuis</button>
+          </div>
+        )}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'Enregistrer'}
         </button>
         {ligne.statut === 'inconnu' && ligne.cle === 'ct' && (
-          <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>
+          <>
+            {/^Dû au plus tard/.test(ligne.quand) && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas('ct-jamais')}>Pas encore passé</button>}
+            <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>
+          </>
         )}
         {suivante && (
           <button className="bouton discret feuille-bouton" type="button" disabled={enCours} onClick={suivante}>{reste > 0 ? `Passer (encore ${reste} question${reste > 1 ? 's' : ''})` : 'Passer'}</button>
@@ -304,7 +326,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         </details>
       )}
       {dansLeCalendrier(echeances).some((l) => l.cle === ligne.cle) && (
-        <a className="bouton feuille-bouton" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier)}><CalendarPlus size={18} /> Me prévenir dans mon calendrier</a>
+        <a className="bouton feuille-bouton" href={`/api/vehicules/${vehiculeId}/agenda.ics`} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={18} /> Me prévenir dans mon calendrier</a>
       )}
       {usure && <p className="petit muet essentiel-source">{essentiel.source}</p>}
     </Feuille>

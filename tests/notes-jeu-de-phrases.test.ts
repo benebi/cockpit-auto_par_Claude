@@ -97,14 +97,37 @@ describe('deux voitures dans le garage', () => {
   const clio = creer('Renault', 'Clio');
   const vidange = (id: string) => app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.statut;
 
-  it('une note qui nomme l’autre voiture ne change aucun rappel sur celle-ci', () => {
+  it('une note qui nomme l’autre voiture va chez elle, avec une question ; rien ne change sur celle-ci', () => {
     const r = app.noter('vidange de la clio faite hier', p208);
-    expect(r.explication).toContain('autre de vos voitures');
-    expect(r.proposition).toBeUndefined();
+    expect(r.vehiculeId).toBe(clio);
+    expect(r.explication).toMatch(/^Pour RENAULT CLIO : ajouté à ses notes\. Mettre à jour vos rappels : vidange faite le 15\/11\/2026 \?/);
+    expect(r.proposition?.entretiens).toEqual([{ type: 'vidange', date: '2026-11-15', km: '', ou: 'tous' }]);
+    expect(app.penseBetes(p208)).toHaveLength(0);
     expect(vidange(p208)).toBe('inconnu');
     expect(vidange(clio)).toBe('inconnu');
-    expect(app.noter('vidange faite hier sur la Renault', p208).proposition).toBeUndefined();
+    expect(app.noter('vidange faite hier sur la Renault', p208).vehiculeId).toBe(clio);
     expect(vidange(p208)).toBe('inconnu');
+  });
+
+  it('une note sans symptôme n’est pas « à signaler à un professionnel » ; un bruit, si', () => {
+    app.noter('ct ok', p208);
+    app.noter('vidange faite au printan', p208);
+    const actions = () => { const t = app.tableauDeBord(p208); return [t.prioritaire, ...t.suivantes, ...t.autres].filter((x) => x !== null); };
+    expect(actions().some((x) => x.id === 'symptomes')).toBe(false);
+    app.noter('bruit à l’avant droit en freinant', p208);
+    expect(actions().find((x) => x.id === 'symptomes')?.titre).toBe('Signaler votre observation à un professionnel');
+  });
+
+  it('date illisible ou contrôle technique sans date : jamais « aujourd’hui » proposé', () => {
+    const a = app.noter('vidange faite au printan', p208);
+    expect(a.proposition).toBeUndefined();
+    expect(a.explication).toContain('ajoutez la date');
+    const b = app.noter('ct ok', p208);
+    expect(b.proposition).toBeUndefined();
+    expect(b.explication).toContain('ct ok jusqu’au');
+    // Sans rien d'autre dans la phrase, « aujourd'hui » reste la bonne question.
+    expect(app.noter('vidange faite', p208).proposition?.question).toContain('vidange faite aujourd’hui');
+    expect(app.noter('j’ai fait la vidange', p208).proposition?.question).toContain('aujourd’hui');
   });
 
   it('sans voiture désignée, rien n’est appliqué ni proposé', () => {

@@ -83,7 +83,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await page.reload();
   await expect(tuiles).toContainText(/En retard\s*Contrôle technique/, { timeout: 30_000 });
   await expect(tuiles.locator('.tuile-compteur')).toContainText(/97\s000\s*km · il y a 6 mois · mettre à jour/);
-  await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/À refaire maintenant.*en retard de 5 mois/s);
+  await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/À refaire maintenant.*en retard de [45] mois/s);
   // Le garage dit la même chose que le cockpit.
   await page.goto('/#/garage');
   await expect(page.locator('#contenu-principal')).toContainText(/Repasser le contrôle technique/);
@@ -96,4 +96,55 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await expect(vidange).toContainText(/À faire maintenant.*en retard de \d+ mois/s, { timeout: 30_000 });
   await expect(vidange).not.toContainText(/en retard d.* km/);
   await expect(tuiles.locator('.tuile-compteur')).toContainText(/il y a 12 mois/);
+});
+
+test('double toucher sur une réponse : la question suivante ne reçoit pas le second toucher', async ({ page }) => {
+  await ouvrir(page);
+  await page.getByRole('button', { name: /sans document|Décrire|pas de document/i }).first().click();
+  const feuille = page.getByRole('dialog');
+  await feuille.locator('input').nth(0).fill('Peugeot');
+  await feuille.locator('input').nth(1).fill('206');
+  await feuille.getByRole('button', { name: /Créer/ }).first().click();
+  await expect(feuille.getByRole('heading', { name: 'Vidange', level: 2 })).toBeVisible();
+  // Deux touchers coup sur coup au même endroit : le second tombe sur la feuille suivante, qui ne doit rien enregistrer.
+  const puce = feuille.getByRole('button', { name: 'Il y a 3 mois' });
+  await puce.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  const boite = (await puce.boundingBox())!;
+  await puce.click();
+  await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
+  await page.touchscreen.tap(boite.x + boite.width / 2, boite.y + boite.height / 2);
+  await page.waitForTimeout(700);
+  await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(feuille).toHaveCount(0);
+  await expect(page.locator('.carte-essentiel').getByRole('button', { name: /Contrôle technique/ })).toContainText('À renseigner');
+  await expect(page.locator('.carte-essentiel').getByRole('button', { name: /Pneus/ })).toContainText('À renseigner');
+});
+
+test('compteur mal tapé : le relevé faux se corrige sur place, sans chercher l’historique', async ({ page }) => {
+  await ouvrir(page);
+  await page.getByRole('button', { name: /sans document|Décrire|pas de document/i }).first().click();
+  const feuille = page.getByRole('dialog');
+  await feuille.locator('input').nth(0).fill('Renault');
+  await feuille.locator('input').nth(1).fill('Clio');
+  await feuille.getByRole('button', { name: /Créer/ }).first().click();
+  await expect(feuille.getByRole('heading', { name: 'Vidange', level: 2 })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(feuille).toHaveCount(0);
+  const tuile = page.locator('.carte-voiture-chiffres .tuile-compteur');
+  await tuile.click();
+  await feuille.locator('input').first().fill('86000');
+  await feuille.locator('button[type=submit]').click();
+  await expect(feuille).toHaveCount(0);
+  await expect(tuile).toContainText(/86.000/);
+  // Elle voulait écrire 68 000.
+  await tuile.click();
+  await feuille.locator('input').first().fill('68000');
+  await feuille.locator('button[type=submit]').click();
+  await expect(feuille.getByRole('alert')).toContainText('C’est moins que votre dernier relevé');
+  await feuille.getByRole('button', { name: /C’est le relevé de 86.000 km qui était faux/ }).click();
+  await expect(feuille).toHaveCount(0);
+  await expect(page.locator('.toast', { hasText: 'Relevé corrigé' })).toBeVisible();
+  await expect(tuile).toContainText(/68.000/);
 });

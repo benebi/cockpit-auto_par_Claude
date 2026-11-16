@@ -189,6 +189,8 @@ export interface PhrasesEntretien {
   entretiens: PhraseEntretien[];
   /** Vrai : très probablement cela, mais un point reste flou. Rien ne doit être appliqué sans un « oui ». */
   doute: boolean;
+  /** Vrai : aucune date lue alors que la phrase contient autre chose (« au printan », « chez Midas en 2O24 ») : ne surtout pas proposer « aujourd'hui ». */
+  dateIllisible?: boolean;
 }
 
 type Sujet = 'vidange' | 'ct' | 'plaquettes' | 'pneus';
@@ -208,10 +210,15 @@ const PAS_SUR = /^si\b|\b(aucune?|ni|impossible|mal|moitie|presque|espere|failli
 const AILLEURS = /\b(?:voiture|auto|vehicule|caisse|bagnole) (?:de|du|d|des)\b|\b(?:autre|ancienne|deuxieme|seconde|vieille) (?:voiture|auto|bagnole)\b|\b(moto|scooter|velo|tondeuse|remorque|camping|caravane|quad|tracteur|mobylette|trottinette|femme|mari|fils|fille|pere|mere|frere|soeur|voisine?|copain|copine|collegues?|parents|amie?|pote|sa|ses|son|leurs?)\b/;
 const PAS_FAIT = /\?|\b(a faire|a prevoir|a changer|a remplacer|a refaire|a voir|a controler|prevoir|prevue?s?|bientot|faut|faudra|faudrait|devis|rdv|rendez|pas|jamais|prochaine?s?|penser|rappel|demain|dans \d+|doi[ts]|devrai[ts]?|vais|va|usee?s?|bruit|voyant|contre[- ]visite|defavorable|refuse?|hiver|pneus? (?:d )?ete|permut|peut[- ]etre|je crois|non|annulee?s?|reportee?s?|ratee?s?|recalee?s?|echec|defaillances?|majeure?s?|critiques?|defauts?|\d+(?:[.,]\d+)? ?(?:mm|€|eur|euros?|bar|l))\b/;
 
+/** Mots qui ne disent rien du moment : sujets, verbes, articles, endroits de la voiture. Ce qui reste d'une phrase sans date est peut-être une date mal écrite. */
+const MOTS_NEUTRES = /\b(vidange|ct|plaquettes|pneus|freins|revision|entretien|annuel|faite?s?|fais|fait|effectuee?s?|realisee?s?|ok|passee?|validee?|favorable|bon|accepte|changee?s?|changer|remplacee?s?|remplacer|neufs?|neuves?|refaite?s?|montee?s?|posee?s?|avant|arriere|les|des|mes|est|sont|ete|ont|ai|j|la|le|l|a|de|du|et|on|nous|avons|tous|tout|quatre|deux|bien|enfin|deja|voiture|auto|sur|par|chez|garage|garagiste|moi|meme|nouveaux|nouvelles|jeu|train|filtre|huile|moteur|compteur|kilometres?|c|ca|y)\b/g;
+
 function lireKm(t: string): string {
   const sansDates = t.replace(/\b(il y a|y a|depuis|tous les|toutes les|dans) (\d[\d .]*) ?km\b/g, ' ').replace(/(?<![\d./-])\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?(?![./-]?\d)/g, ' ').replace(new RegExp(`\\b(\\d{1,2}|1er) (${RE_MOIS})( \\d{4})?\\b`, 'g'), ' ').replace(new RegExp(`\\b(${RE_MOIS}) \\d{4}\\b`, 'g'), ' ');
   const m = sansDates.match(/\b(\d{1,3}(?:[ .]\d{3})+|\d{3,7}) ?km\b/) ?? sansDates.match(/\ba (\d{1,3}(?: \d{3})+|\d{4,6})\b(?! ?(?:h|€|eur|mm|jours?|mois|ans?))/);
-  return m ? m[1]!.replace(/[ .]/g, '') : '';
+  // « vidange 131000 il y a 4 mois » : un nombre de cinq ou six chiffres tout seul est un kilométrage.
+  const nu = m ? null : sansDates.replace(/\b(il y a|y a|ca fait) \d+/g, ' ').match(/(?<![\d/.,-])(\d{2,3} \d{3}|\d{5,6})(?![\d/.,-]| ?(?:€|eur|h\b))/);
+  return m ? m[1]!.replace(/[ .]/g, '') : nu ? nu[1]!.replace(/ /g, '') : '';
 }
 
 /**
@@ -283,7 +290,10 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
   if (!entretiens.length || new Set(entretiens.map((e) => e.type)).size !== entretiens.length) return null;
   // « changer » pour « changé » ne se lit comme un fait que si la phrase dit quand.
   if (/\b(changer|remplacer)\b/.test(t) && entretiens.some((e) => !e.date)) return null;
-  return { entretiens, doute };
+  // Sans date lue : « vidange faite » peut vouloir dire aujourd'hui ; « vidange faite au printan » sûrement pas.
+  const sansDate = entretiens.some((e) => !e.date);
+  const reste = t.replace(/\b\d[\d .]*km\b/g, ' ').replace(MOTS_NEUTRES, ' ').replace(/[^a-z ]/g, ' ').split(' ').filter((m) => m.length >= 3);
+  return { entretiens, doute, ...(sansDate && reste.length ? { dateIllisible: true } : {}) };
 }
 
 /** Une phrase, un seul entretien, sans aucun doute ; null sinon. (Lecture stricte, gardée pour les appels simples.) */

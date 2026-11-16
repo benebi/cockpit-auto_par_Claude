@@ -464,13 +464,37 @@ export class ApplicationCommune {
     const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const nomsDe = (v: string) => ['vehicule.marque', 'vehicule.modele'].flatMap((p) => plat(String(identite(etat, v, true)[p]?.valeur ?? '')).split(/[^a-z0-9]+/)).filter((m) => m.length >= 2);
     const motsNote = new Set(plat(texte).split(/[^a-z0-9]+/));
-    const autreVoiture = !!comprise && !!cible && [...etat.vehicules.keys()].some((v) => v !== cible && nomsDe(v).some((m) => motsNote.has(m) && !nomsDe(cible).includes(m)));
-    if (autreVoiture) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
+    const nommees = comprise && cible ? [...etat.vehicules.keys()].filter((v) => v !== cible && nomsDe(v).some((m) => motsNote.has(m) && !nomsDe(cible).includes(m))) : [];
+    if (nommees.length === 1 && !nomsDe(cible!).some((m) => motsNote.has(m))) {
+      // Une seule autre voiture est nommée, et pas celle-ci : la note va chez elle, et on le dit. La voiture étant nommée, rien n'est appliqué sans un oui.
+      const r = this.noter(texte, nommees[0]!);
+      const nom = ['vehicule.marque', 'vehicule.modele'].map((p) => String(identite(etat, nommees[0]!, true)[p]?.valeur ?? '')).filter(Boolean).join(' ');
+      return { ...r, explication: `Pour ${nom || 'votre autre voiture'} : ${r.explication.replace(/^Ajouté à vos notes\. /, 'ajouté à ses notes. ')}`, ...(r.proposition ? { proposition: { ...r.proposition, question: `${nom} : ${r.proposition.question.replace(/^Mettre/, 'mettre')}` } } : {}) };
+    }
+    if (nommees.length) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
     const lue = comprise;
     // « Vidange faite » sur une voiture électrique : pas de rappel à mettre à jour, la phrase reste une simple note.
-    const phrases = lue && !(lue.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? lue : null;
-    const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
     const jourFr = (d: string) => d.split('-').reverse().join('/');
+    const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
+    // Ce que la note dit est déjà connu, aussi bien ou mieux (même jour, ou date exacte déjà donnée là où la note dit « il y a 4 mois ») :
+    // rien n'est redemandé ni doublé, et une réponse précise n'est jamais remplacée par un à-peu-près.
+    const dejaNote = (e: PhraseEntretien): string | null => {
+      if (!cible || !e.date || e.type === 'ct-validite') return null;
+      const motif = { vidange: /vidange/i, plaquettes: /plaquette/i, pneus: /pneu/i, ct: /^$/ }[e.type];
+      const lieu = (t: string) => e.ou === 'tous' || !/avant|arri[èe]re/i.test(t) || (e.ou === 'avant' ? /avant/i.test(t) : /arri[èe]re/i.test(t));
+      const dates = [...etat.assertions.values()].filter((a) => a.vehiculeId === cible && estActive(etat, a) && a.dateEffet && (e.type === 'ct' ? a.predicat === 'ct.date' : a.predicat === 'operation.realisee' && motif.test(texteValeur(a)) && lieu(texteValeur(a)))).map((a) => a.dateEffet!).sort();
+      const derniere = dates.at(-1);
+      if (!derniere) return null;
+      const ecart = Math.abs(Date.parse(derniere) - Date.parse(e.date)) / 86_400_000;
+      return derniere === e.date || (e.approx && (derniere >= e.date || ecart <= 45)) ? derniere : null;
+    };
+    const connus = lue ? lue.entretiens.map((e) => [e, dejaNote(e)] as const).filter(([, d]) => d) : [];
+    if (lue && connus.length === lue.entretiens.length) {
+      const dire = connus.map(([e, d]) => `${NOMS[e.type].toLowerCase()} au ${jourFr(d!)}`).join(', ');
+      return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. Vos rappels sont déjà à jour : ${dire}.` };
+    }
+    const aGarder = lue ? { ...lue, entretiens: lue.entretiens.filter((e) => !dejaNote(e)) } : null;
+    const phrases = aGarder && !(aGarder.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? aGarder : null;
     if (phrases && cible && !phrases.doute && phrases.entretiens.every((e) => e.date)) {
       // Tout est dit sans ambiguïté : appliqué d'un bloc (si l'un est refusé, rien n'est gardé), et annulable.
       const lots: string[] = [];
@@ -495,6 +519,11 @@ export class ApplicationCommune {
     if (lue && !phrases) return { ...r, explication: 'Ajouté à vos notes. Une voiture électrique n’a pas de vidange : aucun rappel n’est modifié.' };
     // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
     const dernierKm = cible ? vueKilometrage(etat, cible, aujourdhui).dernier?.km ?? null : null;
+    // Sans date lisible (« vidange faite au printan »), ou pour un contrôle technique dit sans date (« ct ok » : valable, pas « passé aujourd'hui ») : on ne propose pas « aujourd'hui ».
+    if (phrases && phrases.entretiens.some((e) => !e.date && (phrases.dateIllisible || e.type === 'ct'))) {
+      const ct = phrases.entretiens.some((e) => e.type === 'ct');
+      return { ...r, explication: ct && phrases.entretiens.length === 1 ? 'Ajouté à vos notes. Pour mettre à jour le rappel, ajoutez la date du contrôle (« ct passé le 3 avril ») ou sa date limite (« ct ok jusqu’au 2 avril 2028 »).' : 'Ajouté à vos notes. Pour mettre à jour le rappel, ajoutez la date, même à peu près (« en mars », « l’an dernier »).' };
+    }
     if (phrases && dernierKm !== null && phrases.entretiens.some((e) => !e.date && e.km && Number(e.km) < dernierKm - 500)) {
       return { ...r, explication: 'Ajouté à vos notes. Pour mettre à jour le rappel, ajoutez la date, même à peu près (« en mars », « l’an dernier »).' };
     }
@@ -589,12 +618,15 @@ export class ApplicationCommune {
         break;
       }
       case 'ct':
-        texte = `Contrôle technique passé ${quand}, sans contre-visite`;
+        texte = `Contrôle technique passé ${quand}`;
         faits = [
           { predicat: 'ct.date', valeur: { type: 'date', date } },
           { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable' } },
         ];
         break;
+      case 'ct-jamais':
+        // Premier contrôle dont la date est passée, et pas encore fait : c'est un retard, dit comme tel.
+        return this.cockpit.declarerEntretien(vehiculeId, 'Premier contrôle technique pas encore passé', aujourdhui, null, [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte', texte: 'ct-jamais' } }]);
       case 'vidange-inconnu':
       case 'plaquettes-inconnu':
       case 'ct-inconnu':
@@ -606,6 +638,18 @@ export class ApplicationCommune {
       }
       default:
         throw new ErreurUtilisateur('Entretien inconnu.');
+    }
+    if (corps.remplace === true) {
+      // Sur la fiche « L'essentiel », on répond à « c'était quand, la dernière fois ? » : une date plus ancienne que la réponse
+      // précédente est une correction (« pas aujourd'hui : en avril »). La réponse qu'elle remplace est retirée, sinon l'erreur resterait affichée.
+      const etat = this.cockpit.etat();
+      const meme = (a: { predicat: string; valeur: Valeur }) => faits.some((f) => f.predicat === a.predicat && (a.predicat !== 'operation.realisee' || (f.valeur.type === 'operation' && a.valeur.type === 'operation' && f.valeur.libelle === a.valeur.libelle)));
+      const plusRecentes = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && (a.dateEffet ?? '') > date && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
+      for (const lot of new Set(plusRecentes.map((a) => a.lotId))) {
+        // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
+        const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
+        if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) this.cockpit.annulerLot(lot);
+      }
     }
     return this.cockpit.declarerEntretien(vehiculeId, texte, date, km, faits);
   }
@@ -692,7 +736,8 @@ export class ApplicationCommune {
         if (identite(etat, v.id, true)['vehicule.plaque']?.valeur === plaque) throw new ErreurUtilisateur(`La plaque ${plaque} est déjà celle d’une voiture de votre garage.`);
       }
     }
-    const energie = propre(corps.energie).toUpperCase();
+    // « 208 électrique », « Megane E-Tech electric » écrits dans le modèle : l'énergie est dite, pas de question sur la vidange.
+    const energie = propre(corps.energie).toUpperCase() || (/\b(electrique|electric|100 ?% ?elec\w*|ev)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EL' : '');
     if (energie && !['ES', 'GO', 'EH', 'EE', 'EL', 'GP'].includes(energie)) throw new ErreurUtilisateur('Énergie inconnue.');
     const aujourdhui = this.cockpit.aujourdhui();
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);

@@ -1,3 +1,4 @@
+import { ressembleASymptome } from './symptome.js';
 import { sha256Hex } from '../plateforme/empreinte.js';
 import { definition } from './catalogue.js';
 import { assertionsDe, estActive, identite, projeter, texteValeur, type Etat } from './etat.js';
@@ -183,7 +184,7 @@ export class Cockpit {
     const r = this.appliquer(document, faits, 'texte_libre', cible);
     // Une simple remarque rejoint les notes du cockpit : on le dit, plutôt que de la laisser perdue dans l'historique.
     if (r.etat === 'applique' && faits.every((f) => f.predicat === 'observation.symptome')) {
-      return { ...r, explication: 'Ajouté à vos notes, sur le cockpit. Elle vous sera rappelée pour le prochain passage au garage.' };
+      return { ...r, explication: ressembleASymptome(texte) ? 'Ajouté à vos notes, sur le cockpit. Elle vous sera rappelée pour le prochain passage au garage.' : 'Ajouté à vos notes, sur le cockpit.' };
     }
     return r;
   }

@@ -34,6 +34,7 @@ import { usageDe } from '../core/achat.js';
 import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
 import { vueEssentiel, type ReglesEssentiel, type VueEssentiel } from '../core/essentiel.js';
 import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
+import { ressembleASymptome } from '../core/symptome.js';
 import { ajouterMois, echeanceAnniversaire, pollutionUtilitaire, premierCt, profilCt, regimeCt, type ReglesCtPeriodique } from '../core/reglesCt.js';
 
 
@@ -89,7 +90,7 @@ export interface VueCockpit {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean }[];
   kilometrage: VueKilometrage;
   couts: VueCouts;
   dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
@@ -441,7 +442,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Symptômes déclarés : rappelés tels quels pour le prochain passage chez un professionnel, sans interprétation.
   const derniereFacture = assertionsDe(etat, vehiculeId, 'cout.facture').map((a) => a.dateEffet ?? '').sort().at(-1) ?? '';
   const reglees = new Set(vuePenseBetes(etat, vehiculeId, aujourdhui).filter((p) => p.origine === 'remarque' && p.fait).map((p) => p.id));
-  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id));
+  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id) && ressembleASymptome(texteValeur(a)));
   if (symptomes.length) {
     actions.push({
       id: 'symptomes', titre: `Signaler ${symptomes.length > 1 ? `${symptomes.length} observations` : 'votre observation'} à un professionnel`,
@@ -543,6 +544,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   }) : null;
 
   // Ce que « L'essentiel » affiche avec une date part aussi dans le calendrier : le contrôle conseillé des plaquettes et des pneus.
+  // Gros rouleur : quand les kilomètres arriveront avant la date, le rappel part à la date estimée d'après son rythme, pas six mois trop tard.
+  const dansJours = (n: number) => new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const vidange = essentiel?.lignes.find((l) => l.cle === 'vidange');
+  const echeanceVidange = echeances.find((e) => /^Vidange/.test(e.libelle));
+  if (vidange && echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14) {
+    Object.assign(echeanceVidange, { date: dansJours(vidange.joursEstimes), joursRestants: vidange.joursEstimes, estimee: true });
+  }
   for (const l of essentiel?.lignes ?? []) {
     if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: l.dateControle, joursRestants: jours(aujourdhui, l.dateControle) });
   }

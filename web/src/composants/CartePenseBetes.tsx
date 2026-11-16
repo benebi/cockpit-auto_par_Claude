@@ -5,13 +5,14 @@ import { Check, NotebookPen, Plus, Undo2 } from 'lucide-react';
 import { api, dateFr, type PenseBete } from '../api';
 import { dateLongue } from './dates';
 import { useApp } from '../contexte';
+import { ressembleASymptome } from '../../../src/core/symptome.js';
 import { useModules } from '../modules';
 
 const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
 const VISIBLES = 4;
 
 function sousTitre(p: PenseBete) {
-  if (p.origine === 'remarque') return `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''} · à signaler au prochain passage au garage`;
+  if (p.origine === 'remarque') return ressembleASymptome(p.texte) ? `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''} · à signaler au prochain passage au garage` : p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Note';
   const parts: string[] = [];
   if (p.date) parts.push(p.joursRestants! < 0 ? `prévu le ${dateFr(p.date)}, dépassé de ${-p.joursRestants!} j` : p.joursRestants === 0 ? "prévu aujourd’hui" : `le ${dateFr(p.date)}, dans ${p.joursRestants} j`);
   if (p.km !== null) parts.push(p.kmRestants === null ? `à ${km(p.km)}` : p.kmRestants <= 0 ? `à ${km(p.km)}, atteint` : `à ${km(p.km)}, encore ${km(p.kmRestants)}`);
