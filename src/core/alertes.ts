@@ -38,7 +38,8 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
     : /^faire contrôler/i.test(e.libelle) ? ` · vers le ${jourLong(e.date)}`
     : /contrôle technique|contre-visite/i.test(e.libelle) ? ` · au plus tard le ${jourLong(e.date)}`
     : ` · avant le ${jourLong(e.date)}`;
-  return `${e.libelle} · ${voiture}${quand}`;
+  // « (repère courant) » sert à l'écran de réglage, pas dans une notification.
+  return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · ${voiture}${quand}`;
 }
 
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -58,7 +59,7 @@ export function alertesEcheances(vehiculeId: string, voiture: string, echeances:
         id: `${vehiculeId}|${e.libelle}|${e.date}|${joursAvant}`,
         vehiculeId, date: reculer(e.date, joursAvant), echeance: e.date, joursAvant,
         titre: titreEcheance(e, voiture),
-        texte: `${e.libelle} : ${delai(joursAvant)}`,
+        texte: `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : ${delai(joursAvant)}`,
       });
       if (!aPartirDe) return avances.map(une);
       const reste = joursEntre(aPartirDe, e.date);

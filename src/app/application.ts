@@ -459,7 +459,14 @@ export class ApplicationCommune {
     const etat = this.cockpit.etat();
     const aujourdhui = this.cockpit.aujourdhui();
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
-    const lue = cible && etat.vehicules.has(cible) ? lirePhrasesEntretien(texte, aujourdhui) : null;
+    const comprise = cible && etat.vehicules.has(cible) ? lirePhrasesEntretien(texte, aujourdhui) : null;
+    // « vidange de la clio faite hier » écrit sur la fiche de la 208 : la note nomme une autre voiture du garage, aucun rappel ne change ici.
+    const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const nomsDe = (v: string) => ['vehicule.marque', 'vehicule.modele'].flatMap((p) => plat(String(identite(etat, v, true)[p]?.valeur ?? '')).split(/[^a-z0-9]+/)).filter((m) => m.length >= 2);
+    const motsNote = new Set(plat(texte).split(/[^a-z0-9]+/));
+    const autreVoiture = !!comprise && !!cible && [...etat.vehicules.keys()].some((v) => v !== cible && nomsDe(v).some((m) => motsNote.has(m) && !nomsDe(cible).includes(m)));
+    if (autreVoiture) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
+    const lue = comprise;
     // « Vidange faite » sur une voiture électrique : pas de rappel à mettre à jour, la phrase reste une simple note.
     const phrases = lue && !(lue.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? lue : null;
     const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
@@ -467,10 +474,12 @@ export class ApplicationCommune {
     if (phrases && cible && !phrases.doute && phrases.entretiens.every((e) => e.date)) {
       // Tout est dit sans ambiguïté : appliqué d'un bloc (si l'un est refusé, rien n'est gardé), et annulable.
       const lots: string[] = [];
+      const dejaLa = new Set(this.cockpit.etat().lots.keys());
       try {
         for (const e of phrases.entretiens) lots.push(this.declarerEntretien(cible, { type: e.type, date: e.date, km: e.km, ou: e.ou }));
       } catch (err) {
-        for (const l of lots) this.cockpit.annulerLot(l);
+        // Seulement ce que cette note a créé : une saisie identique plus ancienne, rendue telle quelle, reste en place.
+        for (const l of lots) if (!dejaLa.has(l)) this.cockpit.annulerLot(l);
         throw err;
       }
       const lignes = this.tableauDeBord(cible).essentiel?.lignes ?? [];
@@ -481,9 +490,14 @@ export class ApplicationCommune {
       }).join(' ');
       return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
     }
-    const r = this.cockpit.noter(texte, vehiculeId);
+    const r = this.cockpit.noter(texte, vehiculeId, !!phrases);
     // Dit en clair plutôt que de laisser croire à un rappel mis à jour.
     if (lue && !phrases) return { ...r, explication: 'Ajouté à vos notes. Une voiture électrique n’a pas de vidange : aucun rappel n’est modifié.' };
+    // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
+    const dernierKm = cible ? vueKilometrage(etat, cible, aujourdhui).dernier?.km ?? null : null;
+    if (phrases && dernierKm !== null && phrases.entretiens.some((e) => !e.date && e.km && Number(e.km) < dernierKm - 500)) {
+      return { ...r, explication: 'Ajouté à vos notes. Pour mettre à jour le rappel, ajoutez la date, même à peu près (« en mars », « l’an dernier »).' };
+    }
     if (phrases && cible && r.etat === 'applique') {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       const dire = (e: PhraseEntretien) => {
@@ -517,7 +531,7 @@ export class ApplicationCommune {
       if (limite > max) throw new ErreurUtilisateur(`Date trop lointaine : pour ce véhicule, un contrôle est valable ${regime.periodiciteMois / 12} ans au plus. Vérifiez l’année.`);
       return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique valable jusqu’au ${limite.split('-').reverse().join('/')}`, aujourdhui, null, [{ predicat: 'ct.date_validite', valeur: { type: 'date', date: limite } }]);
     }
-    // Le téléphone donne sa date locale : juste après minuit, elle a un jour d'avance sur l'horloge UTC de l'application.
+    // En mode serveur, le téléphone peut avoir un jour d'avance sur l'horloge de l'application (fuseau) : demain est toléré.
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     const date = String(corps.date ?? '').trim() || aujourdhui;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
@@ -525,6 +539,7 @@ export class ApplicationCommune {
     const premiere = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
     if (premiere && date < premiere && !/-inconnu$/.test(String(corps.type))) throw new ErreurUtilisateur(`Date à vérifier : la voiture a été mise en circulation le ${premiere.split('-').reverse().join('/')}.`);
     const km = lireKmSaisi(String(corps.km ?? ''));
+    if (km === false && Number(String(corps.km).replace(/\D/g, '')) > 2_000_000) throw new ErreurUtilisateur('Kilométrage invalide : un chiffre en trop ?');
     if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
     if (km !== null) {
       for (const r of vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves) {
@@ -1209,6 +1224,8 @@ export class ApplicationCommune {
       essai.journal.restaurer(lue.entrees);
       essai.controlerLisible();
     } catch (e) {
+      // Une information inconnue de cette version : la sauvegarde a été faite par une appli plus récente. On le dit, sans rien écrire.
+      if (/Prédicat absent du catalogue/.test((e as Error).message)) throw new SauvegardeInvalide('Cette sauvegarde vient d’une version plus récente de l’application. Mettez l’application à jour sur cet appareil, puis recommencez : rien n’a été modifié.');
       throw new SauvegardeInvalide(`Journal incohérent : la sauvegarde est refusée (${(e as Error).message.slice(0, 200)}).`);
     }
   }
@@ -1268,7 +1285,7 @@ export function lireKmSaisi(saisie: string): number | null | false {
   const t = saisie.trim().toLowerCase();
   if (!t) return null;
   const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
-  if (milliers && !milliers[2]) return Number(milliers[1]) * 1000;
+  if (milliers && !milliers[2]) return Number(milliers[1]) <= 2000 ? Number(milliers[1]) * 1000 : false;
   const brut = t.replace(/[\s.\u202f\u00a0]/g, '').replace(/kms?$/, '');
   // Au-delà de 2 millions de kilomètres, c'est une faute de frappe : rien n'est enregistré.
   return /^\d{1,7}$/.test(brut) && Number(brut) <= 2_000_000 ? Number(brut) : false;

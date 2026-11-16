@@ -12,7 +12,10 @@ interface Retour {
  */
 export async function noterAvecRetour(texte: string, vehiculeId: string | undefined, { notifier, rafraichir }: Retour): Promise<void> {
   const r = await api.noter(texte, vehiculeId);
-  const annuler = async (lots: string[]) => { for (const l of lots) await api.annulerLot(l); rafraichir(); };
+  const annuler = async (lots: string[]) => {
+    try { for (const l of lots) await api.annulerLot(l); } catch (e) { notifier({ type: 'danger', titre: 'Annulation impossible', texte: (e as Error).message }); }
+    rafraichir();
+  };
   const proposition = r.proposition;
   if (proposition && r.vehiculeId) {
     // Compris à un doute près : la note est gardée, et un seul geste met les rappels à jour. Rien n’est supposé.

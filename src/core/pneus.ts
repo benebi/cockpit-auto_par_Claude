@@ -79,7 +79,7 @@ export function vuePneus(etat: Etat, vehiculeId: string, aujourdhui: string, reg
       roue,
       profondeur: p && mm !== null ? { mm, date: p.dateEffet, assertionId: p.id, documentId: p.preuve?.documentId ?? null } : null,
       pression: pr && pr.valeur.type === 'pneu' && pr.valeur.valeur !== null ? { bar: pr.valeur.valeur, date: pr.dateEffet } : null,
-      statut: mm === null ? 'inconnu' : mm < regles.minimumLegalMm ? 'sous_minimum' : mm < regles.conseilMm ? 'a_surveiller' : 'ok',
+      statut: mm === null ? 'inconnu' : mm < regles.minimumLegalMm ? 'sous_minimum' : mm <= regles.conseilMm ? 'a_surveiller' : 'ok',
     };
   });
 

@@ -247,7 +247,7 @@ describe('deux-roues, tricycles et quadricycles : catégorie L (T13, T14)', () =
 
   it('catégorie inconnue : la règle des voitures est appliquée, et dite', () => {
     const k = dossier([CG('B. 10/06/2022\nP.3 ES')], '2026-04-01').cockpit();
-    expect(actions(k).find((a) => a.id === 'ct-premier')?.pourquoi).toContain('Règle des voitures appliquée faute de catégorie lue');
+    expect(actions(k).find((a) => a.id === 'ct-premier')?.pourquoi).toContain('Règle des voitures appliquée (catégorie non lue');
   });
 
   it('pneus d’un deux-roues : pas de minimum légal de 1,6 mm affiché', () => {
