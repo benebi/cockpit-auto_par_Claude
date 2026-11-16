@@ -21,3 +21,5 @@
 @media (display-mode: standalone) and (max-width: 820px) { body { padding-top: 0; } }
 /* Écran étroit ou texte agrandi : « Démo » et « Quitter la démo » tiennent sur une ligne. */
 @media (max-width: 380px) { .bandeau-demo .demo-precision { display: none; } }
+/* Choix du véhicule en tête : quand le nom ne tient pas, il finit par « … » au lieu d'être coupé net (Chrome, Firefox). */
+.entete select.champ { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
