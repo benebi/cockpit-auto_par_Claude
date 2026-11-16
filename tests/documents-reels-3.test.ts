@@ -39,6 +39,11 @@ describe('ce qui est écrit sur la facture sans avoir été fait', () => {
     // Un vrai remplacement reste compté, même avec le mot « pression ».
     const vrai = operations(extraire('facture', ['FACTURE\nDate : 05/02/2025\nRemplacement 2 pneus AV et contrôle pression  180,00\nTotal TTC  180,00\n']));
     expect(vrai.some((o) => /pneu/i.test(o))).toBe(true);
+    // Une vidange ou des plaquettes facturées avec un contrôle des niveaux sur la même ligne restent faites.
+    for (const l of ['Vidange moteur + contrôle des niveaux   89,00 €', 'Forfait vidange avec vérification niveaux et pression pneus   119,00 €',
+      'Vidange huile 5W30, filtre à huile, contrôle niveaux   129,90 €', 'Plaquettes avant, contrôle pression pneus   145,00 €']) {
+      expect(operations(extraire('facture', [`FACTURE\nDate : 05/02/2025\n${l}\nTotal TTC  145,00\n`])).length, l).toBeGreaterThan(0);
+    }
   });
 });
 
