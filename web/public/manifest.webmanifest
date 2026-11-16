@@ -47,6 +47,17 @@
       ]
     },
     {
+      "name": "Relever le compteur",
+      "short_name": "Compteur",
+      "url": "/#/compteur",
+      "icons": [
+        {
+          "src": "/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Mon garage",
       "url": "/#/garage",
       "icons": [

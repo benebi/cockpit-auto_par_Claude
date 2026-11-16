@@ -1,15 +1,39 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Loader2 } from 'lucide-react';
-import { api } from '../api';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Camera, Check, Loader2 } from 'lucide-react';
+import { api, type TableauDeBord, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { Feuille } from './Feuilles';
+import { lectureCompteurDisponible, lireCompteur } from '../local/lireCompteur';
+import { ecouterReleveCompteur } from '../releveCompteur';
 
-/** Le compteur du jour, en un champ : c'est lui qui rend justes les rappels en kilomètres. */
-export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { vehiculeId: string; dernier: { km: number; ageJours: number; corrigeable?: string | null } | null; estimation: number | null; fermer: () => void }) {
+const nom = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || v.plaque || 'Voiture';
+
+/**
+ * Le compteur du jour, en un champ (ou une photo) : c'est lui qui rend justes les rappels en kilomètres.
+ * La feuille charge elle-même la voiture : elle s'ouvre aussi bien depuis le cockpit que depuis le menu ou le raccourci de l'icône.
+ */
+export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehiculeId: string; voitures?: Vehicule[]; fermer: () => void }) {
   const { rafraichir, notifier } = useApp();
+  const [vid, setVid] = useState(vehiculeId);
+  const [d, setD] = useState<TableauDeBord | null>(null);
   const [km, setKm] = useState('');
   const [enCours, setEnCours] = useState(false);
+  const [lecture, setLecture] = useState<'' | 'en-cours'>('');
+  const [aide, setAide] = useState('');
+  const [candidats, setCandidats] = useState<number[]>([]);
   const [erreur, setErreur] = useState('');
+  const photo = useRef<HTMLInputElement>(null);
+  const possedees = voitures.filter((v) => v.usage === 'possede');
+  useEffect(() => {
+    let perime = false;
+    setD(null);
+    api.cockpit(vid).then((r) => { if (!perime) setD(r); }).catch(() => undefined);
+    return () => { perime = true; };
+  }, [vid]);
+  const k = d?.kilometrage;
+  const dernier = k?.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours, corrigeable: k.dernier.nature === 'declaration_utilisateur' ? k.releves.find((r) => r.km === k.dernier!.km && r.date === k.dernier!.date)?.assertionId ?? null : null } : null;
+  // Le même compteur estimé que pour les rappels (rythme observé, dit, ou moyen depuis la mise en circulation).
+  const estimation = d?.essentiel && !d.essentiel.kmSur && d.essentiel.kmPropose ? d.essentiel.kmPropose : k?.estimationAujourdhui ?? null;
   // Sept chiffres au plus : au-delà ce n'est pas un compteur, et rien ne doit en être gardé par morceaux.
   // « 112000,5 » : les dixièmes ne comptent pas, et ne doivent surtout pas devenir un chiffre de plus.
   const valeur = Number(km.trim().replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '').slice(0, 7));
@@ -29,10 +53,10 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
       setEnCours(false);
     }
   };
-  const enregistrer = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!valeur) return;
-    if (dernier && valeur < dernier.km) {
+  const enregistrer = async (e?: FormEvent, n = valeur) => {
+    e?.preventDefault();
+    if (!n) return;
+    if (dernier && n < dernier.km) {
       // Un compteur ne recule pas : dire pourquoi rien ne change, plutôt qu'un « mis à jour » sans effet.
       setErreur(`C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km). Vérifiez le chiffre.${dernier.corrigeable ? '' : ' Si c’est l’ancien relevé qui est faux, retirez-le dans « Derniers ajouts », en bas de l’écran.'}`);
       return;
@@ -40,7 +64,7 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
     setEnCours(true);
     setErreur('');
     try {
-      const r = await api.noter(`${valeur} km`, vehiculeId);
+      const r = await api.noter(`${n} km`, vid);
       if (r.etat !== 'applique' || !r.nbAppliques) {
         // Chiffre refusé (il contredit un relevé connu) : rien n'est gardé, on le dit sur place.
         if (r.lotId) await api.annulerLot(r.lotId).catch(() => undefined);
@@ -48,7 +72,8 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
         setEnCours(false);
         return;
       }
-      notifier({ type: 'ok', titre: 'Compteur mis à jour', texte: `${valeur.toLocaleString('fr-FR')} km aujourd’hui.`, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
+      const autre = possedees.length > 1 ? possedees.find((v) => v.id === vid) : undefined;
+      notifier({ type: 'ok', titre: 'Compteur mis à jour', texte: `${n.toLocaleString('fr-FR')} km aujourd’hui${autre ? ` pour ${nom(autre)}` : ''}.`, ...(r.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
       fermer();
       rafraichir();
     } catch (err) {
@@ -56,24 +81,84 @@ export function FeuilleCompteur({ vehiculeId, dernier, estimation, fermer }: { v
       setEnCours(false);
     }
   };
+  // Photo du tableau de bord : le chiffre lu remplit le champ, rien n'est enregistré sans « Enregistrer ».
+  const lirePhoto = async (fichier: File | undefined) => {
+    if (!fichier) return;
+    setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]);
+    try {
+      const l = await lireCompteur(fichier);
+      if (l.unite === 'mi') setAide('Ce compteur semble être en miles : vérifiez, puis tapez le chiffre en kilomètres s’il le faut. Rien n’est converti.');
+      else if (l.km !== null) { setKm(l.km.toLocaleString('fr-FR')); setAide(`Lu sur la photo : ${l.km.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }
+      else if (l.candidats.length) { setCandidats(l.candidats.slice(0, 3)); setAide('Lequel est le compteur total ?'); }
+      else setAide(l.raison === 'journalier_seul' ? 'C’est le compteur journalier : affichez le total (kilométrage complet) et reprenez la photo, ou tapez-le.' : l.raison === 'flou' ? 'Photo floue : reprenez-la de plus près, ou tapez le chiffre.' : 'Aucun kilométrage lu : tapez-le ci-dessous.');
+    } catch {
+      setAide('La photo n’a pas pu être lue : tapez le chiffre ci-dessous.');
+    } finally {
+      setLecture('');
+      if (photo.current) photo.current.value = '';
+    }
+  };
   return (
-    <Feuille titre="Compteur" fermer={fermer}>
+    <Feuille titre="Relever le compteur" fermer={fermer}>
+      {possedees.length > 1 && (
+        <div className="essentiel-quand-vite" role="group" aria-label="Quelle voiture">
+          {possedees.map((v) => (
+            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setKm(''); setErreur(''); setAide(''); setCandidats([]); }}>{nom(v)}</button>
+          ))}
+        </div>
+      )}
       <p className="second feuille-aide">
-        {dernier ? `Dernier relevé : ${dernier.km.toLocaleString('fr-FR')} km, ${dernier.ageJours === 0 ? 'aujourd’hui' : `il y a ${dernier.ageJours} jour${dernier.ageJours > 1 ? 's' : ''}`}.` : 'Aucun relevé pour l’instant.'}
+        {!d ? 'Chargement…' : dernier ? `Dernier relevé : ${dernier.km.toLocaleString('fr-FR')} km, ${dernier.ageJours === 0 ? 'aujourd’hui' : `il y a ${dernier.ageJours} jour${dernier.ageJours > 1 ? 's' : ''}`}.` : 'Aucun relevé pour l’instant.'}
         {' '}Les rappels en kilomètres se calent dessus.
       </p>
       <form className="feuille-formulaire" onSubmit={enregistrer}>
+        {lectureCompteurDisponible && (
+          <>
+            <input ref={photo} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void lirePhoto(e.target.files?.[0])} />
+            <button type="button" className="bouton feuille-bouton" disabled={enCours || lecture !== ''} onClick={() => photo.current?.click()}>
+              {lecture ? <Loader2 size={18} className="tourne" /> : <Camera size={18} />} {lecture ? 'Lecture de la photo…' : 'Photographier le compteur'}
+            </button>
+          </>
+        )}
+        {aide && <p className="petit" role="status">{aide}</p>}
+        {candidats.length > 0 && (
+          <div className="essentiel-quand-vite" role="group" aria-label="Chiffres lus sur la photo">
+            {candidats.map((c) => <button key={c} type="button" className="puce-choix" aria-pressed={valeur === c} onClick={() => { setKm(c.toLocaleString('fr-FR')); setAide('Vérifiez, puis enregistrez.'); }}>{c.toLocaleString('fr-FR')} km</button>)}
+          </div>
+        )}
         <label className="champ-etiquete">Kilométrage affiché aujourd’hui
-          <input className="champ" inputMode="numeric" autoFocus data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10))} />
+          <input className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => { setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10)); setErreur(''); }} />
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {erreur && dernier?.corrigeable && valeur > 0 && (
           <button type="button" className="bouton" disabled={enCours} onClick={() => void corriger()}>Le compteur affiche bien {valeur.toLocaleString('fr-FR')} km : remplacer l’ancien relevé de {dernier.km.toLocaleString('fr-FR')} km</button>
         )}
-        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !valeur}>
+        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !valeur || !d}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} Enregistrer
         </button>
       </form>
     </Feuille>
   );
+}
+
+/**
+ * Posée une fois dans l'application : ouvre la feuille à la demande (menu, tuile) ou par le raccourci de l'icône « #/compteur ».
+ */
+export function HoteReleveCompteur({ vehiculeId, voitures }: { vehiculeId: string | null; voitures: Vehicule[] }) {
+  const [pour, setPour] = useState<string | null>(null);
+  useEffect(() => {
+    const surHash = () => {
+      if (!/^#\/?compteur\b/.test(window.location.hash)) return;
+      history.replaceState(null, '', '#/cockpit');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      setPour('');
+    };
+    surHash();
+    window.addEventListener('hashchange', surHash);
+    return () => window.removeEventListener('hashchange', surHash);
+  }, []);
+  useEffect(() => ecouterReleveCompteur((id) => setPour(id ?? '')), []);
+  const id = pour === null ? null : pour || vehiculeId;
+  if (!id) return null;
+  return <FeuilleCompteur key={id} vehiculeId={id} voitures={voitures} fermer={() => setPour(null)} />;
 }

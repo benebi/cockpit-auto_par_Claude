@@ -9,7 +9,7 @@ import { phraseDocument } from '../phrase-document';
 
 /** Ce qu'on montre d'abord d'un document lu : l'essentiel, dans cet ordre, quatre lignes au plus. */
 const ESSENTIEL = [
-  'document.date', 'ct.date', 'ct.resultat', 'cout.facture', 'cout.devis', 'odometre.releve', 'energie.plein', 'atelier.nom',
+  'document.date', 'ct.date', 'ct.resultat', 'ct.rappel_constructeur', 'cout.facture', 'cout.devis', 'odometre.releve', 'energie.plein', 'atelier.nom',
   'assurance.assureur', 'assurance.fin', 'contravention.infraction', 'contravention.date_infraction', 'contravention.montant_forfaitaire',
   'stationnement.montant', 'stationnement.date_limite', 'vehicule.date_premiere_immatriculation', 'vehicule.energie', 'ct.date_limite_contre_visite',
 ];

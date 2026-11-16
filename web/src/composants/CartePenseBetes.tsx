@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { noterAvecRetour } from '../noter';
 import { compteurDit, lirePhrasesEntretien, rendezVousDit } from '../../../src/core/phraseEntretien.js';
-import { Check, NotebookPen, Plus, Undo2 } from 'lucide-react';
+import { Check, MessageSquareText, NotebookPen, Plus, Trash2, Undo2 } from 'lucide-react';
+import { FeuilleGarage } from './FeuilleGarage';
 import { api, dateFr, type PenseBete } from '../api';
 import { dateLongue } from './dates';
 import { useApp } from '../contexte';
@@ -14,6 +15,7 @@ const VISIBLES = 4;
 function sousTitre(p: PenseBete) {
   if (p.origine === 'remarque') return ressembleASymptome(p.texte) ? `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''} · à signaler au prochain passage au garage` : p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Note';
   const parts: string[] = [];
+  if (p.etat === 'passe') return `Rendez-vous du ${dateFr(p.date!)}, passé`;
   if (p.date) parts.push(p.joursRestants! < 0 ? `prévu le ${dateFr(p.date)}, dépassé de ${-p.joursRestants!} j` : p.joursRestants === 0 ? "prévu aujourd’hui" : `le ${dateFr(p.date)}, dans ${p.joursRestants} j`);
   if (p.km !== null) parts.push(p.kmRestants === null ? `à ${km(p.km)}` : p.kmRestants <= 0 ? `à ${km(p.km)}, atteint` : `à ${km(p.km)}, encore ${km(p.kmRestants)}`);
   return parts.join(' ou ') || (p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Sans date');
@@ -33,6 +35,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
   const [faits, setFaits] = useState(false);
   const [tout, setTout] = useState(false);
   const [saisie, setSaisie] = useState(false);
+  const [garage, setGarage] = useState(false);
   const envoi = useRef(false);
   const { actif } = useModules();
   useEffect(() => { api.penseBetes(vehiculeId).then(setListe).catch(() => setListe([])); }, [vehiculeId, version]);
@@ -46,7 +49,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
     envoi.current = true;
     try {
       // Un entretien dit en clair (« vidange faite hier ») est compris comme partout ailleurs : il met le rappel à jour. Le reste demeure un pense-bête.
-      if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null)) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
+      if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null || /\b(pneus?|plaquettes?|freins?)\b.*\d(?:[.,]\d+)? ?mm\b|\bcontre[- ]?visite\b/i.test(texte))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       else {
         await api.noterPenseBete(vehiculeId, texte, date, kmCible);
         notifier({ type: 'ok', titre: 'Note ajoutée', ...(date ? { texte: `Elle apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });
@@ -83,8 +86,8 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
                 <div className="petit muet">{p.etat === 'du' && <span className="badge attention" style={{ marginRight: 6 }}>Échéance atteinte</span>}{sousTitre(p)}</div>
               </div>
               <div className="ligne" style={{ gap: 4, flexShrink: 0 }}>
-                <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite')}><Check size={13} /> Fait</button>
-                <button className="bouton discret petit" title="Supprimer cette note" aria-label={`Supprimer « ${p.texte} »`} onClick={() => agir(api.annulerLot(p.lotId), 'Note supprimée', p.lotId)}><Undo2 size={13} /></button>
+                {p.etat !== 'passe' && <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite')}><Check size={13} /> Fait</button>}
+                <button className="bouton discret petit" title="Supprimer cette note" aria-label={`Supprimer « ${p.texte} »`} onClick={() => agir(api.annulerLot(p.lotId), 'Note supprimée', p.lotId)}><Trash2 size={13} /></button>
               </div>
             </li>
           ))}
@@ -117,6 +120,10 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
       ) : (
         <button className="bouton bouton-ajout" style={{ marginTop: ouverts.length ? 10 : 0 }} onClick={() => setSaisie(true)}><Plus size={16} /> Ajouter une note</button>
       )}
+      {ouverts.some((p) => p.etat !== 'passe') && !saisie && (
+        <button className="bouton discret petit" style={{ marginTop: 8 }} onClick={() => setGarage(true)}><MessageSquareText size={14} aria-hidden="true" /> À dire au garage</button>
+      )}
+      {garage && <FeuilleGarage vehiculeId={vehiculeId} fermer={() => setGarage(false)} />}
       {termines.length > 0 && (
         <>
           <button className="bouton discret petit" style={{ marginTop: 8 }} aria-expanded={faits} onClick={() => setFaits((f) => !f)}>

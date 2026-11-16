@@ -385,6 +385,177 @@ const DOCS = [
       <p>Vous disposez d'un délai de 20 jours à compter de l'envoi du présent avis pour résilier votre contrat. Votre attestation d'assurance vous sera adressée après paiement.</p>
       <p class="petit">Votre conseiller : agence de Brest Siam, 02 00 00 29 20.</p>`),
   },
+  {
+    // Petit garage indépendant : en-tête manuscrit d'allure, « Kms », « NET A PAYER », main-d'œuvre en heures.
+    id: 'reel-garage-independant', type: 'facture',
+    attendu: { plaque: 'CL-552-EK', date: '2025-02-05', montant: 26172, km: 132450, operations: 'filtre_air+filtre_huile+vidange' },
+    html: page(`body{font-family:'Liberation Serif',serif;font-size:20px} td,th{border:1px solid #444;padding:5px 8px} th{background:#eee}`, `
+      <table style="border:0"><tr><td style="border:0;width:60%"><b style="font-size:32px;font-style:italic">Garage Moreau &amp; Fils</b><br>Mécanique - Carrosserie - Toutes marques<br>12 route de Saumur - 49400 DISTRÉ<br>Tél. 02 00 00 49 40<br>SIRET 000 000 412 00011 - TVA FR 00 000000412</td>
+      <td style="border:0" class="d">FACTURE N° 2025-0087<br>Le 05/02/2025</td></tr></table>
+      <p>Client : M. et Mme BRUNET - 3 impasse des Vignes - 49400 SAUMUR</p>
+      <table><tr><th>Véhicule</th><th>Immatriculation</th><th>Kms</th><th>Mise en circulation</th></tr>
+      <tr><td>RENAULT CLIO III 1.5 DCI</td><td>CL-552-EK</td><td>132.450</td><td>18/04/2012</td></tr></table>
+      <table style="margin-top:14px"><tr><th>Désignation</th><th>Qté</th><th>P.U. HT</th><th>Montant HT</th></tr>
+      <tr><td>Huile moteur 5W40 (bidon 5 L)</td><td class="c">1</td><td class="d">38,50</td><td class="d">38,50</td></tr>
+      <tr><td>Filtre à huile</td><td class="c">1</td><td class="d">11,20</td><td class="d">11,20</td></tr>
+      <tr><td>Filtre à air</td><td class="c">1</td><td class="d">17,40</td><td class="d">17,40</td></tr>
+      <tr><td>Main d'œuvre vidange + filtres</td><td class="c">1,5 h</td><td class="d">62,00</td><td class="d">93,00</td></tr>
+      <tr><td>Contrôle niveaux et pression des pneus</td><td class="c">1</td><td class="d">0,00</td><td class="d">0,00</td></tr>
+      <tr><td>Recherche bruit train avant (essai routier)</td><td class="c">0,5 h</td><td class="d">62,00</td><td class="d">31,00</td></tr>
+      <tr><td>Ingrédients et déchets</td><td class="c">1</td><td class="d">27,00</td><td class="d">27,00</td></tr></table>
+      <table style="margin-top:14px;width:45%;margin-left:55%"><tr><td>Total HT</td><td class="d">218,10</td></tr><tr><td>TVA 20 %</td><td class="d">43,62</td></tr><tr><td><b>NET A PAYER</b></td><td class="d"><b>261,72 €</b></td></tr></table>
+      <p>Observations : rotule de direction avant gauche avec jeu léger, à surveiller. Plaquettes avant à 40 %.</p>
+      <p class="petit">Règlement à réception. Pénalités de retard : 3 fois le taux d'intérêt légal. Indemnité forfaitaire de recouvrement : 40 €.</p>`),
+  },
+  {
+    // Mécanicien à domicile auto-entrepreneur : pas de TVA, un seul total, date en lettres.
+    id: 'reel-mecanicien-domicile', type: 'facture',
+    attendu: { plaque: 'EZ-118-PL', date: '2025-06-12', montant: 14500, km: 74980, operations: 'plaquettes' },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:19px} td{padding:6px 4px;border-bottom:1px solid #bbb}`, `
+      <p><b style="font-size:26px">Julien ROCHE - Mécanique à domicile</b><br>Entrepreneur individuel - SIREN 000 000 883<br>06 00 00 08 83 - jroche.meca@exemple.fr</p>
+      <p class="d">Facture n° F-2025-041<br>Rennes, le 12 juin 2025</p>
+      <p>Cliente : Mme SALAÜN Gwenaëlle, 7 rue de Fougères, 35700 RENNES</p>
+      <p>Intervention à domicile sur DACIA SANDERO immatriculée EZ-118-PL, compteur 74 980 km.</p>
+      <table><tr><td>Remplacement plaquettes de frein avant (pièces fournies)</td><td class="d">95,00 €</td></tr>
+      <tr><td>Jeu de plaquettes avant marque Bosch</td><td class="d">38,00 €</td></tr>
+      <tr><td>Déplacement (zone 2)</td><td class="d">12,00 €</td></tr>
+      <tr><td><b>Total à payer</b></td><td class="d"><b>145,00 €</b></td></tr></table>
+      <p>TVA non applicable, article 293 B du CGI.</p>
+      <p>Réglé par virement le 14/06/2025. Disques avant mesurés à 20,6 mm (minimum 19,8 mm) : à prévoir au prochain changement de plaquettes.</p>`),
+  },
+  {
+    // Centre de pneus : quatre pneus, géométrie refusée par le client (ne doit pas compter comme faite).
+    id: 'reel-pneus-quatre', type: 'facture',
+    attendu: { plaque: 'FD-760-RS', date: '2025-10-17', montant: 52960, km: 61230, operations: 'pneus' },
+    html: page(`body{font-family:'Liberation Sans',sans-serif;font-size:18px} td,th{padding:6px;border-bottom:1px solid #999} th{text-align:left;border-bottom:2px solid #000}`, `
+      <div style="display:flex;justify-content:space-between"><div><b style="font-size:30px">PNEU EXPRESS 31</b><br>Centre de Balma - 2 av. de Toulouse - 31130 BALMA<br>SAS au capital de 50 000 € - RCS Toulouse 000 000 311</div>
+      <div class="d">FACTURE<br>N° BAL-25-10-02291<br>Date : 17/10/2025<br>Page 1 / 1</div></div>
+      <table style="margin-top:20px"><tr><td>Immatriculation : FD-760-RS</td><td>Véhicule : SKODA OCTAVIA</td><td>Kilométrage : 61 230</td></tr></table>
+      <table style="margin-top:20px"><tr><th>Réf.</th><th>Désignation</th><th>Qté</th><th>PU TTC</th><th>Total TTC</th></tr>
+      <tr><td>MI2055516V</td><td>Pneu MICHELIN PRIMACY 4 205/55 R16 91V</td><td>4</td><td class="d">112,90</td><td class="d">451,60</td></tr>
+      <tr><td>MONT16</td><td>Montage, équilibrage, valve</td><td>4</td><td class="d">16,50</td><td class="d">66,00</td></tr>
+      <tr><td>ECOTAXE</td><td>Éco-participation recyclage</td><td>4</td><td class="d">2,84</td><td class="d">11,36</td></tr>
+      <tr><td>GEO</td><td>Contrôle géométrie proposé - refusé par le client</td><td>0</td><td class="d">69,00</td><td class="d">0,00</td></tr></table>
+      <table style="width:40%;margin-left:60%;margin-top:16px"><tr><td>Dont TVA 20 %</td><td class="d">88,27</td></tr><tr><td><b>TOTAL TTC</b></td><td class="d"><b>529,60 €</b></td></tr></table>
+      <p>Pression conseillée : 2,3 bar AV / 2,2 bar AR. Resserrage des roues conseillé après 50 km.</p>`),
+  },
+  {
+    // Révision d'une voiture électrique : pas de vidange, filtre d'habitacle et liquide de frein.
+    id: 'reel-revision-electrique', type: 'facture',
+    attendu: { plaque: 'GE-245-NA', vin: 'VF1AG000X67452318', date: '2026-01-22', montant: 18970, km: 41870, operations: 'filtre_habitacle+liquide_frein' },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:17px} td{padding:5px 8px;border:1px solid #ccc} .bandeau{background:#1d3b5a;color:#fff;padding:12px 16px}`, `
+      <div class="bandeau"><b style="font-size:26px">ÉLECTRO GARAGE LYON SUD</b> &nbsp; Atelier véhicules électriques et hybrides</div>
+      <p class="petit">45 boulevard de l'Industrie - 69200 VÉNISSIEUX - SIRET 000 000 692 00027 - Agrément IRVE</p>
+      <table><tr><td>Facture n°</td><td>FE-26-00118</td><td>Date de facture</td><td>22/01/2026</td></tr>
+      <tr><td>Immatriculation</td><td>GE-245-NA</td><td>VIN</td><td>VF1AG000X67452318</td></tr>
+      <tr><td>Modèle</td><td>RENAULT ZOE R135</td><td>Kilométrage</td><td>41 870 km</td></tr></table>
+      <p><b>Révision constructeur 2 ans / 30 000 km</b></p>
+      <table><tr><td>Remplacement filtre d'habitacle à charbon actif</td><td class="d">42,00</td></tr>
+      <tr><td>Remplacement liquide de frein DOT 4 (purge complète)</td><td class="d">68,00</td></tr>
+      <tr><td>Contrôle batterie de traction (état de santé : 92 %)</td><td class="d">45,00</td></tr>
+      <tr><td>Mise à jour logiciel</td><td class="d">0,00</td></tr></table>
+      <table style="width:45%;margin-left:55%;margin-top:12px"><tr><td>Total HT</td><td class="d">158,08</td></tr><tr><td>TVA 20 %</td><td class="d">31,62</td></tr><tr><td><b>Total TTC</b></td><td class="d"><b>189,70 €</b></td></tr></table>
+      <p>Aucune vidange : moteur électrique. Prochaine révision dans 2 ans ou à 71 870 km.</p>`),
+  },
+  {
+    // Ancien procès-verbal (avant 2018) : « Date de validité », résultat « A » seul, contre-visite « NON ».
+    id: 'reel-ct-ancien-format', type: 'pv_ct',
+    attendu: { plaque: 'BK-219-FT', vin: 'VF32HRHR8AY105276', date: '2017-03-08', km: 96420, resultat: 'favorable', echeance: '2019-03-07' },
+    html: page(`body{font-family:'Liberation Mono',monospace;font-size:17px} td{border:1px solid #000;padding:4px 6px}`, `
+      <div class="c gras" style="font-size:22px">PROCES-VERBAL DE CONTROLE TECHNIQUE PERIODIQUE</div>
+      <p>CENTRE : AUTOCONTROLE DU VAL - AGREMENT S078K012 - 78200 MANTES-LA-JOLIE</p>
+      <table><tr><td>IMMATRICULATION</td><td>BK-219-FT</td><td>DATE 1ERE MEC</td><td>15/06/2010</td></tr>
+      <tr><td>N° SERIE</td><td>VF32HRHR8AY105276</td><td>MARQUE/MODELE</td><td>PEUGEOT 207</td></tr>
+      <tr><td>KILOMETRAGE</td><td>96420</td><td>ENERGIE</td><td>ES</td></tr>
+      <tr><td>DATE DU CONTROLE</td><td>08/03/2017</td><td>RESULTAT</td><td>A</td></tr>
+      <tr><td>CONTRE-VISITE</td><td>NON</td><td>DATE DE VALIDITE</td><td>07/03/2019</td></tr></table>
+      <p>RESULTAT : A = ACCEPTE &nbsp; S = CONTRE-VISITE OBLIGATOIRE</p>
+      <p>DEFAUTS A CORRIGER SANS OBLIGATION DE CONTRE-VISITE :<br>1.2.1 DISQUE : USURE PRONONCEE AV<br>5.1.2 PNEUMATIQUE : USURE IRREGULIERE AVD</p>
+      <p>PRIX DE LA PRESTATION : 65,00 EUR TTC</p>`),
+  },
+  {
+    // Utilitaire : contrôle périodique favorable et contrôle complémentaire pollution à une autre date.
+    id: 'reel-ct-utilitaire', type: 'pv_ct',
+    attendu: { plaque: 'ED-447-WB', vin: 'VF7YCBMFC12345678', date: '2025-04-15', km: 218900, resultat: 'favorable', echeance: '2026-04-14' },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:16px} td{border:1px solid #000;padding:5px 7px;vertical-align:top} .t{display:block;font-size:12px}`, `
+      <table><tr><td style="width:40%"><b>CT POIDS ET UTILITAIRES</b><br>Agrément S033U219<br>Parc d'activités - 33700 MÉRIGNAC</td><td class="c"><b style="font-size:20px">PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE<br>VÉHICULE DE CATÉGORIE N1</b></td></tr></table>
+      <table style="margin-top:8px"><tr><td><span class="t">Immatriculation</span>ED-447-WB</td><td><span class="t">Genre / Carrosserie</span>CTTE / FOURGON</td><td><span class="t">Kilométrage</span>218 900 km</td></tr>
+      <tr><td><span class="t">N° d'identification</span>VF7YCBMFC12345678</td><td><span class="t">Marque / Modèle</span>CITROEN JUMPY</td><td><span class="t">Énergie</span>GO</td></tr>
+      <tr><td><span class="t">Date du contrôle</span>15/04/2025</td><td><span class="t">Résultat</span><b>A - FAVORABLE</b></td><td><span class="t">Prochain contrôle périodique avant le</span><b>14/04/2026</b></td></tr></table>
+      <p><b>Contrôle complémentaire (pollution)</b> : prochain contrôle complémentaire à effectuer avant le 14/10/2025.</p>
+      <p><b>Défaillances mineures</b></p>
+      <table><tr><td>6.1.6.a.1 Portes : charnière usée AR<br>1.4.1.a.1 Frein de stationnement : efficacité insuffisante d'un côté</td></tr></table>
+      <p class="petit">Contrôleur 033U2190 - Prestation 92,00 € TTC</p>`),
+  },
+  {
+    // Concession : plaquettes et disques avant, avec date de commande des pièces et date de livraison.
+    id: 'reel-freins-concession', type: 'facture',
+    attendu: { plaque: 'FY-603-CC', vin: 'WVWZZZAWZKY204118', date: '2025-08-27', montant: 48733, km: 68845, operations: 'disques+plaquettes' },
+    html: page(`body{font-family:'Liberation Sans',sans-serif;font-size:16px} td,th{border:1px solid #888;padding:5px} th{background:#f0f0f0}`, `
+      <table style="border:0"><tr><td style="border:0"><b style="font-size:26px">VW CENTRE ATLANTIQUE</b><br>Distributeur agréé - 115 route de Vannes - 44800 SAINT-HERBLAIN<br>SAS au capital de 300 000 € - SIRET 000 000 448 00035</td>
+      <td style="border:0" class="d">FACTURE ATELIER<br>N° 448-F-25-17730<br>du 27/08/2025</td></tr></table>
+      <table style="margin-top:10px"><tr><th>Immatriculation</th><th>N° de série</th><th>Modèle</th><th>Km</th><th>Date de commande pièces</th><th>Date de livraison</th></tr>
+      <tr><td>FY-603-CC</td><td>WVWZZZAWZKY204118</td><td>POLO VI 1.0 TSI</td><td>68845</td><td>19/08/2025</td><td>27/08/2025</td></tr></table>
+      <table style="margin-top:10px"><tr><th>Code</th><th>Libellé</th><th>Qté</th><th>Total TTC</th></tr>
+      <tr><td>6R0698151A</td><td>JEU DE PLAQUETTES AV</td><td>1</td><td class="d">96,40</td></tr>
+      <tr><td>6R0615301F</td><td>DISQUE DE FREIN AV</td><td>2</td><td class="d">171,60</td></tr>
+      <tr><td>01AV</td><td>M.O. REMPLACEMENT DISQUES ET PLAQUETTES AV</td><td>1,6</td><td class="d">191,04</td></tr>
+      <tr><td>NETFR</td><td>NETTOYANT FREINS</td><td>1</td><td class="d">8,90</td></tr>
+      <tr><td>ENV</td><td>PARTICIPATION ENVIRONNEMENT</td><td>1</td><td class="d">19,39</td></tr></table>
+      <table style="width:42%;margin-left:58%;margin-top:10px"><tr><td>Total HT</td><td class="d">406,11</td></tr><tr><td>TVA 20,0 %</td><td class="d">81,22</td></tr><tr><td><b>Total TTC</b></td><td class="d"><b>487,33 €</b></td></tr><tr><td>Acompte versé le 19/08/2025</td><td class="d">100,00</td></tr><tr><td>Reste à payer</td><td class="d">387,33</td></tr></table>
+      <p class="petit">Garantie pièces et main-d'œuvre 2 ans. Conservez cette facture pour votre carnet d'entretien.</p>`),
+  },
+  {
+    // Devis de pneus : jamais une facture, jamais des pneus posés.
+    id: 'reel-devis-pneus', type: 'devis',
+    attendu: { plaque: 'GB-382-HM', date: '2025-11-28' },
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:18px} td{padding:6px;border-bottom:1px solid #aaa}`, `
+      <p><b style="font-size:28px">CENTRE PNEUS DE L'ESTUAIRE</b><br>Quai de la Marine - 76600 LE HAVRE - 02 00 00 76 60</p>
+      <h2 class="c">DEVIS N° D-25-1189</h2>
+      <p>Établi le 28/11/2025 - valable 30 jours, soit jusqu'au 28/12/2025</p>
+      <p>Véhicule : TOYOTA YARIS - Immatriculation GB-382-HM - 52 300 km</p>
+      <table><tr><td>2 pneus hiver CONTINENTAL WINTERCONTACT TS 870 185/65 R15 88T</td><td class="d">2 x 98,00</td><td class="d">196,00</td></tr>
+      <tr><td>Montage et équilibrage</td><td class="d">2 x 15,00</td><td class="d">30,00</td></tr>
+      <tr><td>Stockage des pneus été (une saison)</td><td></td><td class="d">35,00</td></tr>
+      <tr><td><b>Total TTC du devis</b></td><td></td><td class="d"><b>261,00 €</b></td></tr></table>
+      <p>Bon pour accord, date et signature : ____________________</p>
+      <p class="petit">Prix valables sous réserve de disponibilité. Les pneus avant mesurés à 2,1 mm doivent être remplacés rapidement.</p>`),
+  },
+  {
+    // Facture de chaîne rapide sur ticket large : date en pied de page, kilométrage « Km compteur ».
+    id: 'reel-ticket-vidange-chaine', type: 'facture',
+    attendu: { plaque: 'DQ-871-ZN', date: '2025-05-03', montant: 8990, km: 156700, operations: 'filtre_huile+vidange' },
+    html: page(`body{font-family:'Liberation Mono',monospace;font-size:19px} .page{padding:60px 300px}`, `
+      <div class="c gras" style="font-size:28px">MIDI AUTO RAPIDE</div>
+      <div class="c">Magasin 212 - Avenue de Grasse<br>06400 CANNES<br>SIRET 000 000 212 00212</div>
+      <p>--------------------------------------</p>
+      <p>FACTURE 212-0057731<br>VEHICULE DQ-871-ZN<br>CITROEN C3 1.4 HDI<br>Km compteur ...... 156700</p>
+      <p>--------------------------------------</p>
+      <p>OFFRE VIDANGE ECO 5W30 ..... 69,90<br>FILTRE HUILE ............... 15,00<br>RECYCLAGE HUILE ............ 5,00</p>
+      <p>--------------------------------------</p>
+      <p>TOTAL TTC .................. 89,90<br>DONT TVA 20% ............... 14,98<br>CB SANS CONTACT ............ 89,90</p>
+      <p>--------------------------------------</p>
+      <p>PROCHAINE VIDANGE : 171700 KM</p>
+      <p class="c">03/05/2025 11:08 CAISSE 2</p>
+      <p class="c">MERCI ET A BIENTOT</p>`),
+    // prochain_km non compté : « 171700 KM » sans séparateur, vérifié à part.
+  },
+  {
+    // Bon de livraison d'un site de pièces : pas une facture d'atelier, doit rester « non reconnu ».
+    id: 'reel-bon-livraison-pieces', type: 'inconnu',
+    attendu: {},
+    html: page(`body{font-family:'DejaVu Sans',sans-serif;font-size:17px} td,th{border:1px solid #999;padding:5px}`, `
+      <p><b style="font-size:26px">PIÈCES-AUTO-EXPRESS.EXEMPLE</b><br>Entrepôt logistique - 59000 LILLE</p>
+      <h2>BON DE LIVRAISON N° BL-8812045</h2>
+      <p>Commande n° 3304518 du 02/03/2026 - Expédiée le 03/03/2026 - Transporteur : colis standard</p>
+      <p>Destinataire : M. KERVELLA Yann, 22 rue du Port, 29900 CONCARNEAU</p>
+      <table><tr><th>Référence</th><th>Désignation</th><th>Qté</th></tr>
+      <tr><td>0 986 494 525</td><td>Jeu de plaquettes de frein avant</td><td>1</td></tr>
+      <tr><td>F 026 407 157</td><td>Filtre à huile</td><td>1</td></tr>
+      <tr><td>5W30-C3-5L</td><td>Huile moteur 5W30 C3 5 litres</td><td>1</td></tr></table>
+      <p>Compatibilité vérifiée pour : PEUGEOT 308 II 1.6 BLUEHDI (selon les informations saisies)</p>
+      <p class="petit">Ce document n'est pas une facture. Votre facture est disponible dans votre espace client.</p>`),
+  },
 ];
 
 export function corpusReel() {

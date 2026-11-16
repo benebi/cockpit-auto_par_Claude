@@ -13,14 +13,13 @@ import { InviteInstaller } from '../composants/InviteInstaller';
 import { RappelSauvegarde } from '../composants/RappelSauvegarde';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
-import { FeuilleCompteur } from '../composants/FeuilleCompteur';
+import { demanderReleveCompteur } from '../releveCompteur';
 import { CarteStationnement } from '../composants/CarteStationnement';
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
   const { actif, profil } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
-  const [compteur, setCompteur] = useState(false);
   // La voiture affichée est toujours celle des réponses : au changement de voiture, l'ancien tableau disparaît et une réponse tardive est ignorée.
   const [pour, setPour] = useState(vehiculeId);
   useEffect(() => {
@@ -36,6 +35,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   // Un relevé de plus de trois mois n'est plus « le compteur » : la tuile dit son âge, pour ne pas faire passer un vieux chiffre pour celui du jour.
   const ageJours = k.dernier?.ageJours ?? 0;
   const ageReleve = ageJours > 90 ? `il y a ${ageJours < 700 ? `${Math.round(ageJours / 30.4)} mois` : `${Math.round(ageJours / 365)} ans`} · ` : '';
+  // Au-delà d'un mois, la tuile donne le compteur estimé d'après le rythme (le même que pour les rappels), dit comme tel.
+  const kmEstime = k.dernier && ageJours > 30 && d.essentiel?.kmPropose && !d.essentiel.kmSur && d.essentiel.kmPropose > k.dernier.km ? Math.round(d.essentiel.kmPropose / 100) * 100 : null;
   const prochaine = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0];
   const conso = d.energie.consommation[0];
 
@@ -80,8 +81,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             </div>
           </div>
           <div className={`carte-voiture-chiffres${actif('couts') ? '' : ' deux'}`}>
-            <button type="button" className={`tuile-compteur${!enRetard && !bientotKm && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => setCompteur(true)}>
-              <span className="petit">Compteur</span><strong>{k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{k.dernier ? `km · ${ageReleve}` : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
+            <button type="button" className={`tuile-compteur${!enRetard && !bientotKm && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => demanderReleveCompteur(vehiculeId)}>
+              <span className="petit">Compteur</span><strong>{kmEstime ? `≈ ${kmEstime.toLocaleString('fr-FR')}` : k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{kmEstime && k.dernier ? `km estimés (relevé ${k.dernier.km.toLocaleString('fr-FR')}${ageReleve ? `, ${ageReleve.replace(/ · $/, '')}` : ''}) · ` : k.dernier ? `km · ${ageReleve}` : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
             </button>
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
@@ -92,7 +93,6 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           </div>
         </div>
       )}
-      {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours, corrigeable: k.dernier.nature === 'declaration_utilisateur' ? k.releves.find((r) => r.km === k.dernier!.km && r.date === k.dernier!.date)?.assertionId ?? null : null } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
@@ -217,7 +217,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                 <div className="ligne-espacee">
                   <strong>{x.titre}{x.date ? ` · ${dateFr(x.date)}` : ''}</strong>
                   {x.etat !== 'annule' && (
-                    <button className="bouton discret petit" aria-label={`Retirer ce qu’a apporté : ${x.titre}${x.date ? ` du ${dateFr(x.date)}` : ''}`} onClick={async () => {
+                    <button className="bouton discret petit" aria-label={`Retirer : ${x.titre}${x.date ? ` (${dateFr(x.date)})` : ""}`} onClick={async () => {
                       let r: { vehiculesRetires?: string[] } | undefined;
                       try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.

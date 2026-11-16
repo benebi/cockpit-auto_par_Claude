@@ -26,6 +26,17 @@ export function BlocCritair({ c }: { c: Critair }) {
         <strong>{c.classe !== null ? `Crit'Air ${c.classe} probable${c.classe === 0 ? ' (électrique ou hydrogène)' : ''}` : c.nonClasse ? 'Non classé probable' : 'Classe Crit’Air inconnue'}</strong>
         <div className="petit second">{c.raison}</div>
         <div className="petit muet">{c.avertissement}</div>
+        {/* Sources officielles relues le 16/11/2026 : certificat-air.gouv.fr (seul site qui délivre la vignette) ;
+            mieuxrespirerenville.gouv.fr (« 25 ZFE sont actuellement actives », liste et simulateur de trajet). Les règles
+            changent par ville : l'appli ne les recopie pas, elle renvoie aux pages officielles. */}
+        <details className="zfe-repli">
+          <summary className="petit">Zones à faibles émissions</summary>
+          <p className="petit second" style={{ margin: '6px 0' }}>Certaines agglomérations limitent la circulation selon cette classe. Les règles changent selon la ville et la date : vérifiez avant de vous déplacer.</p>
+          <ul className="petit" style={{ margin: 0, paddingLeft: '1.2em' }}>
+            <li><a href="https://www.mieuxrespirerenville.gouv.fr/fiches-thematique/se-deplacer/zfe-francaises" target="_blank" rel="noopener noreferrer">Les zones en vigueur et leurs règles</a></li>
+            <li><a href="https://www.certificat-air.gouv.fr/" target="_blank" rel="noopener noreferrer">Commander la vignette (seul site officiel)</a></li>
+          </ul>
+        </details>
       </div>
     </div>
   );

@@ -84,7 +84,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const feuille = page.getByRole('dialog', { name: 'Plaquettes de frein' });
     await feuille.getByRole('radio', { name: 'Avant et arrière' }).click();
     await valider(feuille);
-    await expect(page.locator('.essentiel-prochain')).toHaveText(/^Prochain rendez-vous : (vidange|contrôle technique), dans .+\.$/);
+    await expect(page.locator('.essentiel-prochain')).toHaveText(/^Prochain entretien : (vidange|contrôle technique), dans .+\.$/);
     await expect(page.locator('.carte-essentiel .badge.attention, .carte-essentiel .badge.danger')).toHaveCount(0);
   });
 
@@ -339,7 +339,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const tuile = page.getByRole('button', { name: /^Compteur.*mettre à jour$/ });
     await expect(tuile).toContainText(/96.044/);
     await tuile.click();
-    const feuille = page.getByRole('dialog', { name: 'Compteur' });
+    const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
     await expect(feuille).toContainText(/Dernier relevé : 96.044 km/);
     // Un chiffre qui contredit les relevés est refusé sur place, rien n'est gardé.
     await feuille.getByLabel(/Kilométrage affiché/).fill('50000');

@@ -90,7 +90,7 @@ export interface VueCockpit {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean; km?: number }[];
   kilometrage: VueKilometrage;
   couts: VueCouts;
   dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie: boolean }[];
@@ -549,7 +549,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   if (essentiel) {
     // Le genre lu sur une carte grise ne se discute pas ici ; celui d'une voiture décrite à la main se rectifie d'un toucher.
     const lus = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
-    essentiel.voiture = { miseEnCirculation: datePremiere ?? null, utilitaire: profil.famille === 'utilitaire', utilitaireModifiable: !lus && profil.famille !== 'deux_roues', energie: id['vehicule.energie'] ? String(id['vehicule.energie'].valeur).toUpperCase() : null };
+    essentiel.voiture = { miseEnCirculation: datePremiere ?? null, utilitaire: profil.famille === 'utilitaire', utilitaireModifiable: !lus && profil.famille !== 'deux_roues', energie: id['vehicule.energie'] ? String(id['vehicule.energie'].valeur).toUpperCase() : null, ...(id['vehicule.vin'] ? { vin: String(id['vehicule.vin'].valeur) } : {}) };
   }
 
   // Ce que « L'essentiel » affiche avec une date part aussi dans le calendrier : le contrôle conseillé des plaquettes et des pneus.
@@ -557,6 +557,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   const dansJours = (n: number) => new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   const vidange = essentiel?.lignes.find((l) => l.cle === 'vidange');
   const echeanceVidange = echeances.find((e) => /^Vidange/.test(e.libelle));
+  // Le kilométrage visé part avec l'échéance : un rappel « vidange » sans les kilomètres ne sert pas au gros rouleur.
+  const kmVise = (quand: string | undefined) => { const k = /vers ([\d\s\u202f\u00a0]+) km/i.exec(quand ?? '')?.[1]; return k ? Number(k.replace(/\D/g, '')) : undefined; };
+  if (vidange && echeanceVidange && kmVise(vidange.quand)) echeanceVidange.km = kmVise(vidange.quand);
   if (vidange && echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14) {
     Object.assign(echeanceVidange, { date: dansJours(vidange.joursEstimes), joursRestants: vidange.joursEstimes, estimee: true });
   }
@@ -577,7 +580,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       // Même logique que la vidange : si les kilomètres arrivent bien avant la date, le rappel part à la date estimée.
       const j = jours(aujourdhui, l.dateControle);
       const tot = typeof l.joursEstimes === 'number' && l.joursEstimes > 0 && l.joursEstimes < j - 14;
-      echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: tot ? l.joursEstimes! : j, ...(tot || l.approx ? { estimee: true } : {}), ...(l.approx && !tot ? { auMois: true } : {}) });
+      echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: tot ? l.joursEstimes! : j, ...(kmVise(l.quand) ? { km: kmVise(l.quand) } : {}), ...(tot || l.approx ? { estimee: true } : {}), ...(l.approx && !tot ? { auMois: true } : {}) });
     }
   }
 

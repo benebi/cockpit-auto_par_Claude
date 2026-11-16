@@ -138,6 +138,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
         case 'dossier': return json(200, app.dossier(id));
         case 'partages': return json(200, app.listePartages(id));
         case 'pense-betes': return json(200, app.penseBetes(id));
+        case 'a-dire-au-garage': return json(200, app.aDireAuGarage(id));
         case 'contraventions': return json(200, app.contraventions(id));
         case 'stationnement': return json(200, app.stationnement(id));
         case 'attente': return json(200, app.attente(id));
@@ -193,7 +194,9 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const nom = decodeURIComponent(String(req.entetes['x-nom-fichier'] ?? 'document'));
       const octets = await req.corps(LIMITE_OCTETS);
       const suggere = req.entetes['x-vehicule'] || undefined;
-      return json(200, await app.importer(nom, octets, suggere, { redressee: req.entetes['x-redressee'] === '1' }));
+      // Netteté de la photo d'origine, mesurée par l'interface avant le redressement.
+      const nettete = Number(req.entetes['x-nettete']);
+      return json(200, await app.importer(nom, octets, suggere, { redressee: req.entetes['x-redressee'] === '1', ...(req.entetes['x-nettete'] && Number.isFinite(nettete) ? { nettete } : {}) }));
     }
     if (p[0] === 'import-pages') {
       const corps = await corpsJson();

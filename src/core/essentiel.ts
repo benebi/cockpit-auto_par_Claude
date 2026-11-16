@@ -15,7 +15,7 @@ export interface ReglesEssentiel {
   source: string;
   bientotJours: number;
   bientotKm: number;
-  plaquettes: { controleKm: number; controleMois: number; minimumMm: number; /** Au-dessus du repère de remplacement, marge où l’on conseille un contrôle au prochain passage plutôt qu’une échéance lointaine. */ margeMm?: number };
+  plaquettes: { controleKm: number; controleMois: number; minimumMm: number; /** Au-dessus du repère de remplacement, marge où l’on conseille un contrôle au prochain passage plutôt qu’une échéance lointaine. */ margeMm?: number; /** En dessous, la mesure est bonne mais l’usure avance : contrôle rapproché (mois, km) plutôt que deux ans. */ surveillance?: { mm: number; mois: number; km: number } };
   pneus: { controleKm: number; controleMois: number };
 }
 
@@ -47,6 +47,8 @@ export interface LigneEssentiel {
   aCeRythme?: string;
   /** Réponse « D’origine » : comme une réponse à peu près, elle se retire d’un « Finalement, je ne sais pas ». */
   origine?: true;
+  /** Contrôle technique : date du dernier contrôle périodique connu (hors contre-visite). Une date saisie peu après est peut-être sa contre-visite. */
+  dernierControle?: string;
 }
 
 export interface VueEssentiel {
@@ -59,7 +61,7 @@ export interface VueEssentiel {
   prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
   /** Ce que l’on sait de la voiture et que l’utilisateur peut rectifier depuis la fiche du contrôle technique. */
-  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null };
+  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null; /** Numéro d’identification (case E de la carte grise), s’il a été lu. */ vin?: string };
 }
 
 export interface EcheanceCt { libelle: string; date: string; joursRestants: number }
@@ -212,13 +214,15 @@ export function vueEssentiel(
   etat: Etat, vehiculeId: string, aujourdhui: string, R: ReglesEssentiel,
   d: { entretien: VueEntretien; pneus: VuePneus | null; freins: VueFreins | null; km: VueKilometrage; ct: { echeance: EcheanceCt | null; dispense: boolean; manquant: boolean; dernier: string | null; declare?: boolean; /** La date limite vient d’un document lu, pas d’une réponse de l’utilisateur. */ lu?: boolean; /** Date à laquelle le premier contrôle devait être passé, quand elle est dépassée et qu’aucun contrôle n’est connu. */ premierDu?: string | null }; deuxRoues: boolean; /** Sert à estimer le rythme annuel quand un seul relevé de compteur est connu. */ premiereImmatriculation?: string | null },
 ): VueEssentiel {
-  const kmActuel = d.km.estimationAujourdhui ?? d.km.dernier?.km ?? null;
-  // Au-delà d’un mois sans relevé, le compteur du jour est une estimation d’après le rythme observé : on le dit dans les phrases.
-  const estime = d.km.estimationAujourdhui != null && !!d.km.dernier && d.km.dernier.ageJours > 30 && d.km.estimationAujourdhui !== d.km.dernier.km;
   // Un seul relevé : le rythme moyen depuis la mise en circulation (voiture d’au moins un an) dit déjà si les kilomètres arriveront avant la date.
   const ageJours = d.premiereImmatriculation && d.km.dernier ? joursEntre(d.premiereImmatriculation, d.km.dernier.date) : 0;
   const rythmeMoyen = ageJours >= 365 && d.km.dernier!.km > 0 ? d.km.dernier!.km / ageJours : null;
   const rythme = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : rythmeMoyen;
+  // Un relevé vieux de plus d’un mois n’est plus le compteur du jour : il avance au rythme connu (observé, dit, sinon moyen), et on le dit.
+  const avance = d.km.estimationAujourdhui == null && d.km.dernier && d.km.dernier.ageJours > 30 && rythme ? Math.round(d.km.dernier.km + rythme * d.km.dernier.ageJours) : null;
+  const kmActuel = d.km.estimationAujourdhui ?? avance ?? d.km.dernier?.km ?? null;
+  // Au-delà d’un mois sans relevé, le compteur du jour est une estimation d’après le rythme : on le dit dans les phrases.
+  const estime = kmActuel !== null && !!d.km.dernier && d.km.dernier.ageJours > 30 && kmActuel !== d.km.dernier.km;
   const lignes: LigneEssentiel[] = [];
   // « Je ne sais pas » est une réponse : on la retient, et on le dit au lieu d’inventer une échéance.
   const neSaitPas = new Set(assertionsDe(etat, vehiculeId, 'entretien.historique_inconnu').map((a) => texteValeur(a)));
@@ -268,6 +272,7 @@ export function vueEssentiel(
         quand: e.joursRestants < 0 ? 'À refaire maintenant' : `${contreVisite ? 'Contre-visite jusqu’au' : 'Jusqu’au'} ${jourFr(e.date)}`.replace(/^Jusqu’au 1er (.+)$/, (t, m: string) => (d.ct.declare && !d.ct.lu ? `Jusqu’à début ${m}` : t)),
         restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : dureeFr(e.joursRestants),
         joursEstimes: e.joursRestants,
+        ...(d.ct.dernier ? { dernierControle: d.ct.dernier } : {}),
         detail: (e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
       });
     } else if (d.ct.premierDu && neSaitPas.has('ct-jamais')) {
@@ -325,7 +330,10 @@ export function vueEssentiel(
       });
     } else if (pire) {
       const texte = mesures.map((m) => `${mmFr(m.valeur)} ${position(m.essieu)}`.trim()).join(', ');
-      lignes.push(ligneControle(base, { date: pire.date, km: kmDuLot(etat, vehiculeId, etat.assertions.get(pire.assertionId)?.lotId ?? '') }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : bon, à changer à ${mmFr(conseil)}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+      // 4 mm : encore bon, mais à 1 mm du repère. Pas deux ans de tranquillité annoncés : un contrôle rapproché.
+      const s = R.plaquettes.surveillance;
+      const proche = !!s && pire.valeur < s.mm;
+      lignes.push(ligneControle(base, { date: pire.date, km: kmDuLot(etat, vehiculeId, etat.assertions.get(pire.assertionId)?.lotId ?? '') }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : ${proche ? 'à suivre' : 'bon'}, à changer à ${mmFr(conseil)}`, proche ? { ...R.plaquettes, controleKm: s!.km, controleMois: s!.mois } : R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else if (change) {
       lignes.push(ligneControle(base, change.depart, change.origine, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else {
