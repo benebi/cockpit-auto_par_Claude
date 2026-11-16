@@ -24,7 +24,7 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
   ],
   pv_ct: [
     // « CONTRÔLE TECINIQUE », « TECHINIQUE », « TECHNIQU » : l'intitulé abîmé par une photo très floue.
-    { motif: /(?:proces[- ]?ver[a-z]{0,2}al de )?(?:controle technique|contr\w{0,3}le techn\w*|controle tec\w{0,2}ni\w*)/, poids: 0.4, titre: true },
+    { motif: /(?:proces[- ]?ver[a-z]{0,2}al de )?(?:controle technique|contr\w{0,3}le techn\w*|controle tec\w{0,2}ni\w*|controle tec\w{1,3}que\b)/, poids: 0.4, titre: true },
     { motif: /date du controle|kilometrage releve|visite technique|centre de controle|agrement/, poids: 0.2 },
     { motif: /proces[- ]?ver[a-z]{0,2}al\b/, poids: 0.3, titre: true },
     { motif: /defaillances?/, poids: 0.2 },
