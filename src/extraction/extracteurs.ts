@@ -439,7 +439,12 @@ function datesSousEnTete(pages: string[], enTete: RegExp): Trouvaille[] {
     let position = 0;
     for (let i = 0; i < lignes.length; position += lignes[i]!.length + 1, i++) {
       // L'en-tête peut tenir sur deux lignes (cases étroites) ; il ne porte pas de date lui-même.
-      const titre = `${lignes[i]!} ${lignes[i + 1] ?? ''}`;
+      // Jusqu'à trois lignes quand les cases sont très étroites (« Date de 1re mise en  Date du » / « Immatriculation » /
+      // « circulation  contrôle ») : les lignes d'en-tête ne portent aucune date.
+      const sansDate = (l: string) => { DATE_4.lastIndex = 0; const r = !DATE_4.test(l); DATE_4.lastIndex = 0; return r; };
+      const suite: string[] = [];
+      for (const l of [lignes[i + 1], lignes[i + 2]]) { if (l === undefined || !sansDate(l)) break; suite.push(l); }
+      const titre = [lignes[i]!, ...suite].join(' ');
       if (!enTete.test(titre) || DATE_4.test(lignes[i]!)) { DATE_4.lastIndex = 0; continue; }
       let debut = position + lignes[i]!.length + 1;
       for (let j = i + 1; j < Math.min(lignes.length, i + 5); debut += lignes[j]!.length + 1, j++) {
@@ -557,7 +562,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   if (!d) {
     // Procès-verbal en cases : « Date de 1re mise en circulation | Date du contrôle » au-dessus, les deux dates dessous.
     // La mise en circulation précède toujours le contrôle : la date du contrôle est la plus récente de la ligne.
-    const dates = datesSousEnTete(pages, /date\s+du\s*\|?\s*(?:contr[ôo]le|visite)|\bcontr[ôo]le\b[^\n]*\bcompteur\b/i)
+    // En-tête sur plusieurs lignes : « Date du » en haut de la case, « contrôle » deux lignes plus bas, d'autres cases entre.
+    const dates = datesSousEnTete(pages, /date\s+du\s*\|?\s*(?:contr[ôo]le|visite)|\bdate\s+du\b(?:\s+\S+){1,6}?\s+contr[ôo]le\b|\bcontr[ôo]le\b[^\n]*\bcompteur\b/i)
       .sort((a, b) => (lireDate(b.groupes[0]) ?? '').localeCompare(lireDate(a.groupes[0]) ?? ''));
     confianceDate = 0.88;
     // Une case « Limite de validité » dans l'en-tête (parfois lue sur la ligne du dessus) : la date la plus récente de la
@@ -621,7 +627,12 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   // du code puis le mot qui lui correspond, ne se trouvent que dans la case du résultat.
   let resSansLibelle: Trouvaille | null = null;
   if (!resultatLu) {
-    resSansLibelle = chercher(pages, /(?:^|\n)[ \t|]*(?:(A)\s*[-–—]\s*FAV[O0]RABLE|([SR])\s*[-–—]\s*D[ÉE]FAV[O0]RABLE([^\n]*))/);
+    resSansLibelle = chercher(pages, /(?:^|\n)[ \t|]*(?:(A)\s*[-–—]\s*FAV[O0]RABLE|([SR])\s*[-–—]\s*D[ÉE]FAV[O0]RABLE([^\n]*))/)
+      // « Favorable (A) », « Défavorable (S) » : le mot puis la lettre du code entre parenthèses, en début de ligne.
+      ?? (() => {
+        const t = chercher(pages, /(?:^|\n)[ \t|]*(?:(FAV[O0]RABLE)\s*\(A\)|D[ÉE]FAV[O0]RABLE\s*\(([SR])\)([^\n]*))/i);
+        return t ? { ...t, groupes: [t.groupes[0] ? 'A' : undefined, t.groupes[1]?.toUpperCase(), t.groupes[2]] } : null;
+      })();
     // Une légende des codes (« A - FAVORABLE  S - DÉFAVORABLE …  R - … », sur une ou plusieurs lignes) cite les trois :
     // dès que deux codes différents sont écrits ainsi, rien ne dit lequel est le résultat, on s'abstient.
     const codes = new Set([...pages.join('\n').matchAll(/(?:^|\n|[ \t]{2,}|\|)[ \t]*([ASR])\s*[-–—]\s*(?:D[ÉE])?FAV[O0]RABLE/g)].map((m) => m[1]));

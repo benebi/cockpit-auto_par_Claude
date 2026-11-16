@@ -80,3 +80,24 @@ describe('un résultat en toutes lettres ne dépend pas d’une date réparée v
     expect(resultat(corps + 'S - DÉFAVORABLE pour défaillance majeure\n')?.valeur).toMatchObject({ texte: 'defavorable_majeure' });
   });
 });
+
+const FAVORABLE_A_ENTRE_PARENTHESES = "Dekra Brest (fictif) · N° d'agrément du centre S857Z508 · Contrôleur n° 972\nProcès-verbal de contrôle technique\npériodique\nDate de 1re mise en  Date du  Kilométrage inscrit au\nImmatriculation\ncirculation  contrôle  compteur\nXW-073-RR  03/10/2006  22/07/2022  27448\nN° dans la série du type (VIN)  Marque  Énergie\nVNK92EY98T9224352  TOYOTA  ES\nRésultat du  Prochain contrôle à effectuer\nNature du contrôle\ncontrôle  avant le\nVisite technique\nFavorable (A)  21/07/2024\npériodique\nDéfaillances mineures\n1.1.13.a.1 Garnitures ou plaquettes de frein : usure prononcée AVG\n5.2.3.e.1 Pneumatique : profondeur des sculptures proche de la limite ARD\nMesures : émissions CO 0.29 % · freinage efficacité globale 61 % · le prochain contrôle n'exonère pas de\nl'entretien du véhicule.\n";
+const EN_TETE_SUR_TROIS_LIGNES = "Dekra Toulouse (fictif) · N° d'agrément du centre S336Z526 · Contrôleur n° 713\nPROCES-VERBAL DE CONTROLE TECHNIQUE\nD'UN VEHICULE\nDate de lre mise en  Date du\nImmatriculation  Kilométrage\ncirculation  contrôle\nQP-829-SD  06/10/2016  18/09/2024  221013\nN° dans la série du type (VIN)  Marque  Énergie\nVF16P0UWGLS468640  RENAULT  GO\nRésultat du contrôle  Validité du contrôle jusqu'au  Nature du contrôle\nA - Favorable  17/09/2026  Visite technique périodique\nDéfaillances mineures\n1.1.13.a.1 Garnitures ou plaquettes de frein : usure prononcée AV\n5.2.3.e.1 Pneumatiques : usure anormale ARD\nMesures : émissions C0 0.25 % · freinage efficacité globale 70 % · le prochain contrôle n'exonère pas de l'entretien\ndu véhicule.\n";
+
+describe('procès-verbaux en cases très étroites', () => {
+  it('« Favorable (A) » en début de ligne, quatre lignes sous son libellé : favorable, et l’échéance qui en dépend', () => {
+    const f = extraire('pv_ct', [FAVORABLE_A_ENTRE_PARENTHESES]);
+    expect(fait(f, 'ct.resultat')?.valeur).toEqual({ type: 'texte', texte: 'favorable' });
+    expect(date(f, 'ct.date_validite')).toBe('2024-07-21');
+    // « Défavorable (S) » de même ; « favorable » seul dans une phrase, non.
+    const s = extraire('pv_ct', ['PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate du contrôle : 08/10/2025\nDéfavorable (S)  07/12/2025\n']);
+    expect(fait(s, 'ct.resultat')?.valeur).toEqual({ type: 'texte', texte: 'defavorable_majeure' });
+    const phrase = extraire('pv_ct', ['PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate du contrôle : 08/10/2025\nUn avis favorable (A) ne dispense pas de l’entretien.\n']);
+    expect(fait(phrase, 'ct.resultat')).toBeUndefined();
+  });
+
+  it('« Date du » puis « contrôle » deux lignes plus bas : la date du contrôle, pas la mise en circulation', () => {
+    const f = extraire('pv_ct', [EN_TETE_SUR_TROIS_LIGNES]);
+    expect(date(f, 'ct.date')).toBe('2024-09-18');
+  });
+});
