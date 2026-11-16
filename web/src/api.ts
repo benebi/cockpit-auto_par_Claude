@@ -399,6 +399,8 @@ export interface VehiculeGarage extends Vehicule {
   prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null } | null;
   nbActions: number;
   prochaine: { libelle: string; date: string; joursRestants: number } | null;
+  /** Lignes de « L'essentiel » en retard, à la date ou au kilométrage (estimé compris). */
+  enRetard?: { libelle: string; restant: string | null }[];
   depenses12Mois: number;
   consommation: { unite: string; parCent: number } | null;
   enAttente: number;
