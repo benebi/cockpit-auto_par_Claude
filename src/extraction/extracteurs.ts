@@ -858,12 +858,22 @@ function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
     chercher(pages, new RegExp(String.raw`\bdu\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})${HEURE}\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i'));
   // Carte verte en cases : « 1. Valable du / Valid from   au / to » en en-tête, les deux dates seules en tête de la ligne du dessous.
   periode ??= chercher(pages, new RegExp(String.raw`valable\s+du\b(?![^\n]*\d{1,2}[/.-]\d{1,2}[/.-]\d{4})[^\n]*?\bau\b[^\n]*\n[ \t]*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})[ \t]+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?![\d/.-])`, 'i'));
+  // Mémo en colonnes : « Date d'effet 15/09/2025    Date d'échéance 14/09/2026 », sur la même ligne ou la suivante.
+  periode ??= chercher(pages, new RegExp(String.raw`(?:date d.?\s?effet|prise d.?\s?effet|effet\s+le)\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})[^\n]{0,60}?(?:\n[^\n]{0,40}?)?(?:date d.?\s?)?[ée]ch[ée]ance\s*[:.]?\s*(?:le\s+)?(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i'));
+  // Même ligne, libellé de gauche abîmé (« Dase d'eter 15/09/2025    Date d'échéance 14/09/2026 ») : rien ne dit que c'est
+  // la date d'effet plutôt que celle d'édition, la période n'est que proposée.
+  let sure = true;
+  if (!periode) {
+    periode = chercher(pages, new RegExp(String.raw`(?:^|\n)[ \t]*da\w{2}\s+d\S{0,7}\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})[ \t]{2,}date\s+d.?\s?[ée]ch[ée]ance\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i'));
+    sure = false;
+  }
   const debut = lireDate(periode?.groupes[0]);
   const fin = lireDate(periode?.groupes[1]);
   // Une période incohérente n'est pas retenue : mieux vaut s'abstenir que dater faux.
   if (periode && debut && fin && fin > debut) {
-    faits.push(fait('assurance.debut', { type: 'date', date: debut }, periode, 0.92, debut));
-    faits.push(fait('assurance.fin', { type: 'date', date: fin }, periode, 0.92, debut));
+    const confiance = sure ? 0.92 : CONFIANCE_REPAREE;
+    faits.push(fait('assurance.debut', { type: 'date', date: debut }, periode, confiance, debut));
+    faits.push(fait('assurance.fin', { type: 'date', date: fin }, periode, confiance, debut));
   }
   faits.push(...identifiants(pages, debut));
   const assureur = chercher(pages, /(?:^|\n)[ \t]*(?:assureur|soci[ée]t[ée] d.assurance|compagnie)\s*[:.]\s*([^\n]+)/i);

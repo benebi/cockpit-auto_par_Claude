@@ -49,7 +49,7 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /\bvolume\b|prix\s*\/\s*l|\bsp\s?9[58]\b/, poids: 0.2 },
   ],
   attestation_assurance: [
-    { motif: /attestation d.assurance|certificat international d.assurance|carte internationale d.assurance|international motor insurance card|carte verte|memo vehicule assure/, poids: 0.55, titre: true },
+    { motif: /attestation (?:provisoire |temporaire )?d.assurance|certificat international d.assurance|carte internationale d.assurance|international motor insurance card|carte verte|memo vehicule assure/, poids: 0.55, titre: true },
     { motif: /assureur|societe d.assurance/, poids: 0.15 },
     { motif: /(n°|numero|no)\s*(de\s+)?(contrat|police|societaire)/, poids: 0.15 },
     { motif: /periode de validite|valable du|du\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\s+au\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/, poids: 0.2 },
@@ -80,6 +80,8 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
 /** Une « facture pro forma » n'est pas une facture : les travaux qu'elle liste ne sont pas faits. Un avoir les annule. */
 /** Devis d'assurance : un devis, mais pas des travaux à faire sur la voiture. */
 const PAS_UN_DEVIS_DE_GARAGE = /devis d.assurance|devis assurance|formule tous risques|cotisation annuelle/;
+/** Déclaration de cession : elle recopie plaque, VIN et date de première immatriculation, et cite la carte grise barrée. */
+const PAS_UNE_CARTE_GRISE = /declaration de cession|certificat de cession|cerfa\s*(?:n\S{0,2}\s*)?15776/;
 /** Constat amiable : il cite l'assurance et ses dates sans prouver que la voiture est assurée aujourd'hui. */
 const PAS_UNE_ATTESTATION = /constat amiable/;
 const PAS_UNE_FACTURE = /factures? pro[- ]?forma|n.est pas une facture|facture d.avoir|\bavoir n[°o]|note de credit|(?:^|\n)\s*(?:releve de (?:compte|factures)|contrat de location|lettre de relance|rappel de (?:facture|paiement)|(?:premiere |deuxieme |derniere )?relance\b|mise en demeure)/;
@@ -117,6 +119,7 @@ export function classer(pages: string[]): { type: TypeDocument; confiance: numbe
   const entete = normaliser(pages[0] ?? '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, LIGNES_EN_TETE);
   const exclu = (type: string) =>
     (type === 'facture' && (PAS_UNE_FACTURE.test(texte) || entete.some((l) => PRO_FORMA.test(l)))) ||
+    (type === 'carte_grise' && PAS_UNE_CARTE_GRISE.test(texte)) ||
     (type === 'devis' && PAS_UN_DEVIS_DE_GARAGE.test(texte)) ||
     (type === 'attestation_assurance' && PAS_UNE_ATTESTATION.test(texte));
   const scores = Object.entries(INDICES)
