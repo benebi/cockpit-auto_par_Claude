@@ -510,6 +510,32 @@ const HORS_PERIODIQUE_PROBABLE = /(?:^|\n)[ \t]*contr[ôo]le\s+(?:technique\s+)?
 /** Le procès-verbal dit lui-même qu'il est périodique (nature, ou titre en début de ligne) : seul le signal faible est alors écarté. */
 const PERIODIQUE_DIT = /nature\s+du\s+contr[ôo]le\s*:(?![^\n]*(?:hors|non|volontaire|compl[ée]mentaire))[^\n]*p[ée]riodique|(?:^|\n)[ \t]*(?:proc[èe]s[- ]verbal\s+de\s+)?visite\s+technique\s+p[ée]riodique/i;
 
+/** Un rappel de sécurité : l'airbag, ou une campagne de rappel nommée comme telle. */
+const RAPPEL = /(?:airbag|coussin\s+gonflable|takata)[^\n]{0,80}\brappel|\brappel[^\n]{0,80}(?:airbag|coussin\s+gonflable|takata)|campagne\s+de\s+rappel|rappel\s+(?:grave|de\s+s[ée]curit[ée])/i;
+/** Ordre du constructeur de cesser d'utiliser la voiture (« stop drive »). */
+const ARRET_IMMEDIAT = /stop[- ]?drive|cesser\s+imm[ée]diatement\s+(?:l.|son\s+)?utilisation|ne\s+(?:doit|peut)\s+plus\s+(?:circuler|[êe]tre\s+utilis[ée])/i;
+/** Texte d'information imprimé sur tous les procès-verbaux (« Vérifiez si votre véhicule est concerné… ») : rien sur cette voiture. */
+const RAPPEL_GENERIQUE = /v[ée]rifie[zr]|pensez|renseignez|si\s+votre\s+v[ée]hicule|est[- ]il\s+concern|concern[ée]\s+ou\s+non|www\.|\.gouv|\.fr\b|en\s+savoir\s+plus/i;
+
+/**
+ * Rappel grave du constructeur relevé au contrôle (depuis le 1er janvier 2026, airbags Takata d'abord) : une défaillance
+ * critique quand le constructeur a ordonné de cesser d'utiliser la voiture et qu'elle n'est pas réparée, sinon une mention
+ * d'information. On ne le dit que si le procès-verbal l'écrit pour cette voiture : jamais d'après une phrase générale.
+ * Le libellé exact du point de contrôle n'a pas pu être relu sur le texte officiel : une mention vague n'est que proposée.
+ */
+function rappelConstructeur(pages: string[], dateCt: string | null, defauts: FaitExtrait[]): FaitExtrait[] {
+  for (const t of chercherTout(pages, new RegExp(RAPPEL.source, 'i'))) {
+    const { ligne } = contexte(pages, t);
+    if (RAPPEL_GENERIQUE.test(ligne)) continue;
+    const defaut = defauts.find((f) => f.preuve && f.preuve.page === t.page && f.preuve.debut <= t.debut && t.fin <= f.preuve.fin);
+    const critique = defaut?.valeur.type === 'defaut_ct' && defaut.valeur.gravite === 'critique';
+    const arret = ARRET_IMMEDIAT.test(ligne) || critique;
+    // Une défaillance critique listée, ou l'ordre écrit en clair : affirmé. Une simple mention : proposée, à confirmer.
+    return [fait('ct.rappel_constructeur', { type: 'texte', texte: arret ? 'arret_immediat' : 'rappel_grave' }, t, arret ? 0.9 : CONFIANCE_REPAREE, dateCt)];
+  }
+  return [];
+}
+
 function extrairePvCt(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   // Sur la même ligne : sous un en-tête « Date de 1re mise en circulation  Date du contrôle », la première date du dessous
@@ -696,6 +722,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     });
     if (douteuse) ctDate.confiance = Math.min(ctDate.confiance, CONFIANCE_REPAREE);
   }
+  faits.push(...rappelConstructeur(pages, dateCt, defauts));
   // Visite volontaire ou contrôle complémentaire pollution : ni l'une ni l'autre ne repousse l'échéance du contrôle
   // périodique. On garde la voiture, le compteur et l'échéance si elle est imprimée ; jamais « contrôle favorable ce jour ».
   const texte = pages.join('\n');

@@ -136,6 +136,7 @@ const RESULTATS_CT: Record<string, string> = {
 export const texteValeur = (a: Assertion): string => {
   const v = a.valeur;
   if (a.predicat === 'ct.resultat' && v.type === 'texte') return `Résultat : ${RESULTATS_CT[v.texte] ?? v.texte}`;
+  if (a.predicat === 'ct.rappel_constructeur' && v.type === 'texte') return v.texte === 'arret_immediat' ? 'Rappel grave non réparé : ne plus rouler, réparation gratuite chez la marque' : 'Rappel du constructeur signalé : contacter la marque';
   if (a.predicat === 'ct.nature' && v.type === 'texte') return v.texte === 'contre_visite' ? 'Contre-visite' : 'Contrôle périodique';
   if (a.predicat === 'ct.defaut_clos' && v.type === 'texte') return `Défaillance ${v.texte.split(':').at(-1)} réparée`;
   if (a.predicat === 'contravention.suite' && v.type === 'texte') return ({ payee: 'Amende payée', contestee: 'Avis contesté', conducteur_designe: 'Conducteur désigné' } as Record<string, string>)[v.texte.split(':')[0] ?? ''] ?? 'Suite indiquée';
