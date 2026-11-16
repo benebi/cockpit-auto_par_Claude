@@ -112,7 +112,6 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
       )}
       <p className="second feuille-aide">
         {!d ? 'Chargement…' : dernier ? `Dernier relevé : ${dernier.km.toLocaleString('fr-FR')} km, ${dernier.ageJours === 0 ? 'aujourd’hui' : `il y a ${dernier.ageJours} jour${dernier.ageJours > 1 ? 's' : ''}`}.` : 'Aucun relevé pour l’instant.'}
-        {' '}Les rappels en kilomètres se calent dessus.
       </p>
       <form className="feuille-formulaire" onSubmit={enregistrer}>
         {lectureCompteurDisponible && (

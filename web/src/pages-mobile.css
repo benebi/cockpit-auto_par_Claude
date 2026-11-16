@@ -2,8 +2,6 @@
    Fichier séparé de styles.css pour que les deux chantiers (structure / pages) n'entrent pas en conflit. */
 
 /* Carte d'action : ce qui la règle en clair, la mécanique derrière « Pourquoi ? ». */
-.fermeture-action { display: flex; gap: 7px; align-items: flex-start; margin-top: 12px; color: var(--texte-2); font-size: 0.8438rem; line-height: 1.45; }
-.fermeture-action svg { flex: none; margin-top: 2px; color: var(--ok); }
 .pourquoi-action { margin-top: 8px; }
 .pourquoi-action summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 2px; color: var(--accent-texte); font-size: 0.875rem; font-weight: 550; cursor: pointer; list-style: none; }
 .pourquoi-action summary::-webkit-details-marker { display: none; }

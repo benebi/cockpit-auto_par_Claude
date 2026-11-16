@@ -771,7 +771,6 @@ export function App() {
                   {vehicule && page !== 'journal' && page !== 'validation' && page !== 'personnaliser' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && page !== 'ateliers' && page !== 'agenda' && (
                     <div className="muet cache-barre">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · n° de série ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
-                  {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
               </div>
               {demo?.presente && (
@@ -796,7 +795,7 @@ export function App() {
       )}
       {feuilleNoter && (
         <Feuille titre="Écrire une note" fermer={() => { setFeuilleNoter(false); setTexteNoter(""); }}>
-          <p className="second feuille-aide">Écrivez comme vous parlez{vehicule ? `, pour ${nomVehicule(vehicule)}` : ''}. Un entretien fait met son rappel à jour, un kilométrage ou un plein est rangé tout seul, une remarque rejoint vos notes.</p>
+          <p className="second feuille-aide">Une phrase suffit{vehicule ? `, pour ${nomVehicule(vehicule)}` : ''} : entretien fait, kilométrage, plein ou remarque, tout se range seul.</p>
           <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
             {['vidange faite hier', 'bruit à l’avant en freinant', '91 200 km', 'plein 42 L 76,50 € à 88 500 km'].filter((x) => x !== texteNoter).map((x) => (
@@ -816,7 +815,7 @@ export function App() {
         </Feuille>
       )}
       {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
-      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} releve={vehicules?.length ? () => demanderReleveCompteur() : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
+      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} releve={vehicules?.length ? () => demanderReleveCompteur() : undefined} aide={vehicule ? `Rangé avec ${nomVehicule(vehicule)}, ou avec la voiture que le document nomme.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
       <Restauration />
       {nouvelleVoiture && <FeuilleNouvelleVoiture fermer={() => setNouvelleVoiture(false)} creee={(id) => { setNouvelleVoiture(false); setVehiculeId(id); aller('cockpit'); rafraichir(); demanderQuestionsEssentiel(); }} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
