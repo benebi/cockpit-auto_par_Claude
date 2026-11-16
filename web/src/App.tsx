@@ -17,6 +17,7 @@ import { FeuilleNouvelleVoiture } from './composants/FeuilleNouvelleVoiture';
 import { demanderQuestionsEssentiel } from './essentielSuite';
 import { PageCockpit } from './pages/Cockpit';
 import { HoteReleveCompteur } from './composants/FeuilleCompteur';
+import { demanderReleveCompteur } from './releveCompteur';
 import { PageHistorique } from './pages/Historique';
 import { PageCouts } from './pages/Couts';
 import { PageEntretien } from './pages/Entretien';
@@ -737,6 +738,12 @@ export function App() {
                     </button>
                   );
                 })}
+                {/* Un geste, pas une page : la feuille « Relever le compteur » s'ouvre sur la voiture affichée. */}
+                {!g.titre && vehicules && vehicules.length > 0 && (
+                  <button className="nav-lien" onClick={() => { setMenuOuvert(false); demanderReleveCompteur(); }}>
+                    <Gauge size={17} /> Relever le compteur
+                  </button>
+                )}
               </div>
             ))}
             <div style={{ flex: 1 }} />
@@ -809,7 +816,7 @@ export function App() {
         </Feuille>
       )}
       {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
-      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
+      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} releve={vehicules?.length ? () => demanderReleveCompteur() : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
       <Restauration />
       {nouvelleVoiture && <FeuilleNouvelleVoiture fermer={() => setNouvelleVoiture(false)} creee={(id) => { setNouvelleVoiture(false); setVehiculeId(id); aller('cockpit'); rafraichir(); demanderQuestionsEssentiel(); }} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}

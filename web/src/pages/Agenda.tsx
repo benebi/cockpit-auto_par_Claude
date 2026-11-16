@@ -25,7 +25,6 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
   }, [version]);
 
   // Une échéance dite au mois (réponse « il y a environ 1 an ») n'a pas de jour : « en novembre 2026 », jamais « le 1 nov. ».
-  const quandFr = (r: { date: string; auMois?: boolean }) => (r.auMois ? `en ${nomMois(r.date.slice(0, 7))}` : `le ${dateFr(r.date)}`);
   const possedes = useMemo(() => vehicules.filter((v) => v.usage === 'possede'), [vehicules]);
   // Couleur attachée au véhicule (ordre stable du garage), jamais à son rang dans le mois affiché.
   const couleur = (id: string) => {
