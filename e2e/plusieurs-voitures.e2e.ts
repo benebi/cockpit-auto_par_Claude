@@ -158,4 +158,8 @@ test('la même voiture décrite deux fois sans plaque : averti avant d’en cré
   await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
   await expect(feuille).toHaveCount(0);
   await expect(choix(page).locator('option')).toHaveCount(2);
+  // Deux voitures : la confirmation d'une note dit laquelle l'a reçue.
+  await page.goto('/#/cockpit');
+  await ecrire(page, 'bruit en freinant');
+  await expect(page.locator('.toast', { hasText: /Noté pour la RENAULT CLIO/i })).toBeVisible();
 });
