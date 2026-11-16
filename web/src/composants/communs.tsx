@@ -46,8 +46,9 @@ export function BadgeStatut({ statut, active }: { statut: string; active: boolea
   return <span className="badge">{statut}</span>;
 }
 
-/** Délai en badge, dit comme sur le cockpit (« dans 3 mois », « en retard de 2 mois »). */
-export function Delai({ jours, estimee, auMois }: { jours: number; estimee?: boolean; auMois?: boolean }) {
+/** Délai en badge, dit comme sur le cockpit (« dans 3 mois », « en retard de 2 mois », « en retard de 1 200 km »). */
+export function Delai({ jours, estimee, auMois, retardKm }: { jours: number; estimee?: boolean; auMois?: boolean; retardKm?: number }) {
+  if (retardKm) return <span className="badge danger">en retard de {retardKm.toLocaleString('fr-FR')}{'\u00a0'}km</span>;
   const texte = delaiFr({ joursRestants: jours, estimee, auMois });
   const classe = jours < 0 ? 'danger' : jours <= 30 ? 'attention' : '';
   return <span className={`badge ${classe}`.trim()}>{texte}</span>;

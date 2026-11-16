@@ -517,7 +517,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await feuille.getByRole('group', { name: 'Année' }).getByRole('button', { name: String(d.getFullYear()) }).click();
     await feuille.getByRole('group', { name: 'Mois' }).getByRole('button').nth(d.getMonth()).click();
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
-    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Jusqu’à début \\S+ ${d.getFullYear()}`));
+    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`En \\S+ ${d.getFullYear()}`));
   });
 
   test('contrôle technique : photographier le procès-verbal ouvre l’appareil photo', async ({ page }) => {

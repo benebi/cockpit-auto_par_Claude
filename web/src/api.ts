@@ -28,6 +28,7 @@ export interface Action {
   source?: string;
   echeance?: string;
   joursRestants?: number;
+  retardKm?: number;
   effort: number;
   score: number;
 }
@@ -165,7 +166,7 @@ export interface ResultatRecherche { type: 'vehicule' | 'information' | 'documen
 /** Une ligne de « À dire au garage », avec la date où elle a été notée. */
 export interface LigneGarage { texte: string; date: string | null }
 
-export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; /** Échéance dite au mois, sans jour. */ auMois?: boolean; /** Contrôle conseillé dont le repère est passé : à faire dès que possible, sans date. */ desQuePossible?: boolean }
+export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; /** Échéance dite au mois, sans jour. */ auMois?: boolean; /** Contrôle conseillé dont le repère est passé : à faire dès que possible, sans date. */ desQuePossible?: boolean; /** En retard au compteur, en kilomètres. */ retardKm?: number }
 
 export interface AssertionVue {
   id: string;
@@ -192,6 +193,8 @@ export interface EvenementHistorique {
   lotId: string;
   date: string | null;
   titre: string;
+  /** Réponse « à peu près » : dite au mois. */
+  auMois?: boolean;
   details: string[];
   etat: string;
   type: string;
@@ -396,7 +399,7 @@ export interface Freins {
 export interface VehiculeGarage extends Vehicule {
   resume: string;
   kilometrage: { date: string; km: number; ageJours: number; nature: string } | null;
-  prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null } | null;
+  prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null; retardKm?: number } | null;
   nbActions: number;
   prochaine: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean } | null;
   /** Lignes de « L'essentiel » en retard, à la date ou au kilométrage (estimé compris). */

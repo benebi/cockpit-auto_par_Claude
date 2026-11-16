@@ -60,7 +60,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
             </div>
             {discret(v) ? null : v.prioritaire ? (
               <div className="prioritaire-garage">
-                <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}>{(profil !== 'simple' || v.prioritaire.gravite === 'securite') && <BadgeGravite gravite={v.prioritaire.gravite} />}{v.prioritaire.joursRestants !== null && <Delai jours={v.prioritaire.joursRestants} />}</div>
+                <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}>{(profil !== 'simple' || v.prioritaire.gravite === 'securite') && <BadgeGravite gravite={v.prioritaire.gravite} />}{v.prioritaire.joursRestants !== null && <Delai jours={v.prioritaire.joursRestants} retardKm={v.prioritaire.retardKm} />}</div>
                 <strong>{v.prioritaire.titre}</strong>
               </div>
             ) : <div className="prioritaire-garage muet">Rien à faire d'après les documents connus.</div>}

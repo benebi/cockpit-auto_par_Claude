@@ -11,6 +11,9 @@ import { detecterVehicule } from '../extraction/reperage.js';
 import { masquerVin, type FaitExtrait } from '../extraction/outils.js';
 
 /** En dessous, une lecture est trop douteuse pour être acceptée sans que l'utilisateur la regarde. */
+/** Motif d'un lot retiré parce qu'une réponse plus juste le remplace : annuler la correction le rétablit. */
+export const MOTIF_CORRIGE = 'Remplacé par une correction.';
+
 export const SEUIL_LECTURE_ACCEPTEE = 0.6;
 
 /** Date lisible dans les messages : « 12 nov. 2026 ». */
@@ -322,7 +325,7 @@ export class Cockpit {
         explication = vehiculeImpose
           ? vehiculeSuggere === vehiculeImpose && !plaques.length && !vins.length && document.type !== 'texte_libre'
             ? 'Rangé avec la voiture affichée : le document ne porte ni plaque ni numéro de série.'
-            : 'Ajouté au véhicule.'
+            : document.type === 'texte_libre' ? 'Noté par vous.' : 'Ajouté au véhicule.'
           : `Rangé avec cette voiture : ${plaques.length && id['vehicule.plaque']?.valeur && plaques.includes(id['vehicule.plaque'].valeur) ? `la plaque ${plaques[0]} lue sur le document est la sienne` : 'le numéro de série lu sur le document est le sien'}.`;
       }
     }
@@ -637,7 +640,7 @@ export class Cockpit {
    * Si ce document avait fait créer un véhicule qui ne repose sur rien d'autre, le véhicule part avec lui :
    * sinon il resterait un « Véhicule » vide, et le bouton Annuler semblerait ne rien faire.
    */
-  annulerLot(lotId: string): { vehiculesRetires: string[] } {
+  annulerLot(lotId: string, motif = "Annulé par l'utilisateur."): { vehiculesRetires: string[] } {
     const etat = this.etat();
     const lot = etat.lots.get(lotId);
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
@@ -653,13 +656,28 @@ export class Cockpit {
     }
     for (const l of suite) this.journal.ajouter({ type: 'lot_etat', lotId: l.id, etat: 'annule', motif: 'Annulé avec la voiture décrite à la main.' });
     const vehiculesRetires = crees.filter((v) => etat.vehicules.has(v) && (declarees.includes(v) || !autres(v).length));
-    this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'annule', motif: "Annulé par l'utilisateur." });
+    this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'annule', motif });
     for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
+    // Une correction annulée rend la réponse qu'elle avait remplacée : « Annuler » remet l'état d'avant, pas un trou.
+    for (const l of this.remplacesPar(lotId)) if (this.etat().lots.get(l)?.etat === 'annule') this.retablirLot(l, false);
     return { vehiculesRetires };
   }
 
+  /** Lots retirés juste avant la création de `lotId` parce qu'il les corrigeait (motif `MOTIF_CORRIGE`). */
+  private remplacesPar(lotId: string): string[] {
+    const entrees = this.journal.toutes();
+    const i = entrees.findIndex((e) => e.type === 'lot' && e.lot.id === lotId);
+    const lots: string[] = [];
+    for (let j = i - 1; j >= 0; j--) {
+      const e = entrees[j]!;
+      if (e.type === 'lot') break;
+      if (e.type === 'lot_etat' && e.etat === 'annule' && e.motif === MOTIF_CORRIGE) lots.push(e.lotId);
+    }
+    return i < 0 ? [] : lots;
+  }
+
   /** Rétablit un lot annulé par erreur : il reprend l'état et l'explication qu'il avait juste avant l'annulation. */
-  retablirLot(lotId: string): void {
+  retablirLot(lotId: string, suite = true): void {
     const lot = this.etat().lots.get(lotId);
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
     if (lot.etat !== 'annule') return;
@@ -672,6 +690,8 @@ export class Cockpit {
     }
     if (!avant || avant.etat === 'annule') return;
     this.journal.ajouter({ type: 'lot_etat', lotId, etat: avant.etat, motif: avant.explication });
+    // « Rétablir » une correction retire de nouveau la réponse qu'elle corrigeait.
+    if (suite) for (const l of this.remplacesPar(lotId)) if (this.etat().lots.get(l)?.etat !== 'annule') this.journal.ajouter({ type: 'lot_etat', lotId: l, etat: 'annule', motif: 'Remplacé de nouveau par sa correction.' });
   }
 
   confirmerAssertion(assertionId: string): void {
