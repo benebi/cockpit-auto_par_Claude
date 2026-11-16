@@ -90,5 +90,35 @@ for (const profil of Object.keys(TELEPHONES) as (keyof typeof TELEPHONES)[]) {
       expect.soft(haut, 'relevé du compteur, clavier ouvert : la feuille passe sous l’heure').toBeGreaterThanOrEqual(TELEPHONES[profil].haut);
       await page.setViewportSize(taille);
     });
+
+    test(`${profil} : « Écrire une note » et « Décrire ma voiture », clavier ouvert`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '130%'; }));
+      const clavier = async (champ: ReturnType<Page['locator']>, bouton: ReturnType<Page['locator']>, nom: string) => {
+        await champ.focus();
+        await page.setViewportSize({ width: 320, height: 312 });
+        await page.waitForTimeout(400);
+        const haut = await page.locator('.feuille').last().evaluate((e) => e.getBoundingClientRect().top);
+        expect.soft(haut, `${nom}, clavier ouvert : la feuille passe sous l’heure`).toBeGreaterThanOrEqual(TELEPHONES[profil].haut);
+        await expect.soft(champ, `${nom} : le champ reste visible`).toBeInViewport();
+        await bouton.scrollIntoViewIfNeeded();
+        await expect.soft(bouton, `${nom} : le bouton se rejoint`).toBeInViewport();
+        await page.setViewportSize({ width: 320, height: 568 });
+        await page.waitForTimeout(300);
+      };
+      await ouvrir(page);
+      await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+      const decrire = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+      await expect(decrire).toBeVisible();
+      await clavier(decrire.getByRole('textbox').first(), decrire.getByRole('button', { name: 'Créer ma voiture' }), 'Décrire ma voiture');
+      await page.keyboard.press('Escape');
+      await entrerDemo(page);
+      for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
+      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+      await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+      const note = page.getByRole('dialog', { name: 'Écrire une note' });
+      await expect(note).toBeVisible();
+      await clavier(note.getByRole('textbox').first(), note.getByRole('button', { name: /^Noter/ }), 'Écrire une note');
+    });
   });
 }
