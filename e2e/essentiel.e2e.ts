@@ -273,6 +273,11 @@ test.describe("l'essentiel de l'entretien", () => {
     if (noms[0] !== 'Vidange') throw new Error(`première question inattendue : ${noms[0]}`);
     await expect(feuille(1)).toBeVisible();
     await expect(feuille(1)).toContainText(`Question 2 sur ${inconnues}`);
+    // « Annuler » sur la réponse : retour à la question, la suivante attend son tour.
+    await page.locator('.toast', { hasText: 'Vidange : c’est noté' }).getByRole('button', { name: 'Annuler' }).click();
+    await expect(feuille(0)).toContainText(`Question 1 sur ${inconnues}`);
+    await valider(feuille(0)).catch(() => undefined);
+    await expect(feuille(1)).toContainText(`Question 2 sur ${inconnues}`);
     await feuille(1).getByRole('button', { name: /^Passer/ }).click();
     for (let i = 2; i < noms.length; i++) {
       await expect(feuille(i)).toBeVisible();
@@ -435,11 +440,17 @@ test.describe("l'essentiel de l'entretien", () => {
     // Une date dans huit mois, quelle que soit la date du jour.
     const d = new Date(); d.setMonth(d.getMonth() + 8); d.setDate(14);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-14`;
-    await feuille.getByLabel('Date limite').fill(iso);
+    await feuille.getByLabel('Ou la date exacte').fill(iso);
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Jusqu’au 14 \\S+ ${d.getFullYear()}`));
     await page.getByRole('button', { name: 'Annuler' }).click();
     await expect(ligne(page, 'Contrôle technique')).toContainText('À renseigner');
+    // « Annuler » rouvre la question. Comme sur la vignette : l'année puis le mois, deux touchers, sans calendrier.
+    await expect(feuille.getByRole('heading', { name: 'Jusqu’à quand est-il valable ?' })).toBeVisible();
+    await feuille.getByRole('group', { name: 'Année' }).getByRole('button', { name: String(d.getFullYear()) }).click();
+    await feuille.getByRole('group', { name: 'Mois' }).getByRole('button').nth(d.getMonth()).click();
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(ligne(page, 'Contrôle technique')).toContainText(new RegExp(`Jusqu’à début \\S+ ${d.getFullYear()}`));
   });
 
   test('contrôle technique : photographier le procès-verbal ouvre l’appareil photo', async ({ page }) => {

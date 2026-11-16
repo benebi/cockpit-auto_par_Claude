@@ -10,9 +10,6 @@ import type { LectureCompteur } from '../../../src/extraction/compteur.js';
 export type { LectureCompteur } from '../../../src/extraction/compteur.js';
 export { SEUIL_COMPTEUR } from '../../../src/extraction/compteur.js';
 
-/** La vraie lecture est livrée : le bouton « Photographier » du relevé est visible. */
-export const lectureCompteurDisponible = true;
-
 /** Le moteur OCR n'est chargé qu'au premier relevé : l'ouverture de l'application n'en paie pas le prix. */
 export async function lireCompteur(photo: Blob, options: { precedent?: number | null } = {}): Promise<LectureCompteur> {
   const { lireCompteurNavigateur } = await import('./lecteur');
