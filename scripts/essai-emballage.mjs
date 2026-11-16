@@ -158,8 +158,12 @@ try {
       const t0 = Date.now();
       const [selecteur] = await Promise.all([page3.waitForEvent('filechooser'), bouton.click()]);
       await selecteur.setFiles(photoCompteur);
-      const statut = await feuille.getByRole('status').filter({ hasText: /Lu sur la photo/ }).waitFor({ timeout: 180_000 }).then(() => feuille.getByRole('status').innerText()).catch(() => '');
-      verifier(/173.033 km/.test(statut), `relevé du compteur par photo dans l’emballage (${Math.round((Date.now() - t0) / 1000)} s ici) : « ${statut.replace(/\s+/g, ' ').slice(0, 60)} »`);
+      // Le chiffre lu remplit le champ ; ou, s'il est peu vraisemblable par rapport au dernier relevé (bond de plus de
+      // 100 000 km depuis le procès-verbal lu plus haut), il n'est que proposé parmi les candidats.
+      const fin = feuille.getByRole('status').filter({ hasText: /Lu sur la photo|Lequel est le compteur total|tapez/ });
+      const statut = await fin.waitFor({ timeout: 180_000 }).then(() => feuille.innerText()).catch(() => feuille.innerText().catch(() => ''));
+      const champ = await feuille.locator('input').first().inputValue().catch(() => '');
+      verifier(/173.033/.test(statut) || /173.033/.test(champ), `relevé du compteur par photo dans l’emballage (${Math.round((Date.now() - t0) / 1000)} s ici) : « ${statut.replace(/\s+/g, ' ').slice(-160)} »`);
     }
   }
 
