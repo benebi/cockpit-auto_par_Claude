@@ -165,7 +165,7 @@ function lireDateFuture(t: string, aujourdhui: string): DateLue | null | 'invali
 const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
 const corriger = (t: string) => t
   .replace(/\b(vidanges?|videnges?|vidnages?|vidages?|vidanje|vindange|vidang|vidange moteur|changement d huile|huile moteur changee?|huile changee?)\b/g, (x) => (/huile.*changee?$/.test(x) ? 'vidange faite' : 'vidange'))
-  .replace(/\bc\.? ?t\.?(?= |$)|\bcontr?o?l?l?es? ?te(?:ch|hc|c)\w*\b/g, 'ct')
+  .replace(/\bc\.?t\.?(?= |$)|\bcontr?o?l?l?es? ?te(?:ch|hc|c)\w*\b/g, 'ct')
   .replace(/\bplaquet+es?\b|\bplaquetes?\b|\bplaqettes?\b|\bplaquettes de freins?\b|\bplaquettes freins?\b/g, 'plaquettes')
   .replace(/\b(pneux?|pnues?|pneumatiques?|pneus)\b/g, 'pneus')
   // Mois abrégés, seulement là où ils ne peuvent être que des mois (« 3 nov », « fin sept », « en oct »).
@@ -189,6 +189,8 @@ export interface PhrasesEntretien {
   entretiens: PhraseEntretien[];
   /** Vrai : très probablement cela, mais un point reste flou. Rien ne doit être appliqué sans un « oui ». */
   doute: boolean;
+  /** Vrai : aucune date lue alors que la phrase contient autre chose (« au printan », « chez Midas en 2O24 ») : ne surtout pas proposer « aujourd'hui ». */
+  dateIllisible?: boolean;
 }
 
 type Sujet = 'vidange' | 'ct' | 'plaquettes' | 'pneus';
@@ -206,12 +208,17 @@ const AUTRES_ORGANES = /\b(disques?|courroie|batterie|filtres?|embrayage|amortis
 const PAS_SUR = /^si\b|\b(aucune?|ni|impossible|mal|moitie|presque|espere|failli|essaye\w*|tente\w*|allais|voulais|ko|echoue\w*|a repasser|a repeter|oubli\w*|ferai|feras?|ferons|feront|changera\w*|passera\w*|remplacera\w*|programmee?s?|acheter|achetee?s?|commander|commandee?s?|recue?s?|pense|crois|sais (?:plus|pas)|normalement|aurai\w*|parait|soi[- ]disant|apparemment|surement|probablement|sans doute|a priori|en principe|est[- ]ce|quand|combien|pourquoi|comment|ai[- ]je|t[- ](?:il|elle|on)|dit|dire|disent|selon|d apres|vendeur|vendeuse|proprietaire|conseille\w*|recommande\w*|propose|veut|bouchon|boite|pont|verif\w*|controlee?s?|controle des|controle de)\b/;
 /** Une autre voiture, un autre engin, quelqu'un d'autre : rien ne doit changer sur celle-ci. */
 const AILLEURS = /\b(?:voiture|auto|vehicule|caisse|bagnole) (?:de|du|d|des)\b|\b(?:autre|ancienne|deuxieme|seconde|vieille) (?:voiture|auto|bagnole)\b|\b(moto|scooter|velo|tondeuse|remorque|camping|caravane|quad|tracteur|mobylette|trottinette|femme|mari|fils|fille|pere|mere|frere|soeur|voisine?|copain|copine|collegues?|parents|amie?|pote|sa|ses|son|leurs?)\b/;
-const PAS_FAIT = /\?|\b(a faire|a prevoir|a changer|a remplacer|a refaire|a voir|a controler|prevoir|prevue?s?|bientot|faut|faudra|faudrait|devis|rdv|rendez|pas|jamais|prochaine?s?|penser|rappel|demain|dans \d+|doi[ts]|devrai[ts]?|vais|va|usee?s?|bruit|voyant|contre[- ]visite|defavorable|refuse?|hiver|pneus? (?:d )?ete|permut|peut[- ]etre|je crois|non|annulee?s?|reportee?s?|ratee?s?|recalee?s?|echec|defaillances?|majeure?s?|critiques?|defauts?|\d+(?:[.,]\d+)? ?(?:mm|€|eur|euros?|bar|l))\b/;
+const PAS_FAIT = /\?|\b(a faire|a prevoir|a changer|a remplacer|a refaire|a voir|a controler|prevoir|prevue?s?|reservee?s?|reserver|bientot|faut|faudra|faudrait|devis|rdv|rendez|pas|jamais|prochaine?s?|penser|rappel|demain|dans \d+|doi[ts]|devrai[ts]?|vais|va|usee?s?|bruit|voyant|contre[- ]visite|defavorable|refuse?|hiver|pneus? (?:d )?ete|permut|peut[- ]etre|je crois|non|annulee?s?|reportee?s?|ratee?s?|recalee?s?|echec|defaillances?|majeure?s?|critiques?|defauts?|perimee?s?|depassee?s?|expiree?s?|de date|loupee?s?|plus valable|\d+(?:[.,]\d+)? ?(?:mm|€|eur|euros?|bar|l))\b/;
+
+/** Mots qui ne disent rien du moment : sujets, verbes, articles, endroits de la voiture. Ce qui reste d'une phrase sans date est peut-être une date mal écrite. */
+const MOTS_NEUTRES = /\b(vidange|ct|plaquettes|pneus|freins|revision|entretien|annuel|faite?s?|fais|fait|effectuee?s?|realisee?s?|ok|passee?|validee?|favorable|bon|accepte|changee?s?|changer|remplacee?s?|remplacer|neufs?|neuves?|refaite?s?|montee?s?|posee?s?|avant|arriere|les|des|mes|est|sont|ete|ont|ai|j|la|le|l|a|de|du|et|on|nous|avons|tous|tout|quatre|deux|bien|enfin|deja|voiture|auto|sur|par|chez|garage|garagiste|moi|meme|nouveaux|nouvelles|jeu|train|filtre|huile|moteur|compteur|kilometres?|c|ca|y)\b/g;
 
 function lireKm(t: string): string {
   const sansDates = t.replace(/\b(il y a|y a|depuis|tous les|toutes les|dans) (\d[\d .]*) ?km\b/g, ' ').replace(/(?<![\d./-])\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?(?![./-]?\d)/g, ' ').replace(new RegExp(`\\b(\\d{1,2}|1er) (${RE_MOIS})( \\d{4})?\\b`, 'g'), ' ').replace(new RegExp(`\\b(${RE_MOIS}) \\d{4}\\b`, 'g'), ' ');
   const m = sansDates.match(/\b(\d{1,3}(?:[ .]\d{3})+|\d{3,7}) ?km\b/) ?? sansDates.match(/\ba (\d{1,3}(?: \d{3})+|\d{4,6})\b(?! ?(?:h|€|eur|mm|jours?|mois|ans?))/);
-  return m ? m[1]!.replace(/[ .]/g, '') : '';
+  // « vidange 131000 il y a 4 mois » : un nombre de cinq ou six chiffres tout seul est un kilométrage.
+  const nu = m ? null : sansDates.replace(/\b(il y a|y a|ca fait) \d+/g, ' ').match(/(?<![\d/.,-])(\d{2,3} \d{3}|\d{5,6})(?![\d/.,-]| ?(?:€|eur|h\b))/);
+  return m ? m[1]!.replace(/[ .]/g, '') : nu ? nu[1]!.replace(/ /g, '') : '';
 }
 
 /**
@@ -225,18 +232,22 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
   t = t.replace(/\b(sans|pas de|aucune?) (contre[- ]visite|defaillances?(?: majeures?| critiques?)?|defauts?)\b/g, 'favorable');
 
   // Date limite du contrôle technique : « ct ok jusqu'au 12 mars 2027 », « prochain ct avant le 12/03/2027 », « ct valable jusqu'en mars ».
-  if (/\bct\b/.test(t) && /\b(jusqu|valable|a refaire avant|a repasser avant|au plus tard|prochain ct|expire|limite)\b/.test(t)) {
-    if (/\?|€|\b(devis|rdv|rendez|contre[- ]visite|defavorable|refuse?|peut[- ]etre|je crois|vidange|plaquettes|pneus)\b/.test(t) || AUTRES_ORGANES.test(t) || AILLEURS.test(t) || PAS_SUR.test(t.replace(/\bcontrole (de|des)\b/g, ''))) return null;
+  if (/\bct\b/.test(t) && /\b(jusqu|valable|a refaire avant|a repasser avant|a passer avant|a faire avant|au plus tard|prochain ct|expire|limite)\b/.test(t)) {
+    if (/\?|€|\b(devis|rdv|rendez|contre[- ]visite|defavorable|refuse?|peut[- ]etre|je crois|vidange|plaquettes|pneus)\b/.test(t) || AUTRES_ORGANES.test(t) || AILLEURS.test(t) || PAS_SUR.test(t.replace(/\bcontrole (de|des)\b|\ba (?:re)?(?:passer|faire) avant\b/g, ''))) return null;
     // La date limite est celle qui suit « jusqu’au », « avant le »… : « ct passé le 3 novembre, valable 2 ans » donne la date de la visite, pas la limite.
-    const apres = t.slice(t.search(/\b(jusqu|valable|a refaire avant|a repasser avant|au plus tard|prochain ct|expire|limite)/));
+    const apres = t.slice(t.search(/\b(jusqu|valable|a refaire avant|a repasser avant|a passer avant|a faire avant|au plus tard|prochain ct|expire|limite)/));
     const visite = /\b(passee?|faits?|effectuee?) (le |du |au )?(\d|hier|avant[- ]hier|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)/.test(t);
     const limite = lireDateFuture(apres, aujourdhui) ?? (visite ? null : lireDateFuture(t, aujourdhui));
     if (limite === 'invalide' || (limite === null && !visite) || (limite !== null && limite.date <= aujourdhui)) return null;
+    // « à passer avant mars » : une intention sans jour, pas une date limite lue sur un papier.
+    if (limite !== null && limite.approx && /\ba (?:passer|faire) avant\b/.test(t)) return null;
     if (limite !== null) return { entretiens: [{ type: 'ct-validite', date: limite.date, approx: limite.approx, km: '', ou: 'tous' }], doute: limite.approx };
     // Aucune date limite dite, mais la date de la visite l'est : c'est un contrôle passé, lu comme tel ci-dessous.
     t = t.replace(/[,;]? ?\b(valable|jusqu)\b.*$/, '');
   }
 
+  // « vidange faite hier 189 euros », « plaquettes changées, facture 240€ » : le prix payé ne rend pas l'entretien moins fait.
+  if (/\b(faite?s?|changee?s?|remplacee?s?|passee?|refaite?s?|effectuee?s?)\b/.test(t) && !/\bdevis\b/.test(t)) t = t.replace(/[,;]? ?\b(?:pour |facture (?:de )?|paye\w* |cout\w* |prix )?\d+(?:[.,]\d+)? ?(?:€|(?:eur|euros?)\b)/g, ' ').replace(/ +/g, ' ').trim();
   if (PAS_FAIT.test(t) || PAS_SUR.test(t) || AILLEURS.test(t) || /€/.test(t) || AUTRES_ORGANES.test(t)) return null;
   // « vidange de la twingo », « ct sur la 308 » : la voiture est nommée, ce n'est peut-être pas celle-ci. Jamais appliqué sans un oui.
   const voitureNommee = /\b(?:vidange|ct|plaquettes|pneus) (?:de|sur|a|pour) (?:la|le|l|ma|mon) \w+|\b(?:sur|pour) (?:la|le|l|ma|mon) (?!voiture\b|auto\b)\w+/.test(t);
@@ -283,10 +294,75 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
   if (!entretiens.length || new Set(entretiens.map((e) => e.type)).size !== entretiens.length) return null;
   // « changer » pour « changé » ne se lit comme un fait que si la phrase dit quand.
   if (/\b(changer|remplacer)\b/.test(t) && entretiens.some((e) => !e.date)) return null;
-  return { entretiens, doute };
+  // Sans date lue : « vidange faite » peut vouloir dire aujourd'hui ; « vidange faite au printan » sûrement pas.
+  const sansDate = entretiens.some((e) => !e.date);
+  const reste = t.replace(/\b\d[\d .]*km\b/g, ' ').replace(MOTS_NEUTRES, ' ').replace(/[^a-z ]/g, ' ').split(' ').filter((m) => m.length >= 3);
+  return { entretiens, doute, ...(sansDate && reste.length ? { dateIllisible: true } : {}) };
 }
 
 /** Une phrase, un seul entretien, sans aucun doute ; null sinon. (Lecture stricte, gardée pour les appels simples.) */
+/**
+ * Pourquoi une phrase qui dit pourtant « c'est fait » n'a rien changé : sa date n'existe pas (31/02) ou est dans le futur.
+ * Sert seulement à l'expliquer, pour qu'une note rangée sans effet ne passe pas pour un rappel mis à jour.
+ */
+export function dateRefusee(texte: string, aujourdhui: string): 'impossible' | 'future' | null {
+  const t = corriger(aplatir(texte));
+  if (t.length > 160 || !/\b(vidange|ct|plaquettes|pneus)\b/.test(t) || PAS_FAIT.test(t) || PAS_SUR.test(t) || AILLEURS.test(t)) return null;
+  const d = lireDate(t, aujourdhui);
+  return d === 'invalide' ? 'impossible' : d !== null && d.date > aujourdhui ? 'future' : null;
+}
+
+/**
+ * Un rendez-vous ou une intervention prévue à une date précise (« rdv garage mardi pr les freins », « vidange prévue le 20/12 ») :
+ * la date du rappel, ou null si rien n'est prévu clairement (question, doute, date floue ou passée).
+ */
+export function rendezVousDit(texte: string, aujourdhui: string): string | null {
+  const t = corriger(aplatir(texte));
+  if (t.length > 140 || /\?/.test(t) || !/\b(rdv|rendez[- ]vous|prevue?s?|reservee?s?|programmee?s?)\b/.test(t) || /\b(pas|annulee?s?|reportee?s?|peut[- ]etre|faut|faudra|faudrait|prendre|penser|ou)\b/.test(t)) return null;
+  const jour = (n: number) => iso(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + n * 86_400_000));
+  if (/\bapres[- ]demain\b/.test(t)) return jour(2);
+  if (/\bdemain\b/.test(t)) return jour(1);
+  let m: RegExpMatchArray | null;
+  if ((m = t.match(/(?<![\d./-])(\d{1,2})\/(\d{1,2})(?![\d./-])/))) {
+    // « le 20/12 » sans année : la prochaine fois que ce jour arrive.
+    const an = Number(aujourdhui.slice(0, 4));
+    for (const a of [an, an + 1]) {
+      const d = new Date(Date.UTC(a, Number(m[2]) - 1, Number(m[1])));
+      if (d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[1]) && iso(d) > aujourdhui) return iso(d);
+    }
+    return null;
+  }
+  const d = lireDateFuture(t, aujourdhui);
+  if (d === 'invalide') return null;
+  // « rdv le 10 novembre » dit le 16 novembre : c'est passé, pas dans un an. Aucun rappel n'est inventé.
+  if (d) return d.approx || d.date <= aujourdhui || Date.parse(d.date) - Date.parse(aujourdhui) > 300 * 86_400_000 ? null : d.date;
+  if ((m = t.match(/\bdans (\d{1,2}) (jours?|semaines?)\b/))) return jour(Number(m[1]) * (m[2]!.startsWith('s') ? 7 : 1));
+  // « jeudi 26 », « le 15 » : le numéro du jour fait foi, c'est la prochaine fois qu'il arrive.
+  if ((m = t.match(new RegExp(`\\b(?:le|${JOURS.join('|')}) (\\d{1,2})(?! ?(?:h|heures?|:|\\d|/|km|€|euros?|ans?|mois|jours?|semaines?))\\b`)))) {
+    const n = Number(m[1]);
+    for (let i = 1; i <= 62; i++) if (Number(jour(i).slice(8, 10)) === n) return jour(i);
+    return null;
+  }
+  if ((m = t.match(new RegExp(`\\b(${JOURS.join('|')})\\b(?! dernier)`)))) {
+    const ecart = (JOURS.indexOf(m[1]!) - new Date(`${aujourdhui}T00:00:00Z`).getUTCDay() + 7) % 7 || 7;
+    return jour(ecart);
+  }
+  return null;
+}
+
+/** « j'ai 72500 au compteur », « compteur 72 500 », « 72500 km au compteur » : un relevé, rien d'autre. */
+export function compteurDit(texte: string): number | null {
+  // « 125k » : cent vingt-cinq mille.
+  const t = aplatir(texte).replace(/\b(\d{2,3}) ?k\b/g, '$1000');
+  // Un nombre seul (« 124500 », « km 127000 », « j'en suis à 126 000 ») : à cinq chiffres ou plus, c'est le compteur.
+  const seul = t.match(/^(?:j en suis a |je suis a |km |kilometres? |on est a )?(\d{2,3} ?\d{3})(?: ?km| ?kilometres?)?$/);
+  // « 124 500 km » tout court garde son chemin habituel (la fiche du compteur l'envoie ainsi, avec ses propres questions).
+  if (seul && !/^\d[\d ]* ?km$/.test(t)) return Number(seul[1]!.replace(/ /g, ''));
+  if (t.length > 60 || !/\b(compteur|kilometrage|odometre)\b/.test(t) || /\b(vidange|ct|controle|plaquettes?|pneus?|freins?|faux|pas|vers|environ|a|quand|prochaine?|dans)\b|\?/.test(t)) return null;
+  const nombres = t.match(/\d[\d ]{2,8}/g)?.map((x) => Number(x.replace(/ /g, ''))) ?? [];
+  return nombres.length === 1 && nombres[0]! >= 100 && nombres[0]! <= 2_000_000 ? nombres[0]! : null;
+}
+
 export function lirePhraseEntretien(texte: string, aujourdhui: string): PhraseEntretien | null {
   const r = lirePhrasesEntretien(texte, aujourdhui);
   if (!r || r.entretiens.length !== 1) return null;

@@ -1,3 +1,4 @@
+import { ressembleASymptome } from './symptome.js';
 import { sha256Hex } from '../plateforme/empreinte.js';
 import { definition } from './catalogue.js';
 import { assertionsDe, estActive, identite, projeter, texteValeur, type Etat } from './etat.js';
@@ -48,7 +49,7 @@ export interface ResultatImport {
   /** Note qui met plusieurs rappels à jour d'un coup : tous les lots créés, pour tout annuler d'un geste. */
   lots?: string[];
   /** Note comprise à un doute près : rien n'est appliqué, la question se pose en un geste. */
-  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string }[] };
+  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string; remplace?: boolean }[] };
   /** Vrai si la photo était trop floue pour être lue : l'interface peut proposer de la reprendre plutôt que de montrer une lecture pauvre. */
   photoIllisible?: boolean;
   /** Véhicule auquel le document est rattaché, tel qu'il est connu après l'import (pour le parcours du premier document). */
@@ -211,7 +212,7 @@ export class Cockpit {
     const r = this.appliquer(document, faits, 'texte_libre', cible);
     // Une simple remarque rejoint les notes du cockpit : on le dit, plutôt que de la laisser perdue dans l'historique.
     if (r.etat === 'applique' && faits.every((f) => f.predicat === 'observation.symptome')) {
-      return { ...r, explication: 'Ajouté à vos notes, sur le cockpit. Elle vous sera rappelée pour le prochain passage au garage.' };
+      return { ...r, explication: ressembleASymptome(texte) ? 'Ajouté à vos notes, sur le cockpit. Elle vous sera rappelée pour le prochain passage au garage.' : 'Ajouté à vos notes, sur le cockpit.' };
     }
     return r;
   }

@@ -16,6 +16,7 @@ import type { Journal } from '../core/journal.js';
 import { CATALOGUE, definition } from '../core/catalogue.js';
 import { Cockpit, type ResultatImport } from '../core/cockpit.js';
 import { assertionsDe, estActive, identite, texteValeur, LIBELLES_CATEGORIES } from '../core/etat.js';
+import { estProvisoire } from '../core/essentiel.js';
 import { ajouterMois, profilCt, regimeCt } from '../core/reglesCt.js';
 import type { Assertion, DocumentRecu, TypeDocument, Valeur } from '../core/types.js';
 
@@ -29,7 +30,7 @@ import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { lirePhrasesEntretien, type PhraseEntretien } from '../core/phraseEntretien.js';
+import { compteurDit, dateRefusee, lirePhrasesEntretien, rendezVousDit, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -447,7 +448,16 @@ export class ApplicationCommune {
       if (!Number.isInteger(n) || n <= 0 || n > max) throw new ErreurUtilisateur('Indiquez un nombre entier de mois (1 à 240) et/ou de kilomètres (1 à 500 000).');
       return n;
     };
-    return this.cockpit.declarerIntervalle(vehiculeId, def.id, def.libelle, lire(mois, 240), lire(km, 500_000));
+    const kmLu = lire(km, 500_000);
+    const moisLu = lire(mois, 240);
+    // « 150 000 » pour « 15 000 » : aucun moteur ne va aussi loin entre deux vidanges.
+    if (def.id === 'vidange' && kmLu !== null && kmLu > 50_000) throw new ErreurUtilisateur('Un chiffre en trop ? Une vidange se fait au plus tous les 50 000 km.');
+    // Chaque essai de réglage ne laisse pas sa ligne : le réglage précédent, fait ici, est remplacé.
+    const etat = this.cockpit.etat();
+    for (const a of etat.assertions.values()) {
+      if (a.vehiculeId === vehiculeId && a.predicat === 'entretien.intervalle' && a.valeur.type === 'intervalle' && a.valeur.composant === def.id && etat.lots.get(a.lotId)?.etat === 'applique' && etat.lots.get(a.lotId)?.explication === 'Rappel d\'entretien réglé par vous.') this.cockpit.annulerLot(a.lotId);
+    }
+    return this.cockpit.declarerIntervalle(vehiculeId, def.id, def.libelle, moisLu, kmLu);
   }
 
   /**
@@ -464,13 +474,82 @@ export class ApplicationCommune {
     const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const nomsDe = (v: string) => ['vehicule.marque', 'vehicule.modele'].flatMap((p) => plat(String(identite(etat, v, true)[p]?.valeur ?? '')).split(/[^a-z0-9]+/)).filter((m) => m.length >= 2);
     const motsNote = new Set(plat(texte).split(/[^a-z0-9]+/));
-    const autreVoiture = !!comprise && !!cible && [...etat.vehicules.keys()].some((v) => v !== cible && nomsDe(v).some((m) => motsNote.has(m) && !nomsDe(cible).includes(m)));
-    if (autreVoiture) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
+    const nommees = comprise && cible ? [...etat.vehicules.keys()].filter((v) => v !== cible && nomsDe(v).some((m) => motsNote.has(m) && !nomsDe(cible).includes(m))) : [];
+    if (nommees.length === 1 && !nomsDe(cible!).some((m) => motsNote.has(m))) {
+      // Une seule autre voiture est nommée, et pas celle-ci : la note va chez elle, et on le dit. La voiture étant nommée, rien n'est appliqué sans un oui.
+      const r = this.noter(texte, nommees[0]!);
+      const nom = ['vehicule.marque', 'vehicule.modele'].map((p) => String(identite(etat, nommees[0]!, true)[p]?.valeur ?? '')).filter(Boolean).join(' ');
+      return { ...r, explication: `Pour ${nom || 'votre autre voiture'} : ${r.explication.replace(/^Ajouté à vos notes\. /, 'ajouté à ses notes. ')}`, ...(r.proposition ? { proposition: { ...r.proposition, question: `${nom} : ${r.proposition.question.replace(/^Mettre/, 'mettre')}` } } : {}) };
+    }
+    if (nommees.length) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
     const lue = comprise;
+    // « j'ai 72500 au compteur » : c'est un relevé, enregistré comme tel et dit en clair.
+    const releve = !lue && cible ? compteurDit(texte) : null;
+    if (releve !== null && cible) {
+      const dernier = vueKilometrage(etat, cible, aujourdhui).dernier;
+      // Moins que le dernier relevé : rien n'est enregistré comme compteur, la phrase reste une note et on dit pourquoi.
+      if (dernier && releve < dernier.km) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km) : le compteur n’est pas modifié.` };
+      const r = this.cockpit.noter(`${releve} km`, cible);
+      if (r.etat === 'applique' && r.nbAppliques) return { ...r, explication: `Compteur mis à jour : ${releve.toLocaleString('fr-FR')} km.` };
+      // Refusé (un chiffre en trop) : rien ne reste en attente, la phrase est gardée comme note.
+      if (r.lotId) this.cockpit.annulerLot(r.lotId);
+      return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. ${releve.toLocaleString('fr-FR')} km, c’est très loin de votre dernier relevé${dernier ? ` (${dernier.km.toLocaleString('fr-FR')} km)` : ''} : le compteur n’est pas modifié. Un chiffre en trop ?` };
+    }
+    // « rdv garage mardi pr les freins », « vidange prévue le 20/12 » : un rappel à cette date, qui part aussi au calendrier.
+    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVousDit(texte, aujourdhui) : null;
+    if (rdv && cible) {
+      const lotId = this.noterPenseBete(cible, texte, rdv, '');
+      return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Noté, avec un rappel pour le ${rdv.split("-").reverse().join("/")}.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
+    }
+    // « rdv garage annulé » : le rappel de ce rendez-vous se retire, s'il n'y en a qu'un ; sinon on dit où le retirer.
+    if (!lue && cible && /\b(rdv|rendez[- ]vous)\b.*\b(annule|reporte|decommande)/.test(plat(texte))) {
+      const rdvs = vuePenseBetes(etat, cible, aujourdhui).filter((p) => p.origine === 'note' && !p.fait && p.date && p.date >= aujourdhui && /\b(rdv|rendez[- ]vous|prevue?s?|reservee?s?)\b/.test(plat(p.texte)));
+      const mots = (x: string) => plat(x).split(/[^a-z]+/).filter((m) => m.length >= 4 && !/^(rendez|vous|annule\w*|reporte\w*|decommande\w*)$/.test(m));
+      const vises = rdvs.filter((p) => mots(texte).every((m) => mots(p.texte).includes(m)));
+      const r = this.cockpit.noter(texte, vehiculeId, true);
+      if (vises.length === 1) {
+        this.cockpit.annulerLot(vises[0]!.lotId);
+        return { ...r, explication: `Ajouté à vos notes. Le rappel du ${vises[0]!.date!.split('-').reverse().join('/')} est retiré.` };
+      }
+      if (rdvs.length) return { ...r, explication: 'Ajouté à vos notes. Pour retirer le rappel de ce rendez-vous, touchez-le dans vos notes.' };
+      return r;
+    }
+    const refus = !lue && cible ? dateRefusee(texte, aujourdhui) : null;
+    if (refus) {
+      return { ...this.cockpit.noter(texte, vehiculeId, true), explication: refus === 'future' ? 'Ajouté à vos notes. La date est dans le futur : aucun rappel n’est modifié. Redites-le une fois que c’est fait.' : 'Ajouté à vos notes. Cette date n’existe pas : aucun rappel n’est modifié. Vérifiez le jour et le mois.' };
+    }
     // « Vidange faite » sur une voiture électrique : pas de rappel à mettre à jour, la phrase reste une simple note.
-    const phrases = lue && !(lue.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? lue : null;
-    const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
     const jourFr = (d: string) => d.split('-').reverse().join('/');
+    const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
+    // Ce que la note dit est déjà connu, aussi bien ou mieux (même jour, ou date exacte déjà donnée là où la note dit « il y a 4 mois ») :
+    // rien n'est redemandé ni doublé, et une réponse précise n'est jamais remplacée par un à-peu-près.
+    const dejaNote = (e: PhraseEntretien): string | null => {
+      if (!cible || !e.date || e.type === 'ct-validite') return null;
+      const motif = { vidange: /vidange/i, plaquettes: /plaquette/i, pneus: /pneu/i, ct: /^$/ }[e.type];
+      const lieu = (t: string) => e.ou === 'tous' || !/avant|arri[èe]re/i.test(t) || (e.ou === 'avant' ? /avant/i.test(t) : /arri[èe]re/i.test(t));
+      const dates = [...etat.assertions.values()].filter((a) => a.vehiculeId === cible && estActive(etat, a) && a.dateEffet && (e.type === 'ct' ? a.predicat === 'ct.date' : a.predicat === 'operation.realisee' && motif.test(texteValeur(a)) && lieu(texteValeur(a)))).map((a) => a.dateEffet!).sort();
+      const derniere = dates.at(-1);
+      if (!derniere) return null;
+      const ecart = Math.abs(Date.parse(derniere) - Date.parse(e.date)) / 86_400_000;
+      return derniere === e.date || (e.approx && (derniere >= e.date || ecart <= 45)) ? derniere : null;
+    };
+    const connus = lue ? lue.entretiens.map((e) => [e, dejaNote(e)] as const).filter(([, d]) => d) : [];
+    if (lue && connus.length === lue.entretiens.length) {
+      const dire = connus.map(([e, d]) => `${NOMS[e.type].toLowerCase()} au ${jourFr(d!)}`).join(', ');
+      return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. Vos rappels sont déjà à jour : ${dire}.` };
+    }
+    const aGarder = lue ? { ...lue, entretiens: lue.entretiens.filter((e) => !dejaNote(e)) } : null;
+    const phrases = aGarder && !(aGarder.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? aGarder : null;
+    // Un contrôle technique déjà noté à une autre date, à moins d'un an : lequel est le bon ? La question est posée, rien n'est remplacé d'office.
+    const autreCt = phrases && cible ? phrases.entretiens.filter((e) => e.type === 'ct' && e.date).map((e) => {
+      const connu = [...etat.assertions.values()].filter((a) => a.vehiculeId === cible && estActive(etat, a) && a.predicat === 'ct.date' && a.dateEffet && a.dateEffet !== e.date && Math.abs(Date.parse(a.dateEffet) - Date.parse(e.date!)) < 365 * 86_400_000).map((a) => a.dateEffet!).sort().at(-1);
+      return connu ? { e, connu } : null;
+    }).find(Boolean) : null;
+    if (autreCt && phrases && phrases.entretiens.length === 1) {
+      const r = this.cockpit.noter(texte, vehiculeId, true);
+      const question = `Vous aviez noté un contrôle technique le ${jourFr(autreCt.connu)}. Le remplacer par le ${jourFr(autreCt.e.date!)} ?`;
+      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: [{ type: 'ct', date: autreCt.e.date!, km: '', ou: 'tous', remplace: true }] } };
+    }
     if (phrases && cible && !phrases.doute && phrases.entretiens.every((e) => e.date)) {
       // Tout est dit sans ambiguïté : appliqué d'un bloc (si l'un est refusé, rien n'est gardé), et annulable.
       const lots: string[] = [];
@@ -481,6 +560,12 @@ export class ApplicationCommune {
         // Seulement ce que cette note a créé : une saisie identique plus ancienne, rendue telle quelle, reste en place.
         for (const l of lots) if (!dejaLa.has(l)) this.cockpit.annulerLot(l);
         throw err;
+      }
+      // Le prix dit avec l'entretien (« vidange faite hier 189 € ») est gardé comme dépense, annulable avec le reste.
+      if (/\d ?(?:€|eur\b|euros?\b)/i.test(texte)) {
+        const d = this.cockpit.noter(texte, cible, true);
+        if (d.lotId && d.type === 'texte_libre' && this.cockpit.etat().lots.get(d.lotId) && [...this.cockpit.etat().assertions.values()].some((a) => a.lotId === d.lotId && a.predicat === 'cout.depense')) lots.push(d.lotId);
+        else if (d.lotId) this.cockpit.annulerLot(d.lotId);
       }
       const lignes = this.tableauDeBord(cible).essentiel?.lignes ?? [];
       const explication = phrases.entretiens.map((e) => {
@@ -495,6 +580,11 @@ export class ApplicationCommune {
     if (lue && !phrases) return { ...r, explication: 'Ajouté à vos notes. Une voiture électrique n’a pas de vidange : aucun rappel n’est modifié.' };
     // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
     const dernierKm = cible ? vueKilometrage(etat, cible, aujourdhui).dernier?.km ?? null : null;
+    // Sans date lisible (« vidange faite au printan »), ou pour un contrôle technique dit sans date (« ct ok » : valable, pas « passé aujourd'hui ») : on ne propose pas « aujourd'hui ».
+    if (phrases && phrases.entretiens.some((e) => !e.date && (phrases.dateIllisible || e.type === 'ct'))) {
+      const ct = phrases.entretiens.some((e) => e.type === 'ct');
+      return { ...r, explication: ct && phrases.entretiens.length === 1 ? 'Ajouté à vos notes. Pour mettre à jour le rappel, ajoutez la date du contrôle (« ct passé le 3 avril ») ou sa date limite (« ct ok jusqu’au 2 avril 2028 »).' : 'Ajouté à vos notes. Pour mettre à jour le rappel, ajoutez la date, même à peu près (« en mars », « l’an dernier »).' };
+    }
     if (phrases && dernierKm !== null && phrases.entretiens.some((e) => !e.date && e.km && Number(e.km) < dernierKm - 500)) {
       return { ...r, explication: 'Ajouté à vos notes. Pour mettre à jour le rappel, ajoutez la date, même à peu près (« en mars », « l’an dernier »).' };
     }
@@ -513,19 +603,56 @@ export class ApplicationCommune {
   }
 
   /**
+   * Ce que l'on a dit de la voiture en la créant et qui change la date du contrôle technique : la mise en circulation
+   * (oubliée ou mal tapée) et le genre (voiture ou utilitaire). Une valeur déjà connue est corrigée, pas doublée.
+   */
+  private preciserVoiture(vehiculeId: string, corps: Record<string, unknown>): string {
+    const id = identite(this.cockpit.etat(), vehiculeId, true);
+    const aujourdhui = this.cockpit.aujourdhui();
+    const poser = (predicat: string, valeur: Valeur, texte: string) => {
+      const connue = id[predicat]?.assertion;
+      // Le lot rendu est celui où la valeur vit : pour une voiture décrite à la main, celui de sa création (à ne pas proposer d'annuler).
+      if (connue) { this.cockpit.corriger(connue.id, valeur); return connue.lotId; }
+      return this.cockpit.declarerEntretien(vehiculeId, texte, aujourdhui, null, [{ predicat, valeur }]);
+    };
+    if (String(corps.type) === 'energie') {
+      // Diesel touché pour Hybride à la création : l'énergie décide s'il y a une vidange à suivre, elle se rectifie ici.
+      const energie = String(corps.energie ?? '').toUpperCase();
+      const NOMS: Record<string, string> = { ES: 'essence', GO: 'diesel', EH: 'hybride', EL: 'électrique' };
+      if (!NOMS[energie]) throw new ErreurUtilisateur('Énergie inconnue.');
+      return poser('vehicule.energie', { type: 'texte', texte: energie }, `Énergie : ${NOMS[energie]}`);
+    }
+    if (String(corps.type) === 'utilitaire') {
+      const lu = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
+      if (lu) throw new ErreurUtilisateur('Le genre de ce véhicule a été lu sur sa carte grise : corrigez-le depuis le document.');
+      const oui = corps.oui === true || corps.oui === 'oui';
+      return poser('vehicule.genre', { type: 'texte', texte: oui ? 'CTTE' : 'VP' }, oui ? 'Véhicule utilitaire (camionnette)' : 'Voiture particulière');
+    }
+    const date = lireDateSaisie(String(corps.date ?? '').trim());
+    if (!date || date > aujourdhui || date < '1900-01-01') throw new ErreurUtilisateur('Date de 1re mise en circulation invalide : elle se lit case B de la carte grise.');
+    // Rien de ce qui est déjà noté ne peut précéder la mise en circulation : c'est alors l'année qui est à revoir.
+    const etat = this.cockpit.etat();
+    const avant = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a)
+      && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && !!a.dateEffet && a.dateEffet < date).map((a) => a.dateEffet!).sort()[0];
+    if (avant) throw new ErreurUtilisateur(`Date à vérifier : vous avez noté un entretien le ${avant.split('-').reverse().join('/')}, avant cette mise en circulation. Si c’est lui qui est faux, retirez-le dans « Derniers ajouts », en bas de l’écran.`);
+    return poser('vehicule.date_premiere_immatriculation', { type: 'date', date }, `Mise en circulation le ${date.split('-').reverse().join('/')}`);
+  }
+
+  /**
    * « C'est fait » : vidange, changement ou mesure des plaquettes et des pneus, contrôle technique favorable.
    * Deux champs suffisent (date, kilométrage) ; le kilométrage est refusé s'il contredit les relevés connus.
    */
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>) {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
+    if (['mise-en-circulation', 'utilitaire', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
     if (String(corps.type) === 'ct-validite') {
       // La date limite de validité, lue sur le timbre de la carte grise : future le plus souvent, jamais calculée par nous.
       const limite = String(corps.date ?? '').trim();
       const regime = regimeCt(profilCt(identite(this.cockpit.etat(), vehiculeId, true)), this.pack.regles.ct_periodique);
       if (regime.dispense) throw new ErreurUtilisateur('Ce véhicule est dispensé de contrôle technique.');
       const max = ajouterMois(aujourdhui, regime.periodiciteMois);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(limite) || Number.isNaN(Date.parse(limite)) || limite < '1990-01-01') throw new ErreurUtilisateur('Indiquez la date limite écrite sur le timbre de la carte grise.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(limite) || Number.isNaN(Date.parse(limite)) || limite < '1990-01-01') throw new ErreurUtilisateur('Indiquez la date limite écrite sur la vignette du pare-brise ou sur la carte grise.');
       const mise = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
       if (mise && limite < mise) throw new ErreurUtilisateur(`Date à vérifier : la voiture a été mise en circulation le ${mise.split('-').reverse().join('/')}.`);
       if (limite > max) throw new ErreurUtilisateur(`Date trop lointaine : pour ce véhicule, un contrôle est valable ${regime.periodiciteMois / 12} ans au plus. Vérifiez l’année.`);
@@ -533,22 +660,36 @@ export class ApplicationCommune {
     }
     // En mode serveur, le téléphone peut avoir un jour d'avance sur l'horloge de l'application (fuseau) : demain est toléré.
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-    const date = String(corps.date ?? '').trim() || aujourdhui;
+    const premiereConnue = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
+    // « D'origine » : jamais changés depuis la mise en circulation, qui sert alors de point de départ (compteur à zéro).
+    // Vidange « jamais faite » : seulement pour une voiture de moins de deux ans, dont l'huile est encore celle de l'usine.
+    const neuve = !!premiereConnue && Date.parse(aujourdhui) - Date.parse(premiereConnue) < 731 * 86_400_000;
+    const origine = corps.origine === true && !!premiereConnue && (['plaquettes', 'pneus'].includes(String(corps.type)) || (corps.type === 'vidange' && neuve));
+    const date = origine ? premiereConnue! : String(corps.date ?? '').trim() || aujourdhui;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
     // Rien ne peut avoir été fait avant la première mise en circulation : une année mal tapée est refusée sur place.
     const premiere = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
     if (premiere && date < premiere && !/-inconnu$/.test(String(corps.type))) throw new ErreurUtilisateur(`Date à vérifier : la voiture a été mise en circulation le ${premiere.split('-').reverse().join('/')}.`);
-    const km = lireKmSaisi(String(corps.km ?? ''));
+    // Un contrôle technique ne se passe pas le mois de la mise en circulation : c'est la mauvaise date dans la mauvaise case.
+    if (String(corps.type) === 'ct' && premiere && Date.parse(date) - Date.parse(premiere) < 31 * 86_400_000) throw new ErreurUtilisateur(`Date à vérifier : c’est la date de mise en circulation (${premiere.split('-').reverse().join('/')}), pas celle d’un contrôle technique.`);
+    const km = origine ? 0 : lireKmSaisi(String(corps.km ?? ''));
     if (km === false && Number(String(corps.km).replace(/\D/g, '')) > 2_000_000) throw new ErreurUtilisateur('Kilométrage invalide : un chiffre en trop ?');
     if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
     if (km !== null) {
-      for (const r of vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves) {
+      // Deux relevés le même jour : le plus élevé est le bon (le premier a été corrigé depuis).
+      const tous = vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves;
+      for (const r of tous.filter((x) => !tous.some((y) => y.date === x.date && y.km > x.km))) {
         if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
-          throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}.`);
+          throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Si c’est ce relevé qui est faux, corrigez-le d’abord dans « Compteur ».`);
+        }
+        // « 50 000 » hier alors que le compteur dit 71 000 aujourd'hui : plus de 1 000 km par jour, c'est une faute de frappe.
+        const jours = Math.abs(Date.parse(r.date) - Date.parse(date)) / 86_400_000;
+        if (!origine && Math.abs(r.km - km) > 3000 + 1000 * jours) {
+          throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Si c’est ce relevé qui est faux, corrigez-le d’abord dans « Compteur ».`);
         }
       }
     }
-    const ou = corps.ou === 'avant' || corps.ou === 'arriere' ? corps.ou : 'tous';
+    const ou = !origine && (corps.ou === 'avant' || corps.ou === 'arriere') ? corps.ou : 'tous';
     const essieux = ou === 'tous' ? (['avant', 'arriere'] as const) : ([ou] as const);
     const nom = (e: string) => (e === 'arriere' ? 'arrière' : e);
     const mm = (max: number) => {
@@ -558,18 +699,21 @@ export class ApplicationCommune {
       return Math.floor(n * 10 + 1e-9) / 10;
     };
     const op = (libelle: string) => ({ predicat: 'operation.realisee', valeur: { type: 'operation' as const, libelle } });
-    const quand = `le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
+    // « Il y a 6 mois » touché d'un doigt : la réponse est gardée comme elle a été donnée, au mois près, jamais comme un jour précis.
+    const approx = corps.approx === true && date < aujourdhui && ['vidange', 'plaquettes', 'pneus'].includes(String(corps.type));
+    const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const quand = `${approx ? `vers ${MOIS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : `le ${date.split('-').reverse().join('/')}`}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
     const lieu = ou === 'tous' ? '' : ` ${nom(ou)}`;
     let texte: string;
     let faits: { predicat: string; valeur: Valeur }[];
     switch (String(corps.type)) {
       case 'vidange':
         if (this.entretien(vehiculeId).electrique) throw new ErreurUtilisateur('Pas de vidange sur un véhicule électrique.');
-        texte = `Vidange faite ${quand}`;
+        texte = origine ? `Vidange : huile d’origine, jamais changée depuis le ${date.split('-').reverse().join('/')}` : `Vidange faite ${quand}`;
         faits = [op('Vidange et filtre à huile')];
         break;
       case 'plaquettes':
-        texte = `Plaquettes de frein${lieu} changées ${quand}`;
+        texte = origine ? `Plaquettes de frein d’origine, jamais changées depuis le ${date.split('-').reverse().join('/')}` : `Plaquettes de frein${lieu} changées ${quand}`;
         faits = essieux.map((e) => op(`Remplacement des plaquettes de frein ${nom(e)}`));
         break;
       case 'plaquettes-mesure': {
@@ -579,7 +723,7 @@ export class ApplicationCommune {
         break;
       }
       case 'pneus':
-        texte = `Pneus${lieu} changés ${quand}`;
+        texte = origine ? `Pneus d’origine, jamais changés depuis le ${date.split('-').reverse().join('/')}` : `Pneus${lieu} changés ${quand}`;
         faits = essieux.map((e) => op(`Remplacement des pneus ${nom(e)}`));
         break;
       case 'pneus-mesure': {
@@ -589,23 +733,52 @@ export class ApplicationCommune {
         break;
       }
       case 'ct':
-        texte = `Contrôle technique passé ${quand}, sans contre-visite`;
+        texte = `Contrôle technique passé ${quand}`;
         faits = [
           { predicat: 'ct.date', valeur: { type: 'date', date } },
           { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable' } },
         ];
         break;
+      case 'ct-jamais':
+        // Premier contrôle dont la date est passée, et pas encore fait : c'est un retard, dit comme tel.
+        return this.cockpit.declarerEntretien(vehiculeId, 'Premier contrôle technique pas encore passé', aujourdhui, null, [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte', texte: 'ct-jamais' } }]);
       case 'vidange-inconnu':
       case 'plaquettes-inconnu':
       case 'ct-inconnu':
       case 'pneus-inconnu': {
         // « Je ne sais pas » : aucune date ni kilométrage, seulement la réponse elle-même.
         const cle = String(corps.type).split('-')[0]!;
+        // « Finalement je ne sais pas » : une réponse donnée à peu près sur ce sujet est retirée, elle n'était qu'une estimation.
+        if (corps.remplace === true && cle !== 'ct') {
+          const etat = this.cockpit.etat();
+          const motif = cle === 'vidange' ? /vidange/i : cle === 'pneus' ? /pneu/i : /plaquette/i;
+          for (const l of etat.lots.values()) {
+            if (l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication)) this.cockpit.annulerLot(l.id);
+          }
+        }
         const nomCle = { vidange: 'dernière vidange', plaquettes: 'dernier changement des plaquettes', pneus: 'dernier changement des pneus', ct: 'date limite du contrôle technique' }[cle]!;
         return this.cockpit.declarerEntretien(vehiculeId, `Historique inconnu : ${nomCle}`, aujourdhui, null, [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte', texte: cle } }]);
       }
       default:
         throw new ErreurUtilisateur('Entretien inconnu.');
+    }
+    if (corps.remplace === true) {
+      // Sur la fiche « L'essentiel », on répond à « c'était quand, la dernière fois ? » : une date plus ancienne que la réponse
+      // précédente est une correction (« pas aujourd'hui : en avril »). La réponse qu'elle remplace est retirée, sinon l'erreur resterait affichée.
+      const etat = this.cockpit.etat();
+      const meme = (a: { predicat: string; valeur: Valeur }) => faits.some((f) => f.predicat === a.predicat && (a.predicat !== 'operation.realisee' || (f.valeur.type === 'operation' && a.valeur.type === 'operation' && f.valeur.libelle === a.valeur.libelle)));
+      // Est aussi une correction : la réponse précise qui suit une réponse « à peu près », et la même intervention redonnée
+      // à quelques semaines d'écart (« fait le 1er octobre », puis « le 6 » une fois la facture retrouvée).
+      // Deux contrôles techniques favorables dans la même année n'existent pas : le second corrige le premier.
+      const fenetre = String(corps.type) === 'ct' ? 365 : 60;
+      const proche = (d: string) => d <= date && Date.parse(date) - Date.parse(d) <= fenetre * 86_400_000;
+      const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
+        && (a.dateEffet > date || estProvisoire(etat, a.lotId) || proche(a.dateEffet)) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
+      for (const lot of new Set(remplacees.map((a) => a.lotId))) {
+        // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
+        const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
+        if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) this.cockpit.annulerLot(lot);
+      }
     }
     return this.cockpit.declarerEntretien(vehiculeId, texte, date, km, faits);
   }
@@ -692,7 +865,8 @@ export class ApplicationCommune {
         if (identite(etat, v.id, true)['vehicule.plaque']?.valeur === plaque) throw new ErreurUtilisateur(`La plaque ${plaque} est déjà celle d’une voiture de votre garage.`);
       }
     }
-    const energie = propre(corps.energie).toUpperCase();
+    // « 208 électrique », « Megane E-Tech electric » écrits dans le modèle : l'énergie est dite, pas de question sur la vidange.
+    const energie = propre(corps.energie).toUpperCase() || (/\b(electrique|electric|100 ?% ?elec\w*|ev)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EL' : '');
     if (energie && !['ES', 'GO', 'EH', 'EE', 'EL', 'GP'].includes(energie)) throw new ErreurUtilisateur('Énergie inconnue.');
     const aujourdhui = this.cockpit.aujourdhui();
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -706,6 +880,8 @@ export class ApplicationCommune {
       { predicat: 'vehicule.modele', valeur: texteSeul(modele) },
       ...(plaque ? [{ predicat: 'vehicule.plaque', valeur: texteSeul(plaque) }] : []),
       ...(energie ? [{ predicat: 'vehicule.energie', valeur: texteSeul(energie) }] : []),
+      // Dit par l'utilisateur (case J.1 : CTTE) : le régime des utilitaires s'applique, contrôle pollution annuel compris.
+      ...(corps.utilitaire === true ? [{ predicat: 'vehicule.genre', valeur: texteSeul('CTTE') }] : []),
       ...(date ? [{ predicat: 'vehicule.date_premiere_immatriculation', valeur: { type: 'date' as const, date } }] : []),
       ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' } }] : []),
     ];
@@ -738,7 +914,7 @@ export class ApplicationCommune {
     if (date > aujourdhui) throw new ErreurUtilisateur('La date lue sur ce document est dans le futur : corrigez-la d’abord.');
     for (const r of vueKilometrage(etat, lot.vehiculeId, aujourdhui).releves) {
       if ((r.date < date && r.km > km) || (r.date > date && r.km < km)) {
-        throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}.`);
+        throw new ErreurUtilisateur(`Kilométrage à vérifier : vous indiquez ${km.toLocaleString('fr-FR')} km le ${date.split('-').reverse().join('/')}, mais ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Si c’est ce relevé qui est faux, corrigez-le d’abord dans « Compteur ».`);
       }
     }
     return { assertionId: this.cockpit.completerKilometrage(documentId, km) };
@@ -1169,6 +1345,18 @@ export class ApplicationCommune {
       }
       default:
         valeur = { type: 'texte', texte: brut.trim() };
+    }
+    // Un relevé de compteur corrigé doit rester possible entre ses voisins : une faute de frappe ne remplace pas un chiffre juste.
+    if (a.predicat === 'odometre.releve' && valeur.type === 'nombre' && a.vehiculeId && a.dateEffet) {
+      const n = valeur.nombre;
+      if (!(n > 0) || n > 2_000_000) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
+      for (const r of vueKilometrage(this.cockpit.etat(), a.vehiculeId, this.cockpit.aujourdhui()).releves) {
+        if (r.assertion.id === a.id) continue;
+        const avant = r.date < a.dateEffet || (r.date === a.dateEffet && r.assertion.enregistreeLe <= a.enregistreeLe);
+        if ((avant && r.km > n) || (r.date > a.dateEffet && r.km < n)) {
+          throw new ErreurUtilisateur(`Impossible : ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Vérifiez le chiffre que vous venez de taper.`);
+        }
+      }
     }
     return this.cockpit.corriger(assertionId, valeur);
   }

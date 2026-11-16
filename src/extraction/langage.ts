@@ -68,13 +68,15 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
       ...base, predicat: 'energie.plein', confiance: 0.9,
       valeur: { type: 'plein', vecteur, quantite, unite: electrique ? 'kWh' : 'L', centimes, complet, lieu },
     });
-  } else if (centimes !== null) {
+  } else if (centimes !== null && !/\bdevis\b/.test(t)) {
     const categorie = CATEGORIES.find(([m]) => m.test(t))?.[1] ?? 'autre';
     faits.push({ ...base, predicat: 'cout.depense', confiance: 0.9, valeur: { type: 'montant', centimes, devise: 'EUR', categorie } });
   }
 
   // Dans une phrase d’entretien (« vidange faite l’an dernier à 80 000 km »), le kilométrage est celui de l’entretien, pas le relevé du jour.
-  if (km && kmVal !== null && !sansCompteur) {
+  // « j'ai fait 500 km ce week-end », « aller retour Lyon 900 km » : une distance parcourue, pas ce qu'affiche le compteur.
+  const distance = kmVal !== null && kmVal < 10_000 && /\b(?:fait|parcouru|roule|trajet|retour|aller)\b\D{0,24}\d[\d .]*\s*km\b/.test(t) && !/plein|compteur|kilometrage|odometre/.test(t);
+  if (km && kmVal !== null && !sansCompteur && !distance) {
     faits.push({ ...base, predicat: 'odometre.releve', confiance: 0.9, valeur: { type: 'nombre', nombre: kmVal, unite: 'km' } });
   }
 

@@ -3,7 +3,7 @@
  * puis deux semaines avant. Fonction pure, sans horloge ni interface : le fichier de calendrier s'en sert aujourd'hui,
  * et une application installée depuis un store y branchera les notifications locales du téléphone.
  */
-export interface EcheanceDatee { libelle: string; date: string }
+export interface EcheanceDatee { libelle: string; date: string; /** Date estimée d'après le rythme de roulage (échéance en kilomètres) : dite « vers le ». */ estimee?: boolean; /** Échéance tirée d'une réponse « à peu près » : dite au mois, sans jour. */ auMois?: boolean }
 
 export interface Alerte {
   /** Stable pour une même voiture, une même échéance et une même avance : sert à ne pas programmer deux fois la même. */
@@ -32,10 +32,11 @@ const reculer = (iso: string, jours: number) => new Date(Date.parse(`${iso}T00:0
  * une obligation se fait « avant le », une validité court « jusqu'au », une fin de contrat ou une note tombe « le ».
  */
 export function titreEcheance(e: EcheanceDatee, voiture: string): string {
-  const quand = /\(à partir du /i.test(e.libelle) ? ''
+  const quand = e.auMois ? ` · en ${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`
+    : /\(à partir du /i.test(e.libelle) ? ''
     : /^validité/i.test(e.libelle) ? ` · jusqu’au ${jourLong(e.date)}`
     : /^(fin |note)/i.test(e.libelle) ? ` · le ${jourLong(e.date)}`
-    : /^faire contrôler/i.test(e.libelle) ? ` · vers le ${jourLong(e.date)}`
+    : /^faire contrôler/i.test(e.libelle) || e.estimee ? ` · vers le ${jourLong(e.date)}`
     : /contrôle technique|contre-visite/i.test(e.libelle) ? ` · au plus tard le ${jourLong(e.date)}`
     : ` · avant le ${jourLong(e.date)}`;
   // « (repère courant) » sert à l'écran de réglage, pas dans une notification.

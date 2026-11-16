@@ -53,7 +53,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
-  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
+  // Tant qu'un des quatre entretiens est à faire ou en retard, le relevé du compteur ne prend pas la carte « À faire en premier » : la tuile du haut le propose déjà.
+  const entretienPresse = essentielAffiche && d.essentiel!.lignes.some((l) => (l.statut === 'depasse' || l.statut === 'bientot') && !l.sansReponse);
+  const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !(entretienPresse && a.id === 'kilometrage') && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
   // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
   const echeances = d.echeances
     .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange|Faire contrôler les (pneus|plaquettes))/.test(e.libelle))
@@ -85,12 +87,12 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : bientotKm
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">Bientôt</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant}</span></div>
-              : (prochaine || actif('couts')) && <div><span className="petit">Échéance</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
+              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>
       )}
-      {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
+      {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours, corrigeable: k.dernier.nature === 'declaration_utilisateur' ? k.releves.find((r) => r.km === k.dernier!.km && r.date === k.dernier!.date)?.assertionId ?? null : null } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
@@ -210,7 +212,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           {d.enAttente > 0 && actif('validation') && <button className="lien petit montre-barre" style={{ marginBottom: 10, textAlign: 'left' }} onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} lecture{d.enAttente > 1 ? 's' : ''} à vérifier, quand vous voulez</button>}
           <div style={{ textAlign: 'right', marginTop: 8 }}><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
           <ul className="liste">
-            {d.dernieres.slice(0, 3).map((x) => (
+            {d.dernieres.slice(0, 5).map((x) => (
               <li key={x.lotId}>
                 <div className="ligne-espacee">
                   <strong>{x.titre}{x.date ? ` · ${dateFr(x.date)}` : ''}</strong>

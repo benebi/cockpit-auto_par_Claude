@@ -57,7 +57,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(ct).toBeVisible();
     await ct.getByRole('button', { name: 'Fermer' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans \d+ mois/);
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans environ \d+ mois/);
     // Revenir sur le cockpit ne rouvre rien.
     await page.reload();
     await expect(page.locator('.essentiel-ligne').first()).toBeVisible();
@@ -280,6 +280,80 @@ test.describe('Sans aucun document', () => {
     await expect(page.locator('.essentiel-prevenir')).toHaveCount(0);
   });
 
+  test('camionnette décrite à la main : utilitaire dit d’un toucher, mise en circulation rectifiable, date future expliquée', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    // La Zoe fait partie des premières propositions ; la question de l'utilitaire n'est posée que pour un fourgon.
+    await expect(feuille.getByRole('group', { name: 'Modèles proposés' }).getByRole('button', { name: 'Zoe' })).toBeVisible();
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Clio');
+    await expect(feuille.getByRole('button', { name: 'Utilitaire (CTTE)' })).toHaveCount(0);
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Trafic');
+    await feuille.getByRole('button', { name: 'Utilitaire (CTTE)' }).click();
+    await expect(feuille).toContainText('contrôle pollution est dû chaque année');
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await expect(page.getByRole('dialog', { name: 'Vidange' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.locator('.carte-essentiel .essentiel-ligne', { hasText: 'Contrôle technique' }).click();
+    const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
+    const voiture = ct.locator('details', { hasText: 'Mise en circulation' });
+    await expect(voiture).toContainText('non indiquée');
+    await expect(voiture).toContainText('Utilitaire.');
+    await voiture.locator('summary').click();
+    const demain = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    await voiture.getByLabel('Date de 1re mise en circulation').fill(demain);
+    await voiture.getByRole('button', { name: 'Enregistrer cette date' }).click();
+    await expect(voiture.getByRole('alert')).toContainText('ne peut pas être dans le futur');
+    await voiture.getByLabel('Date de 1re mise en circulation').fill('2024-05-20');
+    await voiture.getByRole('button', { name: 'Enregistrer cette date' }).click();
+    await expect(voiture).toContainText('20 mai 2024');
+    // L'énergie oubliée à la création se dit ici, d'un toucher.
+    await voiture.getByRole('button', { name: 'Diesel' }).click();
+    await expect(voiture.getByRole('button', { name: 'Diesel' })).toHaveAttribute('aria-pressed', 'true');
+    // Fait le, avec une date future : l'appli dit pourquoi elle refuse, pas seulement la bulle du navigateur.
+    await ct.getByRole('radio', { name: 'Fait le' }).click();
+    await ct.locator('.essentiel-champs input[type=date]').fill(demain);
+    await ct.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await expect(ct.locator('form.essentiel-saisie').getByRole('alert')).toContainText('dans le futur');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.carte-essentiel .essentiel-ligne', { hasText: 'Contrôle technique' })).toContainText('2028');
+  });
+
+  test('réponses à peu près : aucun jour inventé, « D’origine » pour une voiture récente, « Finalement, je ne sais pas »', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    // « Toyotta » : à une lettre d'une seule marque connue, la voiture porte le bon nom sans toucher la proposition.
+    await feuille.getByRole('textbox', { name: 'Marque' }).fill('Toyotta');
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Yaris');
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    const vidange = page.getByRole('dialog', { name: 'Vidange' });
+    await vidange.getByRole('button', { name: 'Il y a 1 an' }).click();
+    // Contrôle technique d'une voiture neuve : une sortie claire, qui mène à la mise en circulation.
+    const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
+    await ct.getByRole('button', { name: 'Jamais passé : voiture de moins de 4 ans' }).click();
+    const an = new Date().getFullYear() - 1;
+    await ct.getByLabel('Date de 1re mise en circulation').fill(`${an}-04-08`);
+    await ct.getByRole('button', { name: 'Enregistrer cette date' }).click();
+    await expect(ct.locator('details', { hasText: 'Mise en circulation' })).toContainText(`8 avril ${an}`);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.barre-haut, header').first()).toContainText(/TOYOTA YARIS/i);
+    const carte = page.locator('.carte-essentiel');
+    await expect(carte.locator('.essentiel-ligne', { hasText: 'Contrôle technique' })).toContainText(`${an + 4}`);
+    // « Il y a 1 an » reste une réponse à peu près : pas de jour, et on peut revenir à « je ne sais pas ».
+    await carte.locator('.essentiel-ligne', { hasText: 'Vidange' }).click();
+    await expect(vidange).toContainText(/Dernière : vers \S+ \d{4}\./);
+    await vidange.getByRole('button', { name: 'Finalement, je ne sais pas' }).click();
+    await expect(carte.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText('Au prochain passage au garage');
+    // Pneus jamais changés : « D’origine », sans inventer un remplacement.
+    await carte.locator('.essentiel-ligne', { hasText: 'Pneus' }).click();
+    const pneus = page.getByRole('dialog', { name: 'Pneus' });
+    await pneus.getByRole('button', { name: 'D’origine' }).click();
+    await carte.locator('.essentiel-ligne', { hasText: 'Pneus' }).click();
+    await expect(pneus).toContainText('D’origine, depuis le 8 avr.');
+  });
+
   test('première minute : marque, modèle, quatre réponses, et le cockpit dit le prochain rendez-vous sans rien d’autre à lire', async ({ page }) => {
     await ouvrir(page);
     await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
@@ -329,7 +403,7 @@ test.describe('Sans aucun document', () => {
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
     await page.getByRole('dialog', { name: 'Contrôle technique' }).getByRole('button', { name: 'Fermer' }).click();
-    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans \d+ mois/);
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans environ \d+ mois/);
     await expect(page.getByRole('button', { name: /^Compteur.*85.000.*mettre à jour$/ })).toBeVisible();
     // La voiture est toujours là après une réouverture.
     await page.reload();

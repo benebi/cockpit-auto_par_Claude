@@ -100,7 +100,9 @@ describe('un an d’usage, deux voitures', () => {
 
   it('décembre : le contrôle des pneus approche, son rappel ne disparaît pas au moment de sonner', () => {
     le('2026-12-10');
-    expect(ligne(a, 'pneus')).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler' });
+    // À l'approche du repère, la ligne garde sa date au lieu de la remplacer par « À faire contrôler ».
+    expect(ligne(a, 'pneus')).toMatchObject({ statut: 'bientot' });
+    expect(ligne(a, 'pneus').quand).toMatch(/^Contrôle .*janvier 2027$/);
     expect(alertes()).toEqual(expect.arrayContaining([
       '2026-12-13 Faire contrôler les pneus · DACIA DUSTER · vers le 10 janvier 2027',
       '2026-12-27 Faire contrôler les pneus · DACIA DUSTER · vers le 10 janvier 2027',

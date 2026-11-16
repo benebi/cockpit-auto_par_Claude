@@ -47,7 +47,7 @@ export function vuePenseBetes(etat: Etat, vehiculeId: string, aujourdhui: string
     .map((a): PenseBete => {
       const fait = faits.get(a.id) ?? null;
       return {
-        id: a.id, origine: 'remarque', lotId: a.lotId, texte: (a.valeur as { texte: string }).texte, date: null, km: null, noteLe: a.dateEffet,
+        id: a.id, origine: 'remarque', lotId: a.lotId, texte: (a.valeur as { texte: string }).texte, date: null, km: null, noteLe: a.enregistreeLe?.slice(0, 10) ?? a.dateEffet,
         fait, joursRestants: null, kmRestants: null, etat: fait ? 'fait' : 'sans_echeance',
       };
     });

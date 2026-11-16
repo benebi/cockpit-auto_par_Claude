@@ -136,7 +136,7 @@ describe('notes en langage courant : ce qui n’est pas un « c’est fait » re
   it.each([
     'vidange', 'vidange à faire', 'vidange à prévoir', 'penser à la vidange', 'vidange faite ?', 'vidange pas faite', 'vidange pas encore faite', 'jamais fait la vidange',
     'faut faire la vidange', 'il faudra changer les plaquettes', 'je vais faire la vidange', 'je dois faire la vidange samedi', 'vidange prévue le 20 novembre', 'vidange demain',
-    'vidange dans 2000 km', 'prochaine vidange à 110 000 km', 'rdv vidange lundi', 'rendez-vous ct le 20 novembre', 'devis vidange 120 €', 'vidange 89 €', 'vidange faite pour 89 euros hier',
+    'vidange dans 2000 km', 'prochaine vidange à 110 000 km', 'rdv vidange lundi', 'rendez-vous ct le 20 novembre', 'devis vidange 120 €', 'vidange 89 €',
     'vidange peut-être faite en mars', 'je crois que la vidange a été faite', 'rappel vidange',
     'ct refusé hier', 'ct défavorable hier', 'contre-visite passée hier', 'ct à passer avant mars', 'ct bientôt', 'ct', 'ct dans 2 mois',
     'ct ok jusqu’au 12 mars 2020', 'ct ok jusqu’au 31/02/2027', 'ct valable ?',

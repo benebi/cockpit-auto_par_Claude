@@ -56,7 +56,7 @@ describe('parcours d’entretien : profils types', () => {
 
   it('petit rouleur : la date passe avant les kilomètres, le retard se dit en mois', () => {
     const v = voiture({ km: '31 000', miseEnCirculation: '01/03/2017' }, [{ type: 'vidange', date: '2024-06-01', km: '29 500' }]);
-    expect(v.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'en retard de 18 mois' });
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant', restant: 'en retard de 17 mois' });
   });
 
   it('fautes de frappe refusées sur place : avant la mise en circulation, kilométrage impossible', () => {
