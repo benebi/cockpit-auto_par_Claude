@@ -238,7 +238,7 @@ const USURE_RELEVEE = /\b(?:pneus?|plaquettes?|disques?)\b[^\n]*\d\s*mm\b/i;
  * commande de 4 pneus », « Aucune vidange : moteur électrique », « Contrôle niveaux et pression des pneus » : écrit sur la
  * facture, mais rien n'a été remplacé.
  */
-const NON_FAIT = /\baucune?\s+(?:vidange|remplacement|changement|intervention)|\bpas\s+de\s+(?:vidange|remplacement|changement)|^(?![^\n]*(?:remplac|chang|mont))[^\n]*(?:contr[ôo]le|v[ée]rif\w*)\b[^\n]{0,30}\b(?:pression|niveaux?)\b|\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
+const NON_FAIT = /\baucune?\s+(?:vidange|remplacement|changement|intervention)|\bpas\s+de\s+(?:vidange|remplacement|changement)|^(?![^\n]*(?:remplac|chang|mont|vidange|huile|filtre|plaquette|disque|courroie|batterie|balai|liquide|bougie|pneus?\s+neufs?|\d\s+pneus))\W*(?:contr[ôo]le|v[ée]rif\w*)\b[^\n]{0,30}\b(?:pression|niveaux?)\b|\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
 /** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
 const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|\bdevis\b/i;
 /** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */
