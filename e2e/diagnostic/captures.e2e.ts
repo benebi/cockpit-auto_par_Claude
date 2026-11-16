@@ -6,7 +6,7 @@ import { test, expect, zonesSysteme } from '../outils.js';
  * Captures de tous les écrans, avec l'heure, l'encoche et la barre de gestes du téléphone dessinées par-dessus,
  * pour juger le rendu comme sur un vrai appareil. Ce n'est pas un test : il ne tourne que sur demande.
  *   DIAGNOSTIC=1 DOSSIER=/chemin PROJETS=android playwright test e2e/diagnostic/captures.e2e.ts
- * PROFIL=complet capture aussi les écrans du mode avancé ; TELEPHONE=android change le dessin (iphone par défaut).
+ * DIRECTION=a, b ou c choisit une direction de thème (aperçu). PROFIL=complet capture aussi les écrans du mode avancé ; TELEPHONE=android change le dessin (iphone par défaut).
  */
 const DOSSIER = process.env.DOSSIER ?? 'e2e/resultats/captures';
 const PROFIL = process.env.PROFIL === 'complet' ? 'complet' : 'simple';
@@ -34,7 +34,7 @@ for (const theme of ['light', 'dark'] as const) {
       await masque?.evaluate((e) => (e as Element).remove());
     };
     const attendre = async (p: Page) => { await expect(p.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 30_000 }); };
-    await page.goto('/'); await attendre(page);
+    await page.goto(process.env.DIRECTION ? `/?theme=${process.env.DIRECTION}` : '/'); await attendre(page);
     if (PROFIL === 'simple') await cap('accueil');
     await page.getByRole('button', { name: /voiture de démo/i }).click();
     await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
