@@ -23,7 +23,9 @@ const config: CapacitorConfig = {
   // iPhone : la vue web est décalée sous l'encoche et la barre d'état (à vérifier sur un vrai iPhone).
   ios: { contentInset: 'always' },
   plugins: {
-    LocalNotifications: { iconColor: '#1f4fd1' },
+    // Icône de la barre d'état (blanche sur transparent, android/app/src/main/res/drawable/ic_stat_cockpit.xml) :
+    // sans elle, Android affiche l'icône « i » générique du système.
+    LocalNotifications: { smallIcon: 'ic_stat_cockpit', iconColor: '#1f4fd1' },
   },
 };
 

@@ -43,7 +43,9 @@ export async function synchroniserNotifications(alertes: AlerteAPlanifier[], mai
   const plan = planifier(alertes, enAttente, maintenant);
   if (plan.aAnnuler.length) await n.cancel({ notifications: plan.aAnnuler.map((id) => ({ id })) });
   // Heure approximative (sans autorisation « alarme exacte ») : pour un rappel à quatre semaines, c'est suffisant.
-  if (plan.aProgrammer.length) await n.schedule({ notifications: plan.aProgrammer.map((x) => ({ id: x.id, title: x.title, body: x.body, schedule: { at: x.at, allowWhileIdle: true }, extra: x.extra })) });
+  // isExactNotification à false est indispensable : par défaut, le module Android ouvrirait à chaque programmation
+  // l'écran des réglages « Alarmes et rappels » pour demander une autorisation que l'application ne déclare pas.
+  if (plan.aProgrammer.length) await n.schedule({ notifications: plan.aProgrammer.map((x) => ({ id: x.id, title: x.title, body: x.body, schedule: { at: x.at, allowWhileIdle: true }, isExactNotification: false, extra: x.extra })) });
   return plan.aProgrammer.length;
 }
 
@@ -56,7 +58,7 @@ const NUMERO_ESSAI = 0x7fffffff;
 export async function essayerNotification(dansSecondes = 10): Promise<boolean> {
   if (!(await demanderPermissionNative())) return false;
   const n = (await module()).LocalNotifications;
-  await n.schedule({ notifications: [{ id: NUMERO_ESSAI, title: 'Essai de notification', body: 'Tout va bien : ce téléphone vous préviendra avant vos échéances.', schedule: { at: new Date(Date.now() + dansSecondes * 1000), allowWhileIdle: true } }] });
+  await n.schedule({ notifications: [{ id: NUMERO_ESSAI, title: 'Essai de notification', body: 'Tout va bien : ce téléphone vous préviendra avant vos échéances.', schedule: { at: new Date(Date.now() + dansSecondes * 1000), allowWhileIdle: true }, isExactNotification: false }] });
   return true;
 }
 

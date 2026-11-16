@@ -10,7 +10,7 @@ import { test, expect, entrerDemo, ouvrir, photo } from './outils.js';
  */
 const pont = readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
 
-interface Programmee { id: number; title: string; body: string; schedule: { at: string }; extra: { cle: string; vehiculeId: string } }
+interface Programmee { id: number; title: string; body: string; schedule: { at: string }; isExactNotification?: boolean; extra: { cle: string; vehiculeId: string } }
 interface Telephone { permission: string; enAttente: Programmee[]; demandes: number; minimisations: number; scans: number; optionsScan: Record<string, unknown> | null }
 
 /**
@@ -124,13 +124,17 @@ test.describe('application installée : notifications du téléphone', () => {
     expect(tel.enAttente.length).toBeGreaterThan(0);
     for (const n of tel.enAttente) {
       // Délai et tournure viennent du cœur : « dans 4 semaines », « demain »… puis la voiture et la date.
-      expect(n.title).toMatch(/ (dans \d+ (semaines|jours)|demain|aujourd’hui)$/);
-      expect(n.body).toMatch(/ · (à [\d  ]+ km, )?(avant le|jusqu’au|au plus tard le|vers le|le) \d/);
+      // Relances d'une échéance dépassée (« en retard de 37 jours ») : venues du cœur avec la PR 119.
+      expect(n.title).toMatch(/ (dans \d+ (semaines|jours)|demain|aujourd’hui|en retard de \d+ jours?)$/);
+      // « avant le 3 mars », « jusqu’au… », « vers le… » (échéance en km), « en mars 2027 » (date au mois)…
+      expect(n.body).toMatch(/ · .*\d{4}$/);
       expect(n.body).not.toMatch(/[A-Z]{2}-\d{3}-[A-Z]{2}/);
       const quand = new Date(n.schedule.at);
       expect(quand.getTime()).toBeGreaterThan(Date.now());
       expect(await page.evaluate((iso) => new Date(iso).getHours(), n.schedule.at)).toBe(9);
       expect(Number.isInteger(n.id) && n.id > 0 && n.id < 2 ** 31).toBe(true);
+      // Sinon le module Android ouvre l'écran « Alarmes et rappels » à chaque programmation (défaut du module : exact).
+      expect(n.isExactNotification).toBe(false);
     }
     expect(new Set(tel.enAttente.map((n) => n.id)).size).toBe(tel.enAttente.length);
   });
@@ -147,10 +151,12 @@ test.describe('application installée : notifications du téléphone', () => {
     await expect(feuille).toBeVisible();
     const cestFait = feuille.getByRole('button', { name: 'C’est fait' });
     if (await cestFait.count()) await cestFait.click();
-    else await feuille.getByRole('button', { name: 'Aujourd’hui' }).click(); // raccourci : enregistre et ferme
-    // Ligne déjà renseignée (PR 83) : la puce choisit la date, « Enregistrer » confirme.
-    const enregistrer = feuille.getByRole('button', { name: 'Enregistrer' });
-    if (await feuille.count() && await enregistrer.count()) await enregistrer.click();
+    else {
+      await feuille.getByRole('button', { name: 'Aujourd’hui' }).click(); // raccourci : enregistre et ferme…
+      // … ou, selon la version, choisit la date et attend « Enregistrer ».
+      const enregistrer = feuille.getByRole('button', { name: 'Enregistrer' });
+      if (await feuille.count() && await enregistrer.count()) await enregistrer.click();
+    }
     await expect(feuille).toHaveCount(0);
     // La vidange vient d'être faite : ses alertes partent à l'an prochain.
     await expect.poll(async () => (await telephone(page)).enAttente.filter((n) => /^Vidange/.test(n.title)).map((n) => new Date(n.schedule.at).getTime()).sort()[0] ?? 0).toBeGreaterThan(Date.now() + 300 * 86_400_000);
@@ -200,6 +206,7 @@ test.describe('application installée : notifications du téléphone', () => {
     await expect(page.locator('.toast', { hasText: 'Notification d’essai dans 10 secondes' })).toBeVisible();
     const essai = (await telephone(page)).enAttente.find((n) => n.id === 0x7fffffff);
     expect(essai?.title).toBe('Essai de notification');
+    expect(essai?.isExactNotification).toBe(false);
     const dans = new Date(essai!.schedule.at).getTime() - Date.now();
     expect(dans).toBeGreaterThan(0);
     expect(dans).toBeLessThan(11_000);

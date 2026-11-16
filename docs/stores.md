@@ -111,6 +111,11 @@ faut un vrai téléphone ou l'émulateur accéléré de GitHub.
   ouverture, pas de bord à bord, photo d'un contrôle technique lue par le moteur embarqué, voiture et choix
   « Me prévenir » retrouvés après fermeture et réouverture, service worker actif, **aucune requête vers l'extérieur**.
   Ce n'est pas un téléphone (moteur web de Chromium, modules du système simulés).
+- La même commande essaie ensuite la copie iPhone (`node scripts/essai-emballage.mjs --iphone`) : fichiers servis
+  tels quels, **aucun service worker** (comme dans la vue web de l'iPhone), pont Capacitor pour iOS. Vérifié le
+  16/11/2026 : ouverture, modèle de secours sous son nom compressé, données gardées, photo lue (moteur principal et
+  lecteur de secours), original du document affiché par adresse locale, aucune requête vers l'extérieur. Le moteur
+  reste celui de Chromium, pas WebKit : seule une compilation sur Mac le remplace.
 - Mise à jour : les données (IndexedDB de la vue web) sont gardées quand un paquet remplace le précédent **signé par
   la même clé**. Les fichiers d'essai sont désormais signés par une clé de débogage gardée dans le dépôt
   (`android/app/essai-debug.keystore`, mot de passe public, sans valeur de sécurité, même empreinte que les essais du
@@ -157,6 +162,14 @@ bibliothèque native (`.so`) et son alignement est vérifié (`zipalign -c -P 16
 `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` (reprogrammer les rappels après redémarrage), `WAKE_LOCK` (déclarée
 par le module de notifications). Ni appareil photo (la photo passe par l'application Appareil photo du téléphone),
 ni stockage, ni position, ni alarme exacte.
+
+**Notifications Android : deux pièges du module (16/11/2026).** (1) Depuis sa version 8.3, le module programme par
+défaut en alarme exacte et, sans cette autorisation, ouvre l'écran des réglages « Alarmes et rappels » **à chaque
+programmation** : chaque notification est donc programmée avec `isExactNotification: false` (heure approximative,
+`setAndAllowWhileIdle`, suffisant pour un rappel à quatre semaines ; vérifié par `e2e/store.e2e.ts` et
+`tests/fichiers-natifs.test.ts`). Les APK d'essai antérieurs au « d » du 16/11 ont ce défaut. (2) Sans `smallIcon`,
+la barre d'état montre l'icône « i » générique d'Android : `res/drawable/ic_stat_cockpit.xml` (cadran blanc,
+indépendant de l'icône à choisir).
 
 **App Store.** Manifeste de confidentialité `ios/App/App/PrivacyInfo.xcprivacy` : pas de suivi, aucune donnée
 collectée, deux interfaces à motif déclaré (dates de fichiers C617.1 pour la remise de fichiers, préférences CA92.1).
@@ -295,13 +308,17 @@ propriétaire du projet ; ⬜ reste à faire. Exigences datées vérifiées en l
 - 👤 Adresse publique de la politique de confidentialité (texte prêt : `politique-de-confidentialite-brouillon.md`).
 - 👤 Adresse de contact affichée sur les fiches ; statut au sens du DSA (professionnel ou non).
 - 👤 Icône : choisir A, B ou C, puis `npm run store:icone -- <lettre>` (toutes tailles, écrans de lancement) ✅ prêt.
-- ✅ Captures aux formats exigés, barres du système affichées (`node scripts/store-captures.mjs`).
+- ✅ Captures aux formats exigés, barres du système affichées, textes de l'application installée (pont Capacitor
+  simulé : « Une notification sur ce téléphone ») et dates en français (`node scripts/store-captures.mjs`) ; refaites
+  le 16/11 au soir sur l'assemblage de toutes les branches, premier thème.
 - 🧪 Notifications locales programmées, toucher → bonne voiture, reprogrammées au redémarrage (module système).
 - 🧪 Raccourcis de l'icône, « Partager vers Cockpit » (Android), « Ouvrir dans Cockpit » (iPhone).
 - ✅ Aucune requête vers l'extérieur, données gardées à la réouverture, lecture hors connexion (`store:essai-emballage`).
 - ⬜ Essai sur de vrais téléphones : barre d'état, appareil photo, notification application fermée, Retour, partage.
-- ⬜ Numéro de version (`versionCode`/`versionName` Android, `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` iPhone)
-  augmenté à chaque envoi.
+- ✅ Numéros de version : `npm run store:version` (construction + 1, Android et iPhone ensemble) ou
+  `npm run store:version -- 1.1` à chaque envoi ; `tests/fichiers-natifs.test.ts` refuse des versions désaccordées.
+- ✅ Fichiers natifs gardés par `tests/fichiers-natifs.test.ts` : autorisations, sauvegarde, adresses publiques,
+  scanner de Google absent, textes d'autorisation iPhone, manifeste de confidentialité.
 
 ### Google Play
 - 👤 Compte développeur (25 $ une fois), identité vérifiée ; compte personnel récent : test fermé avec 12 testeurs
@@ -318,13 +335,22 @@ propriétaire du projet ; ⬜ reste à faire. Exigences datées vérifiées en l
 
 ### App Store
 - 👤 Compte Apple Developer (99 $ par an) ; Mac avec Xcode 26 ou compilation en ligne ; certificat et profil.
-- ⬜ Première compilation réelle : `.github/workflows/iphone-essai.yml` (simulateur, Xcode 26 choisi) jamais exécuté ;
-  le code Swift des raccourcis n'a jamais été compilé.
+- ⬜ Première compilation réelle : `.github/workflows/iphone-essai.yml` (simulateur, Xcode 26 choisi) jamais exécuté.
+  En attendant, `bash scripts/verifier-swift.sh` contrôle la syntaxe du Swift sans Mac (analyseur tree-sitter, sans
+  vérifier les types) ; les appels à Capacitor des raccourcis ont été relus contre ses sources 8.6.2
+  (`ApplicationDelegateProxy.application(_:open:options:)` et `lastURL`, lu par `getLaunchUrl` au démarrage à froid).
+- ✅ iPhone seulement (`TARGETED_DEVICE_FAMILY = 1`) : pas de version iPad, donc pas de captures iPad exigées ;
+  l'application reste installable sur iPad en mode iPhone. Paysage permis, comme sur Android (`e2e/tailles.e2e.ts`).
 - ✅ Manifeste de confidentialité (`PrivacyInfo.xcprivacy`) ; étiquette « Aucune donnée collectée ».
 - ✅ Textes d'usage de l'appareil photo et de la photothèque ; français déclaré ; iOS 16.4 minimum.
-- 👤 Question sur le chiffrement : l'application chiffre des sauvegardes (`src/chiffrement.ts`), réponse à donner.
-- 🧪 Images du coffre et pages imprimables sans service worker (`web/src/natif/adresse.ts`).
+- 👤 Question sur le chiffrement : les sauvegardes sont chiffrées (PBKDF2 puis AES-256-GCM, `src/chiffrement.ts`)
+  uniquement par le chiffrement du système (WebCrypto de WebKit) ; aucune bibliothèque de chiffrement embarquée.
+  Réponse proposée : « chiffrement fourni par le système d'Apple seulement », soit `ITSAppUsesNonExemptEncryption`
+  à `NO` dans `Info.plist` (Apple : « only uses forms of encryption that are exempt »), sans document à fournir, ni
+  pour la France. À confirmer par le propriétaire (déclaration en son nom) avant d'ajouter la clé.
+- 🧪 Images du coffre et pages imprimables sans service worker (`web/src/natif/adresse.ts`) ; copie iPhone essayée
+  entière par `store:essai-emballage` (moteur de Chromium, pas WebKit).
 - 🧪 Scanner de documents d'Apple (VisionKit), repli sur l'appareil photo.
 - ✅ Utilisable notifications refusées (affichage et calendrier restent).
-- ⬜ Règle 4.2 (fonctionnalité minimale) : décrire dans les notes de revue ce qui est natif (notifications locales,
-  scanner, raccourcis, ouverture de documents), pour ne pas passer pour un simple site emballé.
+- 🧪 Règle 4.2 (fonctionnalité minimale) : notes de revue prêtes en français et en anglais
+  (`/mnt/project-files/store/notes-de-revue-brouillon.md`), à relire par le propriétaire.

@@ -5,8 +5,12 @@
 // Barre d'état et barre du bas du système affichées, comme sur le téléphone : l'application est capturée dans la
 // hauteur qui lui reste, puis posée entre les deux barres (couleur de fond de l'application, comme l'emballage les
 // peint ; heure 9:41, réseau, wifi et batterie dessinés). `--sans-barres` retrouve les captures plein écran.
+// La page se croit installée (vrai pont JavaScript de Capacitor, Android ou iOS selon le format, modules du système
+// simulés) : les textes sont ceux de l'application des stores (« Une notification sur ce téléphone », pas le
+// calendrier de la version web). Navigateur en français : champs de date au format jj/mm/aaaa.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 
@@ -40,7 +44,32 @@ const PHOTO = readFileSync(path.resolve(import.meta.dirname, '../tests/fixtures/
 
 const serveur = spawn('node', [path.resolve(import.meta.dirname, '../e2e/serveur.mjs'), String(PORT)], { stdio: 'ignore' });
 await new Promise((ok) => setTimeout(ok, 1500));
-const navigateur = await chromium.launch();
+// Langue du navigateur : c'est elle (pas la locale du contexte) qui fixe l'ordre jour/mois des champs de date.
+const navigateur = await chromium.launch({ args: ['--lang=fr-FR'], env: { ...process.env, LANG: 'fr_FR.UTF-8', LANGUAGE: 'fr_FR:fr', LC_ALL: 'fr_FR.UTF-8' } });
+const PONTS = {
+  android: readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8'),
+  ios: readFileSync(createRequire(import.meta.url).resolve('@capacitor/ios/Capacitor/Capacitor/assets/native-bridge.js'), 'utf8'),
+};
+/** Téléphone simulé : notifications autorisables, aucune adresse de lancement, scanner absent (appareil photo). */
+const installer = (contexte, systeme) => contexte.addInitScript(({ pont, systeme }) => {
+  const tel = { permission: 'prompt', enAttente: [] };
+  const methodes = {
+    checkPermissions: () => ({ display: tel.permission }), requestPermissions: () => { tel.permission = 'granted'; return { display: 'granted' }; },
+    getPending: () => ({ notifications: tel.enAttente }), schedule: (o) => { tel.enAttente.push(...(o.notifications ?? [])); return {}; }, cancel: () => ({}),
+  };
+  const repondre = (m, reponse) => setTimeout(() => window.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, ...reponse }), 5);
+  const bridge = { postMessage(message) {
+    const m = typeof message === 'string' ? JSON.parse(message) : message;
+    if (m.pluginId === 'App' && m.methodName === 'getLaunchUrl') return repondre(m, { success: true, data: {} });
+    if (m.pluginId === 'DocumentScanner') return repondre(m, { success: false, error: { message: 'Document scanner is not available on this device' } });
+    if (m.pluginId === 'LocalNotifications' && methodes[m.methodName]) return repondre(m, { success: true, data: methodes[m.methodName](m.options) });
+  } };
+  if (systeme === 'ios') window.webkit = { messageHandlers: { bridge } };
+  else window.androidBridge = bridge;
+  (0, eval)(pont);
+  const entete = (name, noms) => ({ name, methods: [...noms, 'addListener', 'removeListener'].map((n) => ({ name: n, rtype: n.endsWith('Listener') ? 'callback' : 'promise' })) });
+  window.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['getLaunchUrl', 'minimizeApp']), entete('DocumentScanner', ['scanDocument'])];
+}, { pont: PONTS[systeme], systeme });
 try {
   for (const format of FORMATS) {
     for (const theme of ['light', 'dark']) {
@@ -49,6 +78,7 @@ try {
       const vue = SANS_BARRES ? format.viewport : { width: format.viewport.width, height: format.viewport.height - format.haut - format.bas };
       const options = { viewport: vue, deviceScaleFactor: format.deviceScaleFactor, colorScheme: theme, locale: 'fr-FR', timezoneId: 'Europe/Paris', isMobile: true, hasTouch: true, serviceWorkers: 'block' };
       const contexte = await navigateur.newContext(options);
+      await installer(contexte, format.systeme);
       const page = await contexte.newPage();
       const montage = await (await navigateur.newContext({ viewport: format.viewport, deviceScaleFactor: format.deviceScaleFactor })).newPage();
       const ecrire = async (p, fichier) => {
@@ -73,12 +103,17 @@ try {
       if (theme === 'light') {
         await page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' }).click();
         await page.getByRole('dialog').waitFor();
+        // Champ de date rempli (date du dernier contrôle de la voiture de démonstration) : un champ vide montrerait
+        // le gabarit anglais « dd/mm/yyyy » de Chromium, qu'aucun téléphone français n'affiche.
+        const date = page.getByRole('dialog').locator('input[type=date]').first();
+        await date.fill('2025-04-01').then(() => date.blur()).catch(() => undefined);
         await page.waitForTimeout(400);
         await capture('3-controle-technique');
       }
       if (theme === 'light') {
         // Un document lu : photo d'essai du dépôt (procès-verbal fictif), dans une installation neuve.
         const neuve = await contexte.browser().newContext(options);
+        await installer(neuve, format.systeme);
         const lecture = await neuve.newPage();
         await lecture.goto(`http://localhost:${PORT}/`);
         await lecture.getByRole('button', { name: /voiture de démo/i }).waitFor();
