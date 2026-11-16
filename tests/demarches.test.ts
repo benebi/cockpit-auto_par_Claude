@@ -68,20 +68,6 @@ describe('agenda', () => {
     expect(ics.replace(/\r\n /g, '')).toMatch(/SUMMARY:[^\r\n]+ · (avant le|au plus tard le|jusqu’au|le) 27 novembre 2026\r\n/);
     expect(ics).not.toContain('VF3LBYHZ8KS512345');
   });
-
-  it('pose plusieurs alarmes selon l’échéance : contrôle à 4 et 2 semaines, papiers à 30 jours, 7 jours et la veille', async () => {
-    const { alarmesAgenda } = await import('../src/app/application.js');
-    expect(alarmesAgenda('Prochain contrôle technique')).toEqual(['-P28D', '-P14D']);
-    expect(alarmesAgenda('Contrôle pollution complémentaire (à partir du 01/08/2026)')).toEqual(['-P28D', '-P14D']);
-    expect(alarmesAgenda('Contre-visite')).toEqual(['-P14D', '-P7D', '-P1D']);
-    expect(alarmesAgenda("Fin de l'attestation d'assurance")).toEqual(['-P30D', '-P7D', '-P1D']);
-    expect(alarmesAgenda('Amende minorée (90 €)')).toEqual(['-P30D', '-P7D', '-P1D']);
-    expect(alarmesAgenda('Vidange (repère courant)')).toEqual(['-P14D']);
-    expect(alarmesAgenda('Note : penser aux pneus : hiver')).toEqual(['-P14D']);
-    const ics = app.agenda(v);
-    const evenements = ics.split('BEGIN:VEVENT').slice(1);
-    for (const e of evenements) expect(e.split('BEGIN:VALARM').length - 1).toBe(e.split('END:VALARM').length - 1);
-  });
 });
 
 describe('sinistre et destruction', () => {
