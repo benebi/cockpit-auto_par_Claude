@@ -1,4 +1,4 @@
-import type { PageOcr } from './ocrCommun.js';
+import { photoIllisible, type PageOcr } from './ocrCommun.js';
 import type { LecteurDePage } from './lectureOptique.js';
 import { nettete, qualitePhoto, reduire, versGris, type Gris } from './pretraitement.js';
 import type { ImageRgba } from '../plateforme/png.js';
@@ -27,7 +27,7 @@ const KM_MAX = 2_000_000;
 interface Morceau { texte: string; x0: number; y0: number; x1: number; y1: number; score: number }
 /** Force d'un total : désigné par son libellé, suivi de son unité, ou nu (ou trop court pour être sûr). */
 type Force = 3 | 2 | 1;
-interface Candidat { valeur: number; confiance: number; sorte: 'total' | 'journalier'; unite: 'km' | 'mi' | null; force: Force }
+interface Candidat { valeur: number; confiance: number; sorte: 'total' | 'journalier'; unite: 'km' | 'mi' | null; force: Force; colle?: boolean; page?: number; boite?: { x0: number; y0: number; x1: number; y1: number; debut: number; car: number } }
 
 const sansAccents = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -65,8 +65,12 @@ function candidatsDeLaPage(page: PageOcr): Candidat[] {
   const candidats: Candidat[] = [];
   for (const m of tous) {
     // « ODO173033 », « oD173033 » : le libellé collé aux chiffres.
-    const decolle = m.texte.replace(/^([^A-Za-z0-9]*)(?:odo|od|oo|0d0?|o0)(?=\d{3})/i, '$1ODO ');
+    // Plus court encore (« o288244 », « on173033 ») : une ou deux lettres, dont la première est le O d'« ODO », en tête du
+    // morceau. Trois lettres ou plus (« oDd73033 ») : un chiffre a pu être pris pour une lettre, ce n'est pas décollé.
+    const decolle = m.texte.replace(/^([^A-Za-z0-9]*)(?:odo|od|oo|0d0?|o0|[oO][a-zA-Z]?)(?=\d{4})/, '$1ODO ').replace(/^([^A-Za-z0-9]*)(?:odo|od|oo|0d0?|o0)(?=\d{3})/i, '$1ODO ');
     // Compteur à rouleaux, afficheur à segments : chiffres espacés (« 3 23065 », « 300 11 »), qui ne forment pas des milliers.
+    // Libellé collé aux chiffres : on ne sait pas si sa dernière lettre n'était pas un chiffre (« oD73033 » pour « ODO 173033 »).
+    const colle = decolle !== m.texte;
     const rassemble = decolle.replace(/(?<![\d.,])\d+(?: \d+)+(?![\d.,])/g, (x) => (/^\d{1,3}(?: \d{3})+$/.test(x) ? x : x.replace(/ /g, '')));
     const { texte, repare } = reparer(rassemble);
     const bas = sansAccents(texte);
@@ -115,7 +119,8 @@ function candidatsDeLaPage(page: PageOcr): Candidat[] {
       if (valeur === 0) base = Math.min(base, 0.4);
       // Le moteur hésite sur ce morceau : un chiffre a pu sauter (« 23276 » pour « 232476 »). Proposé, à confirmer.
       const lecture = m.score < 0.85 ? Math.min(1, PROPOSE / base) : Math.min(1, m.score / 0.95);
-      candidats.push({ valeur, confiance: Math.min(repare ? PROPOSE : 1, base * lecture), sorte: 'total', unite, force });
+      candidats.push({ valeur, confiance: Math.min(repare ? PROPOSE : 1, base * lecture), sorte: 'total', unite, force, colle: colle && (n.index ?? 0) <= 4,
+        boite: { x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1, debut: Math.max(0, (n.index ?? 0) - (decolle.length - m.texte.length)) / Math.max(1, m.texte.length), car: (m.x1 - m.x0) / Math.max(1, m.texte.length) } });
       // Compteur mécanique ancien : le dernier rouleau (souvent rouge) compte les centaines de mètres. Pour un nombre nu, la
       // valeur sans ce dernier chiffre est proposée aussi, juste après.
       if (force === 1 && !unite && chiffres >= 5) candidats.push({ valeur: Math.floor(valeur / 10), confiance: Math.min(PROPOSE, base * lecture) - 0.01, sorte: 'total', unite, force });
@@ -129,15 +134,20 @@ function candidatsDeLaPage(page: PageOcr): Candidat[] {
  * seulement à départager deux lectures et à ne jamais affirmer un compteur qui recule.
  */
 export function interpreterCompteur(lues: PageOcr | PageOcr[], options: { precedent?: number | null } = {}): LectureCompteur {
+  return analyser(lues, options).lecture;
+}
+
+function analyser(lues: PageOcr | PageOcr[], options: { precedent?: number | null }): { lecture: LectureCompteur; meilleur: Candidat | null } {
   const pages = Array.isArray(lues) ? lues : [lues];
   const texteTotal = sansAccents(pages.map((p) => p.texte).join('\n'));
   const enMiles = /\bmph\b|\bmiles?\b|\bmi\b/.test(texteTotal) && !/km\s*\/\s*h|\bkm\b/.test(texteTotal);
   const candidats: Candidat[] = [];
-  for (const page of pages) candidats.push(...candidatsDeLaPage(page));
+  pages.forEach((page, i) => candidats.push(...candidatsDeLaPage(page).map((c) => ({ ...c, page: i }))));
   const totaux = candidats.filter((c) => c.sorte === 'total').sort((a, b) => b.force - a.force || b.confiance - a.confiance);
   // Une même valeur lue deux fois (deux lectures de la photo) ne compte qu'une fois, avec sa meilleure confiance.
   const parValeur = new Map<number, Candidat>();
-  for (const c of totaux) if (!parValeur.has(c.valeur)) parValeur.set(c.valeur, c);
+  // Une lecture trop faible (graduation, chiffre isolé, à 0,4) n'est même pas proposée : elle serait inventée.
+  for (const c of totaux) if (!parValeur.has(c.valeur) && c.confiance >= 0.45) parValeur.set(c.valeur, c);
   let liste = [...parValeur.values()];
   const precedent = options.precedent ?? null;
   if (precedent !== null) {
@@ -146,9 +156,14 @@ export function interpreterCompteur(lues: PageOcr | PageOcr[], options: { preced
   }
   const unite: 'km' | 'mi' = liste[0]?.unite ?? (enMiles ? 'mi' : 'km');
   if (!liste.length) {
-    return { km: null, unite, confiance: 0, candidats: [], raison: candidats.some((c) => c.sorte === 'journalier') ? 'journalier_seul' : 'aucun_nombre' };
+    return { lecture: { km: null, unite, confiance: 0, candidats: [], raison: candidats.some((c) => c.sorte === 'journalier') ? 'journalier_seul' : 'aucun_nombre' }, meilleur: null };
   }
   const meilleur = liste[0]!;
+  // Le journalier est à l'écran et aucun total n'est désigné ni suivi de son unité : le nombre nu peut être le journalier mal
+  // lu (décimale perdue). On demande de photographier le total plutôt que de proposer un chiffre.
+  if (meilleur.force === 1 && candidats.some((c) => c.sorte === 'journalier')) {
+    return { lecture: { km: null, unite, confiance: 0, candidats: [], raison: 'journalier_seul' }, meilleur: null };
+  }
   let confiance = meilleur.confiance;
   let raison: LectureCompteur['raison'];
   // Deux totaux plausibles, aucun désigné par « ODO », ou deux totaux sûrs qui diffèrent : on propose plutôt que de choisir.
@@ -159,8 +174,23 @@ export function interpreterCompteur(lues: PageOcr | PageOcr[], options: { preced
     raison = 'ambigu';
   }
   if (precedent !== null && meilleur.valeur < precedent) confiance = Math.min(confiance, PROPOSE);
+  // Lu avec son libellé collé : jamais affirmé. Mesuré : la lecture en négatif fait la même erreur (« oD73033 » pour
+  // « ODO 173033 », le 1 avalé par le D), elle ne peut donc pas confirmer.
+  if (meilleur.colle) confiance = Math.min(confiance, PROPOSE);
   // Miles : la valeur est rendue telle quelle avec son unité ; rien n'est converti, l'écran fait confirmer.
-  return { km: confiance >= SEUIL_COMPTEUR ? meilleur.valeur : null, unite, confiance, candidats: liste.slice(0, 3).map((c) => c.valeur), ...(raison ? { raison } : {}) };
+  const lecture = { km: confiance >= SEUIL_COMPTEUR ? meilleur.valeur : null, unite, confiance, candidats: liste.slice(0, 3).map((c) => c.valeur), ...(raison ? { raison } : {}) };
+  return { lecture, meilleur };
+}
+
+/** Rectangle de l'image, bordé de 16 pixels du fond le plus proche : le détecteur trouve mieux un texte qui ne touche pas le bord. */
+function recadrer(g: Gris, x0: number, y0: number, x1: number, y1: number): Gris {
+  const m = 16, L = x1 - x0 + 2 * m, H = y1 - y0 + 2 * m;
+  let s = 0;
+  for (let x = x0; x < x1; x++) s += g.px[y0 * g.largeur + x]!;
+  const fond = Math.round(s / Math.max(1, x1 - x0));
+  const px = new Uint8Array(L * H).fill(fond);
+  for (let y = y0; y < y1; y++) px.set(g.px.subarray(y * g.largeur + x0, y * g.largeur + x1), (y - y0 + m) * L + m);
+  return { largeur: L, hauteur: H, px };
 }
 
 /** Écran rétroéclairé, photo de nuit : l'image est étirée sur toute la plage de gris, puis lue aussi en négatif. */
@@ -187,13 +217,31 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
   const qualite = qualitePhoto(nettete(g));
   const lues: PageOcr[] = [];
   let lecture: LectureCompteur | null = null;
+  let analyse: ReturnType<typeof analyser> | null = null;
   for (const inverser of [false, true]) {
-    lues.push(await lirePage(etirer(g, inverser)));
-    lecture = interpreterCompteur(lues, options);
+    lues.push(await lirePage(etirer(g, inverser), { sansAplanir: true }));
+    analyse = analyser(lues, options);
+    lecture = analyse.lecture;
     if (lecture.km !== null && lecture.confiance >= 0.8) break;
   }
-  const l = lecture!;
+  let l = lecture!;
+  // Libellé collé aux chiffres (« oD73033 ») : les chiffres sont relus seuls, découpés depuis la dernière lettre du libellé.
+  // Une valeur plus longue qui finit par la lue (« 173033 ») passe en tête des propositions.
+  const m = analyse?.meilleur;
+  if (m?.colle && m.boite && !l.raison && l.km === null) {
+    const b = m.boite, largeur = b.x1 - b.x0, haut = b.y1 - b.y0;
+    const x0 = Math.max(0, Math.round(b.x0 + largeur * b.debut - 1.5 * b.car)), x1 = Math.min(g.largeur, Math.round(b.x1 + haut * 0.3));
+    const y0 = Math.max(0, Math.round(b.y0 - haut * 0.25)), y1 = Math.min(g.hauteur, Math.round(b.y1 + haut * 0.25));
+    // Sur l'image telle quelle : étirée sur toute la photo, la découpe perd le « 1 » fin collé au libellé (mesuré).
+    const decoupe = recadrer(g, x0, y0, x1, y1);
+    const relu = (await lirePage(decoupe, { sansAplanir: true })).texte.replace(/[OoD](?=\d)/g, '0').match(/\d(?:[\d .\u202f]*\d)?/)?.[0]?.replace(/\D/g, '');
+    const valeur = relu ? Number(relu) : NaN;
+    // La relecture ne confirme jamais : mesuré, elle refait parfois la même erreur. Elle ne sert qu'à proposer la bonne valeur.
+    if (Number.isFinite(valeur) && valeur > m.valeur && String(valeur).endsWith(String(m.valeur))) l = { ...l, candidats: [valeur, ...l.candidats.filter((c) => c !== valeur)].slice(0, 3) };
+  }
   if (qualite === 'floue') return { ...l, km: null, confiance: Math.min(l.confiance, PROPOSE), raison: 'flou' };
+  // Rien de lisible sur une photo à peine nette, ou des lignes vues mais presque toutes illisibles : c'est le flou, à reprendre.
+  if (!l.candidats.length && l.raison !== 'journalier_seul' && (qualite === 'limite' || lues.every((p) => photoIllisible(p)))) return { ...l, raison: 'flou' };
   if (qualite === 'limite' && l.confiance >= SEUIL_COMPTEUR) return { ...l, km: null, confiance: PROPOSE };
   return l;
 }

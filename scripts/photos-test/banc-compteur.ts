@@ -20,12 +20,12 @@ let moteur: Awaited<ReturnType<typeof moteurDePage>> = null;
 async function lireCompteur(f: string, octets: Uint8Array) {
   const photo = decoderImage(octets)!;
   let i = 0;
-  const lirePage = async (g: Gris) => {
+  const lirePage = async (g: Gris, o?: { apercu?: number; sansAplanir?: boolean }) => {
     const k = i++;
     // En rejeu, une page déjà lue est reprise telle quelle ; une page jamais lue (lecture arrêtée plus tôt) est lue maintenant.
     if (rejouer && pages[f]?.[k]) return pages[f]![k]!;
     moteur ??= await moteurDePage();
-    const p = await moteur!(g);
+    const p = await moteur!(g, o);
     (pages[f] ??= [])[k] = p;
     return p;
   };

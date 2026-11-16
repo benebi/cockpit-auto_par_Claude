@@ -71,8 +71,11 @@ describe('relevé du compteur : le total, jamais autre chose', () => {
   it('chiffre de tête peut-être sauté : lettre collée devant (« oDd73033 »), ou morceau lu sans assurance', () => {
     expect(interpreterCompteur(page([['oDd73033 km', 700, 500, 240]])).km).toBeNull();
     expect(interpreterCompteur(page([['23276 km', 700, 500, 220, 0.72]])).km).toBeNull();
-    // Le libellé collé, lui, se décolle : « oD173033 km » est bien le total.
-    expect(interpreterCompteur(page([['oD173033 km', 700, 500, 240, 0.97]])).km).toBe(173033);
+    // Libellé collé : décollé et proposé en premier, jamais affirmé (« oD73033 » peut être « ODO 173033 »).
+    const colle = interpreterCompteur(page([['oD173033 km', 700, 500, 240, 0.97]]));
+    expect(colle.km).toBeNull();
+    expect(colle.candidats[0]).toBe(173033);
+    expect(interpreterCompteur(page([['ODO 173033 km', 700, 500, 260, 0.97]])).km).toBe(173033);
   });
 
   it('« 95 km » seul (pictogramme de la pompe non lu) n’est que proposé ; il ne fait pas douter d’un total de six chiffres', () => {
@@ -85,6 +88,17 @@ describe('relevé du compteur : le total, jamais autre chose', () => {
     const r = interpreterCompteur(page([['852472', 500, 640, 400]]));
     expect(r.km).toBeNull();
     expect(r.candidats.slice(0, 2)).toEqual([852472, 85247]);
+  });
+
+  it('rien d’inventé : journalier à l’écran et nombre nu (décimale perdue), ou chiffres trop faibles', () => {
+    const trip = interpreterCompteur(page([['TRIP B', 540, 550, 120], ['1001', 700, 550, 100], ['120', 300, 300, 60]]));
+    expect(trip.raison).toBe('journalier_seul');
+    expect(trip.candidats).toEqual([]);
+    const faible = interpreterCompteur(page([['101', 500, 400, 70], ['1', 900, 400, 20]]));
+    expect(faible.candidats).toEqual([]);
+    expect(faible.km).toBeNull();
+    // Un total suivi de son unité reste lu même avec le journalier à côté.
+    expect(interpreterCompteur(page([['TRIP A', 540, 450, 120], ['456.7 km', 700, 450, 130], ['123456 km', 700, 550, 150]])).km).toBe(123456);
   });
 });
 
