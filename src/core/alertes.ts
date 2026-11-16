@@ -62,7 +62,9 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
     : ` · avant le ${jourLong(e.date)}`;
   // « (repère courant) » sert à l'écran de réglage, pas dans une notification.
   // « à 70 000 km ou avant le 10 juillet » : le premier des deux ; une date estimée d'après le rythme découle des kilomètres (« à 173 500 km, vers le … »).
-  const km = e.km ? ` · à ${e.km.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} km${quand ? (e.estimee ? ',' : ' ou') : ''}` : '';
+  // Une échéance au mois avec des kilomètres (dernière date estimée) : « à 97 400 km ou vers mars 2027 », jamais « en mars » comme une certitude.
+  const km = e.km ? ` · à ${e.km.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} km${quand ? (e.estimee && !e.auMois ? ',' : ' ou') : ''}` : '';
+  if (e.km && e.auMois) return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · ${voiture}${km} vers ${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`;
   return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Validité du contrôle technique \(contrôle complet à refaire\)$/, 'Contrôle technique complet à refaire')} · ${voiture}${km}${km ? quand.replace(/^ · /, ' ') : quand}`;
 }
 

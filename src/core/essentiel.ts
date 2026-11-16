@@ -146,7 +146,7 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   // Les kilomètres viennent d'abord : on dit aussi vers quel mois, pour que l'écran et le calendrier parlent de la même date.
   const aCeRythme = kmDabord && km! > 0 && kmEnJours !== null && kmEnJours >= 45 ? `vers ${moisFr(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + Math.round(kmEnJours) * 86_400_000).toISOString().slice(0, 10))}` : null;
   // À ce rythme, les kilomètres arrivent des mois avant la date : la date n'est plus la bonne réponse, elle n'est pas redite (« vers 165 000 km », pas « ou novembre 2027 »).
-  const ouDit = aCeRythme && !estime && cible.km !== null && jours !== null && kmEnJours !== null && jours - kmEnJours > 60 ? `vers ${kmFr(cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 : cible.km)}` : ou;
+  const ouDit = kmDabord && km! > 0 && cible.km !== null && jours !== null && kmEnJours !== null && jours - kmEnJours > 14 ? `vers ${kmFr(cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 : cible.km)}` : ou;
   return { statut, ou: ouDit, restant, joursEstimes, aCeRythme };
 }
 

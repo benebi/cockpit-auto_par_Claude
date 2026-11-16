@@ -590,6 +590,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
       // Même logique que la vidange : si les kilomètres arrivent bien avant la date, le rappel part à la date estimée.
       const j = jours(aujourdhui, l.dateControle);
+      // Le même seuil que la ligne de l'écran (qui ne redit plus la date quand les kilomètres arrivent plus de deux semaines avant).
       const tot = typeof l.joursEstimes === 'number' && l.joursEstimes > 0 && l.joursEstimes < j - 14;
       echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: tot ? l.joursEstimes! : j, ...(kmVise(l.quand) ? { km: kmVise(l.quand) } : {}), ...(tot || l.approx ? { estimee: true } : {}), ...(l.approx && !tot ? { auMois: true } : {}) });
     }

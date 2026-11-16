@@ -297,6 +297,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
 
   // « Je ne sais pas » est une vraie réponse : la ligne cesse de réclamer, sans inventer d’échéance.
   const neSaitPas = async (type = `${ligne.cle}-inconnu`) => {
+    // Le kilométrage du carnet est tapé, seule la date manque : il n'est pas jeté, la date s'estime d'après les relevés.
+    if (parKm && type === `${ligne.cle}-inconnu`) return enregistrer(null);
     setEnCours(true);
     setErreur('');
     try {

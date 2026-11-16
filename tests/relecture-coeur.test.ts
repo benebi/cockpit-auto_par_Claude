@@ -241,7 +241,8 @@ describe('réponse rapide sans kilométrage', () => {
     const { app, id, ligne, fin } = voiture('142 000', '01/05/2019');
     app.declarerEntretien(id, { type: 'vidange', date: '2026-08-16' });
     const v = ligne('vidange');
-    expect(v.quand).toMatch(/^Vers 15\d.\d00 km ou août 2027$/);
+    // Les 15 000 km arrivent des mois avant l'année : la date lointaine n'est pas redite, comme au calendrier.
+    expect(v.quand).toMatch(/^Vers 15\d.\d00 km$/);
     expect(v.restant).toMatch(/^dans environ \d+.\d00 km$/);
     expect(v.detail).toContain('Compteur de ce jour-là estimé');
     expect(v.detail.length).toBeLessThanOrEqual(120);
@@ -1018,7 +1019,7 @@ describe('huitième essai à froid', () => {
     app.noter('je roule environ 25000 km par an', vehiculeId);
     const apres = evenements(app.agenda(vehiculeId)).find((e) => /Vidange/.test(e))!;
     expect(apres.match(/UID:\S+/)![0]).toBe(avant.match(/UID:\S+/)![0]);
-    expect(apres).toMatch(/SUMMARY:Vidange · .* · à 173 500 km\\, en décembre 2026/);
+    expect(apres).toMatch(/SUMMARY:Vidange · .* · à 173 500 km ou vers décembre 2026/);
     expect(apres).toMatch(/SEQUENCE:\d+/);
   });
 
@@ -1336,7 +1337,7 @@ describe('quatorzième lot : kilométrage du carnet sans date', () => {
   it('sans mise en circulation ni rythme : la date est demandée ; au-delà du compteur : refusé', () => {
     const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-parkm2-')), () => new Date('2026-11-16T10:00:00'));
     const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'GO', km: '151000' });
-    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '', km: '135000', dateParKm: true })).toThrow(/Indiquez aussi la date/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '', km: '135000', dateParKm: true })).toThrow(/il faut la date de mise en circulation/);
     expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '', km: '160000', dateParKm: true })).toThrow(/plus que votre compteur/);
   });
 });

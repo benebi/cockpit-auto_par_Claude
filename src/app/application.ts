@@ -912,7 +912,7 @@ export class ApplicationCommune {
       if (!apres) throw new ErreurUtilisateur(`C’est plus que votre compteur connu (${(points.at(-1)?.km ?? 0).toLocaleString('fr-FR')} km) : mettez d’abord le compteur à jour, ou indiquez la date.`);
       // Sans point plus ancien, le rythme observé (s'il est connu) permet de remonter le temps depuis le relevé suivant.
       const rythme = vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).rythmeJournalier;
-      if (!avant && !rythme) throw new ErreurUtilisateur('Indiquez aussi la date, même à peu près (« il y a 1 an ») : sans la mise en circulation, elle ne peut pas se retrouver.');
+      if (!avant && !rythme) throw new ErreurUtilisateur('Pour estimer la date d’après ce kilométrage, il faut la date de mise en circulation (carte grise, case B) : indiquez-la dans la fiche Contrôle technique. Ou touchez une date, même à peu près (« Il y a 1 an »).');
       const t = !avant ? 0 : apres.km === avant.km ? 1 : (cible - avant.km) / (apres.km - avant.km);
       parKm = avant ? new Date(Date.parse(`${avant.date}T00:00:00Z`) + Math.round(t * (Date.parse(apres.date) - Date.parse(avant.date)))).toISOString().slice(0, 10)
         : new Date(Date.parse(`${apres.date}T00:00:00Z`) - Math.round((apres.km - cible) / rythme!) * 86_400_000).toISOString().slice(0, 10);
