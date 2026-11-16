@@ -308,6 +308,9 @@ test.describe('Sans aucun document', () => {
     await voiture.getByLabel('Date de 1re mise en circulation').fill('2024-05-20');
     await voiture.getByRole('button', { name: 'Enregistrer cette date' }).click();
     await expect(voiture).toContainText('20 mai 2024');
+    // L'énergie oubliée à la création se dit ici, d'un toucher.
+    await voiture.getByRole('button', { name: 'Diesel' }).click();
+    await expect(voiture.getByRole('button', { name: 'Diesel' })).toHaveAttribute('aria-pressed', 'true');
     // Fait le, avec une date future : l'appli dit pourquoi elle refuse, pas seulement la bulle du navigateur.
     await ct.getByRole('radio', { name: 'Fait le' }).click();
     await ct.locator('.essentiel-champs input[type=date]').fill(demain);

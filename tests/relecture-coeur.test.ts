@@ -270,7 +270,7 @@ describe('voiture décrite à la main : utilitaire et mise en circulation rectif
     const { app, vehiculeId } = creer({ utilitaire: true });
     app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-10' });
     const t = app.tableauDeBord(vehiculeId);
-    expect(t.essentiel!.voiture).toEqual({ miseEnCirculation: '2019-03-15', utilitaire: true, utilitaireModifiable: true });
+    expect(t.essentiel!.voiture).toEqual({ miseEnCirculation: '2019-03-15', utilitaire: true, utilitaireModifiable: true, energie: 'GO' });
     expect(t.echeances.some((e) => /pollution/i.test(e.libelle) && e.date === '2027-03-09')).toBe(true);
   });
 
@@ -500,5 +500,20 @@ describe('notes : compteur, rendez-vous, dates refusées, contrôle redit', () =
     const etat = app.cockpit.etat();
     expect([...etat.lots.values()].filter((l) => /Rappel d'entretien/.test(l.explication) && l.etat === 'applique').length).toBe(1);
     expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.repere).toMatchObject({ mois: 12, km: 15000, personnel: true });
+  });
+});
+
+describe('énergie rectifiable après la création', () => {
+  it('diesel touché pour électrique : la vidange disparaît, et revient si on se corrige', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-energie-')), () => new Date('2026-11-16T10:00:00Z'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Megane', energie: 'GO' });
+    const cles = () => app.tableauDeBord(vehiculeId).essentiel!.lignes.map((l) => l.cle);
+    expect(cles()).toContain('vidange');
+    app.declarerEntretien(vehiculeId, { type: 'energie', energie: 'EL' });
+    expect(cles()).not.toContain('vidange');
+    expect(app.tableauDeBord(vehiculeId).essentiel!.voiture!.energie).toBe('EL');
+    app.declarerEntretien(vehiculeId, { type: 'energie', energie: 'EH' });
+    expect(cles()).toContain('vidange');
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'energie', energie: 'XX' })).toThrow(/inconnue/);
   });
 });

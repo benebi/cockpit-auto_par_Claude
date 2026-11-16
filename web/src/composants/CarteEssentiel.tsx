@@ -142,7 +142,7 @@ function MaVoiture({ vehiculeId, voiture, ouvrir = 0 }: { vehiculeId: string; vo
   const [enCours, setEnCours] = useState(false);
   // Replié, le bloc n’ajoute aucun champ à la fiche : une seule date à l’écran tant qu’on ne l’a pas ouvert.
   const [ouvert, setOuvert] = useState(false);
-  const envoyer = async (corps: { type: string; date?: string; oui?: boolean }, dit: string) => {
+  const envoyer = async (corps: { type: string; date?: string; oui?: boolean; energie?: string }, dit: string) => {
     if (enCours) return;
     setEnCours(true);
     setErreur('');
@@ -165,6 +165,13 @@ function MaVoiture({ vehiculeId, voiture, ouvrir = 0 }: { vehiculeId: string; vo
           <span className="petit second">Case B de la carte grise. Le premier contrôle technique se passe avant ses 4 ans.</span>
         </label>
         <button className="bouton" type="submit" disabled={enCours || !date || date === voiture.miseEnCirculation}>Enregistrer cette date</button>
+        <div className="champ-etiquete" role="group" aria-label="Énergie">Énergie
+          <div className="puces-choix">
+            {([['ES', 'Essence'], ['GO', 'Diesel'], ['EH', 'Hybride'], ['EL', 'Électrique']] as const).map(([code, nom]) => (
+              <button key={code} type="button" className="puce-choix" aria-pressed={voiture.energie === code} disabled={enCours || voiture.energie === code} onClick={() => void envoyer({ type: 'energie', energie: code }, `Énergie : ${nom.toLowerCase()}`)}>{nom}</button>
+            ))}
+          </div>
+        </div>
         {voiture.utilitaireModifiable && (
           <div className="puces-choix" role="group" aria-label="Genre du véhicule">
             <button type="button" className="puce-choix" aria-pressed={voiture.utilitaire} disabled={enCours} onClick={() => void envoyer({ type: 'utilitaire', oui: !voiture.utilitaire }, voiture.utilitaire ? 'Voiture particulière' : 'Utilitaire')}>Utilitaire (case J.1 : CTTE)</button>

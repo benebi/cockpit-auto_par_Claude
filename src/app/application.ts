@@ -596,6 +596,13 @@ export class ApplicationCommune {
       if (connue) { this.cockpit.corriger(connue.id, valeur); return connue.lotId; }
       return this.cockpit.declarerEntretien(vehiculeId, texte, aujourdhui, null, [{ predicat, valeur }]);
     };
+    if (String(corps.type) === 'energie') {
+      // Diesel touché pour Hybride à la création : l'énergie décide s'il y a une vidange à suivre, elle se rectifie ici.
+      const energie = String(corps.energie ?? '').toUpperCase();
+      const NOMS: Record<string, string> = { ES: 'essence', GO: 'diesel', EH: 'hybride', EL: 'électrique' };
+      if (!NOMS[energie]) throw new ErreurUtilisateur('Énergie inconnue.');
+      return poser('vehicule.energie', { type: 'texte', texte: energie }, `Énergie : ${NOMS[energie]}`);
+    }
     if (String(corps.type) === 'utilitaire') {
       const lu = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
       if (lu) throw new ErreurUtilisateur('Le genre de ce véhicule a été lu sur sa carte grise : corrigez-le depuis le document.');
@@ -619,7 +626,7 @@ export class ApplicationCommune {
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>) {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
-    if (String(corps.type) === 'mise-en-circulation' || String(corps.type) === 'utilitaire') return this.preciserVoiture(vehiculeId, corps);
+    if (['mise-en-circulation', 'utilitaire', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
     if (String(corps.type) === 'ct-validite') {
       // La date limite de validité, lue sur le timbre de la carte grise : future le plus souvent, jamais calculée par nous.
       const limite = String(corps.date ?? '').trim();
