@@ -62,6 +62,12 @@ describe('relevé du compteur : le total, jamais autre chose', () => {
     expect(r.candidats[0]).toBe(120456);
   });
 
+  it('un total de trois chiffres seulement (« ODO 300 km », chiffres de tête perdus) n’est que proposé', () => {
+    const r = interpreterCompteur(page([['ODO', 100, 100, 80], ['300 km', 200, 100, 120]]));
+    expect(r.km).toBeNull();
+    expect(r.candidats[0]).toBe(300);
+  });
+
   it('un compteur qui recule par rapport au dernier relevé n’est que proposé', () => {
     const p = page([['ODO', 100, 100, 80], ['98000 km', 200, 100, 150]]);
     expect(interpreterCompteur(p).km).toBe(98000);

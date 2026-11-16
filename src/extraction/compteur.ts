@@ -112,7 +112,7 @@ function candidatsDeLaPage(page: PageOcr): Candidat[] {
       const chiffres = String(valeur).length;
       // Désigné (« ODO », « Kilométrage total ») : sûr. Avec son unité : sûr s'il a au moins quatre chiffres ; « 95 km » peut être
       // l'autonomie dont le pictogramme n'a pas été lu. Un nombre nu n'est jamais que proposé.
-      let base = total ? (chiffres >= 3 ? 0.95 : 0.5) : unite ? (chiffres >= 4 ? 0.85 : 0.5) : chiffres >= 4 ? 0.58 : 0.4;
+      let base = total ? (chiffres >= 4 ? 0.95 : chiffres === 3 ? PROPOSE : 0.5) : unite ? (chiffres >= 4 ? 0.85 : 0.5) : chiffres >= 4 ? 0.58 : 0.4;
       const force: Force = total && chiffres >= 3 ? 3 : unite && chiffres >= 4 ? 2 : 1;
       // Une lettre collée devant les chiffres (« oDd73033 ») : un chiffre a pu être lu pour une lettre, le total est peut-être amputé.
       if (/[a-z]$/.test(avant) && !/odo\s*$/.test(avant)) base = Math.min(base, PROPOSE);
@@ -215,6 +215,13 @@ function etirer(g: Gris, inverser: boolean): Gris {
 }
 
 /**
+ * Lecture d'un tableau de bord : pas de remise à plat (ce n'est pas une feuille), détection à 1 280 px. Mesuré : la détection
+ * plus fine des documents (1 600) ne lit pas mieux les compteurs, coûte moitié plus de temps et coupe un total de sept segments
+ * flou (« 300 » pour « 30011 »).
+ */
+const LECTURE_COMPTEUR = { sansAplanir: true, cote: 1280 } as const;
+
+/**
  * Photo du compteur : lue telle quelle (contraste étiré), puis en négatif si rien de sûr n'en sort ; les deux lectures
  * sont mises en commun. Une photo floue n'est jamais lue avec assurance : la reprendre vaut mieux qu'un chiffre deviné.
  */
@@ -225,7 +232,7 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
   let lecture: LectureCompteur | null = null;
   let analyse: ReturnType<typeof analyser> | null = null;
   for (const inverser of [false, true]) {
-    lues.push(await lirePage(etirer(g, inverser), { sansAplanir: true }));
+    lues.push(await lirePage(etirer(g, inverser), LECTURE_COMPTEUR));
     analyse = analyser(lues, options);
     lecture = analyse.lecture;
     if (lecture.km !== null && lecture.confiance >= 0.8) break;
@@ -240,7 +247,7 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
     const y0 = Math.max(0, Math.round(b.y0 - haut * 0.25)), y1 = Math.min(g.hauteur, Math.round(b.y1 + haut * 0.25));
     // Sur l'image telle quelle : étirée sur toute la photo, la découpe perd le « 1 » fin collé au libellé (mesuré).
     const decoupe = recadrer(g, x0, y0, x1, y1);
-    const relu = (await lirePage(decoupe, { sansAplanir: true })).texte.replace(/[OoD](?=\d)/g, '0').match(/\d(?:[\d .\u202f]*\d)?/)?.[0]?.replace(/\D/g, '');
+    const relu = (await lirePage(decoupe, LECTURE_COMPTEUR)).texte.replace(/[OoD](?=\d)/g, '0').match(/\d(?:[\d .\u202f]*\d)?/)?.[0]?.replace(/\D/g, '');
     const valeur = relu ? Number(relu) : NaN;
     // La relecture ne confirme jamais : mesuré, elle refait parfois la même erreur. Elle ne sert qu'à proposer la bonne valeur.
     if (Number.isFinite(valeur) && valeur > m.valeur && String(valeur).endsWith(String(m.valeur))) l = { ...l, candidats: [valeur, ...l.candidats.filter((c) => c !== valeur)].slice(0, 3) };

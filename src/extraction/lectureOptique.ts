@@ -22,7 +22,7 @@ export interface LecturePhoto extends PageOcr {
  * Les cadres des mots sont replacés sur la photo d'origine, pour que les preuves surlignées tombent juste.
  */
 /** Lecture d'une page entière par un moteur qui trouve et lit lui-même les lignes (PP-OCR). */
-export type LecteurDePage = (g: Gris, options?: { apercu?: number; sansAplanir?: boolean }) => Promise<PageOcr>;
+export type LecteurDePage = (g: Gris, options?: { apercu?: number; sansAplanir?: boolean; cote?: number }) => Promise<PageOcr>;
 
 /** En dessous de cette confiance, ou avec si peu de texte, la page est peut-être à l'envers : on essaie l'autre sens. */
 const CONFIANCE_PAGE_SURE = 0.8;
@@ -134,6 +134,7 @@ function replacer(m: MotOcr, vers: VersOrigine, photo: ImageRgba): MotOcr {
     debut: m.debut, fin: m.fin,
     x0: borne(Math.min(...xs), photo.largeur), y0: borne(Math.min(...ys), photo.hauteur),
     x1: borne(Math.max(...xs), photo.largeur), y1: borne(Math.max(...ys), photo.hauteur),
+    ...(m.score !== undefined ? { score: Math.round(m.score * 1000) / 1000 } : {}),
   };
 }
 

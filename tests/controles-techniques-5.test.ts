@@ -52,3 +52,20 @@ describe('procès-verbaux de contrôle technique, autres mises en page', () => {
     expect(sur(extraire('pv_ct', [UTILITAIRE]), 'odometre.releve')).toBe(true);
   });
 });
+
+describe('assurance du moteur sur chaque morceau de ligne', () => {
+  it('un kilométrage lu dans un morceau peu sûr n’est que proposé ; sûr, il reste appliqué', async () => {
+    const { selonLesMots } = await import('../src/extraction/extracteurs.js');
+    const faits = extraire('pv_ct', [UTILITAIRE]);
+    const km = trouve(faits, 'odometre.releve')!;
+    const debut = km.preuve!.debut, fin = km.preuve!.fin;
+    const mot = (score: number) => [{ debut: debut - 2, fin: fin + 1, x0: 0, y0: 0, x1: 1, y1: 1, score }];
+    expect(sur(selonLesMots(faits, [mot(0.7)]), 'odometre.releve')).toBe(false);
+    expect(sur(selonLesMots(faits, [mot(0.97)]), 'odometre.releve')).toBe(true);
+    // Sans assurance (tesseract) ou sans positions : rien ne change.
+    expect(sur(selonLesMots(faits, [[{ debut, fin, x0: 0, y0: 0, x1: 1, y1: 1 }]]), 'odometre.releve')).toBe(true);
+    expect(sur(selonLesMots(faits, undefined), 'odometre.releve')).toBe(true);
+    // Les autres valeurs, lues ailleurs sur la page, ne sont pas touchées.
+    expect(sur(selonLesMots(faits, [mot(0.7)]), 'ct.date')).toBe(true);
+  });
+});

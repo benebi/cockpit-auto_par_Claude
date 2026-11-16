@@ -1,4 +1,4 @@
-import type { TypeDocument } from '../core/types.js';
+import type { MotOcr, TypeDocument } from '../core/types.js';
 import { extraireCsvEnergie, extraireLangageNaturel, mesuresConstatees } from './langage.js';
 import { detecterVehicule } from './reperage.js';
 import {
@@ -967,6 +967,25 @@ const DATES_DU_DOCUMENT = new Set(['document.date', 'ct.date']);
 /** Sous le seuil d'acceptation d'office (0,6) : une valeur réparée reste à confirmer. */
 const CONFIANCE_REPAREE = 0.55;
 const enChiffres = (s: string) => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
+
+/** Assurance du moteur sous laquelle un morceau de ligne n'est pas sûr : sa valeur est proposée, jamais appliquée d'office. */
+export const SCORE_MOT_SUR = 0.85;
+
+/**
+ * Valeurs lues dans un morceau de ligne dont le moteur n'est pas sûr (« 187644 » pour « 187604 » sur une feuille froissée,
+ * page par ailleurs bien lue) : seulement proposées. La confiance moyenne de la page ne voit pas un chiffre douteux ;
+ * l'assurance du morceau, si. Sans assurance par morceau (tesseract, texte numérique), rien ne change.
+ */
+export function selonLesMots(faits: FaitExtrait[], mots: MotOcr[][] | undefined, seuil = SCORE_MOT_SUR): FaitExtrait[] {
+  if (!mots?.length) return faits;
+  return faits.map((f) => {
+    const p = f.preuve;
+    const page = p ? mots[p.page - 1] : undefined;
+    if (!p || !page) return f;
+    const douteux = page.some((m) => m.score !== undefined && m.score < seuil && m.debut < p.fin && m.fin > p.debut);
+    return douteux && f.confiance > CONFIANCE_REPAREE ? { ...f, confiance: CONFIANCE_REPAREE } : f;
+  });
+}
 
 /**
  * Lettres lues à la place de chiffres sur une photo (« 1O/09/2026 », « 91 2OO km », « 9l 200 ») : remises en chiffres

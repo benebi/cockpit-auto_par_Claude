@@ -18,7 +18,7 @@ const FAMILLES: [string, RegExp][] = [
   ['plaquettes', /plaquette/i], ['disques', /disque/i], ['liquide_frein', /liquide de frein|purge/i], ['pneus', /pneu/i], ['geometrie', /g[ée]om[ée]trie/i], ['balais', /balais|essuie/i],
 ];
 
-async function champs(texteLu: string, confianceOcr = 1) {
+async function champs(texteLu: string, confianceOcr = 1, mots?: import('../../src/core/types.js').MotOcr[]) {
   const { classer } = await import('../../src/extraction/classifier.js');
   const { extraire } = await import('../../src/extraction/extracteurs.js');
   const { detecterVehicule } = await import('../../src/extraction/reperage.js');
@@ -26,6 +26,8 @@ async function champs(texteLu: string, confianceOcr = 1) {
   const { type } = classer([page.texte]);
   let faits = extraire(type, [page.texte]);
   if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule([page.texte])];
+  // Comme l'application : une valeur lue dans un morceau de ligne peu sûr n'est que proposée.
+  if (mots) faits = (await import('../../src/extraction/extracteurs.js')).selonLesMots(faits, [mots]);
   const v = (p: string) => faits.find((f) => f.predicat === p);
   // Comme l'application (src/core/cockpit.ts) : une valeur lue est appliquée d'office si sa confiance, pondérée par celle
   // de la lecture optique, atteint le seuil de son prédicat ; sinon elle est proposée, à confirmer.
@@ -74,7 +76,7 @@ async function lire(fichier: string) {
   const t0 = Date.now();
   const page = await ocr(new Uint8Array(readFileSync(fichier)), path.join(tmpdir(), `cockpit-ocr-banc-${process.env.COCKPIT_MODELE_OCR ?? 'defaut'}`));
   const ms = Date.now() - t0;
-  return { fichier: path.basename(fichier), ms, confiance: page.confiance, lu: await champs(page.texte, page.confiance), texte: page.texte };
+  return { fichier: path.basename(fichier), ms, confiance: page.confiance, lu: await champs(page.texte, page.confiance, page.mots), texte: page.texte, mots: page.mots.map((m) => [m.debut, m.fin, m.score ?? 1]) };
 }
 
 if (process.argv[2] === '--travailleur') {
@@ -93,7 +95,7 @@ if (process.argv[2] === '--travailleur') {
   const t0 = Date.now();
   // « --textes <resultats.json> » : rejoue l'extraction sur des textes déjà lus (quelques secondes), pour régler les règles sans relire les photos.
   const rejoue = dossier === '--textes';
-  const resultats = rejoue ? await Promise.all((JSON.parse(readFileSync(par, 'utf8')) as Awaited<ReturnType<typeof lire>>[]).filter((r) => r.fichier.includes(filtre)).map(async (r) => ({ ...r, lu: await champs(r.texte, r.confiance) }))) : (await Promise.all(lots.map((lot) => new Promise<Awaited<ReturnType<typeof lire>>[]>((ok, ko) => {
+  const resultats = rejoue ? await Promise.all((JSON.parse(readFileSync(par, 'utf8')) as Awaited<ReturnType<typeof lire>>[]).filter((r) => r.fichier.includes(filtre)).map(async (r) => ({ ...r, lu: await champs(r.texte, r.confiance, (r as { mots?: number[][] }).mots?.map(([debut, fin, score]) => ({ debut: debut!, fin: fin!, score: score!, x0: 0, y0: 0, x1: 0, y1: 0 }))) }))) : (await Promise.all(lots.map((lot) => new Promise<Awaited<ReturnType<typeof lire>>[]>((ok, ko) => {
     const p = fork(fileURLToPath(import.meta.url), ['--travailleur', JSON.stringify(lot)], { execArgv: ['--import', 'tsx'] });
     p.on('message', (m) => ok(m as Awaited<ReturnType<typeof lire>>[]));
     p.on('error', ko);
