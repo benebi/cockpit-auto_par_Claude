@@ -31,7 +31,7 @@ import { vueEntretien } from '../core/composants.js';
 import { ressembleASymptome } from '../core/symptome.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { compteurDit, contreVisiteDite, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
+import { compteurDit, contreVisiteDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -526,6 +526,19 @@ export class ApplicationCommune {
     }
     if (nommees.length && comprise) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
     const lue = comprise;
+    // « vidange tous les 20 000 km » : le rappel de vidange réglé en une phrase, comme dans la carte. Ce qui n'est pas dit est gardé.
+    const intervalle = cible && !this.entretien(cible).electrique ? intervalleVidangeDit(texte) : null;
+    if (intervalle && cible) {
+      const avant = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'vidange')?.repere;
+      const mois = intervalle.mois ?? (intervalle.km ? avant?.mois ?? null : null);
+      const km = intervalle.km ?? (intervalle.mois ? avant?.km ?? null : null);
+      const lot = this.definirIntervalle(cible, 'vidange', mois ? String(mois) : '', km ? String(km) : '');
+      const vidange = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'vidange');
+      const duree = (n: number) => (n % 12 === 0 ? `${n / 12 === 1 ? '1 an' : `${n / 12} ans`}` : `${n} mois`);
+      const regle = [km ? `${km.toLocaleString('fr-FR')} km` : '', mois ? duree(mois) : ''].filter(Boolean).join(' ou ');
+      return { documentId: '', lotId: lot, lots: [lot], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, contradictions: [], nbAppliques: 1, nbProposes: 0,
+        explication: `Rappel de vidange : tous les ${regle}.${vidange && vidange.statut !== 'inconnu' ? ` Prochaine vidange : ${vidange.quand.charAt(0).toLowerCase()}${vidange.quand.slice(1)}${vidange.restant ? ` (${vidange.restant})` : ''}.` : ''}` };
+    }
     // « je roule environ 25 000 km par an » : le rythme qui manque tant qu'il n'y a pas deux relevés. Les rappels en kilomètres en tiennent compte.
     const parAn = !lue && cible ? kmParAnDit(texte) : null;
     if (parAn !== null && cible) {
@@ -566,7 +579,7 @@ export class ApplicationCommune {
         return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Rendez-vous déplacé au ${jourSemaine(nouveau.date)}${heure ? ` à ${heureFr(heure)}` : ''}. L’ancien rappel du ${ancien.date!.split('-').reverse().join('/')} est retiré.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
       }
     }
-    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVous(texte, aujourdhui) : null;
+    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
     if (rdv && cible) {
       const lotId = this.noterPenseBete(cible, texte, rdv.date, '');
       const jour = rdv.date === aujourdhui ? 'aujourd’hui' : `pour ${jourSemaine(rdv.date)}`;
@@ -939,7 +952,11 @@ export class ApplicationCommune {
         if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) this.cockpit.annulerLot(lot);
       }
     }
-    return this.cockpit.declarerEntretien(vehiculeId, texte, date, km, faits);
+    // Le compteur repris du dernier relevé (proposé par la fiche, moins d'une semaine avant) : c'est ce relevé-là, à sa date.
+    // Le redater au jour de l'entretien ferait croire à un relevé neuf et à des jours sans rouler.
+    const dernierReleve = km !== null ? vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).dernier : null;
+    const dateKm = dernierReleve && dernierReleve.km === km && dernierReleve.date < date && Date.parse(date) - Date.parse(dernierReleve.date) <= 7 * 86_400_000 ? dernierReleve.date : undefined;
+    return this.cockpit.declarerEntretien(vehiculeId, texte, date, km, faits, dateKm);
   }
 
   /** Consommation habituelle, mesures inhabituelles, prix payé et dépenses mensuelles d'énergie. */
@@ -1256,7 +1273,10 @@ export class ApplicationCommune {
       // Une échéance dite au mois et tombant ce mois-ci (« vidange : ce mois-ci ») est due maintenant, pas passée : elle part demain matin.
       const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
       const vus = new Map<string, number>();
-      return vue.echeances.map((e) => (e.auMois && e.date < aujourdhui && e.date.slice(0, 7) === aujourdhui.slice(0, 7) ? { ...e, date: demain, ceMois: e.date } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
+      // Un entretien en retard (vidange au kilométrage estimé, contrôle technique) ne doit pas disparaître du calendrier : il part demain matin, « en retard ».
+      const entretien = (e: (typeof vue.echeances)[number]) => !/^Note : /.test(e.libelle) && (e.km !== undefined || /vidange|contr[ôo]le technique|plaquettes|pneus|courroie|distribution|freins/i.test(e.libelle));
+      return vue.echeances.map((e) => (e.auMois && e.date < aujourdhui && e.date.slice(0, 7) === aujourdhui.slice(0, 7) ? { ...e, date: demain, ceMois: e.date }
+        : e.date < aujourdhui && entretien(e) ? { ...e, date: demain, enRetard: e.date } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         // Identifiant stable d'un téléchargement à l'autre (sans la date) : réimporté, le rappel de vidange remplace l'ancien au lieu de s'y ajouter.
         const sujet = e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '');
@@ -1277,10 +1297,11 @@ export class ApplicationCommune {
           ? [['-P1D', 'Demain'], ['-PT1H', 'Dans une heure']].filter(([d]) => d === '-PT1H' || e.date > aujourdhui).map(([d, t]) => alarme(d!, `${t} : ${note}`))
           : note !== null ? [...(e.date > aujourdhui ? [alarme('-PT6H', `Demain : ${note}`)] : []), alarme('PT7H', `Aujourd’hui : ${note}`)]
           : 'ceMois' in e ? [alarme('PT9H', `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : à faire ce mois-ci`)]
+          : 'enRetard' in e ? [alarme('PT9H', `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : en retard, à faire dès que possible`)]
           : alertesEcheances(id, vue.resume, [e], aujourdhui).map((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(a.texte)}`, 'END:VALARM']);
         return [
           'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`, ...quand,
-          `SUMMARY:${echapper(titreEcheance('ceMois' in e ? { ...e, date: e.ceMois } : e, vue.resume))}${heure ? echapper(` · ${heureFr(heure)}`) : ''}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
+          `SUMMARY:${echapper(`${'enRetard' in e ? 'En retard : ' : ''}${titreEcheance('ceMois' in e ? { ...e, date: e.ceMois } : 'enRetard' in e ? { ...e, date: e.enRetard as string } : e, vue.resume)}`)}${heure ? echapper(` · ${heureFr(heure)}`) : ''}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
           ...alarmes.flat(),
           'END:VEVENT',
         ].map(plier).join('\r\n');

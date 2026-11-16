@@ -24,8 +24,12 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   const [lecture, setLecture] = useState<'' | 'en-cours'>('');
   const [aide, setAide] = useState('');
   const [candidats, setCandidats] = useState<number[]>([]);
+  // Compteur en miles : le chiffre lu (s'il l'a été), ou celui que vous tapez, se convertit d'un toucher.
+  const [miles, setMiles] = useState<number | null>(null);
+  const [enMiles, setEnMiles] = useState(false);
   const [erreur, setErreur] = useState('');
   const photo = useRef<HTMLInputElement>(null);
+  const champ = useRef<HTMLInputElement>(null);
   const possedees = voitures.filter((v) => v.usage === 'possede');
   useEffect(() => {
     let perime = false;
@@ -84,15 +88,22 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
       setEnCours(false);
     }
   };
+  // Un chiffre plus petit que le dernier relevé n'est pas le total (journalier, autonomie, température) : il n'est pas proposé.
+  const plausibles = (c: number[]) => c.filter((n) => !dernier || n >= dernier.km);
   // Photo du tableau de bord : le chiffre lu remplit le champ, rien n'est enregistré sans « Enregistrer ».
   const lirePhoto = async (fichier: File | undefined) => {
     if (!fichier) return;
-    setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]); setKm('');
+    setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]); setMiles(null); setEnMiles(false); setKm('');
     try {
       const l = await lecteur.lireCompteur(fichier, { precedent: dernier?.km ?? null });
-      if (l.unite === 'mi') setAide(`${l.km !== null ? `Lu : ${l.km.toLocaleString('fr-FR')} miles. ` : ''}Ce compteur semble être en miles : tapez le kilométrage en kilomètres. Rien n’est converti.`);
+      if (l.unite === 'mi') {
+        // Converti seulement sur demande : le chiffre lu reste visible, et la conversion se choisit d'un toucher.
+        setAide(`${l.km !== null ? `Lu : ${l.km.toLocaleString('fr-FR')} miles. ` : ''}Ce compteur semble être en miles.${l.km !== null ? '' : ' Tapez le chiffre affiché, puis convertissez-le, ou tapez directement des kilomètres.'}`);
+        setEnMiles(true);
+        if (l.km !== null) setMiles(l.km);
+      } else if (l.km !== null && dernier && l.km < dernier.km) setAide(`Lu : ${l.km.toLocaleString('fr-FR')}, moins que votre dernier relevé : sans doute le compteur journalier. Affichez le total et reprenez la photo, ou tapez-le.`);
       else if (l.km !== null) { setKm(l.km.toLocaleString('fr-FR')); setAide(`Lu sur la photo : ${l.km.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }
-      else if (l.candidats.length) { setCandidats(l.candidats.slice(0, 3)); setAide('Lequel est le compteur total ?'); }
+      else if (plausibles(l.candidats).length) { setCandidats(plausibles(l.candidats).slice(0, 3)); setAide('Lequel est le compteur total ?'); }
       else setAide(l.raison === 'journalier_seul' ? 'C’est le compteur journalier : affichez le total (kilométrage complet) et reprenez la photo, ou tapez-le.' : l.raison === 'flou' ? 'Photo floue : reprenez-la de plus près, ou tapez le chiffre.' : 'Aucun kilométrage lu : tapez-le ci-dessous.');
     } catch {
       setAide('La photo n’a pas pu être lue : tapez le chiffre ci-dessous.');
@@ -106,13 +117,12 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
       {possedees.length > 1 && (
         <div className="essentiel-quand-vite" role="group" aria-label="Quelle voiture">
           {possedees.map((v) => (
-            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setKm(''); setErreur(''); setAide(''); setCandidats([]); }}>{nom(v)}</button>
+            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setMiles(null); setEnMiles(false); setKm(''); setErreur(''); setAide(''); setCandidats([]); champ.current?.focus(); }}>{nom(v)}</button>
           ))}
         </div>
       )}
       <p className="second feuille-aide">
         {!d ? 'Chargement…' : dernier ? `Dernier relevé : ${dernier.km.toLocaleString('fr-FR')} km, ${dernier.ageJours === 0 ? 'aujourd’hui' : `il y a ${dernier.ageJours} jour${dernier.ageJours > 1 ? 's' : ''}`}.` : 'Aucun relevé pour l’instant.'}
-        {' '}Les rappels en kilomètres se calent dessus.
       </p>
       <form className="feuille-formulaire" onSubmit={enregistrer}>
         {lectureCompteurDisponible && (
@@ -124,16 +134,21 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
           </>
         )}
         {aide && <p className="petit" role="status">{aide}</p>}
+        {enMiles && (miles ?? valeur) > 0 && (
+          <div className="essentiel-quand-vite" role="group" aria-label="Conversion des miles">
+            <button type="button" className="puce-choix" onClick={() => { const m = miles ?? valeur; const c = Math.round(m * 1.609344); setKm(c.toLocaleString('fr-FR')); setEnMiles(false); setMiles(null); setAide(`${m.toLocaleString('fr-FR')} miles font ${c.toLocaleString('fr-FR')} km. Vérifiez, puis enregistrez.`); }}>Convertir {(miles ?? valeur).toLocaleString('fr-FR')} miles : ≈ {Math.round((miles ?? valeur) * 1.609344).toLocaleString('fr-FR')} km</button>
+          </div>
+        )}
         {candidats.length > 0 && (
           <div className="essentiel-quand-vite" role="group" aria-label="Chiffres lus sur la photo">
             {candidats.map((c) => <button key={c} type="button" className="puce-choix" aria-pressed={valeur === c} onClick={() => { setKm(c.toLocaleString('fr-FR')); setAide('Vérifiez, puis enregistrez.'); }}>{c.toLocaleString('fr-FR')} km</button>)}
           </div>
         )}
         <label className="champ-etiquete">Kilométrage affiché aujourd’hui
-          <input className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => { setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10)); setErreur(''); }} />
+          <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => { setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10)); setErreur(''); }} />
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
-        {erreur && dernier?.corrigeable && valeur > 0 && (
+        {erreur && dernier?.corrigeable && valeur >= dernier.km / 2 && (
           <button type="button" className="bouton" disabled={enCours} onClick={() => void corriger()}>Le compteur affiche bien {valeur.toLocaleString('fr-FR')} km : remplacer l’ancien relevé de {dernier.km.toLocaleString('fr-FR')} km</button>
         )}
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !valeur || !d}>
@@ -147,7 +162,8 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
 /**
  * Posée une fois dans l'application : ouvre la feuille à la demande (menu, tuile) ou par le raccourci de l'icône « #/compteur ».
  */
-export function HoteReleveCompteur({ vehiculeId, voitures }: { vehiculeId: string | null; voitures: Vehicule[] }) {
+export function HoteReleveCompteur({ vehiculeId, voitures }: { vehiculeId: string | null; voitures: Vehicule[] | null }) {
+  const { notifier } = useApp();
   const [pour, setPour] = useState<string | null>(null);
   useEffect(() => {
     const surHash = () => {
@@ -162,6 +178,10 @@ export function HoteReleveCompteur({ vehiculeId, voitures }: { vehiculeId: strin
   }, []);
   useEffect(() => ecouterReleveCompteur((id) => setPour(id ?? '')), []);
   const id = pour === null ? null : pour || vehiculeId;
+  // Demandé sans voiture (raccourci de l'icône au premier lancement) : le dire, plutôt que rien.
+  useEffect(() => {
+    if (pour !== null && !id && voitures !== null && voitures.filter((v) => v.usage === 'possede').length === 0) { notifier({ type: 'info', titre: 'Ajoutez d’abord votre voiture', texte: 'Le compteur se relève ensuite d’un toucher, depuis l’accueil.' }); setPour(null); }
+  }, [pour, id, voitures, notifier]);
   if (!id) return null;
-  return <FeuilleCompteur key={id} vehiculeId={id} voitures={voitures} fermer={() => setPour(null)} />;
+  return <FeuilleCompteur key={id} vehiculeId={id} voitures={voitures ?? []} fermer={() => setPour(null)} />;
 }

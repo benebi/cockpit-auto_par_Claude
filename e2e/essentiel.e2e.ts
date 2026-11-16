@@ -217,6 +217,17 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(notes).toContainText('racheter du lave-glace');
   });
 
+  test('« vidange tous les 20 000 km » écrit dans les notes règle le rappel, sans encombrer les notes', async ({ page }) => {
+    const notes = page.locator('.carte-notes');
+    await notes.getByRole('button', { name: /Ajouter une note/ }).click();
+    await notes.getByLabel('Votre note').fill('vidange tous les 20 000 km');
+    await notes.getByLabel('Votre note').press('Enter');
+    await expect(page.locator('.toast', { hasText: /Rappel de vidange : tous les 20.000 km/ })).toBeVisible();
+    await expect(notes).not.toContainText('tous les 20 000 km');
+    await ligne(page, 'Vidange').click();
+    await expect(page.getByRole('dialog')).toContainText(/Rappel : tous les 20.000 km/);
+  });
+
   test('le cockpit ne répète pas ce que la carte dit déjà', async ({ page }) => {
     const cockpit = page.locator('#contenu-principal');
     // Les échéances du contrôle technique et de la vidange ne figurent que dans « L'essentiel ».

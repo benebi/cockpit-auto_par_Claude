@@ -31,7 +31,7 @@ test.describe('relever le compteur', () => {
   });
 
   // La lecture photo vient du fil lecture (PR 124) : sans elle, pas de bouton, et ce parcours attend la fusion.
-  test('une photo du compteur remplit le champ ; rien n’est enregistré sans « Enregistrer », un bond est refusé, des miles ne sont pas convertis', async ({ page }) => {
+  test('une photo du compteur remplit le champ ; rien n’est enregistré sans « Enregistrer », un bond est refusé, des miles ne sont convertis que sur demande', async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto('/#/compteur');
     const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
@@ -52,5 +52,9 @@ test.describe('relever le compteur', () => {
     await donner('compteur-miles.png');
     await expect(feuille.getByRole('status')).toContainText('miles', { timeout: 120_000 });
     await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue('');
+    // La conversion ne se fait que sur demande, d'un toucher : le chiffre tapé (en miles) devient des kilomètres.
+    await feuille.getByLabel(/Kilométrage affiché/).fill('60000');
+    await feuille.getByRole('button', { name: /^Convertir 60.000 miles : ≈ 96.561 km$/ }).click();
+    await expect(feuille.getByLabel(/Kilométrage affiché/)).toHaveValue(/96.561/);
   });
 });

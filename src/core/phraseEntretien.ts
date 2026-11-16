@@ -377,10 +377,13 @@ export function heureDite(texte: string): string | null {
  * Un rendez-vous ou une intervention prévue : sa date, et son heure si elle est dite. Null si rien n'est prévu
  * clairement (question, doute, date floue ou passée). Une contre-visite datée en est un (« contre-visite le 12 décembre »).
  */
-export function rendezVous(texte: string, aujourdhui: string): RendezVous | null {
-  const date = dateDuRendezVous(texte, aujourdhui);
+export function rendezVous(texte: string, aujourdhui: string, maintenant?: string): RendezVous | null {
+  let date = dateDuRendezVous(texte, aujourdhui);
   if (!date) return null;
   const heure = heureDite(texte);
+  // « rdv vendredi 8h30 » écrit le vendredi à 7 h : c'est tout à l'heure, pas dans une semaine.
+  const jourDit = new RegExp(`\\b(${JOURS.join('|')})\\b`).exec(corriger(aplatir(texte)))?.[1];
+  if (maintenant && heure && heure > maintenant && jourDit && JOURS.indexOf(jourDit) === new Date(`${aujourdhui}T00:00:00Z`).getUTCDay() && !/\b(prochain|suivant|en huit)\b/.test(aplatir(texte)) && Date.parse(date) - Date.parse(aujourdhui) === 7 * 86_400_000) date = aujourdhui;
   const semaine = /\bsemaine prochaine\b/.test(aplatir(texte)) && !/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|le \d)/.test(aplatir(texte));
   return { date, ...(heure ? { heure } : {}), ...(semaine ? { debutDeSemaine: true } : {}) };
 }
@@ -488,6 +491,27 @@ export function kmParAnDit(texte: string): number | null {
   if (!m) return null;
   const n = Number(m[1]!.replace(/ /g, ''));
   return n >= 1000 && n <= 150_000 ? n : null;
+}
+
+/**
+ * « vidange tous les 20 000 km », « ma vidange c'est tous les 2 ans ou 30000 km », « vidange chaque année » :
+ * le rappel de vidange que la personne veut, dit en clair. Une question, ou un passé (« je la faisais »), n'en est pas un.
+ */
+export function intervalleVidangeDit(texte: string): { mois: number | null; km: number | null } | null {
+  const t = aplatir(texte).replace(/\b(\d{1,3}) ?k\b/g, '$1000');
+  if (t.length > 100 || !/\bvidanges?\b/.test(t) || /\?|\b(faisais|faisait|avant|combien|ancienne|autre|moto|fait|faite|faites|passee?)\b/.test(t)) return null;
+  if (!/\b(tous les|toutes les|chaque|tous|par an|une fois par)\b/.test(t)) return null;
+  const kmM = t.match(/(?<!\d)(\d{1,2}(?: ?\d{3})|\d{4,5}) ?(?:km|kilometres?|bornes)?\b(?! ?(?:mois|ans?)\b)/);
+  const km = kmM ? Number(kmM[1]!.replace(/ /g, '')) : null;
+  const ans = t.match(/\b(?:tous les|toutes les|ou|et) (\d|deux|trois) ans\b/);
+  const mois = t.match(/\b(?:tous les|toutes les|ou|et) (\d{1,2}) mois\b/);
+  const parAn = /\b(tous les ans|chaque annee|une fois par an|par an|chaque an|(?:ou|et) (?:1|un) an)\b/.test(t);
+  const nAns = ans ? ({ deux: 2, trois: 3 } as Record<string, number>)[ans[1]!] ?? Number(ans[1]) : null;
+  const m = mois ? Number(mois[1]) : nAns ? nAns * 12 : parAn ? 12 : null;
+  const kmOk = km !== null && km >= 3000 && km <= 50_000 ? km : null;
+  if (km !== null && kmOk === null) return null;
+  if (m !== null && (m < 3 || m > 48)) return null;
+  return kmOk || m ? { mois: m, km: kmOk } : null;
 }
 
 export function lirePhraseEntretien(texte: string, aujourdhui: string): PhraseEntretien | null {

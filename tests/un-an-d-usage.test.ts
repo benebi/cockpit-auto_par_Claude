@@ -44,8 +44,8 @@ describe('un an d’usage, deux voitures', () => {
     expect(ligne(b, 'ct').quand).toBe('Jusqu’à début avr. 2026');
     // Les alertes : quatre puis deux semaines avant, sans jargon dans le titre.
     expect(alertes()).toEqual(expect.arrayContaining([
-      '2026-03-04 Prochain contrôle technique · RENAULT CLIO · au plus tard le 1er avril 2026',
-      '2026-03-18 Prochain contrôle technique · RENAULT CLIO · au plus tard le 1er avril 2026',
+      '2026-03-04 Prochain contrôle technique · RENAULT CLIO · en avril 2026',
+      '2026-03-18 Prochain contrôle technique · RENAULT CLIO · en avril 2026',
       '2026-06-12 Vidange · DACIA DUSTER · à 70 000 km ou avant le 10 juillet 2026',
       '2026-06-26 Vidange · DACIA DUSTER · à 70 000 km ou avant le 10 juillet 2026',
     ]));
