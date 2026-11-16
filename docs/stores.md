@@ -85,6 +85,13 @@ Non vérifié à l'écran : l'émulateur Android démarre dans l'environnement d
 matérielle il ne répond pas assez pour afficher l'application. À faire dès que GitHub Actions revient : lancer
 l'application dans un émulateur accéléré et contrôler que la vue web ne chevauche aucune barre du système.
 
+Essai du 16/11/2026 dans un émulateur Android 15 (API 35, moteur web 124) sans accélération : l'application
+démarre et l'emballage réserve bien les deux bandes (barre d'état en haut, barre de navigation en bas, couleur de
+fond de l'application) alors qu'Android 15 impose le bord à bord ; capture
+`/mnt/project-files/store/captures/emulateur-android15-bandes-reservees.png` (icônes du système pas encore
+dessinées). La page elle-même n'a pas eu le temps de s'afficher : le système entier de l'émulateur a fini par
+planter (lenteur sans accélération). Ce n'est donc pas encore le contrôle à l'écran attendu.
+
 ### Contrôle à l'écran (émulateur) et captures
 
 - `scripts/essai-emulateur.mjs` + `.github/workflows/essai-ecran.yml` : lance le vrai APK dans un émulateur accéléré
