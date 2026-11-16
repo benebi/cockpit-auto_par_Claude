@@ -50,7 +50,7 @@ export interface LigneEssentiel {
   /** Réponse « Je ne sais pas » : la ligne ne réclame plus, sans date inventée. */
   sansReponse?: true;
 }
-export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string }
+export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean } }
 
 export interface TableauDeBord {
   essentiel: Essentiel | null;
@@ -596,7 +596,7 @@ export const api = {
   partages: (id: string) => requete<{ partages: Partage[]; sections: Record<string, string>; durees: number[] }>(`/vehicules/${id}/partages`),
   creerPartage: (id: string, sections: string[], jours: number, libelle: string) => post<Partage>(`/vehicules/${id}/partages`, { sections, jours, libelle }),
   revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),
-  entretienFait: (id: string, corps: { type: string; date?: string; km?: string; ou?: string; mm?: string; remplace?: boolean }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
+  entretienFait: (id: string, corps: { type: string; date?: string; km?: string; ou?: string; mm?: string; remplace?: boolean; oui?: boolean }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
   /** Sauvegarde complète en octets, pour la chiffrer sur l'appareil avant de la proposer. */
@@ -624,7 +624,7 @@ export const api = {
     }),
   importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),
   noter: (texte: string, vehiculeId?: string) => post<ResultatImport>('/noter', { texte, vehiculeId }),
-  creerVehicule: (corps: { marque: string; modele: string; plaque?: string; energie?: string; km?: string; miseEnCirculation?: string }) => post<{ vehiculeId: string; lotId: string; vehicule: ResumeVehicule | null }>('/vehicules', corps),
+  creerVehicule: (corps: { marque: string; modele: string; plaque?: string; energie?: string; km?: string; miseEnCirculation?: string; utilitaire?: boolean }) => post<{ vehiculeId: string; lotId: string; vehicule: ResumeVehicule | null }>('/vehicules', corps),
   reconnaitreVehicule: (propose: string, vehiculeId: string) => post<{ vehicule: ResumeVehicule | null }>(`/vehicules/${propose}/reconnaitre`, { vehiculeId }),
   completerKilometrage: (documentId: string, km: string) => post<{ assertionId: string }>(`/documents/${documentId}/kilometrage`, { km }),
   defaireReconnaissance: (id: string) => post<{ vehiculeId: string }>(`/vehicules/${id}/defaire-reconnaissance`),

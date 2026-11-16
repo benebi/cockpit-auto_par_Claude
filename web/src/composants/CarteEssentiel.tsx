@@ -126,6 +126,48 @@ function Segments<T extends string>({ nom, valeur, choix, changer }: { nom: stri
   );
 }
 
+/** Ce qui fixe la date du contrôle technique et que l’on a pu oublier ou mal taper en décrivant la voiture : rectifiable sur place. */
+function MaVoiture({ vehiculeId, voiture }: { vehiculeId: string; voiture: NonNullable<Essentiel['voiture']> }) {
+  const { rafraichir, notifier } = useApp();
+  const [date, setDate] = useState(voiture.miseEnCirculation ?? '');
+  const [erreur, setErreur] = useState('');
+  const [enCours, setEnCours] = useState(false);
+  // Replié, le bloc n’ajoute aucun champ à la fiche : une seule date à l’écran tant qu’on ne l’a pas ouvert.
+  const [ouvert, setOuvert] = useState(false);
+  const envoyer = async (corps: { type: string; date?: string; oui?: boolean }, dit: string) => {
+    if (enCours) return;
+    setEnCours(true);
+    setErreur('');
+    try {
+      await api.entretienFait(vehiculeId, corps);
+      notifier({ type: 'ok', serie: 'essentiel', titre: dit, texte: 'La date du contrôle technique est recalculée.' });
+      rafraichir();
+    } catch (e) {
+      setErreur((e as Error).message);
+    } finally {
+      setEnCours(false);
+    }
+  };
+  return (
+    <details className="repli essentiel-rappel" onToggle={(e) => setOuvert((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary><span>{voiture.miseEnCirculation ? `Mise en circulation : ${dateLongue(voiture.miseEnCirculation)}` : 'Mise en circulation : non indiquée'}<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{voiture.utilitaire ? 'Utilitaire. ' : ''}Touchez pour {voiture.miseEnCirculation ? 'corriger' : 'l’indiquer'}.</span></span><ChevronRight size={18} aria-hidden="true" /></summary>
+      {ouvert && <form className="feuille-formulaire" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); if (date) void envoyer({ type: 'mise-en-circulation', date }, 'Mise en circulation enregistrée'); }}>
+        <label className="champ-etiquete">Date de 1re mise en circulation
+          <input className="champ" type="date" lang="fr" max={jourLocal()} value={date} onChange={(e) => { setDate(e.target.value); setErreur(''); }} onInvalid={(e) => { e.preventDefault(); setErreur('La date de mise en circulation ne peut pas être dans le futur.'); }} />
+          <span className="petit second">Case B de la carte grise.</span>
+        </label>
+        <button className="bouton" type="submit" disabled={enCours || !date || date === voiture.miseEnCirculation}>Enregistrer cette date</button>
+        {voiture.utilitaireModifiable && (
+          <div className="puces-choix" role="group" aria-label="Genre du véhicule">
+            <button type="button" className="puce-choix" aria-pressed={voiture.utilitaire} disabled={enCours} onClick={() => void envoyer({ type: 'utilitaire', oui: !voiture.utilitaire }, voiture.utilitaire ? 'Voiture particulière' : 'Utilitaire')}>Utilitaire (case J.1 : CTTE)</button>
+          </div>
+        )}
+        {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
+      </form>}
+    </details>
+  );
+}
+
 function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, suivante, reste, etape }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; echeances: Echeances; fermer: () => void; suivante?: (() => void) | undefined; reste: number; etape?: { n: number; total: number } | null }) {
   /** Après une réponse : la question suivante s’il y en a une en attente, sinon la feuille se ferme. */
   const apres = suivante ?? fermer;
@@ -277,7 +319,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         )}
         <div className="essentiel-champs">
           <label className="champ-etiquete">{limite ? 'Date limite' : question && mode === 'fait' ? 'Ou la date exacte' : 'Date'}
-            <input className="champ" type="date" lang="fr" required {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)} />
+            <input className="champ" type="date" lang="fr" required {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
+              onInvalid={(e) => { e.preventDefault(); setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
             {date && date !== aujourdhui && <span className="date-lisible">{dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
           </label>
@@ -309,6 +352,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           <button className="bouton discret feuille-bouton" type="button" disabled={enCours} onClick={suivante}>{reste > 0 ? `Passer (encore ${reste} question${reste > 1 ? 's' : ''})` : 'Passer'}</button>
         )}
       </form>
+
+      {ligne.cle === 'ct' && essentiel.voiture && <MaVoiture vehiculeId={vehiculeId} voiture={essentiel.voiture} />}
 
       {ligne.cle === 'vidange' && ligne.repere && (
         <details className="repli essentiel-rappel">

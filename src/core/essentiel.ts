@@ -52,6 +52,8 @@ export interface VueEssentiel {
   /** Le prochain rendez-vous quand rien n’est à prévoir : la ligne à jour dont l’échéance arrive en premier. */
   prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
+  /** Ce que l’on sait de la voiture et que l’utilisateur peut rectifier depuis la fiche du contrôle technique. */
+  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean };
 }
 
 export interface EcheanceCt { libelle: string; date: string; joursRestants: number }
@@ -122,6 +124,17 @@ function dernierRemplacement(etat: Etat, vehiculeId: string, concerne: (libelle:
 }
 
 /**
+ * Réponse donnée sans kilométrage (« il y a 3 mois ») chez quelqu'un qui roule beaucoup : le compteur d'alors est estimé
+ * d'après son rythme, seulement si les kilomètres du repère arrivent avant la date. Sinon rien n'est supposé.
+ */
+function kmDeDepartEstime(depart: Repere, repereKm: number | null, repereMois: number | null, kmActuel: number | null, rythme: number | null, aujourdhui: string): number | null {
+  if (depart.km !== null || !depart.date || !repereKm || !rythme || kmActuel === null) return null;
+  if (repereMois && repereKm / rythme >= repereMois * 30.4 * 0.9) return null;
+  const depuis = Math.max(0, -joursEntre(aujourdhui, depart.date));
+  return Math.max(0, Math.round((kmActuel - rythme * depuis) / 500) * 500);
+}
+
+/**
  * Dernier remplacement, essieu par essieu : changer les pneus avant ne dit rien de l’arrière.
  * Le rappel part du plus ancien des deux ; si un essieu n’a jamais été renseigné, le détail le dit.
  */
@@ -140,8 +153,10 @@ function remplacementParEssieu(etat: Etat, vehiculeId: string, concerne: (libell
 
 /** Rappel de contrôle depuis un point de départ (remplacement ou mesure) : jamais « dépassé », seulement « à faire contrôler ». */
 function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Repere, origine: string, r: { controleKm: number; controleMois: number }, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel, estime = false): LigneEssentiel {
-  const cible = { km: depart.km !== null ? depart.km + r.controleKm : null, date: depart.date ? ajouterMois(depart.date, r.controleMois) : null };
-  const e = echeance(cible, kmActuel, rythme, aujourdhui, R, estime);
+  const departEstime = kmDeDepartEstime(depart, r.controleKm, r.controleMois, kmActuel, rythme, aujourdhui);
+  const kmDepart = depart.km ?? departEstime;
+  const cible = { km: kmDepart !== null ? kmDepart + r.controleKm : null, date: depart.date ? ajouterMois(depart.date, r.controleMois) : null };
+  const e = echeance(cible, kmActuel, rythme, aujourdhui, R, estime || departEstime !== null);
   const atteint = e.statut !== 'ok';
   return {
     ...base, statut: atteint ? 'bientot' : 'ok',
@@ -150,7 +165,7 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     joursEstimes: atteint ? null : e.joursEstimes,
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
     ...(cible.date && cible.date >= aujourdhui && !(atteint && cible.date > ajouterMois(aujourdhui, 1)) ? { dateControle: cible.date } : {}),
-    detail: `${origine}. Repère : un contrôle tous les ${kmFr(r.controleKm)} ou ${r.controleMois} mois.`,
+    detail: `${origine}. Repère : un contrôle tous les ${kmFr(r.controleKm)} ou ${r.controleMois} mois.${departEstime !== null ? ' Compteur d’alors estimé.' : ''}`,
   };
 }
 
@@ -179,15 +194,17 @@ export function vueEssentiel(
       if (neSaitPas.has('vidange')) lignes.push({ ...base, sansReponse: true, statut: 'bientot', quand: 'Au prochain passage au garage', restant: null, detail: 'Dernière vidange inconnue. Par prudence, faites-la faire au prochain passage au garage.', repere });
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'La vidange, c’est le changement de l’huile du moteur. Indiquez la dernière, même à peu près.', repere });
     } else {
-      const cible = { km: repere.km && v.derniere.km !== null ? v.derniere.km + repere.km : null, date: repere.mois && v.derniere.date ? ajouterMois(v.derniere.date, repere.mois) : null };
-      const e = echeance(cible, kmActuel, rythme, aujourdhui, R, estime);
+      const departEstime = kmDeDepartEstime({ km: v.derniere.km, date: v.derniere.date }, repere.km, repere.mois, kmActuel, rythme, aujourdhui);
+      const kmDepart = v.derniere.km ?? departEstime;
+      const cible = { km: repere.km && kmDepart !== null ? kmDepart + repere.km : null, date: repere.mois && v.derniere.date ? ajouterMois(v.derniere.date, repere.mois) : null };
+      const e = echeance(cible, kmActuel, rythme, aujourdhui, R, estime || departEstime !== null);
       const derniere = `Dernière : ${[v.derniere.date ? `le ${jourFr(v.derniere.date)}` : '', v.derniere.km !== null ? `à ${kmFr(v.derniere.km)}` : ''].filter(Boolean).join(' ')}`;
       lignes.push({
         ...base, statut: e.ou ? e.statut : 'inconnu',
         quand: !e.ou ? 'À renseigner' : e.statut === 'depasse' ? 'À faire maintenant' : e.ou.charAt(0).toUpperCase() + e.ou.slice(1),
         restant: e.restant,
         joursEstimes: e.ou ? e.joursEstimes : null,
-        detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Repère courant'} : tous les ${rappel}.` + (estime && cible.km !== null && /km/.test(e.restant ?? '') ? ' Compteur estimé d’après votre rythme : mettez-le à jour pour une réponse sûre.' : ''),
+        detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Repère courant'} : tous les ${rappel}.` + (departEstime !== null ? ' Compteur d’alors estimé : indiquez-le.' : '') + (estime && cible.km !== null && /km/.test(e.restant ?? '') ? ' Compteur estimé d’après votre rythme : mettez-le à jour pour une réponse sûre.' : ''),
         repere,
       });
     }

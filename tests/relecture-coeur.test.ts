@@ -226,3 +226,98 @@ describe('quatrième essai à froid : premier contrôle technique et électrique
     rmSync(dossier, { recursive: true, force: true });
   });
 });
+
+describe('réponse rapide sans kilométrage', () => {
+  const voiture = (km: string, mise: string) => {
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-rapide-'));
+    const app = new Application(dossier, () => new Date('2026-11-16T10:00:00Z'));
+    const id = (app.creerVehicule({ marque: 'Renault', modele: 'Trafic', km, miseEnCirculation: mise }) as { vehiculeId: string }).vehiculeId;
+    return { app, id, ligne: (cle: string) => app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === cle)!, fin: () => rmSync(dossier, { recursive: true, force: true }) };
+  };
+
+  it('gros rouleur : « il y a 3 mois » sans compteur ne promet pas neuf mois de tranquillité', () => {
+    // 142 000 km en 7 ans et demi : environ 19 000 km par an, les 15 000 km arrivent avant l'année.
+    const { app, id, ligne, fin } = voiture('142 000', '01/05/2019');
+    app.declarerEntretien(id, { type: 'vidange', date: '2026-08-16' });
+    const v = ligne('vidange');
+    expect(v.quand).toMatch(/^Vers 15\d.\d00 km ou août 2027$/);
+    expect(v.restant).toMatch(/^dans environ \d+.\d00 km$/);
+    expect(v.detail).toContain('Compteur d’alors estimé');
+    expect(v.detail.length).toBeLessThanOrEqual(120);
+    // Plaquettes changées il y a un an : 20 000 km à ce rythme, c'est à faire contrôler, pas « dans 12 mois ».
+    app.declarerEntretien(id, { type: 'plaquettes', date: '2025-11-16', ou: 'tous' });
+    expect(ligne('plaquettes').quand).not.toBe('Contrôle en novembre 2027');
+    fin();
+  });
+
+  it('petit rouleur : rien n’est estimé, la date seule', () => {
+    const { app, id, ligne, fin } = voiture('68 000', '01/05/2015');
+    app.declarerEntretien(id, { type: 'vidange', date: '2026-08-16' });
+    expect(ligne('vidange')).toMatchObject({ quand: 'En août 2027', restant: 'dans 9 mois' });
+    expect(ligne('vidange').detail).not.toContain('estimé');
+    fin();
+  });
+});
+
+describe('voiture décrite à la main : utilitaire et mise en circulation rectifiables', () => {
+  const creer = (corps: Record<string, unknown>) => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-prec-')), () => new Date('2026-11-16T10:00:00Z'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Trafic', energie: 'GO', km: '120000', miseEnCirculation: '2019-03-15', ...corps });
+    return { app, vehiculeId };
+  };
+
+  it('utilitaire dit à la création : le contrôle pollution annuel est rappelé', () => {
+    const { app, vehiculeId } = creer({ utilitaire: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-10' });
+    const t = app.tableauDeBord(vehiculeId);
+    expect(t.essentiel!.voiture).toEqual({ miseEnCirculation: '2019-03-15', utilitaire: true, utilitaireModifiable: true });
+    expect(t.echeances.some((e) => /pollution/i.test(e.libelle) && e.date === '2027-03-09')).toBe(true);
+  });
+
+  it('sans le dire, rien n’est supposé ; le dire après coup suffit, et se défait', () => {
+    const { app, vehiculeId } = creer({});
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-10' });
+    expect(app.tableauDeBord(vehiculeId).echeances.some((e) => /pollution/i.test(e.libelle))).toBe(false);
+    app.declarerEntretien(vehiculeId, { type: 'utilitaire', oui: true });
+    expect(app.tableauDeBord(vehiculeId).echeances.some((e) => /pollution/i.test(e.libelle))).toBe(true);
+    app.declarerEntretien(vehiculeId, { type: 'utilitaire', oui: false });
+    const t = app.tableauDeBord(vehiculeId);
+    expect(t.echeances.some((e) => /pollution/i.test(e.libelle))).toBe(false);
+    expect(t.essentiel!.voiture!.utilitaire).toBe(false);
+  });
+
+  it('mise en circulation oubliée puis indiquée, puis corrigée : la date du premier contrôle suit', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-prec-')), () => new Date('2026-11-16T10:00:00Z'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208' });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.voiture!.miseEnCirculation).toBeNull();
+    app.declarerEntretien(vehiculeId, { type: 'mise-en-circulation', date: '2024-05-20' });
+    let t = app.tableauDeBord(vehiculeId);
+    expect(t.essentiel!.voiture!.miseEnCirculation).toBe('2024-05-20');
+    expect(t.essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).toMatch(/2028/);
+    app.declarerEntretien(vehiculeId, { type: 'mise-en-circulation', date: '20/05/2023' });
+    t = app.tableauDeBord(vehiculeId);
+    expect(t.essentiel!.voiture!.miseEnCirculation).toBe('2023-05-20');
+    expect(t.essentiel!.lignes.find((l) => l.cle === 'ct')!.quand).toMatch(/2027/);
+  });
+
+  it('mise en circulation future, ou postérieure à un entretien noté : refusée avec la raison', () => {
+    const { app, vehiculeId } = creer({});
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-06-01' });
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'mise-en-circulation', date: '2027-01-01' })).toThrow(/case B/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'mise-en-circulation', date: '2026-01-01' })).toThrow(/01\/06\/2025/);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.voiture!.miseEnCirculation).toBe('2019-03-15');
+  });
+});
+
+describe('derniers ajouts', () => {
+  it('une note annulée ne laisse pas de ligne « annulé »', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-ajouts-')), () => new Date('2026-11-16T10:00:00Z'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Zoe' });
+    const lotId = app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-05-02' }) as string;
+    expect(app.tableauDeBord(vehiculeId).dernieres.length).toBe(2);
+    app.cockpit.annulerLot(lotId);
+    const d = app.tableauDeBord(vehiculeId).dernieres;
+    expect(d.length).toBe(1);
+    expect(d.some((x) => /annulé/.test(x.titre))).toBe(false);
+  });
+});

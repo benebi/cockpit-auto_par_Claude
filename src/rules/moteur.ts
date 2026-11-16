@@ -542,6 +542,11 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     deuxRoues: profil.famille === 'deux_roues',
     premiereImmatriculation: datePremiere,
   }) : null;
+  if (essentiel) {
+    // Le genre lu sur une carte grise ne se discute pas ici ; celui d'une voiture décrite à la main se rectifie d'un toucher.
+    const lus = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
+    essentiel.voiture = { miseEnCirculation: datePremiere ?? null, utilitaire: profil.famille === 'utilitaire', utilitaireModifiable: !lus && profil.famille !== 'deux_roues' };
+  }
 
   // Ce que « L'essentiel » affiche avec une date part aussi dans le calendrier : le contrôle conseillé des plaquettes et des pneus.
   // Gros rouleur : quand les kilomètres arriveront avant la date, le rappel part à la date estimée d'après son rythme, pas six mois trop tard.
@@ -564,7 +569,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
 
   const notees = actions.map(noter).sort((a, b) => b.score - a.score);
   const evts = chronologie(etat, vehiculeId);
-  const recents = [...etat.ordreLots].reverse().map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId).slice(0, 5);
+  // Une note ou une réponse annulée ne laisse pas de ligne « annulé » ici : elle reste dans l'historique, qui sait la rétablir.
+  const recents = [...etat.ordreLots].reverse().map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId && !(l.etat === 'annule' && etat.documents.get(l.documentId)?.type === 'texte_libre')).slice(0, 5);
   return {
     vehiculeId,
     confirme: v.confirme,

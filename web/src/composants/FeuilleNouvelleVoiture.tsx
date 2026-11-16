@@ -3,7 +3,7 @@ import { Check, Loader2 } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../contexte';
 import { Feuille } from './Feuilles';
-import { marqueConnue, modelesDe, NOMS_MARQUES, proposer, proposerVoitures, toutElectrique } from '../marques';
+import { marqueConnue, modelesDe, NOMS_MARQUES, peutEtreUtilitaire, proposer, proposerVoitures, toutElectrique } from '../marques';
 
 const ENERGIES: [string, string][] = [['ES', 'Essence'], ['GO', 'Diesel'], ['EH', 'Hybride'], ['EL', 'Électrique']];
 
@@ -19,6 +19,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   const [km, setKm] = useState('');
   const [energieChoisie, setEnergie] = useState<string | null>(null);
   const [date, setDate] = useState('');
+  const [utilitaire, setUtilitaire] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
 
@@ -40,7 +41,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
     setEnCours(true);
     setErreur('');
     try {
-      const r = await api.creerVehicule({ marque: connue ?? marque, modele, plaque, energie, km, miseEnCirculation: date });
+      const r = await api.creerVehicule({ marque: connue ?? marque, modele, plaque, energie, km, miseEnCirculation: date, ...(utilitaire && peutEtreUtilitaire(modele) ? { utilitaire: true } : {}) });
       // Même série que les réponses aux quatre questions : la première réponse remplace ce message, et son « Annuler » ne traîne pas.
       notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', texte: 'Il reste à dire où en est son entretien : quelques questions rapides.', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
       creee(r.vehiculeId);
@@ -94,8 +95,16 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
               </div>
               {energie === 'EL' && <span className="petit second">Électrique : pas de vidange à suivre.</span>}
             </div>
+            {peutEtreUtilitaire(modele) && (
+              <div className="champ-etiquete" role="group" aria-label="Genre du véhicule">Sur la carte grise (case J.1)
+                <div className="puces-choix">
+                  <button type="button" className="puce-choix" aria-pressed={utilitaire} onClick={() => setUtilitaire(!utilitaire)}>Utilitaire (CTTE)</button>
+                </div>
+                <span className="petit second">{utilitaire ? 'Utilitaire : un contrôle pollution est dû chaque année entre deux contrôles techniques.' : 'À toucher si c’est une camionnette ou un fourgon : son contrôle technique suit d’autres règles.'}</span>
+              </div>
+            )}
             <label className="champ-etiquete">Date de 1re mise en circulation
-              <input className="champ" type="date" lang="fr" max={jour} value={date} onChange={(e) => setDate(e.target.value)} />
+              <input className="champ" type="date" lang="fr" max={jour} value={date} onChange={(e) => { setDate(e.target.value); setErreur(''); }} onInvalid={(e) => { e.preventDefault(); setErreur('La date de mise en circulation ne peut pas être dans le futur.'); }} />
               <span className="petit second">Case B de la carte grise. Elle sert à calculer la date du contrôle technique.</span>
             </label>
           </fieldset>

@@ -280,6 +280,43 @@ test.describe('Sans aucun document', () => {
     await expect(page.locator('.essentiel-prevenir')).toHaveCount(0);
   });
 
+  test('camionnette décrite à la main : utilitaire dit d’un toucher, mise en circulation rectifiable, date future expliquée', async ({ page }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    // La Zoe fait partie des premières propositions ; la question de l'utilitaire n'est posée que pour un fourgon.
+    await expect(feuille.getByRole('group', { name: 'Modèles proposés' }).getByRole('button', { name: 'Zoe' })).toBeVisible();
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Clio');
+    await expect(feuille.getByRole('button', { name: 'Utilitaire (CTTE)' })).toHaveCount(0);
+    await feuille.getByRole('textbox', { name: 'Modèle' }).fill('Trafic');
+    await feuille.getByRole('button', { name: 'Utilitaire (CTTE)' }).click();
+    await expect(feuille).toContainText('contrôle pollution est dû chaque année');
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await expect(page.getByRole('dialog', { name: 'Vidange' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.locator('.carte-essentiel .essentiel-ligne', { hasText: 'Contrôle technique' }).click();
+    const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
+    const voiture = ct.locator('details', { hasText: 'Mise en circulation' });
+    await expect(voiture).toContainText('non indiquée');
+    await expect(voiture).toContainText('Utilitaire.');
+    await voiture.locator('summary').click();
+    const demain = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    await voiture.getByLabel('Date de 1re mise en circulation').fill(demain);
+    await voiture.getByRole('button', { name: 'Enregistrer cette date' }).click();
+    await expect(voiture.getByRole('alert')).toContainText('ne peut pas être dans le futur');
+    await voiture.getByLabel('Date de 1re mise en circulation').fill('2024-05-20');
+    await voiture.getByRole('button', { name: 'Enregistrer cette date' }).click();
+    await expect(voiture).toContainText('20 mai 2024');
+    // Fait le, avec une date future : l'appli dit pourquoi elle refuse, pas seulement la bulle du navigateur.
+    await ct.getByRole('radio', { name: 'Fait le' }).click();
+    await ct.locator('.essentiel-champs input[type=date]').fill(demain);
+    await ct.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await expect(ct.locator('form.essentiel-saisie').getByRole('alert')).toContainText('dans le futur');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.carte-essentiel .essentiel-ligne', { hasText: 'Contrôle technique' })).toContainText('2028');
+  });
+
   test('première minute : marque, modèle, quatre réponses, et le cockpit dit le prochain rendez-vous sans rien d’autre à lire', async ({ page }) => {
     await ouvrir(page);
     await page.getByRole('button', { name: /Décrire ma voiture/ }).click();

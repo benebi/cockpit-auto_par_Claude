@@ -3,7 +3,7 @@
  * de simples propositions, classées par diffusion ; toute autre marque ou tout autre modèle s'écrit librement.
  */
 export const MARQUES: Record<string, string[]> = {
-  Renault: ['Clio', 'Captur', 'Mégane', 'Twingo', 'Scénic', 'Kadjar', 'Arkana', 'Austral', 'Zoe', 'Kangoo', 'Espace', 'Laguna', 'Modus', 'Koleos', 'Talisman', 'Trafic', 'Master', 'Symbioz', 'R5', 'Mégane E-Tech', 'Scénic E-Tech', 'Grand Scénic', 'Rafale', 'R4', 'Fluence', 'Twizy', 'Express'],
+  Renault: ['Clio', 'Captur', 'Mégane', 'Twingo', 'Zoe', 'Scénic', 'Kadjar', 'Arkana', 'Austral', 'Kangoo', 'Espace', 'Laguna', 'Modus', 'Koleos', 'Talisman', 'Trafic', 'Master', 'Symbioz', 'R5', 'Mégane E-Tech', 'Scénic E-Tech', 'Grand Scénic', 'Rafale', 'R4', 'Fluence', 'Twizy', 'Express'],
   Peugeot: ['208', '2008', '308', '3008', '5008', '207', '206', '108', '107', '508', '307', '407', 'Partner', 'Rifter', '408', 'Expert', 'Boxer', '106', '1007', '301', '807', '4008', 'RCZ', 'Traveller', 'Bipper', 'iOn'],
   Citroën: ['C3', 'C3 Aircross', 'C4', 'C5 Aircross', 'C1', 'Berlingo', 'C4 Picasso', 'C3 Picasso', 'C4 Cactus', 'C5', 'C2', 'Xsara Picasso', 'Saxo', 'Ami', 'C5 X', 'Jumpy', 'Jumper', 'DS3', 'Grand C4 Picasso', 'C4 X', 'C4 Aircross', 'Xsara', 'C-Elysée', 'C8', 'Nemo', 'SpaceTourer', 'C-Zero', 'DS4', 'DS5'],
   Dacia: ['Sandero', 'Duster', 'Logan', 'Jogger', 'Spring', 'Lodgy', 'Dokker', 'Bigster'],
@@ -193,6 +193,12 @@ const TOUT_ELECTRIQUE: Record<string, string[] | true> = {
   Alpine: ['A290'],
   Abarth: ['600e'],
 };
+/** Modèles vendus surtout (ou aussi) en utilitaire : la question est posée, rien n'est supposé (un Kangoo peut être une voiture particulière). */
+const FOURGONS = /^(e-?)?(trafic|master|kangoo|express|jumpy|jumper|berlingo|expert|boxer|partner|rifter|transit|ranger|vito|sprinter|citan|ducato|doblo|scudo|fiorino|talento|caddy|transporter|crafter|amarok|vivaro|movano|combo|nv ?\d+|primastar|interstar|townstar|navara|proace|hilux|daily|dokker|duster|l200|d-?max)\b/i;
+export function peutEtreUtilitaire(modele: string): boolean {
+  return FOURGONS.test(modele.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+}
+
 export function toutElectrique(marque: string, modele: string): boolean {
   const connue = marqueConnue(marque);
   // « e-208 », « ë-C4 », « e-Golf » : le préfixe dit l’électrique (sauf e-Power, E-Tech et e-Hybrid, qui gardent un moteur thermique).

@@ -542,12 +542,42 @@ export class ApplicationCommune {
   }
 
   /**
+   * Ce que l'on a dit de la voiture en la créant et qui change la date du contrôle technique : la mise en circulation
+   * (oubliée ou mal tapée) et le genre (voiture ou utilitaire). Une valeur déjà connue est corrigée, pas doublée.
+   */
+  private preciserVoiture(vehiculeId: string, corps: Record<string, unknown>): string {
+    const id = identite(this.cockpit.etat(), vehiculeId, true);
+    const aujourdhui = this.cockpit.aujourdhui();
+    const poser = (predicat: string, valeur: Valeur, texte: string) => {
+      const connue = id[predicat]?.assertion;
+      // Le lot rendu est celui où la valeur vit : pour une voiture décrite à la main, celui de sa création (à ne pas proposer d'annuler).
+      if (connue) { this.cockpit.corriger(connue.id, valeur); return connue.lotId; }
+      return this.cockpit.declarerEntretien(vehiculeId, texte, aujourdhui, null, [{ predicat, valeur }]);
+    };
+    if (String(corps.type) === 'utilitaire') {
+      const lu = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
+      if (lu) throw new ErreurUtilisateur('Le genre de ce véhicule a été lu sur sa carte grise : corrigez-le depuis le document.');
+      const oui = corps.oui === true || corps.oui === 'oui';
+      return poser('vehicule.genre', { type: 'texte', texte: oui ? 'CTTE' : 'VP' }, oui ? 'Véhicule utilitaire (camionnette)' : 'Voiture particulière');
+    }
+    const date = lireDateSaisie(String(corps.date ?? '').trim());
+    if (!date || date > aujourdhui || date < '1900-01-01') throw new ErreurUtilisateur('Date de 1re mise en circulation invalide : elle se lit case B de la carte grise.');
+    // Rien de ce qui est déjà noté ne peut précéder la mise en circulation : c'est alors l'année qui est à revoir.
+    const etat = this.cockpit.etat();
+    const avant = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a)
+      && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && !!a.dateEffet && a.dateEffet < date).map((a) => a.dateEffet!).sort()[0];
+    if (avant) throw new ErreurUtilisateur(`Date à vérifier : vous avez noté un entretien le ${avant.split('-').reverse().join('/')}, avant cette mise en circulation.`);
+    return poser('vehicule.date_premiere_immatriculation', { type: 'date', date }, `Mise en circulation le ${date.split('-').reverse().join('/')}`);
+  }
+
+  /**
    * « C'est fait » : vidange, changement ou mesure des plaquettes et des pneus, contrôle technique favorable.
    * Deux champs suffisent (date, kilométrage) ; le kilométrage est refusé s'il contredit les relevés connus.
    */
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>) {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
+    if (String(corps.type) === 'mise-en-circulation' || String(corps.type) === 'utilitaire') return this.preciserVoiture(vehiculeId, corps);
     if (String(corps.type) === 'ct-validite') {
       // La date limite de validité, lue sur le timbre de la carte grise : future le plus souvent, jamais calculée par nous.
       const limite = String(corps.date ?? '').trim();
@@ -751,6 +781,8 @@ export class ApplicationCommune {
       { predicat: 'vehicule.modele', valeur: texteSeul(modele) },
       ...(plaque ? [{ predicat: 'vehicule.plaque', valeur: texteSeul(plaque) }] : []),
       ...(energie ? [{ predicat: 'vehicule.energie', valeur: texteSeul(energie) }] : []),
+      // Dit par l'utilisateur (case J.1 : CTTE) : le régime des utilitaires s'applique, contrôle pollution annuel compris.
+      ...(corps.utilitaire === true ? [{ predicat: 'vehicule.genre', valeur: texteSeul('CTTE') }] : []),
       ...(date ? [{ predicat: 'vehicule.date_premiere_immatriculation', valeur: { type: 'date' as const, date } }] : []),
       ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' } }] : []),
     ];
