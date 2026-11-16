@@ -1,4 +1,5 @@
 import { AlertTriangle, BadgeCheck, CircleDollarSign, Database, FileQuestion, Info, Scale, ShieldAlert, Sparkles } from 'lucide-react';
+import { delaiFr } from '../delai';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { Action } from '../api';
 import { useRetourFerme } from '../calques';
@@ -45,20 +46,18 @@ export function BadgeStatut({ statut, active }: { statut: string; active: boolea
   return <span className="badge">{statut}</span>;
 }
 
-export function Delai({ jours }: { jours: number }) {
-  if (jours < 0) return <span className="badge danger">dépassé de {-jours} j</span>;
-  if (jours === 0) return <span className="badge attention">aujourd’hui</span>;
-  if (jours <= 30) return <span className="badge attention">dans {jours} j</span>;
-  if (jours < 120) return <span className="badge">dans {jours} j</span>;
-  const mois = Math.round(jours / 30.4);
-  return <span className="badge">dans {mois} mois</span>;
+/** Délai en badge, dit comme sur le cockpit (« dans 3 mois », « en retard de 2 mois »). */
+export function Delai({ jours, estimee, auMois }: { jours: number; estimee?: boolean; auMois?: boolean }) {
+  const texte = delaiFr({ joursRestants: jours, estimee, auMois });
+  const classe = jours < 0 ? 'danger' : jours <= 30 ? 'attention' : '';
+  return <span className={`badge ${classe}`.trim()}>{texte}</span>;
 }
 
 export function Vide({ icone, titre, texte, children }: { icone?: ReactNode; titre: string; texte?: string; children?: ReactNode }) {
   return (
     <div className="vide">
       {icone}
-      <h2 style={{ color: 'var(--texte-2)', margin: '8px 0 4px', fontSize: 16 }}>{titre}</h2>
+      <h2 style={{ color: 'var(--texte-2)', margin: '8px 0 4px', fontSize: '1rem' }}>{titre}</h2>
       {texte && <p style={{ margin: '0 0 12px' }}>{texte}</p>}
       {children}
     </div>

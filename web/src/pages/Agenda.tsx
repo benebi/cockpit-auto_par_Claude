@@ -6,6 +6,7 @@ import { activerNotifications, desactiverNotifications, notificationsActives, pe
 import { api, APPAREIL, dateFr, type Rappel, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { Vide } from '../composants/communs';
+import { dateEcheance, delaiFr, nomEcheance } from '../delai';
 
 const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 const PALETTE = 7;
@@ -24,7 +25,6 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
   }, [version]);
 
   // Une échéance dite au mois (réponse « il y a environ 1 an ») n'a pas de jour : « en novembre 2026 », jamais « le 1 nov. ».
-  const quandFr = (r: { date: string; auMois?: boolean }) => (r.auMois ? `en ${nomMois(r.date.slice(0, 7))}` : `le ${dateFr(r.date)}`);
   const possedes = useMemo(() => vehicules.filter((v) => v.usage === 'possede'), [vehicules]);
   // Couleur attachée au véhicule (ordre stable du garage), jamais à son rang dans le mois affiché.
   const couleur = (id: string) => {
@@ -58,7 +58,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
       <div className="ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <p className="second" style={{ margin: 0 }}>
           {enRetard.length > 0 && <><strong>{enRetard.length} échéance{enRetard.length > 1 ? 's' : ''} dépassée{enRetard.length > 1 ? 's' : ''}</strong> · </>}
-          {prochain ? <>Prochaine : {prochain.libelle}, {quandFr(prochain)} ({plaque(prochain.vehiculeId)})</> : 'Aucune échéance à venir.'}
+          {prochain ? <>À venir : {nomEcheance(prochain.libelle)}, {dateEcheance(prochain)} ({plaque(prochain.vehiculeId)})</> : 'Aucune échéance à venir.'}
         </p>
         <a className="bouton petit" href="/api/agenda.ics" title="Fichier .ics à ouvrir avec votre agenda"><CalendarPlus size={13} /> Ajouter à mon agenda</a>
       </div>
@@ -80,8 +80,8 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
               <div key={i} className={`cal-jour ${!d ? 'hors' : ''} ${d === aujourdhui ? 'aujourdhui' : ''}`}>
                 {d && <span className="cal-num">{Number(d.slice(8))}</span>}
                 {evts.slice(0, 3).map((r) => (
-                  <span key={r.vehiculeId + r.libelle} className={`cal-evt ${r.joursRestants < 0 ? 'depasse' : ''}`} style={{ ['--c' as string]: couleur(r.vehiculeId) }} title={`${r.libelle} · ${plaque(r.vehiculeId)}`}>
-                    {r.libelle.replace(/^Note : /, '')}
+                  <span key={r.vehiculeId + r.libelle} className={`cal-evt ${r.joursRestants < 0 ? 'depasse' : ''}`} style={{ ['--c' as string]: couleur(r.vehiculeId) }} title={`${nomEcheance(r.libelle)} · ${plaque(r.vehiculeId)}`}>
+                    {nomEcheance(r.libelle)}
                   </span>
                 ))}
                 {evts.length > 3 && <span className="cal-plus">+{evts.length - 3}</span>}
@@ -106,9 +106,9 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
             <li key={r.vehiculeId + r.libelle + r.date}>
               <button type="button" className="ligne-agenda" onClick={() => choisir(r.vehiculeId, 'cockpit')}>
                 <span className="chiffre" style={{ minWidth: 92 }}>{r.auMois ? nomMois(r.date.slice(0, 7)) : dateFr(r.date)}</span>
-                <span style={{ flex: '1 1 180px', minWidth: 0 }}>{r.libelle}</span>
+                <span style={{ flex: '1 1 180px', minWidth: 0 }}>{nomEcheance(r.libelle)}</span>
                 <span className="badge ligne" style={{ gap: 5 }}><i className="pastille-vehicule" style={{ background: couleur(r.vehiculeId) }} />{plaque(r.vehiculeId)}</span>
-                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.auMois && r.date.slice(0, 7) === aujourdhui.slice(0, 7) ? 'ce mois-ci' : r.joursRestants < 0 ? `dépassée de ${-r.joursRestants} j` : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
+                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{delaiFr(r)}</span>
               </button>
             </li>
           ))}
@@ -127,7 +127,7 @@ function CarteNotifications() {
   return (
     <div className="carte ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
       <div style={{ flex: '1 1 320px' }}>
-        <h2 className="ligne" style={{ margin: 0, fontSize: 15 }}>{actives ? <Bell size={16} /> : <BellOff size={16} />} Me prévenir sur {APPAREIL}</h2>
+        <h2 className="ligne" style={{ margin: 0, fontSize: '0.9375rem' }}>{actives ? <Bell size={16} /> : <BellOff size={16} />} Notifications sur {APPAREIL}</h2>
         <p className="second petit" style={{ margin: '4px 0 0' }}>
           {estNatif()
             ? (p === 'denied'

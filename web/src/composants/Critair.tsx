@@ -21,7 +21,7 @@ export function BlocCritair({ c }: { c: Critair }) {
   if (!actif('critair')) return null;
   return (
     <div className="bloc-critair">
-      {c.classe !== null || c.nonClasse ? <PastilleCritair classe={c.classe} nonClasse={c.nonClasse} taille={40} /> : <span className="pastille-critair" style={{ width: 40, height: 40, background: 'var(--neutre-doux)', color: 'var(--texte-3)', fontSize: 18 }}>?</span>}
+      {c.classe !== null || c.nonClasse ? <PastilleCritair classe={c.classe} nonClasse={c.nonClasse} taille={40} /> : <span className="pastille-critair" style={{ width: 40, height: 40, background: 'var(--neutre-doux)', color: 'var(--texte-3)', fontSize: '1.125rem' }}>?</span>}
       <div style={{ minWidth: 0 }}>
         <strong>{c.classe !== null ? `Crit'Air ${c.classe} probable${c.classe === 0 ? ' (électrique ou hydrogène)' : ''}` : c.nonClasse ? 'Non classé probable' : 'Classe Crit’Air inconnue'}</strong>
         <div className="petit second">{c.raison}</div>

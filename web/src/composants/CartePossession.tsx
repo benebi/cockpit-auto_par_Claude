@@ -61,7 +61,7 @@ export function CartePossession({ vehiculeId }: { vehiculeId: string }) {
           {p.coutNetCentimes !== null ? (
             <>
               <div className="etiquette petit muet">Coût net{p.revente ? ', revente estimée déduite' : ', sans revente'}</div>
-              <div style={{ fontSize: 30, fontWeight: 650, margin: '4px 0 2px' }}>{euros(p.coutNetCentimes, 0)}</div>
+              <div style={{ fontSize: '1.875rem', fontWeight: 650, margin: '4px 0 2px' }}>{euros(p.coutNetCentimes, 0)}</div>
               <div className="petit second">
                 {[p.coutMensuelCentimes !== null && `${euros(p.coutMensuelCentimes, 0)} par mois sur ${p.mois} mois`, p.coutParKm !== null && `${p.coutParKm.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} € par km sur ${kmFr(p.kmParcourus!)}`].filter(Boolean).join(' · ')}
               </div>
@@ -76,7 +76,7 @@ export function CartePossession({ vehiculeId }: { vehiculeId: string }) {
           ) : (
             <>
               <div className="etiquette petit muet">Dépenses connues</div>
-              <div style={{ fontSize: 30, fontWeight: 650, margin: '4px 0 2px' }}>{euros(p.depensesCentimes, 0)}</div>
+              <div style={{ fontSize: '1.875rem', fontWeight: 650, margin: '4px 0 2px' }}>{euros(p.depensesCentimes, 0)}</div>
               <div className="petit second">Le coût total demande le prix d'achat.</div>
             </>
           )}

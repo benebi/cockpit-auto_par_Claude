@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import { api } from '../api';
+import { api, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { Feuille } from './Feuilles';
 import { marqueConnue, modelesDe, NOMS_MARQUES, peutEtreUtilitaire, proposer, proposerVoitures, toutElectrique } from '../marques';
@@ -22,6 +22,10 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   const [utilitaire, setUtilitaire] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
+  // Une voiture déjà au garage (même marque et même modèle, sans plaque pour les distinguer) : on le dit avant d'en créer une seconde.
+  const [garage, setGarage] = useState<Vehicule[]>([]);
+  const [doublonAccepte, setDoublonAccepte] = useState(false);
+  useEffect(() => { api.vehicules().then((r) => setGarage(r.vehicules.filter((v) => !v.demo))).catch(() => undefined); }, []);
 
   // « Toyotta » : à une lettre près d’une seule marque connue, c’est elle (la proposition n’a pas besoin d’être touchée).
   const voisines = marque.trim().length >= 5 && !marqueConnue(marque) ? proposer(NOMS_MARQUES, marque, 2) : [];
@@ -37,9 +41,15 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   const aujourdhui = new Date();
   const jour = `${aujourdhui.getFullYear()}-${String(aujourdhui.getMonth() + 1).padStart(2, '0')}-${String(aujourdhui.getDate()).padStart(2, '0')}`;
 
+  const simple = (t: string | null | undefined) => (t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  const pareille = !plaque.trim() && modele.trim()
+    ? garage.find((v) => simple(v.marque) === simple(connue ?? marque) && simple(v.modele) === simple(modele))
+    : undefined;
+  const doublon = pareille && !doublonAccepte ? pareille : undefined;
+
   const creer = async (e: FormEvent) => {
     e.preventDefault();
-    if (!marque.trim() || !modele.trim() || enCours) return;
+    if (!marque.trim() || !modele.trim() || enCours || doublon) return;
     setEnCours(true);
     setErreur('');
     try {
@@ -112,8 +122,15 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
           </fieldset>
         )}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
+        {doublon && (
+          <div className="avertissement-doublon" role="status">
+            <p style={{ margin: 0 }}><strong>Vous avez déjà une {[doublon.marque, doublon.modele].filter(Boolean).join(' ')}</strong>{doublon.plaque ? ` (${doublon.plaque})` : ''} dans votre garage.</p>
+            <p className="petit second" style={{ margin: '4px 0 8px' }}>Si c’est la même, inutile de la créer à nouveau. Si c’en est une autre, indiquez sa plaque plus haut pour les distinguer, ou continuez.</p>
+            <button type="button" className="bouton" onClick={() => setDoublonAccepte(true)}>C’est une autre voiture</button>
+          </div>
+        )}
         {marque.trim() && !modele.trim() && <p className="petit muet" style={{ margin: 0 }}>Il manque le modèle : touchez une proposition ou écrivez-le.</p>}
-        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !marque.trim() || !modele.trim()}>
+        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !marque.trim() || !modele.trim() || !!doublon}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} Créer ma voiture
         </button>
       </form>

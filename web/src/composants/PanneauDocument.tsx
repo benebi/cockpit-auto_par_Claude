@@ -122,7 +122,14 @@ export function PanneauDocument() {
   const page = choisie?.preuve?.page ?? 1;
   const image = doc?.images?.[page - 1];
 
-  const blocDocument = () => !doc ? null : (
+  // Une note écrite à la main n'est pas un document : ni « reçu », ni « original », ni « version partagée » (essais à froid).
+  const saisie = doc?.type === 'texte_libre';
+  const blocDocument = () => !doc ? null : saisie ? (
+            <div className="panneau-document">
+              <h3 className="panneau-titre-document">Votre note</h3>
+              <TexteAvecPreuve texte={doc.pages[0] ?? ''} debut={choisie?.preuve?.debut} fin={choisie?.preuve?.fin} defiler={!!choix} />
+            </div>
+  ) : (
             <div className="panneau-document">
               <h3 className="panneau-titre-document">Le document</h3>
               <div className="ligne-espacee" style={{ marginBottom: 8 }}>
@@ -166,12 +173,12 @@ export function PanneauDocument() {
                   {/* Loin du bouton Fermer, nommé par son effet, et confirmé en deux temps. */}
                   {doc.lot.etat !== 'annule' && (confirmerRetrait ? (
                     <div className="ligne" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }} role="group" aria-label="Confirmer le retrait">
-                      <span className="petit" style={{ flexBasis: '100%' }}>Les informations lues sur ce document seront retirées du suivi. Le document reste dans le coffre et le journal garde la trace.</span>
+                      <span className="petit" style={{ flexBasis: '100%' }}>{saisie ? 'Ce que cette note a apporté sera retiré du suivi.' : 'Les informations lues sur ce document seront retirées du suivi. Le document lui-même reste gardé dans l’appli.'}</span>
                       <button className="bouton petit danger" autoFocus onClick={async () => {
                         try {
                           const lot = doc.lot!.id;
                           await api.annulerLot(lot);
-                          notifier({ type: 'ok', titre: 'Informations retirées', texte: "Tout ce que ce document avait apporté est retiré.", action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(lot); rafraichir(); } } });
+                          notifier({ type: 'ok', titre: saisie ? 'Note retirée' : 'Informations retirées', texte: saisie ? 'Ce qu’elle avait apporté n’est plus pris en compte.' : 'Tout ce que ce document avait apporté est retiré.', action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(lot); rafraichir(); } } });
                           rafraichir();
                           fermerDocument();
                         } catch (e) {
@@ -181,33 +188,33 @@ export function PanneauDocument() {
                       <button className="bouton petit" onClick={() => setConfirmerRetrait(false)}>Garder les informations</button>
                     </div>
                   ) : (
-                    <button className="bouton petit bouton-retirer-lu" style={{ marginTop: 10 }} onClick={() => setConfirmerRetrait(true)}><Undo2 size={14} aria-hidden="true" /> Retirer ce que ce document a ajouté</button>
+                    <button className="bouton petit bouton-retirer-lu" style={{ marginTop: 10 }} onClick={() => setConfirmerRetrait(true)}><Undo2 size={14} aria-hidden="true" /> {saisie ? 'Retirer cette note' : 'Retirer ce que ce document a ajouté'}</button>
                   ))}
                 </div>
               )
   );
   const blocLu = () => !doc ? null : (
 <>
-              <h3 style={{ marginBottom: 8 }}>Ce qui a été lu</h3>
-              <p className="muet petit" style={{ marginTop: 0 }}>{doc.lot?.etat === 'applique' && !doc.lot.contradictions.length ? 'Tout est déjà rangé. Corrigez seulement ce qui est faux ; touchez une ligne pour voir où c’était écrit.' : 'Corrigez ce qui est faux ; touchez une ligne pour voir où c’était écrit.'}</p>
+              <h3 style={{ marginBottom: 8 }}>{saisie ? 'Ce qui a été compris' : 'Ce qui a été lu'}</h3>
+              <p className="muet petit" style={{ marginTop: 0 }}>{doc.lot?.etat === 'applique' && !doc.lot.contradictions.length ? (saisie ? 'Tout est déjà rangé. Corrigez seulement ce qui est faux.' : 'Tout est déjà rangé. Corrigez seulement ce qui est faux ; touchez une ligne pour voir où c’était écrit.') : 'Corrigez ce qui est faux ; touchez une ligne pour voir où c’était écrit.'}</p>
               <ul className="liste" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {doc.assertions.map((a) => (
                   <LigneInformation key={a.id} a={a} choisie={!!choix && choisie?.id === a.id} choisir={() => setChoix(a.id)} apresAction={rafraichir} />
                 ))}
               </ul>
-              {!doc.assertions.length && <div className="vide">Aucune information n'a été extraite : le document reste dans le coffre.</div>}
+              {!doc.assertions.length && <div className="vide">Rien n’a pu être lu sur ce document. Il reste gardé dans l’appli.</div>}
 </>
   );
   const zoneDanger = () => !doc ? null : (
               <div className="zone-danger">
                 <div className="petit"><strong>Effacer définitivement</strong></div>
-                <div className="petit second">L'original, son texte et les informations qu'il a apportées sont supprimés de {APPAREIL}. Contrairement au retrait des informations, c'est irréversible. Les exports déjà téléchargés ne sont pas concernés.</div>
+                <div className="petit second">{saisie ? `Le texte de la note et ce qu'elle a apporté sont supprimés de ${APPAREIL}. C'est irréversible.` : <>L'original, son texte et les informations qu'il a apportées sont supprimés de {APPAREIL}. Contrairement au retrait des informations, c'est irréversible. Les exports déjà téléchargés ne sont pas concernés.</>}</div>
                 {confirmerEffacement ? (
                   <div className="ligne" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                     <button className="bouton petit danger-plein" onClick={async () => {
                       try {
                         const r = await api.effacerDocument(doc.id);
-                        notifier({ type: r.verifie ? 'ok' : 'danger', titre: 'Document effacé', texte: texteRapport(r) });
+                        notifier({ type: r.verifie ? 'ok' : 'danger', titre: saisie ? 'Note effacée' : 'Document effacé', texte: texteRapport(r) });
                         fermerDocument();
                         rafraichir();
                       } catch (e) {
@@ -230,7 +237,8 @@ export function PanneauDocument() {
             <FileText size={18} />
             <div style={{ minWidth: 0 }}>
               <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc ? libelleType(doc.type) : 'Document'}</h2>
-              {doc && <div className="muet petit">{doc.nom} · reçu le {dateFr(doc.recuLe)}{doc.confianceOcr !== null ? <span className="detail-technique"> · lecture optique {Math.round(doc.confianceOcr * 100)} %</span> : null}</div>}
+              {doc && saisie && <div className="muet petit">Écrite le {dateFr(doc.recuLe)}</div>}
+              {doc && !saisie && <div className="muet petit">{doc.nom} · reçu le {dateFr(doc.recuLe)}{doc.confianceOcr !== null ? <span className="detail-technique"> · lecture optique {Math.round(doc.confianceOcr * 100)} %</span> : null}</div>}
             </div>
           </div>
           <div className="ligne panneau-actions">

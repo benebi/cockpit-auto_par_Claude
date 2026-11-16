@@ -1,3 +1,4 @@
+import { dureeFr, retardFr } from '../../src/core/essentiel.js';
 /**
  * Règles des notifications locales, sans dépendance au navigateur (testées à part).
  * Une échéance est signalée au plus deux fois : quand elle entre dans les 7 derniers jours, puis si elle est dépassée.
@@ -15,6 +16,8 @@ export const cleEcheance = (e: EcheanceANotifier) => `${e.vehiculeId}|${e.libell
 /** Retire la plaque (format SIV ou FNI) d'un nom de véhicule du type « PEUGEOT 308 FN-318-QR ». */
 export const sansPlaque = (nom: string) => nom.replace(/\s*\b[A-Z]{2}-\d{3}-[A-Z]{2}\b|\s*\b\d{1,4}\s?[A-Z]{1,3}\s?\d{2,3}\b/g, '').trim() || 'Votre véhicule';
 
+const nom = (libelle: string) => libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '');
+
 export function aNotifier(echeances: EcheanceANotifier[], etat: EtatNotifications): { notifications: { cle: string; titre: string; corps: string }[]; etat: EtatNotifications } {
   const suivant: EtatNotifications = {};
   const notifications: { cle: string; titre: string; corps: string }[] = [];
@@ -25,10 +28,10 @@ export function aNotifier(echeances: EcheanceANotifier[], etat: EtatNotification
     const cle = cleEcheance(e);
     const quand = e.date.split('-').reverse().join('/');
     if (e.joursRestants < 0 && e.joursRestants >= -RETARD_MAX_JOURS && suivant[cle] !== 'depassee') {
-      notifications.push({ cle, titre: `Échéance dépassée : ${e.libelle}`, corps: `${sansPlaque(e.vehicule)} · prévue le ${quand}, dépassée de ${-e.joursRestants} j` });
+      notifications.push({ cle, titre: `Échéance dépassée : ${nom(e.libelle)}`, corps: `${sansPlaque(e.vehicule)} · prévue le ${quand}, ${retardFr(e.joursRestants)}` });
       suivant[cle] = 'depassee';
     } else if (e.joursRestants >= 0 && e.joursRestants <= SEUIL_JOURS && !suivant[cle]) {
-      notifications.push({ cle, titre: `Échéance proche : ${e.libelle}`, corps: `${sansPlaque(e.vehicule)} · le ${quand}${e.joursRestants === 0 ? ", c'est aujourd'hui" : `, dans ${e.joursRestants} j`}` });
+      notifications.push({ cle, titre: `Échéance proche : ${nom(e.libelle)}`, corps: `${sansPlaque(e.vehicule)} · le ${quand}${e.joursRestants === 0 ? ", c'est aujourd'hui" : `, ${e.joursRestants === 1 ? 'demain' : dureeFr(e.joursRestants)}`}` });
       suivant[cle] = 'proche';
     }
   }

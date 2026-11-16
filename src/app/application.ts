@@ -1177,6 +1177,8 @@ export class ApplicationCommune {
         prioritaire: d.prioritaire && { titre: d.prioritaire.titre, gravite: d.prioritaire.gravite, joursRestants: d.prioritaire.joursRestants ?? null },
         nbActions: (d.prioritaire ? 1 : 0) + d.suivantes.length + d.autres.length,
         prochaine,
+        // « L'essentiel » en retard (vidange au kilométrage estimé, CT…) : la carte du garage le dit comme l'accueil.
+        enRetard: (d.essentiel?.lignes ?? []).filter((l) => l.statut === 'depasse').map((l) => ({ libelle: l.libelle, restant: l.restant })),
         depenses12Mois: dep.lignes.filter((l) => l.statut !== 'devis' && (l.date ?? '') >= ilYAUnAn).reduce((s, l) => s + l.centimes, 0),
         consommation: d.energie.consommation[0] ?? null,
         enAttente: d.enAttente,
@@ -1232,7 +1234,7 @@ export class ApplicationCommune {
         const d = this.tableauDeBord(v.id);
         return d.echeances
           .filter((e) => e.joursRestants <= horizonJours)
-          .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants, ...(e.auMois ? { auMois: true } : {}) }));
+          .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants, ...(e.estimee ? { estimee: true } : {}), ...(e.auMois ? { auMois: true } : {}) }));
       })
       .sort((a, b) => a.date.localeCompare(b.date));
   }

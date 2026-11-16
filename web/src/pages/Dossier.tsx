@@ -139,7 +139,7 @@ function CarteControle({ controle }: { controle: ControleDossier }) {
           {c && (
             <>
               <div className="etiquette petit muet">Années couvertes par au moins un document</div>
-              <div style={{ fontSize: 26, fontWeight: 650, marginTop: 4 }}>{c.couvertes} / {c.annees}</div>
+              <div style={{ fontSize: '1.625rem', fontWeight: 650, marginTop: 4 }}>{c.couvertes} / {c.annees}</div>
               <div className="annees">
                 {Array.from({ length: c.annees }, (_, i) => String(c.premiereAnnee + i)).map((a) => (
                   <span key={a} className={`annee ${c.manquantes.includes(a) ? 'manquante' : ''}`}>{a}</span>

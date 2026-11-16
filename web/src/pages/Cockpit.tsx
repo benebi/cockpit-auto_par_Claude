@@ -160,12 +160,12 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </div>
         <div className="carte kpi">
           <div className="etiquette"><CalendarClock size={14} /> Prochaine échéance</div>
-          <div className="valeur" style={{ fontSize: 18, marginTop: 4 }}>{prochaine ? prochaine.libelle : '—'}</div>
+          <div className="valeur" style={{ fontSize: '1.125rem', marginTop: 4 }}>{prochaine ? prochaine.libelle : '—'}</div>
           <div className="sous">{prochaine ? <>{dateFr(prochaine.date)} <Delai jours={prochaine.joursRestants} /></> : 'Aucune échéance calculable'}</div>
         </div>
         <div className="carte kpi">
           <div className="etiquette"><Fuel size={14} /> Consommation réelle</div>
-          <div className="valeur">{conso ? `${conso.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${conso.unite}` : '—'}<span className="muet" style={{ fontSize: 13 }}>{conso ? ' /100 km' : ''}</span></div>
+          <div className="valeur">{conso ? `${conso.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${conso.unite}` : '—'}<span className="muet" style={{ fontSize: '0.8125rem' }}>{conso ? ' /100 km' : ''}</span></div>
           <div className="sous">{conso ? `${conso.methode === 'plein_a_plein' ? 'plein-à-plein' : 'approximation'} sur ${kmFr(conso.kmMesures)}` : 'Ajoutez des pleins ou recharges'}</div>
           {d.energie.coutParCentKm !== null && <div className="sous muet">{euros(d.energie.coutParCentKm)} d’énergie /100 km</div>}
         </div>

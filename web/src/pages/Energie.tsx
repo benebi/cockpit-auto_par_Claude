@@ -42,7 +42,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
         {d.consommation.map((c) => (
           <div key={c.unite} className="carte kpi">
             <div className="etiquette">{c.unite === 'kWh' ? <PlugZap size={14} /> : <Fuel size={14} />} Consommation réelle</div>
-            <div className="valeur">{c.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} <span style={{ fontSize: 14 }}>{c.unite}/100 km</span></div>
+            <div className="valeur">{c.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} <span style={{ fontSize: '0.875rem' }}>{c.unite}/100 km</span></div>
             <div className="sous">{c.methode === 'plein_a_plein' ? 'Plein-à-plein' : 'Approximation (pas de charge complète)'} sur {kmFr(c.kmMesures)}</div>
           </div>
         ))}

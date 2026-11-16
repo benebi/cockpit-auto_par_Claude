@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { noterAvecRetour } from './noter';
 import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
-import { SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { Lock, SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
 import { EcranSecours } from './composants/Secours';
 import { SuitePremierDocument } from './composants/SuitePremierDocument';
@@ -17,6 +17,7 @@ import { FeuilleNouvelleVoiture } from './composants/FeuilleNouvelleVoiture';
 import { demanderQuestionsEssentiel } from './essentielSuite';
 import { PageCockpit } from './pages/Cockpit';
 import { HoteReleveCompteur } from './composants/FeuilleCompteur';
+import { demanderReleveCompteur } from './releveCompteur';
 import { PageHistorique } from './pages/Historique';
 import { PageCouts } from './pages/Couts';
 import { PageEntretien } from './pages/Entretien';
@@ -400,7 +401,7 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
       <h1>Votre voiture,<br />sans la paperasse</h1>
       <p className="accueil-accroche">L’appli vous prévient à temps : vidange, contrôle technique, plaquettes, pneus.</p>
       {/* L'indépendance est l'argument principal : dite en tête, en une phrase, à la place de la ligne du bas. */}
-      <p className="accueil-confiance"><span aria-hidden="true">🔒</span> Sans compte, sans publicité, rien à vendre. Tout reste sur {APPAREIL}.</p>
+      <p className="accueil-confiance"><Lock size={15} aria-hidden="true" /> Sans compte, sans publicité, rien à vendre. Tout reste sur {APPAREIL}.</p>
       <div className="accueil-tuiles">
         {appareilPhoto ? (
           <button className="accueil-tuile" onClick={photographier}>
@@ -737,6 +738,12 @@ export function App() {
                     </button>
                   );
                 })}
+                {/* Un geste, pas une page : la feuille « Relever le compteur » s'ouvre sur la voiture affichée. */}
+                {!g.titre && vehicules && vehicules.length > 0 && (
+                  <button className="nav-lien" onClick={() => { setMenuOuvert(false); demanderReleveCompteur(); }}>
+                    <Gauge size={17} /> Relever le compteur
+                  </button>
+                )}
               </div>
             ))}
             <div style={{ flex: 1 }} />
@@ -764,7 +771,6 @@ export function App() {
                   {vehicule && page !== 'journal' && page !== 'validation' && page !== 'personnaliser' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && page !== 'ateliers' && page !== 'agenda' && (
                     <div className="muet cache-barre">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · n° de série ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
-                  {page === 'garage' && <div className="muet">Tous vos véhicules, le plus urgent en premier.</div>}
                 </div>
               </div>
               {demo?.presente && (
@@ -789,7 +795,7 @@ export function App() {
       )}
       {feuilleNoter && (
         <Feuille titre="Écrire une note" fermer={() => { setFeuilleNoter(false); setTexteNoter(""); }}>
-          <p className="second feuille-aide">Écrivez comme vous parlez{vehicule ? `, pour ${nomVehicule(vehicule)}` : ''}. Un entretien fait met son rappel à jour, un kilométrage ou un plein est rangé tout seul, une remarque rejoint vos notes.</p>
+          <p className="second feuille-aide">Une phrase suffit{vehicule ? `, pour ${nomVehicule(vehicule)}` : ''} : entretien fait, kilométrage, plein ou remarque, tout se range seul.</p>
           <SaisieRapide key={texteNoter} initial={texteNoter} vehiculeId={vehiculeId} autoFocus apres={() => { setFeuilleNoter(false); setTexteNoter(''); }} className="saisie-feuille" />
           <div className="exemples-saisie">
             {['vidange faite hier', 'bruit à l’avant en freinant', '91 200 km', 'plein 42 L 76,50 € à 88 500 km'].filter((x) => x !== texteNoter).map((x) => (
@@ -809,7 +815,7 @@ export function App() {
         </Feuille>
       )}
       {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
-      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} aide={vehicule ? `Le document sera rangé avec ${nomVehicule(vehicule)}, ou avec la bonne voiture s'il en nomme une autre.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
+      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} releve={vehicules?.length ? () => demanderReleveCompteur() : undefined} aide={vehicule ? `Rangé avec ${nomVehicule(vehicule)}, ou avec la voiture que le document nomme.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
       <Restauration />
       {nouvelleVoiture && <FeuilleNouvelleVoiture fermer={() => setNouvelleVoiture(false)} creee={(id) => { setNouvelleVoiture(false); setVehiculeId(id); aller('cockpit'); rafraichir(); demanderQuestionsEssentiel(); }} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
@@ -819,7 +825,7 @@ export function App() {
       <HoteReleveCompteur vehiculeId={vehiculeId ?? null} voitures={vehicules} />
       {recherche && vehicules && vehicules.length > 0 && (
         <PaletteRecherche
-          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'personnaliser', libelle: 'Personnaliser l’affichage' }, { cle: 'journal', libelle: 'Sauvegarde et journal' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }]}
+          pages={[...PAGES.map((p) => ({ cle: p.cle, libelle: p.libelle })), { cle: 'validation', libelle: 'À valider' }, { cle: 'personnaliser', libelle: 'Personnaliser l’affichage' }, { cle: 'journal', libelle: 'Sauvegarde et journal' }, { cle: 'comparer', libelle: 'Comparer des véhicules' }, { cle: 'ateliers', libelle: 'Mes ateliers' }, { cle: 'agenda', libelle: 'Agenda du garage' }, { cle: 'decouvrir', libelle: 'Découvrir l’application' }].filter((p) => actif(p.cle)).map((p) => (profil === 'simple' && p.cle === 'personnaliser' ? { ...p, libelle: 'Plus de fonctions' } : profil === 'simple' && p.cle === 'journal' ? { ...p, libelle: 'Sauvegarde' } : p))}
           fermer={() => setRecherche(false)} allerPage={aller} choisirVehicule={setVehiculeId} />
       )}
       <PanneauDocument />

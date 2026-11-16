@@ -1,0 +1,33 @@
+/**
+ * Un délai dit partout de la même façon que sur le cockpit (essais à froid du 15 et 16/11/2026) :
+ * « dans 3 mois », « en retard de 2 mois », jamais « dans 106 j » ni « dépassé de 77 j ».
+ * Une date estimée ou donnée à peu près ne se dit jamais au jour près.
+ */
+import { dureeFr, retardFr } from '../../src/core/essentiel.js';
+
+export interface QuandEcheance { joursRestants: number; estimee?: boolean; auMois?: boolean }
+
+export function delaiFr({ joursRestants: j, estimee, auMois }: QuandEcheance): string {
+  if (estimee || auMois) {
+    const mois = Math.round(Math.abs(j) / 30.4);
+    if (mois === 0) return Math.abs(j) <= 7 && !auMois ? (j < 0 ? 'en retard de quelques jours' : 'dans quelques jours') : 'ce mois-ci';
+    const t = mois < 24 ? `${mois} mois` : `${Math.floor(mois / 12)} ans`;
+    return j < 0 ? `en retard d’environ ${t}` : `dans environ ${t}`;
+  }
+  if (j === 0) return 'aujourd’hui';
+  if (j === 1) return 'demain';
+  return j < 0 ? retardFr(j) : dureeFr(j);
+}
+
+/** Nom d'une échéance pour l'écran : sans « (repère courant) » ni « (votre rappel) », qui servent au réglage. */
+export const nomEcheance = (libelle: string) => libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Note : /, '');
+
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+/** La date d'une échéance : au mois si elle a été donnée à peu près, « vers le » si elle est estimée. */
+export function dateEcheance(e: { date: string; estimee?: boolean; auMois?: boolean }): string {
+  const mois = `${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`;
+  if (e.auMois) return `vers ${mois}`;
+  const jour = Number(e.date.slice(8, 10));
+  const d = `${jour === 1 ? '1er' : jour} ${mois}`;
+  return e.estimee ? `vers le ${d}` : `le ${d}`;
+}

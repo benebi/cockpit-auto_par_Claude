@@ -165,7 +165,7 @@ export interface ResultatRecherche { type: 'vehicule' | 'information' | 'documen
 /** Une ligne de « À dire au garage », avec la date où elle a été notée. */
 export interface LigneGarage { texte: string; date: string | null }
 
-export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; /** Échéance dite au mois, sans jour. */ auMois?: boolean }
+export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean }
 
 export interface AssertionVue {
   id: string;
@@ -399,6 +399,8 @@ export interface VehiculeGarage extends Vehicule {
   prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null } | null;
   nbActions: number;
   prochaine: { libelle: string; date: string; joursRestants: number } | null;
+  /** Lignes de « L'essentiel » en retard, à la date ou au kilométrage (estimé compris). */
+  enRetard?: { libelle: string; restant: string | null }[];
   depenses12Mois: number;
   consommation: { unite: string; parCent: number } | null;
   enAttente: number;
@@ -420,7 +422,7 @@ export interface LigneComparaison {
   coutNetPossession: number | null; coutPossessionParKm: number | null;
   entretienAVerifier: number; entretienProuve: number; entretienTotal: number;
   dernierCt: { date: string | null; resultat: string | null } | null;
-  prochaine: { libelle: string; date: string; joursRestants: number } | null;
+  prochaine: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean } | null;
   couverture: { couvertes: number; annees: number } | null;
   nbActions: number;
 }

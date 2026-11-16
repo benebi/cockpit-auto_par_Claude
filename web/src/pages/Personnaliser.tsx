@@ -14,7 +14,7 @@ export function PagePersonnaliser() {
     <div className="pile">
       <div className="carte">
         <h2 className="ligne" style={{ margin: '0 0 4px', gap: 8 }}><SlidersHorizontal size={18} /> Ce que vous voulez voir</h2>
-        <p className="petit second" style={{ margin: '0 0 14px' }}>Tout est lu et rangé dans les deux modes. Le mode avancé montre simplement plus de pages.</p>
+        <p className="petit second" style={{ margin: '0 0 14px' }}>Les deux modes lisent et rangent tout ; l’avancé montre plus de pages.</p>
         <div className="choix-profils" role="radiogroup" aria-label="Affichage">
           {PROFILS.map((p) => (
             <button key={p.cle} role="radio" aria-checked={profil === p.cle} className="choix-profil" onClick={() => choisirProfil(p.cle)}>
