@@ -1,4 +1,4 @@
-import { ecouterRetour, estNatif } from './natif/pont';
+import { ecouterRaccourcis, ecouterRetour, estNatif } from './natif/pont';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
@@ -36,6 +36,7 @@ if (LOCAL) {
 }
 suivreClavier();
 ecouterRetour();
+ecouterRaccourcis();
 if (import.meta.env.PROD || LOCAL) enregistrerServiceWorker(LOCAL ? (estNatif() ? '/sw.js?local=1&natif=1' : '/sw.js?local=1') : '/sw.js');
 
 // Clavier virtuel : la hauteur réellement visible est exposée en CSS (--vv-hauteur, --vv-haut), pour que les fenêtres

@@ -56,3 +56,15 @@ describe('procès-verbal de moto froissé', () => {
     expect(km.confiance).toBeGreaterThanOrEqual(SEUIL_LECTURE_ACCEPTEE);
   });
 });
+
+describe('code constructeur du VIN mal lu', () => {
+  it('« WWW… » pour « WVW… » est corrigé, mais seulement proposé ; un code connu n’est jamais touché', async () => {
+    const { repererVins } = await import('../src/extraction/reperage.js');
+    const lu = repererVins(['N° de châssis : WWWZZZ1KZ8W123456'])[0]!;
+    expect(lu.valeur).toBe('WVWZZZ1KZ8W123456');
+    expect(lu.confiance).toBeLessThanOrEqual(0.6);
+    // VS5 (Renault en Espagne) n'est pas « corrigé » en VSS.
+    expect(repererVins(['N° de châssis : VS5RFB1KZ8W123456'])[0]!.valeur).toBe('VS5RFB1KZ8W123456');
+    expect(repererVins(['N° de châssis : WVWZZZ1KZ8W123456'])[0]!.confiance).toBeGreaterThan(0.9);
+  });
+});

@@ -21,11 +21,13 @@ type Scanner = { page: string } | 'annule' | 'absent';
 
 async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true, scanner: Scanner = 'absent', plateforme: 'android' | 'ios' = 'android') {
   await page.addInitScript(({ pont, permission, accorde, scanner, plateforme }) => {
-    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecouteOuverture: '', lancement: '' };
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecoutesOuverture: [] as string[], lancement: '', ecouteNotification: '' };
+    // Toucher d'une notification, tel que le système l'annonce à la page.
+    (window as unknown as { __toucherNotification: (n: unknown) => void }).__toucherNotification = (notification) => w.Capacitor.fromNative({ callbackId: tel.ecouteNotification, pluginId: 'LocalNotifications', methodName: 'addListener', success: true, save: true, data: { actionId: 'tap', notification } });
     // iPhone, « Ouvrir dans Cockpit » : iOS prévient la page par une adresse file:// (au lancement ou application ouverte).
     (window as unknown as { __ouvrirIos: (url: string, auLancement: boolean) => void }).__ouvrirIos = (url, auLancement) => {
       if (auLancement) { tel.lancement = url; return; }
-      w.Capacitor.fromNative({ callbackId: tel.ecouteOuverture, pluginId: 'App', methodName: 'addListener', success: true, save: true, data: { url } });
+      for (const callbackId of tel.ecoutesOuverture) w.Capacitor.fromNative({ callbackId, pluginId: 'App', methodName: 'addListener', success: true, save: true, data: { url } });
     };
     // Les fichiers de l'application sont servis par le moteur de la vue web sous cette adresse.
     (window as unknown as { WEBVIEW_SERVER_URL: string }).WEBVIEW_SERVER_URL = location.origin;
@@ -50,7 +52,7 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
         // Module « App » du système : il prévient la page quand le bouton Retour d'Android est pressé.
         if (m.pluginId === 'App') {
           if (m.methodName === 'addListener' && m.options.eventName === 'backButton') tel.ecouteRetour = m.callbackId;
-          if (m.methodName === 'addListener' && m.options.eventName === 'appUrlOpen') tel.ecouteOuverture = m.callbackId;
+          if (m.methodName === 'addListener' && m.options.eventName === 'appUrlOpen') tel.ecoutesOuverture.push(m.callbackId);
           if (m.methodName === 'getLaunchUrl') setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'getLaunchUrl', success: true, data: tel.lancement ? { url: tel.lancement } : {} }), 5);
           if (m.methodName === 'minimizeApp') { tel.minimisations++; setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'minimizeApp', success: true, data: {} }), 5); }
           return;
@@ -74,6 +76,7 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
           setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, ...reponse }), 5);
           return;
         }
+        if (m.pluginId === 'LocalNotifications' && m.methodName === 'addListener' && m.options.eventName === 'localNotificationActionPerformed') { tel.ecouteNotification = m.callbackId; return; }
         if (m.pluginId !== 'LocalNotifications' || !methodes[m.methodName]) return;
         const data = methodes[m.methodName]!(m.options);
         setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data }), 5);
@@ -156,6 +159,27 @@ test.describe('application installée : notifications du téléphone', () => {
     expect(new Set(apres.map((n) => n.extra.cle)).size).toBe(apres.length);
     const clesAvant = avant.filter((n) => /^Vidange/.test(n.title)).map((n) => n.extra.cle);
     for (const cle of clesAvant) expect(apres.map((n) => n.extra.cle)).not.toContain(cle);
+  });
+
+  test('toucher une notification ouvre le cockpit de la voiture concernée', async ({ page }) => {
+    await installerTelephone(page, 'granted');
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: 'Rappels activés' })).toBeVisible();
+    const tel = await telephone(page);
+    const actuelle = await page.evaluate(() => localStorage.getItem('vehicule'));
+    // La démo a plusieurs voitures : on touche l'alerte d'une autre que celle affichée.
+    const autre = tel.enAttente.find((n) => n.extra.vehiculeId !== actuelle)!;
+    expect(autre).toBeTruthy();
+    const titreAvant = await page.title();
+    await page.evaluate(() => { location.hash = '#/agenda'; });
+    await expect.poll(async () => !!((await telephone(page)) as unknown as { ecouteNotification: string }).ecouteNotification).toBe(true);
+    await page.evaluate((n) => (window as unknown as { __toucherNotification: (n: unknown) => void }).__toucherNotification(n), autre);
+    await expect(page).toHaveURL(/#\/cockpit$/);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('vehicule'))).toBe(autre.extra.vehiculeId);
+    // Le cockpit affiché est bien celui de l'autre voiture.
+    await expect.poll(() => page.title()).toMatch(/^Cockpit · /);
+    expect(await page.title()).not.toBe(titreAvant);
   });
 
   test('autorisation refusée : rien n’est programmé, et c’est dit', async ({ page }) => {
@@ -340,6 +364,8 @@ test.describe('application Android : documents reçus par « Partager »', () =>
 
 /** iPhone : « Ouvrir dans Cockpit » depuis Mail, Fichiers ou Photos. iOS recopie le document ; simulé ici. */
 test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit »', () => {
+  // Pas de service worker dans la vue web de l'iPhone (sinon il servirait lui-même l'adresse du fichier reçu).
+  test.use({ serviceWorkers: 'block' });
   const servir = async (page: Page) => {
     const octets = readFileSync(photo('controle-technique--net.jpg'));
     await page.route('**/_capacitor_file_/**', (r) => r.fulfill({ body: octets, contentType: 'image/jpeg' }));
@@ -363,9 +389,32 @@ test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit 
     page.on('request', (r) => { if (r.url().includes('_capacitor_file_')) lectures++; });
     await ouvrir(page);
     await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
-    await expect.poll(async () => !!((await telephone(page)) as unknown as { ecouteOuverture: string }).ecouteOuverture).toBe(true);
+    await expect.poll(async () => ((await telephone(page)) as unknown as { ecoutesOuverture: string[] }).ecoutesOuverture.length).toBe(2);
     await page.evaluate((url) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, false); }, adresse);
     await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
     expect(lectures).toBe(1);
   });
+});
+
+/** Appui long sur l'icône : les raccourcis (Android et iPhone) ouvrent leur écran. Système simulé. */
+test.describe('application installée : raccourcis de l’icône', () => {
+  const ouvrirParRaccourci = (page: Page, url: string, auLancement: boolean) => page.evaluate(({ url, auLancement }) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, auLancement); }, { url, auLancement });
+
+  for (const plateforme of ['android', 'ios'] as const) {
+    test(`${plateforme} : au lancement puis application ouverte, et jamais vers un écran inconnu`, async ({ page }) => {
+      await installerTelephone(page, 'prompt', true, 'absent', plateforme);
+      await entrerDemo(page);
+      // Application relancée par le raccourci « Mon garage » (les données restent sur le téléphone).
+      await page.addInitScript(() => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos('fr.cockpitauto.app://raccourci/garage', true); });
+      await ouvrir(page);
+      await expect(page).toHaveURL(/#\/garage$/);
+      await expect(page.locator('main')).toBeVisible();
+      await ouvrirParRaccourci(page, 'fr.cockpitauto.app://raccourci/journal', false);
+      await expect(page).toHaveURL(/#\/journal$/);
+      await ouvrirParRaccourci(page, 'fr.cockpitauto.app://raccourci/effacer-tout', false);
+      await ouvrirParRaccourci(page, 'https://exemple.fr/#/garage', false);
+      await page.waitForTimeout(300);
+      await expect(page).toHaveURL(/#\/journal$/);
+    });
+  }
 });

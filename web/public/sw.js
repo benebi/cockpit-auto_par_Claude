@@ -250,6 +250,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Application installée : fichiers du téléphone (page scannée, document partagé) servis par l'emballage, jamais ici.
+  if (url.pathname.startsWith('/_capacitor_file_/')) return;
   // Version téléphone : il n'y a pas de serveur. Les images et les liens /api/ sont relayés au moteur de la page,
   // et rien de ce qu'il répond n'est mis en cache.
   if (LOCAL && url.pathname.startsWith('/api/')) {

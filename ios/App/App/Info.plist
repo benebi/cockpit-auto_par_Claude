@@ -43,6 +43,42 @@
 	<!-- Le document reçu est une copie : l'original ne doit jamais être modifié sur place. -->
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<!-- Raccourcis de l'icône (appui long), lus par SceneDelegate.swift. -->
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>fr.cockpitauto.app.raccourci.compteur</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Relever le compteur</string>
+			<key>UIApplicationShortcutItemIconType</key>
+			<string>UIApplicationShortcutIconTypeCompose</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>fr.cockpitauto.app.raccourci.cockpit</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Ma voiture</string>
+			<key>UIApplicationShortcutItemIconType</key>
+			<string>UIApplicationShortcutIconTypeHome</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>fr.cockpitauto.app.raccourci.garage</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Mon garage</string>
+			<key>UIApplicationShortcutItemIconType</key>
+			<string>UIApplicationShortcutIconTypeFavorite</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>fr.cockpitauto.app.raccourci.journal</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Sauvegarde</string>
+			<key>UIApplicationShortcutItemIconType</key>
+			<string>UIApplicationShortcutIconTypeCloud</string>
+		</dict>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>fr</string>
 	<key>CFBundleLocalizations</key>

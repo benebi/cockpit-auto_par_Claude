@@ -4,6 +4,7 @@
  * Tout reste sur le téléphone : les notifications sont programmées localement, aucun serveur ne les envoie.
  */
 import { planifier, type AlerteAPlanifier } from './plan';
+import { ecranDuRaccourci } from './raccourcis';
 
 type CapacitorGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string };
 const capacitor = () => (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
@@ -66,11 +67,21 @@ export async function annulerNotifications(): Promise<void> {
 }
 
 let ecoute = false;
-/** Un toucher sur une notification ouvre l'application sur la voiture concernée. */
+/**
+ * Un toucher sur une notification ouvre l'application sur la voiture concernée, application fermée comprise (le
+ * système garde l'événement jusqu'à ce que la page l'écoute). La voiture est retenue comme voiture choisie.
+ */
 export function ecouterNotifications() {
   if (ecoute || !estNatif()) return;
   ecoute = true;
-  void module().then((m) => m.LocalNotifications.addListener('localNotificationActionPerformed', () => { location.hash = '#/cockpit'; })).then(() => undefined).catch(() => undefined);
+  void module().then((m) => m.LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
+    const vehiculeId = (action?.notification?.extra as { vehiculeId?: unknown } | undefined)?.vehiculeId;
+    if (typeof vehiculeId === 'string' && vehiculeId) {
+      try { localStorage.setItem('vehicule', vehiculeId); } catch { /* stockage refusé : la page suit l'événement */ }
+      window.dispatchEvent(new CustomEvent('cockpit:choisir-vehicule', { detail: vehiculeId }));
+    }
+    location.hash = '#/cockpit';
+  })).then(() => undefined).catch(() => { ecoute = false; });
 }
 
 /**
@@ -235,4 +246,19 @@ export function ecouterPartagesNatifs(rappel: () => void) {
     // Application lancée par le document : l'adresse est celle du lancement.
     recevoir((await m.App.getLaunchUrl())?.url);
   }).catch(() => { rappelPartage = undefined; });
+}
+
+let raccourcisEcoutes = false;
+/** Appui long sur l'icône de l'application installée : le raccourci choisi ouvre son écran, lancement compris. */
+export function ecouterRaccourcis() {
+  if (raccourcisEcoutes || !estNatif()) return;
+  raccourcisEcoutes = true;
+  const aller = (adresse: string | undefined) => {
+    const ecran = ecranDuRaccourci(adresse);
+    if (ecran && location.hash !== ecran) location.hash = ecran;
+  };
+  void import('@capacitor/app').then(async (m) => {
+    await m.App.addListener('appUrlOpen', ({ url }) => aller(url));
+    aller((await m.App.getLaunchUrl())?.url);
+  }).catch(() => { raccourcisEcoutes = false; });
 }

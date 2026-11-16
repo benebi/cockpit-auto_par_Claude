@@ -22,6 +22,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Raccourcis de l'icône (appui long). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/raccourcis" />
+
             <!-- « Partager vers Cockpit » : PDF et photos venus d'une autre application (module PartageRecu). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

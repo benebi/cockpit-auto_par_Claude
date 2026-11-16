@@ -202,6 +202,17 @@ déclarés dans `Info.plist` (`CFBundleDocumentTypes` : PDF, JPEG, PNG, HEIC, We
 par `convertFileSrc`. Simulé dans `e2e/store.e2e.ts`, jamais essayé sur un iPhone. Une vraie extension de partage
 (cible Xcode à part, pour apparaître dans la rangée des applications de la feuille) reste possible plus tard.
 
+### Raccourcis de l'icône (16/11/2026)
+
+Appui long sur l'icône : « Relever le compteur », « Ma voiture », « Mon garage », « Sauvegarde » (les mêmes que le
+manifeste web ; l'écran `#/compteur` vient de la PR du fil de l'essentiel). Android : `res/xml/raccourcis.xml`
+(intentions explicites vers `MainActivity`, aucune adresse publique déclarée), libellés dans `values/strings.xml`.
+iPhone : `UIApplicationShortcutItems` dans `Info.plist`, lus par `SceneDelegate.swift` (lancement et application
+ouverte), remis comme adresse `fr.cockpitauto.app://raccourci/<écran>`. La page (`ecouterRaccourcis`,
+`web/src/natif/raccourcis.ts`) ne suit qu'un écran connu. `targetPackage` des raccourcis Android = `appId` : à
+changer avec lui (vérifié par `tests/raccourcis-natifs.test.ts`). Le code Swift n'a jamais été compilé (pas de Mac).
+Le service worker laisse passer `/_capacitor_file_/` (fichiers du téléphone servis par l'emballage).
+
 ## Tests
 
 - `tests/notifications-natives.test.ts` : le plan (dates, heure, plaque, annulation, plafond).
