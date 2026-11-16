@@ -138,6 +138,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
         case 'dossier': return json(200, app.dossier(id));
         case 'partages': return json(200, app.listePartages(id));
         case 'pense-betes': return json(200, app.penseBetes(id));
+        case 'a-dire-au-garage': return json(200, app.aDireAuGarage(id));
         case 'contraventions': return json(200, app.contraventions(id));
         case 'stationnement': return json(200, app.stationnement(id));
         case 'attente': return json(200, app.attente(id));

@@ -338,7 +338,8 @@
         "controleKm": 20000,
         "controleMois": 24,
         "minimumMm": 2,
-        "margeMm": 1
+        "margeMm": 1,
+        "surveillance": { "mm": 6, "mois": 6, "km": 10000 }
       },
       "pneus": {
         "controleKm": 20000,

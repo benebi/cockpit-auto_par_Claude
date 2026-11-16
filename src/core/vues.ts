@@ -8,6 +8,8 @@ export interface VueKilometrage {
   dernier: { date: string; km: number; ageJours: number; nature: Assertion['nature'] } | null;
   /** Kilomètres par jour observés entre le premier et le dernier relevé (null si moins de 2 relevés). */
   rythmeJournalier: number | null;
+  /** Le rythme vient de « je roule environ 25 000 km par an », pas de deux relevés. */
+  rythmeDeclare?: number;
   /** Estimation du jour : jamais enregistrée comme relevé. */
   estimationAujourdhui: number | null;
   incoherences: string[];
@@ -29,10 +31,16 @@ export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: strin
   let rythme: number | null = null;
   // Deux relevés à quelques jours d'écart ne disent rien d'un rythme : un week-end de route ne fait pas 100 000 km par an.
   if (d && premier && joursEntre(premier.date, d.date) >= 21 && d.km >= premier.km) rythme = (d.km - premier.km) / joursEntre(premier.date, d.date);
+  // « Je roule environ 25 000 km par an » : à défaut de deux relevés, ou dit après le dernier, c'est le rythme retenu.
+  const declare = assertionsDe(etat, vehiculeId, 'usage.km_annuel').filter((a) => a.valeur.type === 'nombre').sort((x, y) => (x.dateEffet ?? '').localeCompare(y.dateEffet ?? '')).at(-1);
+  const parAn = declare ? (declare.valeur as { nombre: number }).nombre : null;
+  const rythmeDeclare = parAn && (rythme === null || (declare!.dateEffet ?? '') >= (d?.date ?? '')) ? parAn : null;
+  if (rythmeDeclare) rythme = rythmeDeclare / 365;
   return {
     releves,
     dernier: d ? { date: d.date, km: d.km, ageJours: joursEntre(d.date, aujourdhui), nature: d.assertion.nature } : null,
     rythmeJournalier: rythme,
+    ...(rythmeDeclare ? { rythmeDeclare } : {}),
     estimationAujourdhui: d && rythme !== null ? Math.round(d.km + rythme * joursEntre(d.date, aujourdhui)) : null,
     incoherences,
   };

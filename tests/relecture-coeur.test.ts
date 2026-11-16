@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compteurDit, heureDite, lirePhrasesEntretien, rendezVous, rendezVousDit } from '../src/core/phraseEntretien.js';
+import { compteurDit, contreVisiteDite, kmParAnDit, heureDite, lirePhrasesEntretien, rendezVous, rendezVousDit } from '../src/core/phraseEntretien.js';
 
 // Points relevés à la relecture de la PR 83 : aucune de ces phrases ne doit mettre un rappel à jour à tort.
 const J = '2026-11-16';
@@ -178,7 +178,7 @@ describe('quatrième essai à froid : gros rouleur et notes redondantes', () => 
     expect(e.estimee).toBe(true);
     // 11 000 km en 124 jours : les 4 000 km restants font environ 45 jours, pas juillet 2027.
     expect(e.date >= '2026-12-20' && e.date <= '2027-01-10').toBe(true);
-    expect(app.agenda(id)).toMatch(/SUMMARY:Vidange · RENAULT TRAFIC · vers le \d+ (décembre 2026|janvier 2027)/i);
+    expect(app.agenda(id).replace(/\r\n /g, '')).toMatch(/SUMMARY:Vidange · RENAULT TRAFIC · (?:à [\d  ]+ km\\, )?vers le \d+ (décembre 2026|janvier 2027)/i);
   });
 
   it('une note qui redit, à peu près, ce qui est déjà noté avec précision ne remplace rien', () => {
@@ -456,8 +456,8 @@ describe('notes : compteur, rendez-vous, dates refusées, contrôle redit', () =
 
   it('rendez-vous daté : un rappel à cette date, dans les échéances ; rien si c’est flou ou annulé', () => {
     const { app, id } = creer();
-    expect(app.noter('rdv garage mardi pr les freins', id).explication).toBe('Noté, avec un rappel pour le 17/11/2026.');
-    expect(app.noter('vidange prévue le 20/12', id).explication).toBe('Noté, avec un rappel pour le 20/12/2026.');
+    expect(app.noter('rdv garage mardi pr les freins', id).explication).toBe('Noté, avec un rappel pour mardi 17/11/2026.');
+    expect(app.noter('vidange prévue le 20/12', id).explication).toBe('Noté, avec un rappel pour dimanche 20/12/2026.');
     const dates = app.tableauDeBord(id).echeances.filter((e) => /^Note : /.test(e.libelle)).map((e) => e.date).sort();
     expect(dates).toEqual(['2026-11-17', '2026-12-20']);
     for (const p of ['faut prendre rdv pour la vidange', 'rdv garage annulé mardi', 'vidange prévue en janvier', 'rdv mardi ou mercredi', 'rdv garage mardi ?']) {
@@ -599,7 +599,7 @@ describe('sixième essai à froid', () => {
   it('plaquettes mesurées au-dessus du repère : la fiche dit que c’est bon', () => {
     const { app, vehiculeId, ligne } = creer();
     app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-11-10', mm: '5', ou: 'avant' });
-    expect(ligne('plaquettes').detail).toMatch(/5 mm à l’avant, mesuré le 10 nov\. 2026 : bon, à changer à 3 mm\./);
+    expect(ligne('plaquettes').detail).toMatch(/5 mm à l’avant, mesuré le 10 nov\. 2026 : à suivre, à changer à 3 mm\./);
     expect(ligne('plaquettes').detail.length).toBeLessThanOrEqual(120);
   });
 
@@ -634,7 +634,7 @@ describe('sixième essai à froid : notes dictées', () => {
   it('« ct réservé le 12 janvier » : un rendez-vous à venir, pas un contrôle passé', () => {
     const { app, vehiculeId, ligne } = creer();
     const r = app.noter('ct réservé le 12 janvier', vehiculeId);
-    expect(r.explication).toBe('Noté, avec un rappel pour le 12/01/2027.');
+    expect(r.explication).toBe('Noté, avec un rappel pour mardi 12/01/2027.');
     expect(r.proposition).toBeUndefined();
     expect(ligne('ct').statut).toBe('inconnu');
   });
@@ -760,8 +760,8 @@ describe('septième lot : rendez-vous, validité du contrôle, projets de pneus'
     const { app, vehiculeId } = creer();
     expect(app.noter('rdv garage la semaine prochaine', vehiculeId).explication).toBe('Noté, avec un rappel lundi 23/11/2026, au début de la semaine : le jour n’est pas dit.');
     expect(app.noter('rdv ce soir chez midas', vehiculeId).explication).toBe('Noté, avec un rappel aujourd’hui.');
-    expect(app.noter('rdv garage jeudi 26 à 8h30', vehiculeId).explication).toBe('Noté, avec un rappel pour le 26/11/2026 à 8 h 30.');
-    expect(app.noter('contre-visite le 12 décembre à 10h', vehiculeId).explication).toBe('Noté, avec un rappel pour le 12/12/2026 à 10 h.');
+    expect(app.noter('rdv garage jeudi 26 à 8h30', vehiculeId).explication).toBe('Noté, avec un rappel pour jeudi 26/11/2026 à 8 h 30.');
+    expect(app.noter('contre-visite le 12 décembre à 10h', vehiculeId).explication).toBe('Noté, avec un rappel pour samedi 12/12/2026 à 10 h.');
   });
 
   it('le calendrier reprend l’heure du rendez-vous, avec un rappel la veille et une heure avant', () => {
@@ -802,10 +802,260 @@ describe('septième lot : rendez-vous, validité du contrôle, projets de pneus'
     expect([...app.cockpit.etat().assertions.values()].filter((a) => a.lotId === fait.lotId).map((a) => a.predicat)).toContain('pneu.montage');
   });
 
-  it('mesures invraisemblables refusées : 11 mm de pneu, 16 mm de plaquettes', () => {
+  it('mesures invraisemblables refusées : 11 mm de pneu, 21 mm de plaquettes', () => {
     const { app, vehiculeId } = creer();
     expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: J, mm: '11', ou: 'tous' })).toThrow(/0 à 10/);
-    expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: J, mm: '16', ou: 'avant' })).toThrow(/0 à 15/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: J, mm: '21', ou: 'avant' })).toThrow(/0 à 20/);
     expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: J, mm: '8', ou: 'tous' })).not.toThrow();
+  });
+});
+
+describe('septième essai à froid : rendez-vous et calendrier', () => {
+  const creer = (jour = '2026-11-16') => {
+    let maintenant = new Date(`${jour}T10:00:00Z`);
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid7-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '308', energie: 'ES', km: '87000', miseEnCirculation: '2019-03-10' });
+    return { app, vehiculeId, t: () => app.tableauDeBord(vehiculeId), le: (j: string) => { maintenant = new Date(`${j}T10:00:00Z`); } };
+  };
+  const evenement = (ics: string, motif: RegExp) => ics.replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => motif.test(x));
+
+  it('une vidange due « ce mois-ci » part au calendrier, le lendemain', () => {
+    const { app, vehiculeId } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-16', approx: true });
+    const evt = evenement(app.agenda(vehiculeId), /Vidange/);
+    expect(evt).toContain('DTSTART;VALUE=DATE:20261117');
+    expect(evt).toMatch(/SUMMARY:Vidange · .*en novembre 2026/);
+    expect(evt).toContain('TRIGGER:PT9H');
+    expect(app.rappels(730).find((r) => /Vidange/.test(r.libelle))).toMatchObject({ auMois: true });
+  });
+
+  it('« rdv pneus demain matin » : la veille à 18 h, puis le jour même à 7 h', () => {
+    const { app, vehiculeId } = creer();
+    expect(app.noter('rdv pneus demain matin', vehiculeId).explication).toBe('Noté, avec un rappel pour mardi 17/11/2026.');
+    const evt = evenement(app.agenda(vehiculeId), /rdv pneus/)!;
+    expect(evt.match(/TRIGGER:[^\r\n]+/g)).toEqual(['TRIGGER:-PT6H', 'TRIGGER:PT7H']);
+  });
+
+  it('« rdv décalé à jeudi » déplace le rendez-vous et garde son heure', () => {
+    const { app, vehiculeId } = creer();
+    app.noter('rdv garage mardi 14h', vehiculeId);
+    expect(app.noter('rdv décalé à jeudi', vehiculeId).explication).toBe('Rendez-vous déplacé au jeudi 19/11/2026 à 14 h. L’ancien rappel du 17/11/2026 est retiré.');
+    const avenir = app.penseBetes(vehiculeId).filter((p) => p.date && p.etat !== 'fait');
+    expect(avenir.map((p) => [p.date, p.texte])).toEqual([['2026-11-19', 'rdv garage mardi (déplacé au jeudi 19/11/2026 à 14 h)']]);
+    expect(evenement(app.agenda(vehiculeId), /déplacé/)).toContain('DTSTART:20261119T140000');
+    // Une nouvelle heure dite remplace l'ancienne.
+    expect(app.noter('rdv reporté au 26 à 9h', vehiculeId).explication).toMatch(/^Rendez-vous déplacé au jeudi 26\/11\/2026 à 9 h\./);
+    expect(evenement(app.agenda(vehiculeId), /déplacé/)).toContain('DTSTART:20261126T090000');
+  });
+
+  it('« garage la semaine prochaine » : un rappel ; une date de rendez-vous passée est dite', () => {
+    const { app, vehiculeId, le } = creer();
+    expect(app.noter('garage la semaine prochaine pour les plaquettes', vehiculeId).explication).toMatch(/rappel lundi 23\/11\/2026/);
+    le('2027-01-26');
+    expect(app.noter('contre-visite le 3 décembre 10h30', vehiculeId).explication).toBe('Ajouté à vos notes. Cette date est déjà passée : aucun rappel n’est créé. Pour une date de l’an prochain, ajoutez l’année.');
+  });
+
+  it('un rendez-vous passé n’est plus « à faire » : il se range, sans retard affiché', () => {
+    const { app, vehiculeId, t, le } = creer();
+    app.noter('rdv garage mardi 14h', vehiculeId);
+    app.noter('changer les essuie-glaces', vehiculeId);
+    le('2027-01-26');
+    const p = app.penseBetes(vehiculeId).find((x) => /rdv garage/.test(x.texte))!;
+    expect(p.etat).toBe('passe');
+    expect([t().prioritaire, ...t().suivantes].map((a) => a?.titre ?? '').some((x) => /rdv garage/.test(x))).toBe(false);
+  });
+});
+
+describe('septième essai à froid : contre-visite et validité du contrôle', () => {
+  const creer = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid7ct-')), () => new Date('2026-11-16T10:00:00Z'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Dacia', modele: 'Sandero', energie: 'GO', km: '142000', miseEnCirculation: '2015-06-12' });
+    return { app, vehiculeId, ct: () => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')! };
+  };
+
+  it('la contre-visite ne repousse pas la validité : elle part du contrôle initial', () => {
+    const { app, vehiculeId, ct } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-10-20', remplace: true });
+    expect(ct().dernierControle).toBe('2026-10-20');
+    app.declarerEntretien(vehiculeId, { type: 'ct-contre-visite', date: '2026-11-05' });
+    expect(ct().quand).toBe('Jusqu’au 19 oct. 2028');
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'ct-contre-visite', date: '2026-10-01' })).toThrow(/deux mois/);
+  });
+
+  it('notes : « contre-visite ok le 5 novembre », « ct fait le 20/10, contre-visite le 5/11 »', () => {
+    const a = creer();
+    a.app.declarerEntretien(a.vehiculeId, { type: 'ct', date: '2026-10-20', remplace: true });
+    expect(a.app.noter('contre-visite ok le 5 novembre', a.vehiculeId).explication).toBe('Contre-visite du 05/11/2026 notée. La validité part du contrôle du 20/10/2026 : jusqu’au 19 oct. 2028.');
+    expect(a.ct().quand).toBe('Jusqu’au 19 oct. 2028');
+    const b = creer();
+    b.app.noter('ct fait le 20/10/2026, contre-visite le 5/11/2026', b.vehiculeId);
+    expect(b.ct().quand).toBe('Jusqu’au 19 oct. 2028');
+    const c = creer();
+    const r = c.app.noter('ct le 20 octobre avec contre-visite', c.vehiculeId);
+    expect(r.proposition).toMatchObject({ question: 'Contrôle technique du 20/10/2026 avec contre-visite à passer au plus tard le 20/12/2026 : l’enregistrer ?', entretiens: [{ type: 'ct-defavorable', date: '2026-10-20' }] });
+    const d = creer();
+    expect(d.app.noter('contre-visite favorable le 05/11/2026', d.vehiculeId).explication).toMatch(/date du contrôle d’origine/);
+    expect(contreVisiteDite('contre-visite à passer avant le 20 décembre', J)).toBeNull();
+    expect(contreVisiteDite('contre-visite ratée le 5 novembre', J)).toBeNull();
+  });
+
+  it('une date limite qui contredit le contrôle connu est demandée, pas écrite d’office', () => {
+    const { app, vehiculeId, ct } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-10-20', remplace: true });
+    const r = app.noter('ct valable jusqu’au 4/11/2027', vehiculeId);
+    expect(r.proposition?.question).toBe('D’après votre contrôle du 20/10/2026, il est valable jusqu’au 19/10/2028. Remplacer par le 04/11/2027 ?');
+    expect(ct().quand).toBe('Jusqu’au 19 oct. 2028');
+  });
+
+  it('après une date limite indiquée, redire le contrôle n’est pas « déjà à jour »', () => {
+    const { app, vehiculeId } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-10-20', remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-11-04' });
+    expect(app.noter('contrôle technique le 20/10/2026', vehiculeId).explication).not.toMatch(/déjà à jour/);
+  });
+});
+
+describe('septième essai à froid : mesures et deux voitures', () => {
+  const garage = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid7m-')), () => new Date('2026-11-16T10:00:00Z'));
+    const clio = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'GO', km: '156000', miseEnCirculation: '2017-04-02' }).vehiculeId;
+    const zoe = app.creerVehicule({ marque: 'Renault', modele: 'Zoe', energie: 'EL', km: '48000', miseEnCirculation: '2020-06-01' }).vehiculeId;
+    const ligne = (v: string, cle: string) => app.tableauDeBord(v).essentiel!.lignes.find((l) => l.cle === cle)!;
+    return { app, clio, zoe, ligne };
+  };
+
+  it('une mesure qui nomme l’autre voiture va sur elle, même avec la marque commune', () => {
+    const { app, clio, zoe, ligne } = garage();
+    for (const t of ['zoé : pneus avant 3,5 mm', 'Renault Zoe pneus arrière 4 mm']) {
+      const r = app.noter(t, clio);
+      expect(r.vehiculeId).toBe(zoe);
+      expect(r.explication).toMatch(/^Pour RENAULT ZOE : pneus : (3,5|4) mm noté/);
+    }
+    expect(ligne(clio, 'pneus').statut).toBe('inconnu');
+    expect(ligne(zoe, 'pneus').detail).toMatch(/3,5/);
+    // « 308 km » ne parle pas d'une voiture nommée 308.
+    expect(app.noter('Renault Clio pneus avant 5 mm', clio).vehiculeId).toBe(clio);
+  });
+
+  it('« changé les pneus avant hier » : deux lectures, une question', () => {
+    const { app, clio } = garage();
+    const r = app.noter('changé les pneus avant hier', clio);
+    expect(r.proposition?.question).toMatch(/^« Avant hier » se lit de deux façons/);
+    expect(app.noter('pneus changés avant-hier', clio).proposition).toBeUndefined();
+  });
+
+  it('plaquettes à 4 mm : à surveiller, contrôle dans 6 mois, pas dans 2 ans', () => {
+    const { app, clio, ligne } = garage();
+    app.declarerEntretien(clio, { type: 'plaquettes-mesure', date: '2026-11-15', mm: '4', ou: 'avant' });
+    const l = ligne(clio, 'plaquettes');
+    expect(l.detail).toMatch(/à suivre, à changer à 3 mm/);
+    expect(l.quand).toMatch(/mai 2027/);
+    app.declarerEntretien(clio, { type: 'plaquettes-mesure', date: '2026-11-16', mm: '8', ou: 'avant', remplace: true });
+    expect(ligne(clio, 'plaquettes').detail).toMatch(/: bon, à changer à 3 mm/);
+  });
+});
+
+describe('veille du 16/11 : à dire au garage', () => {
+  it('réunit remarques et notes ouvertes, sans les rendez-vous ni ce qui est fait', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-garage-')), () => new Date('2026-11-16T10:00:00Z'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '64000', miseEnCirculation: '2018-02-01' });
+    expect(app.aDireAuGarage(vehiculeId).vide).toBe(true);
+    app.noter('bruit à l’avant en freinant', vehiculeId);
+    app.noterPenseBete(vehiculeId, 'demander le prix des balais d’essuie-glace', '', '');
+    app.noter('rdv garage jeudi 9h', vehiculeId);
+    const d = app.aDireAuGarage(vehiculeId);
+    expect(d.remarques.map((x) => x.texte)).toEqual(['bruit à l’avant en freinant']);
+    expect(d.autres.map((x) => x.texte)).toEqual(['demander le prix des balais d’essuie-glace']);
+    expect(d.texte).toMatch(/^PEUGEOT 208.*64 000 km\n\nCe que j’ai remarqué :\n- bruit à l’avant en freinant \(16\/11\/2026\)/);
+    expect(d.texte).not.toMatch(/rdv/);
+  });
+});
+
+describe('huitième essai à froid', () => {
+  const creer = (jour = '2026-11-16', voiture: Record<string, string> = { marque: 'Volkswagen', modele: 'Golf', energie: 'GO', km: '171000', miseEnCirculation: '2015-03-10' }) => {
+    let maintenant = new Date(`${jour}T10:00:00Z`);
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid8-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule(voiture);
+    return { app, vehiculeId, ligne: (cle: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === cle)!, le: (j: string) => { maintenant = new Date(`${j}T10:00:00Z`); } };
+  };
+  const evenements = (ics: string) => ics.replace(/\r\n /g, '').split('BEGIN:VEVENT').slice(1);
+
+  it('« plaquettes changées vendredi », écrit le vendredi : c’est aujourd’hui, pas la semaine d’avant', () => {
+    expect(lirePhrasesEntretien('plaquettes changées vendredi', '2026-11-20')?.entretiens[0]?.date).toBe('2026-11-20');
+    expect(lirePhrasesEntretien('plaquettes changées vendredi dernier', '2026-11-20')?.entretiens[0]?.date).toBe('2026-11-13');
+    expect(lirePhrasesEntretien('vidange faite lundi', '2026-11-20')?.entretiens[0]?.date).toBe('2026-11-16');
+  });
+
+  it('« je roule environ 25000 km par an » : le rythme compte pour la vidange, qui passe en retard au retour', () => {
+    const { app, vehiculeId, ligne, le } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-05-16', approx: true });
+    expect(app.noter('je roule environ 25000 km par an', vehiculeId).explication).toMatch(/^Noté : environ 25\s000 km par an\. .*Vidange : vers 173\s500 km/);
+    le('2027-02-20');
+    expect(ligne('vidange')).toMatchObject({ statut: 'depasse', quand: 'À faire maintenant' });
+    expect(ligne('vidange').restant).toMatch(/en retard d’environ 4\s\d00 km/);
+  });
+
+  it.each([['je roule environ 25000 km par an', 25000], ['25 000 km/an', 25000], ['je fais 15k par an', 15000], ['environ 8000 bornes par an', 8000]])('« %s » dit le rythme', (t, n) => {
+    expect(kmParAnDit(t)).toBe(n);
+  });
+  it.each(['combien de km par an ?', 'avant je faisais 30000 km par an', 'ma femme fait 10000 km par an', '25 km par an'])('« %s » ne dit rien', (t) => {
+    expect(kmParAnDit(t)).toBeNull();
+  });
+
+  it('le rythme dit après le dernier relevé prime sur le rythme observé', () => {
+    const { app, vehiculeId, le } = creer('2026-09-01');
+    le('2026-11-01');
+    app.noter('173000 km', vehiculeId);
+    le('2026-11-16');
+    app.noter('je roule 30000 km par an', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.rythmeJournalier! * 365).toBeCloseTo(30000, -1);
+  });
+
+  it('le calendrier garde le même identifiant pour la vidange et dit ses kilomètres', () => {
+    const { app, vehiculeId } = creer();
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-05-16', approx: true });
+    const avant = evenements(app.agenda(vehiculeId)).find((e) => /Vidange/.test(e))!;
+    app.noter('je roule environ 25000 km par an', vehiculeId);
+    const apres = evenements(app.agenda(vehiculeId)).find((e) => /Vidange/.test(e))!;
+    expect(apres.match(/UID:\S+/)![0]).toBe(avant.match(/UID:\S+/)![0]);
+    expect(apres).toMatch(/SUMMARY:Vidange · .* · à 173 500 km\\, en décembre 2026/);
+    expect(apres).toMatch(/SEQUENCE:\d+/);
+  });
+
+  it('un vieux relevé seul avance au rythme moyen depuis la mise en circulation', () => {
+    const { app, vehiculeId, le } = creer();
+    le('2027-05-16');
+    const e = app.tableauDeBord(vehiculeId).essentiel!;
+    expect(e.kmSur).toBe(false);
+    expect(e.kmPropose!).toBeGreaterThan(171000);
+  });
+
+  it('« ct ok jusqu’au 12/2027 » : le mois de la vignette, demandé avec un rappel dès le 1er', () => {
+    const { app, vehiculeId } = creer('2026-11-16', { marque: 'Dacia', modele: 'Duster', energie: 'GO', km: '63500', miseEnCirculation: '2020-06-10' });
+    const r = app.noter('ct ok jusqu’au 12/2027', vehiculeId);
+    expect(r.proposition?.question).toBe('Mettre à jour vos rappels : contrôle technique à refaire en décembre 2027 au plus tard (rappel dès le 1er) ?');
+    expect(r.proposition?.entretiens[0]).toMatchObject({ type: 'ct-validite', date: '2027-12-01' });
+  });
+
+  it('une note de mesure dit ce qu’elle change, et « plaquettes changées » n’invente pas l’arrière', () => {
+    const { app, vehiculeId } = creer('2026-11-20', { marque: 'Dacia', modele: 'Duster', energie: 'GO', km: '63500', miseEnCirculation: '2020-06-10' });
+    expect(app.noter('le garagiste dit plaquettes a 3mm faut changer', vehiculeId).explication).toBe('Plaquettes de frein : 3 mm noté au 20/11/2026. À changer.');
+    app.noter('plaquettes changées vendredi', vehiculeId);
+    const ops = app.historique(vehiculeId).flatMap((h: { faits?: string[]; titre?: string }) => JSON.stringify(h)).join(' ');
+    expect(ops).not.toMatch(/plaquettes de frein arrière/i);
+  });
+
+  it('« À dire au garage » laisse de côté ce qui est réglé', () => {
+    const { app, vehiculeId, le } = creer('2026-11-16', { marque: 'Dacia', modele: 'Duster', energie: 'GO', km: '63500', miseEnCirculation: '2020-06-10' });
+    app.noter('bruit qd je freine', vehiculeId);
+    app.noter('voyant moteur allumé ce matin', vehiculeId);
+    app.noter('ct ok jusqu’au 12/2027', vehiculeId);
+    app.noter('ct ok jusqu’au 12/2027', vehiculeId);
+    le('2026-11-20');
+    app.noter('plaquettes changées aujourd’hui', vehiculeId);
+    expect(app.noter('pneu arriere droit crevé reparé', vehiculeId).explication).toBe('Ajouté à vos notes, sur le cockpit.');
+    const g = app.aDireAuGarage(vehiculeId);
+    expect(g.remarques.map((r) => r.texte)).toEqual(['voyant moteur allumé ce matin']);
+    expect(g.autres).toEqual([]);
   });
 });

@@ -12,7 +12,7 @@ import { Application } from '../src/serveur/application.js';
  *  2. une ligne en retard ne dit jamais « dans … », une ligne à jour ne dit jamais « dépassé » ni « maintenant » ;
  *  3. une échéance datée dit le bon nombre de jours, et une date passée n'est jamais annoncée comme à venir ;
  *  4. une alerte n'est jamais dans le passé, ni après son échéance ;
- *  5. « Prochain rendez-vous » n'apparaît que si rien n'est à prévoir ;
+ *  5. « Prochain entretien » n'apparaît que si rien n'est à prévoir ;
  *  6. le temps qui passe, sans rien faire, n'arrange jamais une échéance ;
  *  7. la sécurité d'abord : s'il y a une action de sécurité, c'est elle qui est en tête.
  */
@@ -90,7 +90,7 @@ describe('échéances : histoires tirées au hasard', () => {
         for (const a of app.alertes(id)) {
           expect(a.date >= aujourdhui && a.date <= a.echeance, `${contexte} → alerte ${a.date} pour ${a.echeance} : ${a.titre}`).toBe(true);
         }
-        // 5. « Prochain rendez-vous » seulement quand rien n'est à prévoir.
+        // 5. « Prochain entretien » seulement quand rien n'est à prévoir.
         if (tb.essentiel?.prochain) expect(lignes.filter((l) => l.statut === 'depasse' || l.statut === 'bientot').map((l) => l.cle), contexte).toEqual([]);
         // 6. Le temps seul n'arrange rien.
         const rangs: Record<string, number> = {};
