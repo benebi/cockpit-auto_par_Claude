@@ -5,7 +5,8 @@
 //   4. « Me prévenir » fait apparaître la demande d'autorisation du système, puis des alertes sont programmées ;
 //   5. « Essayer » fait arriver une vraie notification ;
 //   6. hors connexion, l'application relancée retrouve ses données ;
-//   7. après une mise à jour (réinstallation par-dessus), les données sont toujours là.
+//   7. après une mise à jour (réinstallation par-dessus), les données sont toujours là ;
+//   8. le bouton Retour ferme une feuille, revient à l'écran précédent, puis met l'application en arrière-plan.
 // Usage : node scripts/essai-emulateur.mjs chemin/vers/app-debug.apk [dossier des captures]
 // Prévu pour GitHub Actions (émulateur accéléré). JAMAIS ENCORE EXÉCUTÉ : l'environnement où il a été écrit n'a pas
 // d'accélération matérielle, l'émulateur n'y répond pas. La première exécution demandera sans doute des retouches.
@@ -130,6 +131,21 @@ try {
   const page3 = await jusqua('page après mise à jour', () => navigateur3.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('https://localhost')));
   const garde = await page3.locator('.carte-essentiel').waitFor({ timeout: 120_000 }).then(() => true).catch(() => false);
   verifier(garde, 'après une mise à jour de l’application, la voiture enregistrée est toujours là');
+
+  // 8. Bouton Retour du système (vraie touche, pas une simulation).
+  const retour = async () => { adb('shell', 'input', 'keyevent', '4'); await new Promise((ok) => setTimeout(ok, 1200)); };
+  const devant = () => adb('shell', 'dumpsys', 'activity', 'activities').split('\n').find((l) => /ResumedActivity|mResumedActivity/.test(l)) ?? '';
+  await page3.locator('.essentiel-ligne', { hasText: 'Contrôle technique' }).click();
+  await page3.getByRole('dialog').waitFor({ timeout: 15_000 });
+  await retour();
+  verifier(await page3.getByRole('dialog').count() === 0 && devant().includes(PAQUET), 'Retour ferme la feuille ouverte sans quitter l’application');
+  await page3.evaluate(() => { location.hash = '#/agenda'; });
+  await retour();
+  verifier(/#\/(cockpit)?$|#\/cockpit/.test(page3.url()) && devant().includes(PAQUET), `Retour revient à l’écran précédent (${page3.url()})`);
+  let pressions = 0;
+  while (devant().includes(PAQUET) && pressions < 8) { await retour(); pressions++; }
+  verifier(!devant().includes(PAQUET), `sans écran précédent, Retour met l’application en arrière-plan (${pressions} pression(s))`);
+  verifier(adb('shell', 'pidof', PAQUET).trim() !== '', 'l’application n’est pas tuée par Retour');
   await navigateur2.close().catch(() => undefined); await navigateur3.close().catch(() => undefined);
 } catch (e) {
   verifier(false, `déroulement interrompu : ${e.message}`);

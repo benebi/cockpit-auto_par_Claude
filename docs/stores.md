@@ -123,6 +123,44 @@ l'application dans un émulateur accéléré et contrôler que la vue web ne che
   Apple ni signature), lance l'application et joint des captures. Jamais exécuté (quota GitHub).
 - Restent sans Mac ni compte Apple impossibles : signature, TestFlight, essai sur un vrai iPhone.
 
+### Poids, démarrage, exigences techniques (16/11/2026)
+
+**Poids.** Fichier d'essai : 27,1 Mo → 23,2 Mo. Paquet de publication : **19,0 Mo** (APK), 19,6 Mo (AAB).
+- Retirés des copies Android et iPhone (`scripts/store-android.mjs`) : deux des trois variantes du lecteur de
+  secours (3,4 Mo ; `lecteur.ts` n'en charge qu'une dans l'application installée, vérifié par
+  `store:essai-emballage` en coupant le moteur principal), l'aperçu pour réseaux sociaux, les fichiers de l'hébergeur.
+- Paquet de publication : code Java inutilisé retiré (R8, `minifyEnabled` + `shrinkResources`), 3,5 Mo → 0,5 Mo.
+  Les règles de conservation viennent de Capacitor ; les modules sont bien présents dans le paquet réduit, mais
+  **ce paquet réduit n'a jamais tourné** : le contrôle à l'écran devra le lancer lui aussi.
+- Le service worker ne garde plus le moteur de lecture en cache dans l'application installée (`sw.js?natif=1`) :
+  il est déjà dans le paquet, le cache doublait la place prise sur le téléphone (24 Mo).
+- Ce qui reste : modèles de lecture 11,9 Mo (incompressibles), moteur d'exécution 3,5 Mo, lecteur de secours 2,4 Mo,
+  application 1,2 Mo. Descendre plus bas demanderait de toucher aux modèles de lecture : non fait, la qualité de
+  lecture passe avant.
+
+**Démarrage à froid.** `store:essai-emballage` : accueil utilisable en 0,5 s avec un processeur ralenti 4 fois
+(1 Mo chargé ; le moteur de lecture n'est chargé qu'à la première photo). Ordre de grandeur seulement : le temps de
+lancement de la vue web du téléphone s'y ajoute et ne se mesure que sur un appareil.
+
+**Google Play.** Niveau d'API cible 36, minimum 24. Pages mémoire de 16 Ko : le paquet ne contient aucune
+bibliothèque native (`.so`) et son alignement est vérifié (`zipalign -c -P 16`). Autorisations du paquet final :
+`INTERNET` (exigée par la vue web même pour un contenu local ; l'application ne fait aucune requête extérieure),
+`POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` (reprogrammer les rappels après redémarrage), `WAKE_LOCK` (déclarée
+par le module de notifications). Ni appareil photo (la photo passe par l'application Appareil photo du téléphone),
+ni stockage, ni position, ni alarme exacte.
+
+**App Store.** Manifeste de confidentialité `ios/App/App/PrivacyInfo.xcprivacy` : pas de suivi, aucune donnée
+collectée, deux interfaces à motif déclaré (dates de fichiers C617.1 pour la remise de fichiers, préférences CA92.1).
+Appareils arm64, iOS 16.4 au minimum. À vérifier à la première compilation (jamais compilé).
+
+### Bouton Retour d'Android
+
+Sans le module `@capacitor/app`, Retour fermait l'application depuis n'importe quel écran (c'était le cas des
+fichiers d'essai du 15/11). Règle unique désormais (`ecouterRetour` dans `web/src/natif/pont.ts`) : Retour ferme la
+feuille ouverte, sinon revient à l'écran précédent, et quand il n'y a plus rien derrière l'application passe en
+arrière-plan sans être tuée. Testé avec le vrai pont dans `e2e/store.e2e.ts` ; la vraie touche est à l'étape 8 du
+contrôle à l'écran.
+
 ## Tests
 
 - `tests/notifications-natives.test.ts` : le plan (dates, heure, plaque, annulation, plafond).

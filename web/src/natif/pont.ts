@@ -90,3 +90,18 @@ export async function remettreNatif(fichier: File): Promise<void> {
     if (!/cancel/i.test((e as Error).message ?? '')) throw e;
   }
 }
+
+let retourEcoute = false;
+/**
+ * Bouton Retour d'Android dans l'application installée. Sans ce branchement, il fermerait l'application depuis
+ * n'importe quel écran. Règle unique, la même que dans un navigateur : il ferme la feuille ouverte, sinon revient à
+ * l'écran précédent ; quand il n'y a plus rien derrière, l'application passe en arrière-plan (elle n'est pas tuée).
+ */
+export function ecouterRetour() {
+  if (retourEcoute || plateformeNative() !== 'android') return;
+  retourEcoute = true;
+  void import('@capacitor/app').then((m) => m.App.addListener('backButton', ({ canGoBack }) => {
+    if (canGoBack) history.back();
+    else void m.App.minimizeApp();
+  })).catch(() => { retourEcoute = false; });
+}

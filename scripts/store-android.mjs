@@ -5,8 +5,19 @@
 // « viewport-fit=cover » (moteur web 140 et plus). Sans elle, il réserve lui-même les deux bandes, sur toutes les
 // versions. La balise est donc retirée de la copie Android (la version web et l'iPhone gardent la leur), et
 // compat.js la retire aussi à l'exécution, en seconde sécurité.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+
+// Poids du paquet : fichiers de la version web inutiles dans l'application installée, retirés des deux copies
+// (Android et iPhone). Le lecteur de secours n'y charge qu'un cœur (voir web/src/local/lecteur.ts) : les deux autres
+// variantes (3,4 Mo compressés) partent, avec l'aperçu pour les réseaux sociaux et les fichiers de l'hébergeur.
+const INUTILES = ['ocr/tesseract-core-relaxedsimd-lstm.wasm.js', 'ocr/tesseract-core-lstm.wasm.js', 'apercu.jpg', '_headers', '404.html'];
+for (const copie of ['../android/app/src/main/assets/public', '../ios/App/App/public']) {
+  const dossier = path.resolve(import.meta.dirname, copie);
+  if (!existsSync(dossier)) continue;
+  for (const f of INUTILES) rmSync(path.join(dossier, f), { force: true });
+  if (!existsSync(path.join(dossier, 'ocr/tesseract-core-simd-lstm.wasm.js'))) { console.error(`Copie refusée : cœur du lecteur de secours absent de ${copie}`); process.exit(1); }
+}
 
 const racine = path.resolve(import.meta.dirname, '../android/app/src/main/assets/public');
 const fichier = path.join(racine, 'index.html');

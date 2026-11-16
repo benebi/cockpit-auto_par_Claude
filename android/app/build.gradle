@@ -45,8 +45,10 @@ android {
     buildTypes {
         release {
             if (signatureFichier.exists()) { signingConfig signingConfigs.release }
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // Code inutilisé retiré (R8) : les règles de conservation des modules viennent de Capacitor lui-même.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }

@@ -63,6 +63,19 @@ const erreurs = [];
 page.on('pageerror', (e) => erreurs.push(e.message));
 
 try {
+  // Démarrage à froid : installation neuve, processeur ralenti 4 fois (ordre de grandeur d'un téléphone moyen).
+  {
+    const froid = await (await ouvrir()).newPage();
+    const cdp = await froid.context().newCDPSession(froid);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    const t0 = Date.now();
+    await froid.goto(`${origine}/`);
+    await froid.getByRole('button', { name: /voiture de démo/i }).waitFor({ timeout: 60_000 });
+    const duree = Date.now() - t0;
+    const poids = await froid.evaluate(() => performance.getEntriesByType('resource').reduce((s, r) => s + (r.decodedBodySize || 0), 0));
+    verifier(duree < 4000, `démarrage à froid : accueil utilisable en ${duree} ms, processeur ralenti 4 fois (${Math.round(poids / 1024)} Ko chargés, moteur de lecture non compris)`);
+    await froid.context().close();
+  }
   await page.goto(`${origine}/`);
   const demo = page.getByRole('button', { name: /voiture de démo/i });
   await demo.waitFor({ timeout: 60_000 });
@@ -101,6 +114,30 @@ try {
   const lu = await page3.getByRole('dialog').filter({ hasText: /PEUGEOT|contrôle technique/i }).first().waitFor({ timeout: 180_000 }).then(() => true).catch(() => false);
   verifier(lu, `la photo d’un contrôle technique est lue par le moteur embarqué (${Math.round((Date.now() - debut) / 1000)} s ici)`);
 
+  // Lecteur de secours : moteur principal rendu indisponible, la même photo doit encore être lue (un seul cœur
+  // embarqué, modèle sans suffixe .gz).
+  {
+    const contexteSecours = await ouvrir();
+    await contexteSecours.route(/\/ocr\/paddle\//, (route) => route.abort());
+    const page4 = await contexteSecours.newPage();
+    const demandes = [];
+    page4.on('request', (r) => { if (/tesseract-core/.test(r.url())) demandes.push(r.url().split('/').pop()); });
+    contexteSecours.on('request', (r) => { if (/tesseract-core/.test(r.url())) demandes.push(r.url().split('/').pop()); });
+    await page4.goto(`${origine}/`);
+    await page4.getByRole('button', { name: /voiture de démo/i }).waitFor({ timeout: 60_000 });
+    const t0 = Date.now();
+    await page4.evaluate((b64) => {
+      const champ = document.querySelector('input[type=file]');
+      const transfert = new DataTransfer();
+      transfert.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'controle-technique.jpg', { type: 'image/jpeg' }));
+      champ.files = transfert.files;
+      champ.dispatchEvent(new Event('change', { bubbles: true }));
+    }, fs.readFileSync(path.resolve(import.meta.dirname, '../tests/fixtures/photos/controle-technique--net.jpg')).toString('base64'));
+    const luSecours = await page4.getByRole('dialog').filter({ hasText: /Lu sur|trouvé|reconnu|rangé|PEUGEOT/i }).first().waitFor({ timeout: 240_000 }).then(() => true).catch(() => false);
+    const texte = luSecours ? (await page4.getByRole('dialog').first().innerText()).replace(/\s+/g, ' ').slice(0, 90) : '';
+    verifier(luSecours && [...new Set(demandes)].join() === 'tesseract-core-simd-lstm.wasm.js', `lecteur de secours : photo lue sans le moteur principal en ${Math.round((Date.now() - t0) / 1000)} s, cœur demandé : ${[...new Set(demandes)].join() || 'aucun'} (« ${texte} »)`);
+    await contexteSecours.close();
+  }
   verifier(dehors.length === 0, `aucune requête vers l’extérieur (${dehors.length} tentée(s)${dehors.length ? ` : ${dehors.slice(0, 3).join(', ')}` : ''})`);
   verifier(erreurs.length === 0, `aucune erreur JavaScript (${erreurs.slice(0, 2).join(' | ')})`);
 } catch (e) {

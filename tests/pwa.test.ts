@@ -36,7 +36,7 @@ describe('application installable', () => {
   it('version téléphone : le moteur OCR et le modèle sont servis avec l’application, sans CDN', () => {
     const lecteur = readFileSync(new URL('../web/src/local/lecteur.ts', import.meta.url), 'utf8');
     expect(lecteur).toMatch(/workerPath: '\/ocr\//);
-    expect(lecteur).toMatch(/corePath: '\/ocr\//);
+    expect(lecteur).toMatch(/corePath: [^\n]*'\/ocr\//);
     expect(lecteur).toMatch(/langPath: '\/ocr\//);
     expect(lecteur).not.toMatch(/https?:\/\//);
   });

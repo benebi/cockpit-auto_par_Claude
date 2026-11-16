@@ -92,7 +92,9 @@ function ocrPret(): Promise<Travailleur> {
   travailleur ??= import('tesseract.js').then(({ createWorker }) =>
     createWorker('fra', 1, {
       workerPath: '/ocr/worker.min.js',
-      corePath: '/ocr/',
+      // Application installée : un seul cœur est embarqué (les autres variantes sont retirées du paquet, voir
+      // scripts/store-android.mjs) ; le moteur principal exige déjà le même jeu d'instructions (SIMD).
+      corePath: plateformeNative() ? '/ocr/tesseract-core-simd-lstm.wasm.js' : '/ocr/',
       langPath: '/ocr/',
       // Le paquet Android décompresse les fichiers .gz à la fabrication : le modèle y est embarqué sans ce suffixe.
       gzip: plateformeNative() !== 'android',

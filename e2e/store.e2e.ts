@@ -11,11 +11,11 @@ import { test, expect, entrerDemo, ouvrir, photo } from './outils.js';
 const pont = readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
 
 interface Programmee { id: number; title: string; body: string; schedule: { at: string }; extra: { cle: string; vehiculeId: string } }
-interface Telephone { permission: string; enAttente: Programmee[]; demandes: number }
+interface Telephone { permission: string; enAttente: Programmee[]; demandes: number; minimisations: number }
 
 async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true) {
   await page.addInitScript(({ pont, permission, accorde }) => {
-    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0 };
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '' };
     const w = window as unknown as { __telephone: typeof tel; androidBridge: unknown; Capacitor: { fromNative(r: unknown): void; PluginHeaders: unknown } };
     w.__telephone = tel;
     const methodes: Record<string, (o: { notifications?: { id: number }[] }) => unknown> = {
@@ -27,14 +27,28 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
     };
     w.androidBridge = {
       postMessage(message: string) {
-        const m = JSON.parse(message) as { callbackId: string; pluginId: string; methodName: string; options: { notifications?: { id: number }[] } };
+        const m = JSON.parse(message) as { callbackId: string; pluginId: string; methodName: string; options: { notifications?: { id: number }[]; eventName?: string } };
+        // Module « App » du système : il prévient la page quand le bouton Retour d'Android est pressé.
+        if (m.pluginId === 'App') {
+          if (m.methodName === 'addListener' && m.options.eventName === 'backButton') tel.ecouteRetour = m.callbackId;
+          if (m.methodName === 'minimizeApp') { tel.minimisations++; setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: 'App', methodName: 'minimizeApp', success: true, data: {} }), 5); }
+          return;
+        }
         if (m.pluginId !== 'LocalNotifications' || !methodes[m.methodName]) return;
         const data = methodes[m.methodName]!(m.options);
         setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data }), 5);
       },
     };
     (0, eval)(pont);
-    w.Capacitor.PluginHeaders = [{ name: 'LocalNotifications', methods: [...Object.keys(methodes), 'addListener', 'removeListener'].map((name) => ({ name, rtype: name.endsWith('Listener') ? 'callback' : 'promise' })) }];
+    const entete = (name: string, noms: string[]) => ({ name, methods: [...noms, 'addListener', 'removeListener'].map((n) => ({ name: n, rtype: n.endsWith('Listener') ? 'callback' : 'promise' })) });
+    w.Capacitor.PluginHeaders = [entete('LocalNotifications', Object.keys(methodes)), entete('App', ['minimizeApp'])];
+    // Pression du bouton Retour d'Android, telle que le système l'annonce à la page (avec « peut-on revenir en arrière ? »).
+    (w as unknown as { __retour: () => boolean }).__retour = () => {
+      if (!tel.ecouteRetour) return false;
+      const canGoBack = (window as unknown as { navigation: { canGoBack: boolean } }).navigation.canGoBack;
+      w.Capacitor.fromNative({ callbackId: tel.ecouteRetour, pluginId: 'App', methodName: 'addListener', success: true, save: true, data: { canGoBack } });
+      return true;
+    };
   }, { pont, permission, accorde });
 }
 const telephone = (page: Page) => page.evaluate(() => (window as unknown as { __telephone: Telephone }).__telephone);
@@ -120,6 +134,34 @@ test.describe('application installée : notifications du téléphone', () => {
     const dans = new Date(essai!.schedule.at).getTime() - Date.now();
     expect(dans).toBeGreaterThan(0);
     expect(dans).toBeLessThan(11_000);
+  });
+});
+
+test.describe('application installée : bouton Retour d’Android', () => {
+  const retour = (page: Page) => page.evaluate(() => (window as unknown as { __retour: () => boolean }).__retour());
+
+  test('il ferme la feuille, revient à l’écran précédent, puis met l’application en arrière-plan', async ({ page }) => {
+    await installerTelephone(page);
+    await entrerDemo(page);
+    await expect.poll(async () => !!((await telephone(page)) as unknown as { ecouteRetour: string }).ecouteRetour).toBe(true);
+    // Une feuille ouverte : Retour la ferme, sans changer d'écran.
+    await page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const adresse = page.url();
+    expect(await retour(page)).toBe(true);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(page.url()).toBe(adresse);
+    // Un autre écran : Retour revient au précédent.
+    await page.evaluate(() => { location.hash = '#/agenda'; });
+    await expect(page).toHaveURL(/#\/agenda/);
+    await retour(page);
+    await expect(page).toHaveURL(adresse);
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+    // Plus rien derrière : en quelques pressions l'application passe en arrière-plan, sans page blanche ni boucle.
+    let pressions = 0;
+    while ((await telephone(page)).minimisations === 0 && pressions < 8) { await retour(page); await page.waitForTimeout(250); pressions++; }
+    expect((await telephone(page)).minimisations).toBeGreaterThan(0);
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
   });
 });
 
