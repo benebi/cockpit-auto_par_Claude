@@ -1,5 +1,5 @@
 import { insecable } from './delai';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { noterAvecRetour } from './noter';
 import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
 import { Lock, SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
@@ -20,23 +20,24 @@ import { PageCockpit } from './pages/Cockpit';
 import { HoteReleveCompteur } from './composants/FeuilleCompteur';
 import { demanderReleveCompteur } from './releveCompteur';
 import { PageHistorique } from './pages/Historique';
-import { PageCouts } from './pages/Couts';
-import { PageEntretien } from './pages/Entretien';
-import { PageEnergie } from './pages/Energie';
-import { PageDossier } from './pages/Dossier';
-import { PageDemarches } from './pages/Demarches';
 import { PageGarage } from './pages/Garage';
 import { useNotificationsRappels } from './composants/Rappels';
 import { BoutonRestaurer, demanderRestauration, estFichierSauvegarde, Restauration } from './composants/Sauvegarde';
 import { PaletteRecherche, useRaccourciRecherche } from './composants/Recherche';
-import { PageAchat } from './pages/Achat';
 import { PageValidation } from './pages/Validation';
-import { PageJournal } from './pages/Journal';
-import { PageDecouvrir } from './pages/Decouvrir';
-import { PageComparer } from './pages/Comparer';
-import { PageAteliers } from './pages/Ateliers';
 import { PageAgenda } from './pages/Agenda';
 import { PagePersonnaliser } from './pages/Personnaliser';
+// Pages du mode avancé : chargées à la demande (précachées pour le hors-ligne), le démarrage n'en paie pas le prix.
+const PageCouts = lazy(() => import('./pages/Couts').then((m) => ({ default: m.PageCouts })));
+const PageEntretien = lazy(() => import('./pages/Entretien').then((m) => ({ default: m.PageEntretien })));
+const PageEnergie = lazy(() => import('./pages/Energie').then((m) => ({ default: m.PageEnergie })));
+const PageDossier = lazy(() => import('./pages/Dossier').then((m) => ({ default: m.PageDossier })));
+const PageDemarches = lazy(() => import('./pages/Demarches').then((m) => ({ default: m.PageDemarches })));
+const PageAchat = lazy(() => import('./pages/Achat').then((m) => ({ default: m.PageAchat })));
+const PageJournal = lazy(() => import('./pages/Journal').then((m) => ({ default: m.PageJournal })));
+const PageDecouvrir = lazy(() => import('./pages/Decouvrir').then((m) => ({ default: m.PageDecouvrir })));
+const PageComparer = lazy(() => import('./pages/Comparer').then((m) => ({ default: m.PageComparer })));
+const PageAteliers = lazy(() => import('./pages/Ateliers').then((m) => ({ default: m.PageAteliers })));
 import { useModules } from './modules';
 import { surveillerEcheances, verifierEcheances } from './notifications';
 import { ecouterPartagesNatifs, scannerDisponible, scannerDocument } from './natif/pont';
@@ -781,7 +782,7 @@ export function App() {
                 </div>
               )}
               {page === 'cockpit' && !demo?.seule && actif('decouvrir') && <BandeauDecouvrir aller={aller} />}
-              {contenu()}
+              <Suspense fallback={<div className="vide chargement" role="status">Chargement…</div>}>{contenu()}</Suspense>
             </div>
           </main>
           <nav className="barre-mobile" aria-label="Navigation rapide">
