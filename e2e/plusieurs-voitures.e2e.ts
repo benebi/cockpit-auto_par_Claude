@@ -157,6 +157,8 @@ test('la même voiture décrite deux fois sans plaque : averti avant d’en cré
   await feuille.getByRole('button', { name: 'C’est une autre voiture' }).click();
   await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
   await expect(feuille).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(choix(page).locator('option')).toHaveCount(2);
   // Deux voitures : la confirmation d'une note dit laquelle l'a reçue.
   await page.goto('/#/cockpit');
