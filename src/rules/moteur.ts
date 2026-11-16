@@ -225,10 +225,14 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   } else if (validiteDeclaree) {
     // Aucun procès-verbal, mais la date limite du timbre de la carte grise a été indiquée : elle fait foi, rien n'est calculé.
     const restants = jours(aujourdhui, validiteDeclaree);
-    echeances.push({ libelle: 'Prochain contrôle technique', date: validiteDeclaree, joursRestants: restants });
+    // Indiquée au 1er du mois par vous (la vignette ne donne que le mois et l'année) : dite au mois, jamais « au plus tard le 1er ».
+    const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const auMois = !validiteLue && validiteDeclaree.endsWith('-01');
+    const mois = `${MOIS_LONGS[Number(validiteDeclaree.slice(5, 7)) - 1]} ${validiteDeclaree.slice(0, 4)}`;
+    echeances.push({ libelle: 'Prochain contrôle technique', date: validiteDeclaree, joursRestants: restants, ...(auMois ? { auMois: true } : {}) });
     if (restants <= R.ct_periodique.rappelJoursAvant) {
       actions.push({
-        id: 'ct-periodique', titre: restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’au ${dateFr(validiteDeclaree)})` : `Faire le contrôle technique au plus tard le ${dateFr(validiteDeclaree)}`,
+        id: 'ct-periodique', titre: restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’${auMois ? `en ${mois}` : `au ${dateFr(validiteDeclaree)}`})` : auMois ? `Faire le contrôle technique en ${mois} au plus tard` : `Faire le contrôle technique au plus tard le ${dateFr(validiteDeclaree)}`,
         pourquoi: `${validiteLue ? 'Date limite de validité lue sur votre carte grise.' : 'Date limite de validité indiquée par vous (vignette du pare-brise, carte grise ou procès-verbal).'} ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
         fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
         source: regime.source, echeance: validiteDeclaree, joursRestants: restants, effort: 3,
@@ -408,7 +412,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     echeances.push({ libelle: c.repere!.personnel ? `${c.libelle} (votre rappel)` : 'Vidange (repère courant)', date: c.prochaine!.date!, joursRestants: Math.round((Date.parse(c.prochaine!.date!) - Date.parse(aujourdhui)) / 86_400_000) });
   }
   // Pense-bêtes : notes de l'utilisateur, rappelées à leur échéance ; seul l'utilisateur les marque faits.
-  for (const p of vuePenseBetes(etat, vehiculeId, aujourdhui).filter((x) => x.etat !== 'fait')) {
+  // Un rendez-vous passé n'est pas une échéance « dépassée » : la note le dit déjà (« Rendez-vous du …, passé »).
+  for (const p of vuePenseBetes(etat, vehiculeId, aujourdhui).filter((x) => x.etat !== 'fait' && x.etat !== 'passe')) {
     if (p.date) echeances.push({ libelle: `Note : ${p.texte}`, date: p.date, joursRestants: p.joursRestants! });
     if (p.etat === 'du') {
       const kmAtteint = p.kmRestants !== null && p.kmRestants <= 0;
@@ -570,7 +575,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     Object.assign(echeanceVidange, { date: premier, joursRestants: premier.slice(0, 7) === aujourdhui.slice(0, 7) ? 0 : jours(aujourdhui, premier), estimee: true, auMois: true });
   }
   // Vidange dépassée au compteur alors que sa date est encore loin : plus aucun rappel futur, le retard est daté d'après le rythme.
-  if (vidange?.statut === 'depasse' && echeanceVidange && echeanceVidange.joursRestants > 30) {
+  // Même dite au mois (« en février »), une vidange dépassée au compteur est en retard : jamais « à faire ce mois-ci ».
+  if (vidange?.statut === 'depasse' && echeanceVidange && echeanceVidange.joursRestants >= 0) {
+    delete echeanceVidange.auMois;
     const retardKm = Number((/en retard d(?:e|’environ) ([\d\s\u202f\u00a0]+) km/.exec(vidange.restant ?? '')?.[1] ?? '').replace(/\D/g, ''));
     const retard = Math.max(1, Math.round(retardKm && km.rythmeJournalier ? retardKm / km.rythmeJournalier : 1));
     Object.assign(echeanceVidange, { date: dansJours(-retard), joursRestants: -retard, estimee: true });

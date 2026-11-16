@@ -36,7 +36,7 @@ describe('trois ans d’usage', () => {
       // Entre deux vidanges faites à temps, la ligne n’est jamais « en retard ».
       expect(ligne(app, a, 'vidange').statut, jour).not.toBe('depasse');
       const vidange = t.echeances.find((e) => /^Vidange/.test(e.libelle));
-      if (vidange) expect(vidange.date.slice(8), `${jour} : vidange du calendrier le ${vidange.date}`).toBe('10');
+      if (vidange && !vidange.estimee) expect(vidange.date.slice(8), `${jour} : vidange du calendrier le ${vidange.date}`).toBe('10');
     }
     // Vidange du 10 juillet 2027 : la suivante est le 10 juillet 2028 (année bissextile), pas la veille.
     expect(ligne(app, a, 'ct').quand).toBe('Jusqu’au 19 févr. 2029');

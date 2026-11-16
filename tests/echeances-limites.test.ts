@@ -138,12 +138,12 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     v.fait({ type: 'ct-validite', date: '2027-01-01' });
     const ct = v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01');
     expect(ct.map((a) => [a.date, a.joursAvant])).toEqual([['2026-12-04', 28], ['2026-12-18', 14]]);
-    expect(ct[0]!.titre).toBe('Prochain contrôle technique · RENAULT CLIO · au plus tard le 1er janvier 2027');
+    expect(ct[0]!.titre).toBe('Prochain contrôle technique · RENAULT CLIO · en janvier 2027');
     expect(ct[0]!.texte).toBe('Prochain contrôle technique : dans 4 semaines');
     expect(new Set(v.app.alertes(v.id).map((a) => a.id)).size).toBe(v.app.alertes(v.id).length);
     // Le calendrier porte les mêmes alertes et le même titre ; elles sonnent à 9 h, et les lignes longues sont repliées.
     const deplie = (ics: string) => ics.replace(/\r\n /g, '');
-    expect(deplie(v.app.agenda(v.id))).toContain('SUMMARY:Prochain contrôle technique · RENAULT CLIO · au plus tard le 1er janvier 2027');
+    expect(deplie(v.app.agenda(v.id))).toContain('SUMMARY:Prochain contrôle technique · RENAULT CLIO · en janvier 2027');
     expect(v.app.agenda(v.id)).toMatch(/TRIGGER:-P27DT15H[\s\S]*TRIGGER:-P13DT15H/);
     expect(v.app.agenda(v.id).split('\r\n').every((l) => Buffer.byteLength(l, 'utf8') <= 75)).toBe(true);
     // Une alerte dont le jour est passé n’est plus à programmer.
@@ -160,7 +160,14 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01').map((a) => [a.date, a.texte])).toEqual([['2027-01-01', "Prochain contrôle technique : aujourd’hui"]]);
     v.horloge.jour = '2027-01-10';
     expect(v.app.alertes(v.id).filter((a) => a.echeance === '2027-01-01')).toEqual([]);
-    expect(v.app.agenda(v.id)).not.toContain('BEGIN:VALARM');
+    // Une validité dite au mois (« 01/2027 ») reste « à faire ce mois-ci » jusqu'à la fin du mois, puis n'a plus d'alarme.
+    expect(v.app.agenda(v.id)).toContain('à faire ce mois-ci');
+    // Le mois passé, le contrôle technique en retard reste au calendrier : une seule alarme, demain matin, sans « dans N semaines ».
+    v.horloge.jour = '2027-02-10';
+    const retard = deplie(v.app.agenda(v.id));
+    expect(retard).toContain('DTSTART;VALUE=DATE:20270211');
+    expect(retard).toContain('Prochain contrôle technique : en retard\\, à faire dès que possible');
+    expect(retard.match(/BEGIN:VALARM/g)).toHaveLength(1);
   });
 
   it('titre du calendrier : « avant le » pour une obligation, « jusqu’au » pour une validité, « le » pour une fin ou une note', async () => {

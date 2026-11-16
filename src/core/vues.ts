@@ -27,7 +27,10 @@ export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: strin
     if (c.km < p.km) incoherences.push(`${c.km.toLocaleString('fr-FR')} km le ${c.date.split('-').reverse().join('/')}, après ${p.km.toLocaleString('fr-FR')} km le ${p.date.split('-').reverse().join('/')}. Retirez le relevé faux dans « Derniers ajouts »`);
   }
   const d = releves.at(-1);
-  const premier = releves[0];
+  // Le rythme se lit sur les deux dernières années : le 0 km de la mise en circulation (« d'origine ») ou un relevé d'il y a dix ans
+  // ne doivent pas noyer le rythme d'aujourd'hui. Sans relevé assez ancien dans cette fenêtre, le plus ancien sert.
+  const recents = d ? releves.filter((r) => joursEntre(r.date, d.date) <= 730 && joursEntre(r.date, d.date) >= 21) : [];
+  const premier = recents[0] ?? releves[0];
   let rythme: number | null = null;
   // Deux relevés à quelques jours d'écart ne disent rien d'un rythme : un week-end de route ne fait pas 100 000 km par an.
   if (d && premier && joursEntre(premier.date, d.date) >= 21 && d.km >= premier.km) rythme = (d.km - premier.km) / joursEntre(premier.date, d.date);

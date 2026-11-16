@@ -25,7 +25,10 @@ describe("rappels d'entretien personnalisés", () => {
     expect(v.prochaine).toEqual({ date: '2026-11-20', km: 96120 }); // facture du 20/05/2026 à 86 120 km
     expect(v.statut).toBe('a_jour');
     const e = app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'));
-    expect(e).toMatchObject({ date: '2026-11-20', joursRestants: 8 });
+    // La démo roule environ 65 km par jour depuis l'été : les 96 120 km sont atteints avant la date (vers le 24/10).
+    expect(e).toMatchObject({ date: '2026-10-24', joursRestants: -19 });
+    // En retard, la vidange reste au calendrier : demain matin, « à faire dès que possible ».
+    expect(app.agenda(id).replace(/\r\n /g, '')).toContain('en retard\\, à faire dès que possible');
     expect(app.agenda(id)).toContain('Vidange et filtre à huile');
   });
 

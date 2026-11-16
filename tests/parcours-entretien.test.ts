@@ -129,7 +129,8 @@ describe('troisième essai à froid : corrections', () => {
     const ics = v.app.agenda(v.id).replace(/\r\n /g, '');
     expect(ics).toMatch(/SUMMARY:Faire contrôler les pneus · [^\r\n]+ · vers le 15 novembre 2027/);
     expect(ics).toMatch(/SUMMARY:Faire contrôler les plaquettes de frein/);
-    // Le contrôle technique, déjà dépassé, se lit dans l’appli : pas d’événement au passé dans le calendrier.
-    expect(ics).not.toMatch(/contrôle technique/i);
+    // Le contrôle technique, déjà dépassé : pas d’événement au passé, mais il ne disparaît pas non plus. Il revient demain matin, « en retard ».
+    expect(ics).not.toMatch(/DTSTART;VALUE=DATE:20260619/);
+    expect(ics).toMatch(/contrôle technique : en retard\\, à faire dès que possible/i);
   });
 });
