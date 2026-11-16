@@ -339,7 +339,7 @@ test.describe("l'essentiel de l'entretien", () => {
     const tuile = page.getByRole('button', { name: /^Compteur.*mettre à jour$/ });
     await expect(tuile).toContainText(/96.044/);
     await tuile.click();
-    const feuille = page.getByRole('dialog', { name: 'Compteur' });
+    const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
     await expect(feuille).toContainText(/Dernier relevé : 96.044 km/);
     // Un chiffre qui contredit les relevés est refusé sur place, rien n'est gardé.
     await feuille.getByLabel(/Kilométrage affiché/).fill('50000');

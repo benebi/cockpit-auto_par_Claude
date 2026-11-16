@@ -13,14 +13,13 @@ import { InviteInstaller } from '../composants/InviteInstaller';
 import { RappelSauvegarde } from '../composants/RappelSauvegarde';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
 import { CarteContraventions } from '../composants/CarteContraventions';
-import { FeuilleCompteur } from '../composants/FeuilleCompteur';
+import { demanderReleveCompteur } from '../releveCompteur';
 import { CarteStationnement } from '../composants/CarteStationnement';
 
 export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
   const { version, rafraichir, notifier } = useApp();
   const { actif, profil } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
-  const [compteur, setCompteur] = useState(false);
   // La voiture affichée est toujours celle des réponses : au changement de voiture, l'ancien tableau disparaît et une réponse tardive est ignorée.
   const [pour, setPour] = useState(vehiculeId);
   useEffect(() => {
@@ -82,7 +81,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             </div>
           </div>
           <div className={`carte-voiture-chiffres${actif('couts') ? '' : ' deux'}`}>
-            <button type="button" className={`tuile-compteur${!enRetard && !bientotKm && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => setCompteur(true)}>
+            <button type="button" className={`tuile-compteur${!enRetard && !bientotKm && !prochaine && !actif('couts') ? ' tuile-pleine' : ''}`} onClick={() => demanderReleveCompteur(vehiculeId)}>
               <span className="petit">Compteur</span><strong>{kmEstime ? `≈ ${kmEstime.toLocaleString('fr-FR')}` : k.dernier ? k.dernier.km.toLocaleString('fr-FR') : '—'}</strong><span className="petit">{kmEstime && k.dernier ? `km estimés (relevé ${k.dernier.km.toLocaleString('fr-FR')}${ageReleve ? `, ${ageReleve.replace(/ · $/, '')}` : ''}) · ` : k.dernier ? `km · ${ageReleve}` : ''}<u>{k.dernier ? 'mettre à jour' : 'indiquer'}</u></span>
             </button>
             {enRetard
@@ -94,7 +93,6 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
           </div>
         </div>
       )}
-      {compteur && <FeuilleCompteur vehiculeId={vehiculeId} dernier={k.dernier ? { km: k.dernier.km, ageJours: k.dernier.ageJours, corrigeable: k.dernier.nature === 'declaration_utilisateur' ? k.releves.find((r) => r.km === k.dernier!.km && r.date === k.dernier!.date)?.assertionId ?? null : null } : null} estimation={k.estimationAujourdhui ?? null} fermer={() => setCompteur(false)} />}
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
