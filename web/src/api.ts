@@ -607,7 +607,7 @@ export const api = {
   partages: (id: string) => requete<{ partages: Partage[]; sections: Record<string, string>; durees: number[] }>(`/vehicules/${id}/partages`),
   creerPartage: (id: string, sections: string[], jours: number, libelle: string) => post<Partage>(`/vehicules/${id}/partages`, { sections, jours, libelle }),
   revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),
-  entretienFait: (id: string, corps: { type: string; date?: string; km?: string; ou?: string; mm?: string; remplace?: boolean; oui?: boolean; approx?: boolean; origine?: boolean; energie?: string }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
+  entretienFait: (id: string, corps: { type: string; date?: string; km?: string; ou?: string; mm?: string; remplace?: boolean; oui?: boolean; approx?: boolean; origine?: boolean; energie?: string; dateParKm?: boolean }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
   /** Sauvegarde complète en octets, pour la chiffrer sur l'appareil avant de la proposer. */

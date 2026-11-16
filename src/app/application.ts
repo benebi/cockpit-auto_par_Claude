@@ -884,7 +884,25 @@ export class ApplicationCommune {
     // Vidange « jamais faite » : seulement pour une voiture de moins de deux ans, dont l'huile est encore celle de l'usine.
     const neuve = !!premiereConnue && Date.parse(aujourdhui) - Date.parse(premiereConnue) < 731 * 86_400_000;
     const origine = corps.origine === true && !!premiereConnue && (['plaquettes', 'pneus'].includes(String(corps.type)) || (corps.type === 'vidange' && neuve));
-    const date = origine ? premiereConnue! : String(corps.date ?? '').trim() || aujourdhui;
+    // « Vidange à 135 000 km », lu sur le carnet, sans date : la date se déduit des relevés connus (et de la mise en circulation, à 0 km),
+    // au mois près. Sans point d'appui, rien n'est inventé : la date est demandée.
+    let parKm: string | null = null;
+    if (corps.dateParKm === true && !String(corps.date ?? '').trim() && ['vidange', 'plaquettes', 'pneus'].includes(String(corps.type))) {
+      const cible = lireKmSaisi(String(corps.km ?? ''));
+      if (cible === null || cible === false) throw new ErreurUtilisateur('Indiquez le kilométrage, ou la date.');
+      const points = [...(premiereConnue ? [{ date: premiereConnue, km: 0 }] : []), ...vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves.map((r) => ({ date: r.date, km: r.km }))].sort((x, y) => x.date.localeCompare(y.date));
+      const apres = points.find((x) => x.km >= cible);
+      const avant = [...points].reverse().find((x) => x.km <= cible && (!apres || x.date <= apres.date));
+      if (!apres) throw new ErreurUtilisateur(`C’est plus que votre compteur connu (${(points.at(-1)?.km ?? 0).toLocaleString('fr-FR')} km) : mettez d’abord le compteur à jour, ou indiquez la date.`);
+      // Sans point plus ancien, le rythme observé (s'il est connu) permet de remonter le temps depuis le relevé suivant.
+      const rythme = vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).rythmeJournalier;
+      if (!avant && !rythme) throw new ErreurUtilisateur('Indiquez aussi la date, même à peu près (« il y a 1 an ») : sans la mise en circulation, elle ne peut pas se retrouver.');
+      const t = !avant ? 0 : apres.km === avant.km ? 1 : (cible - avant.km) / (apres.km - avant.km);
+      parKm = avant ? new Date(Date.parse(`${avant.date}T00:00:00Z`) + Math.round(t * (Date.parse(apres.date) - Date.parse(avant.date)))).toISOString().slice(0, 10)
+        : new Date(Date.parse(`${apres.date}T00:00:00Z`) - Math.round((apres.km - cible) / rythme!) * 86_400_000).toISOString().slice(0, 10);
+      if (parKm >= aujourdhui) parKm = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    }
+    const date = origine ? premiereConnue! : String(corps.date ?? '').trim() || parKm || aujourdhui;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > demain || date < '1950-01-01') throw new ErreurUtilisateur('Date invalide : elle ne peut pas être dans le futur.');
     // Rien ne peut avoir été fait avant la première mise en circulation : une année mal tapée est refusée sur place.
     const premiere = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
@@ -923,7 +941,7 @@ export class ApplicationCommune {
     };
     const op = (libelle: string) => ({ predicat: 'operation.realisee', valeur: { type: 'operation' as const, libelle } });
     // « Il y a 6 mois » touché d'un doigt : la réponse est gardée comme elle a été donnée, au mois près, jamais comme un jour précis.
-    const approx = corps.approx === true && date < aujourdhui && ['vidange', 'plaquettes', 'pneus'].includes(String(corps.type));
+    const approx = (corps.approx === true || parKm !== null) && date < aujourdhui && ['vidange', 'plaquettes', 'pneus'].includes(String(corps.type));
     const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     const quand = `${approx ? `vers ${MOIS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : `le ${date.split('-').reverse().join('/')}`}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
     const lieu = ou === 'tous' ? '' : ` ${nom(ou)}`;

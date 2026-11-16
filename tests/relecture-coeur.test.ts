@@ -1321,3 +1321,22 @@ describe('treizième essai : mesure rapportée dans une note, usure ancienne', (
     expect(p.detail).not.toMatch(/Minimum légal : 1,6 mm\.$/);
   });
 });
+
+describe('quatorzième lot : kilométrage du carnet sans date', () => {
+  it('« vidange à 135 000 km » sans date : estimée au mois d’après la mise en circulation et le compteur', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-parkm-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'GO', km: '151000', miseEnCirculation: '2016-11-16' });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '', km: '135000', dateParKm: true });
+    const v = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'vidange')!;
+    expect(v.approx).toBe(true);
+    expect(v.detail).toMatch(/^Dernière : vers (septembre|octobre) 2025 à 135.000 km/);
+    expect(v).toMatchObject({ quand: 'À faire maintenant', statut: 'depasse' }); // les 150 000 km sont passés
+  });
+
+  it('sans mise en circulation ni rythme : la date est demandée ; au-delà du compteur : refusé', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-parkm2-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'GO', km: '151000' });
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '', km: '135000', dateParKm: true })).toThrow(/Indiquez aussi la date/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '', km: '160000', dateParKm: true })).toThrow(/plus que votre compteur/);
+  });
+});
