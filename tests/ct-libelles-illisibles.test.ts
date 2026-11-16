@@ -47,6 +47,8 @@ describe('intitulé abîmé par une photo très floue', () => {
     expect(classer(['PROCESVERBAL DE CONTRÔLE TECINIQUE\n-\n']).type).toBe('pv_ct');
     expect(classer(['CERTIFICAT DTMMATRICULATION\nCE\nBIRM\n']).type).toBe('carte_grise');
     expect(classer(["CERTFICAT D'MMATRICUATION\n8  9\n"]).type).toBe('carte_grise');
+    expect(classer([':DX-604-GA  CERTICAT MMARCLATION\nD: VOKSAGEN  C: GARNIER THOMAS  = 11/03/2015\n']).type).toBe('carte_grise');
+    expect(classer(['CERTIFICAT DE SITUATION ADMINISTRATIVE\n']).type).not.toBe('carte_grise');
     // Une simple mention dans le corps d'un courrier n'en fait pas un procès-verbal.
     expect(classer(['AUTO BILAN DES COTEAUX\nAnse, le 02/01/2026\nObjet : votre prochain controle tecinique\n']).type).not.toBe('pv_ct');
   });

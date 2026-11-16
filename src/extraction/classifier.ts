@@ -14,8 +14,8 @@ interface Indice {
 
 const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_csv'>, Indice[]> = {
   carte_grise: [
-    // « CERTIFICAT DTMMATRICULATION », « CERTFICAT D'MMATRICUATION » : l'intitulé abîmé par une photo très floue.
-    { motif: /certificat d.immatriculation|certif\w* d.imma\w*|\w*ficat d.immatricul\w*|\bcert\w{0,6}cat d.?[a-z]?m{1,2}atric\w*/, poids: 0.6, titre: true },
+    // « CERTIFICAT DTMMATRICULATION », « CERTFICAT D'MMATRICUATION », « CERTICAT MMARCLATION » : l'intitulé abîmé par une photo très floue.
+    { motif: /certificat d.immatriculation|certif\w* d.imma\w*|\w*ficat d.immatricul\w*|\bcert\w{0,6}cat d.?[a-z]?m{1,2}atric\w*|\bcert\w{0,4}cat\s+(?:d.?\s?)?i?m{1,2}a[a-z]{2,6}ation\b/, poids: 0.6, titre: true },
     { motif: /(^|\s)d\.1\b/, poids: 0.15 },
     { motif: /(^|\s)e[.:,]?\s+[a-z0-9]{17}\b/, poids: 0.15 },
     { motif: /(^|\s)c\.1\b/, poids: 0.1 },
