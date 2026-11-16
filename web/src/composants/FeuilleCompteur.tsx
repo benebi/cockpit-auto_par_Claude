@@ -159,7 +159,12 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
           </div>
         )}
         <label className="champ-etiquete">Kilométrage affiché aujourd’hui
-          <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => { setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10)); setErreur(''); }} />
+          <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => {
+            // Des lettres tapées ici (« vidange faite hier ») : elles ne disparaissent pas sans un mot, on dit où les écrire.
+            const lettres = /[a-zà-ÿ]{2,}/i.test(e.target.value);
+            setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10));
+            setErreur(lettres ? 'Ici, seulement le chiffre du compteur. Pour un entretien ou une remarque, écrivez-le dans les notes.' : '');
+          }} />
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {erreur && dernier?.corrigeable && (valeur >= dernier.km / 2 || zeroEnTrop(valeur)) && confirme !== valeur && (
