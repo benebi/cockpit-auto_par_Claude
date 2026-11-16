@@ -295,7 +295,7 @@ export interface ResultatImport {
   /** Note qui met plusieurs rappels à jour d'un coup : tous les lots créés, pour tout annuler d'un geste. */
   lots?: string[];
   /** Note comprise à un doute près : rien n'est appliqué, la question se pose en un geste. */
-  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string }[] };
+  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string; remplace?: boolean }[] };
   /** Photo trop floue pour être lue : proposer de la reprendre. */
   photoIllisible?: boolean;
   vehicule?: ResumeVehicule | null;

@@ -431,3 +431,74 @@ describe('cinquième essai à froid', () => {
     expect(r?.entretiens.map((e) => e.type)).toEqual(['vidange']);
   });
 });
+
+describe('notes : compteur, rendez-vous, dates refusées, contrôle redit', () => {
+  const creer = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-notes5-')), () => new Date('2026-11-16T10:00:00Z'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '71000', miseEnCirculation: '2019-06-03' });
+    return { app, id: vehiculeId, compteur: () => app.tableauDeBord(vehiculeId).kilometrage.dernier!.km, ligne: (cle: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === cle)! };
+  };
+
+  it('« jai 72500 au compteur » met le compteur à jour et le dit ; un chiffre plus bas ou absurde ne change rien', () => {
+    const { app, id, compteur } = creer();
+    expect(app.noter('jai 72500 au compteur', id).explication).toMatch(/^Compteur mis à jour : 72.500 km\.$/);
+    expect(compteur()).toBe(72500);
+    expect(app.noter('compteur 60000', id).explication).toMatch(/moins que votre dernier relevé/);
+    expect(app.noter('g 180000 au compteur', id).explication).toMatch(/Un chiffre en trop/);
+    expect(compteur()).toBe(72500);
+    expect(app.cockpit.enAttente().lots.length).toBe(0);
+    for (const p of ['le compteur marche pas', 'compteur à 80000 pour la vidange', 'compteur 72500 ?']) {
+      app.noter(p, id);
+      expect(compteur(), p).toBe(72500);
+    }
+  });
+
+  it('rendez-vous daté : un rappel à cette date, dans les échéances ; rien si c’est flou ou annulé', () => {
+    const { app, id } = creer();
+    expect(app.noter('rdv garage mardi pr les freins', id).explication).toBe('Noté, avec un rappel pour le 17/11/2026.');
+    expect(app.noter('vidange prévue le 20/12', id).explication).toBe('Noté, avec un rappel pour le 20/12/2026.');
+    const dates = app.tableauDeBord(id).echeances.filter((e) => /^Note : /.test(e.libelle)).map((e) => e.date).sort();
+    expect(dates).toEqual(['2026-11-17', '2026-12-20']);
+    for (const p of ['faut prendre rdv pour la vidange', 'rdv garage annulé mardi', 'vidange prévue en janvier', 'rdv mardi ou mercredi', 'rdv garage mardi ?']) {
+      expect(app.noter(p, id).explication, p).not.toMatch(/rappel pour/);
+    }
+    expect(app.tableauDeBord(id).essentiel!.lignes.every((l) => l.statut === 'inconnu')).toBe(true);
+  });
+
+  it('date future ou impossible : la note dit pourquoi rien ne change', () => {
+    const { app, id, ligne } = creer();
+    expect(app.noter('plaquettes changées le 3 janvier 2027', id).explication).toMatch(/dans le futur/);
+    expect(app.noter('ct fait le 31/02', id).explication).toMatch(/n’existe pas/);
+    expect(ligne('plaquettes').statut).toBe('inconnu');
+    expect(ligne('ct').statut).toBe('inconnu');
+  });
+
+  it('« ct à passer avant le 3 juin 2027 » donne la date limite', () => {
+    const { app, id, ligne } = creer();
+    app.noter('ct a passer avant le 3 juin 2027', id);
+    expect(ligne('ct').quand).toBe('Jusqu’au 3 juin 2027');
+  });
+
+  it('second contrôle technique noté quatre mois après le premier : une question, rien de remplacé d’office', () => {
+    const { app, id, ligne } = creer();
+    app.noter('ct ok le 12 mai', id);
+    expect(ligne('ct').quand).toBe('Jusqu’au 11 mai 2028');
+    const r = app.noter('ct fait le 3 septembre', id);
+    expect(r.proposition?.question).toBe('Vous aviez noté un contrôle technique le 12/05/2026. Le remplacer par le 03/09/2026 ?');
+    expect(ligne('ct').quand).toBe('Jusqu’au 11 mai 2028');
+    app.declarerEntretien(id, r.proposition!.entretiens[0]!);
+    expect(ligne('ct').quand).toBe('Jusqu’au 2 sept. 2028');
+    const etat = app.cockpit.etat();
+    expect([...etat.assertions.values()].filter((a) => a.predicat === 'ct.date' && etat.lots.get(a.lotId)?.etat === 'applique').length).toBe(1);
+  });
+
+  it('rappel de vidange réglé trois fois : une seule ligne en vigueur', () => {
+    const { app, id } = creer();
+    app.definirIntervalle(id, 'vidange', '12', '10000');
+    app.definirIntervalle(id, 'vidange', '24', '10000');
+    app.definirIntervalle(id, 'vidange', '12', '15000');
+    const etat = app.cockpit.etat();
+    expect([...etat.lots.values()].filter((l) => /Rappel d'entretien/.test(l.explication) && l.etat === 'applique').length).toBe(1);
+    expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.repere).toMatchObject({ mois: 12, km: 15000, personnel: true });
+  });
+});

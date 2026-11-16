@@ -30,7 +30,7 @@ import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { lirePhrasesEntretien, type PhraseEntretien } from '../core/phraseEntretien.js';
+import { compteurDit, dateRefusee, lirePhrasesEntretien, rendezVousDit, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -449,9 +449,15 @@ export class ApplicationCommune {
       return n;
     };
     const kmLu = lire(km, 500_000);
+    const moisLu = lire(mois, 240);
     // « 150 000 » pour « 15 000 » : aucun moteur ne va aussi loin entre deux vidanges.
     if (def.id === 'vidange' && kmLu !== null && kmLu > 50_000) throw new ErreurUtilisateur('Un chiffre en trop ? Une vidange se fait au plus tous les 50 000 km.');
-    return this.cockpit.declarerIntervalle(vehiculeId, def.id, def.libelle, lire(mois, 240), kmLu);
+    // Chaque essai de réglage ne laisse pas sa ligne : le réglage précédent, fait ici, est remplacé.
+    const etat = this.cockpit.etat();
+    for (const a of etat.assertions.values()) {
+      if (a.vehiculeId === vehiculeId && a.predicat === 'entretien.intervalle' && a.valeur.type === 'intervalle' && a.valeur.composant === def.id && etat.lots.get(a.lotId)?.etat === 'applique' && etat.lots.get(a.lotId)?.explication === 'Rappel d\'entretien réglé par vous.') this.cockpit.annulerLot(a.lotId);
+    }
+    return this.cockpit.declarerIntervalle(vehiculeId, def.id, def.libelle, moisLu, kmLu);
   }
 
   /**
@@ -477,6 +483,28 @@ export class ApplicationCommune {
     }
     if (nommees.length) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
     const lue = comprise;
+    // « j'ai 72500 au compteur » : c'est un relevé, enregistré comme tel et dit en clair.
+    const releve = !lue && cible ? compteurDit(texte) : null;
+    if (releve !== null && cible) {
+      const dernier = vueKilometrage(etat, cible, aujourdhui).dernier;
+      // Moins que le dernier relevé : rien n'est enregistré comme compteur, la phrase reste une note et on dit pourquoi.
+      if (dernier && releve < dernier.km) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km) : le compteur n’est pas modifié.` };
+      const r = this.cockpit.noter(`${releve} km`, cible);
+      if (r.etat === 'applique' && r.nbAppliques) return { ...r, explication: `Compteur mis à jour : ${releve.toLocaleString('fr-FR')} km.` };
+      // Refusé (un chiffre en trop) : rien ne reste en attente, la phrase est gardée comme note.
+      if (r.lotId) this.cockpit.annulerLot(r.lotId);
+      return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. ${releve.toLocaleString('fr-FR')} km, c’est très loin de votre dernier relevé${dernier ? ` (${dernier.km.toLocaleString('fr-FR')} km)` : ''} : le compteur n’est pas modifié. Un chiffre en trop ?` };
+    }
+    // « rdv garage mardi pr les freins », « vidange prévue le 20/12 » : un rappel à cette date, qui part aussi au calendrier.
+    const rdv = !lue && cible && texte.trim().length <= 140 ? rendezVousDit(texte, aujourdhui) : null;
+    if (rdv && cible) {
+      const lotId = this.noterPenseBete(cible, texte, rdv, '');
+      return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Noté, avec un rappel pour le ${rdv.split("-").reverse().join("/")}.`, contradictions: [], nbAppliques: 1, nbProposes: 0 };
+    }
+    const refus = !lue && cible ? dateRefusee(texte, aujourdhui) : null;
+    if (refus) {
+      return { ...this.cockpit.noter(texte, vehiculeId, true), explication: refus === 'future' ? 'Ajouté à vos notes. La date est dans le futur : aucun rappel n’est modifié. Redites-le une fois que c’est fait.' : 'Ajouté à vos notes. Cette date n’existe pas : aucun rappel n’est modifié. Vérifiez le jour et le mois.' };
+    }
     // « Vidange faite » sur une voiture électrique : pas de rappel à mettre à jour, la phrase reste une simple note.
     const jourFr = (d: string) => d.split('-').reverse().join('/');
     const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
@@ -499,6 +527,16 @@ export class ApplicationCommune {
     }
     const aGarder = lue ? { ...lue, entretiens: lue.entretiens.filter((e) => !dejaNote(e)) } : null;
     const phrases = aGarder && !(aGarder.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? aGarder : null;
+    // Un contrôle technique déjà noté à une autre date, à moins d'un an : lequel est le bon ? La question est posée, rien n'est remplacé d'office.
+    const autreCt = phrases && cible ? phrases.entretiens.filter((e) => e.type === 'ct' && e.date).map((e) => {
+      const connu = [...etat.assertions.values()].filter((a) => a.vehiculeId === cible && estActive(etat, a) && a.predicat === 'ct.date' && a.dateEffet && a.dateEffet !== e.date && Math.abs(Date.parse(a.dateEffet) - Date.parse(e.date!)) < 365 * 86_400_000).map((a) => a.dateEffet!).sort().at(-1);
+      return connu ? { e, connu } : null;
+    }).find(Boolean) : null;
+    if (autreCt && phrases && phrases.entretiens.length === 1) {
+      const r = this.cockpit.noter(texte, vehiculeId, true);
+      const question = `Vous aviez noté un contrôle technique le ${jourFr(autreCt.connu)}. Le remplacer par le ${jourFr(autreCt.e.date!)} ?`;
+      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: [{ type: 'ct', date: autreCt.e.date!, km: '', ou: 'tous', remplace: true }] } };
+    }
     if (phrases && cible && !phrases.doute && phrases.entretiens.every((e) => e.date)) {
       // Tout est dit sans ambiguïté : appliqué d'un bloc (si l'un est refusé, rien n'est gardé), et annulable.
       const lots: string[] = [];
@@ -701,7 +739,9 @@ export class ApplicationCommune {
       const meme = (a: { predicat: string; valeur: Valeur }) => faits.some((f) => f.predicat === a.predicat && (a.predicat !== 'operation.realisee' || (f.valeur.type === 'operation' && a.valeur.type === 'operation' && f.valeur.libelle === a.valeur.libelle)));
       // Est aussi une correction : la réponse précise qui suit une réponse « à peu près », et la même intervention redonnée
       // à quelques semaines d'écart (« fait le 1er octobre », puis « le 6 » une fois la facture retrouvée).
-      const proche = (d: string) => d <= date && Date.parse(date) - Date.parse(d) <= 60 * 86_400_000;
+      // Deux contrôles techniques favorables dans la même année n'existent pas : le second corrige le premier.
+      const fenetre = String(corps.type) === 'ct' ? 365 : 60;
+      const proche = (d: string) => d <= date && Date.parse(date) - Date.parse(d) <= fenetre * 86_400_000;
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
         && (a.dateEffet > date || estApprox(etat, a.lotId) || proche(a.dateEffet)) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
       for (const lot of new Set(remplacees.map((a) => a.lotId))) {
