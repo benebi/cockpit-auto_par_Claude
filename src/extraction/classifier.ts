@@ -31,7 +31,9 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
   ],
   facture: [
     // « FACTUREN » : le « N° » collé au mot sur une photo floue.
-    { motif: /facturen?\b/, poids: 0.5, titre: true },
+    { motif: /(?:ticket[- ])?facturen?\b/, poids: 0.5, titre: true },
+    // Ticket de caisse d'atelier : « FACT 62-2508-00377 », « Fact. 7710-26-00091 » (l'intitulé abrégé suivi de son numéro).
+    { motif: /\bfact(?:\.|\b)\s*(?:n[°o]?\.?\s*)?(?!\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b)\d[\d/-]{4,}/, poids: 0.5, titre: true },
     { motif: /\bfacture n/, poids: 0.2 },
     { motif: /tota\w\s+(ttc|net a payer|a payer)|net a payer|total ht/, poids: 0.3 },
     { motif: /\btva(?:\b|(?=\s?\d))/, poids: 0.1 },
