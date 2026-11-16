@@ -249,6 +249,30 @@ for (const t of TAILLES) {
       });
     }
 
+    test('« Relever le compteur » : rien ne dépasse, et clavier ouvert le champ et « Enregistrer » restent visibles', async ({ page }) => {
+      await entrerDemo(page);
+      for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
+      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+      await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Relever le compteur/ }).click();
+      const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
+      await expect(feuille).toBeVisible();
+      await page.waitForTimeout(400);
+      expect.soft(trier(await defauts(page, '[role="dialog"]'), 'relevé du compteur'), `relevé du compteur (${t.nom})`).toEqual([]);
+      const champ = feuille.locator('input[inputmode=numeric]');
+      await champ.fill('97 500');
+      await champ.focus();
+      const reste = Math.round(t.hauteur * (t.largeur > t.hauteur ? 0.45 : 0.55));
+      await page.setViewportSize({ width: t.largeur, height: reste });
+      await page.waitForTimeout(400);
+      for (const [nom, cible] of [['champ', champ], ['bouton Enregistrer', feuille.getByRole('button', { name: 'Enregistrer' })]] as const) {
+        await cible.scrollIntoViewIfNeeded();
+        const r = await cible.boundingBox();
+        const dedans = !!r && r.y >= 0 && r.y + r.height <= reste + 1;
+        expect.soft(dedans ? [] : [`compteur, clavier ouvert : ${nom} hors de l’écran`], `relevé du compteur, clavier ouvert (${t.nom})`).toEqual([]);
+      }
+      await page.setViewportSize({ width: t.largeur, height: t.hauteur });
+    });
+
     test('clavier ouvert : le champ en cours de saisie et son bouton restent visibles', async ({ page }) => {
       test.setTimeout(180_000);
       await entrerDemo(page);

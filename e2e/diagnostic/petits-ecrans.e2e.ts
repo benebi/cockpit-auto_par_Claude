@@ -28,5 +28,15 @@ for (const texte of [100, 130]) {
     const notes = page.locator('.carte', { has: page.getByRole('heading', { name: /Notes/ }) }).first();
     await notes.scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(300);
     await page.screenshot({ path: `${DOSSIER}/${texte}-notes.png` });
+    // Relevé du compteur, puis clavier ouvert (la page perd 45 % de sa hauteur).
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Relever le compteur/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
+    await expect(feuille).toBeVisible(); await page.waitForTimeout(400);
+    await page.screenshot({ path: `${DOSSIER}/${texte}-compteur.png` });
+    await feuille.locator('input[inputmode=numeric]').focus();
+    await page.setViewportSize({ width: 320, height: 312 }); await page.waitForTimeout(400);
+    await page.screenshot({ path: `${DOSSIER}/${texte}-compteur-clavier.png` });
+    await page.setViewportSize({ width: 320, height: 568 });
   });
 }

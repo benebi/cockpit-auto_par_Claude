@@ -10,6 +10,11 @@
   .panneau-entete { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
   .panneau-fermer { top: calc(6px + env(safe-area-inset-top, 0px)); }
   .panneau-corps { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  /* Feuilles : jamais sous l'heure ni l'encoche, même clavier ouvert quand la page n'a plus que la moitié de sa hauteur. */
+  .feuille { max-height: min(calc(100dvh - 32px - var(--clavier, 0px)), calc(var(--vv-hauteur, 100dvh) - 8px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+  /* Une feuille qui défile s'arrête au-dessus de la barre de gestes : son dernier bouton n'est jamais à moitié dessous.
+     Le fond de la feuille se prolonge jusqu'en bas de l'écran (ombre portée de la même couleur). */
+  .voile-feuille .feuille, .voile:has(> .feuille) > .feuille { margin-bottom: env(safe-area-inset-bottom, 0px); padding-bottom: 18px; box-shadow: 0 env(safe-area-inset-bottom, 0px) 0 0 var(--surface), var(--ombre-haute); }
   /* Recherche : pas de touches de clavier sur un téléphone. */
   .palette kbd { display: none; }
 }

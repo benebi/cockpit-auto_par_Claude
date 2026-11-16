@@ -68,5 +68,27 @@ for (const profil of Object.keys(TELEPHONES) as (keyof typeof TELEPHONES)[]) {
       await page.waitForTimeout(350);
       expect.soft(await chevauchements(page, profil), 'fiche d’un document').toEqual([]);
     });
+
+    test(`${profil} : « Relever le compteur », écran entier puis clavier ouvert`, async ({ page }) => {
+      // Petit écran et texte agrandi : la feuille remplit toute la hauteur, c'est là qu'elle montait sous l'heure.
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '130%'; }));
+      await entrerDemo(page);
+      for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
+      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+      await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Relever le compteur/ }).click();
+      const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
+      await expect(feuille).toBeVisible();
+      await page.waitForTimeout(350);
+      expect.soft(await chevauchements(page, profil), 'relevé du compteur').toEqual([]);
+      // Clavier ouvert : la page perd presque la moitié de sa hauteur, l'heure reste en haut. La feuille s'arrête dessous.
+      const taille = page.viewportSize()!;
+      await feuille.locator('input[inputmode=numeric]').focus();
+      await page.setViewportSize({ width: taille.width, height: Math.round(taille.height * 0.55) });
+      await page.waitForTimeout(400);
+      const haut = await page.locator('.feuille').evaluate((e) => e.getBoundingClientRect().top);
+      expect.soft(haut, 'relevé du compteur, clavier ouvert : la feuille passe sous l’heure').toBeGreaterThanOrEqual(TELEPHONES[profil].haut);
+      await page.setViewportSize(taille);
+    });
   });
 }
