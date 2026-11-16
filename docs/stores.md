@@ -85,6 +85,13 @@ Non vérifié à l'écran : l'émulateur Android démarre dans l'environnement d
 matérielle il ne répond pas assez pour afficher l'application. À faire dès que GitHub Actions revient : lancer
 l'application dans un émulateur accéléré et contrôler que la vue web ne chevauche aucune barre du système.
 
+Essai du 16/11/2026 dans un émulateur Android 15 (API 35, moteur web 124) sans accélération : l'application
+démarre et l'emballage réserve bien les deux bandes (barre d'état en haut, barre de navigation en bas, couleur de
+fond de l'application) alors qu'Android 15 impose le bord à bord ; capture
+`/mnt/project-files/store/captures/emulateur-android15-bandes-reservees.png` (icônes du système pas encore
+dessinées). La page elle-même n'a pas eu le temps de s'afficher : le système entier de l'émulateur a fini par
+planter (lenteur sans accélération). Ce n'est donc pas encore le contrôle à l'écran attendu.
+
 ### Contrôle à l'écran (émulateur) et captures
 
 - `scripts/essai-emulateur.mjs` + `.github/workflows/essai-ecran.yml` : lance le vrai APK dans un émulateur accéléré
@@ -175,7 +182,7 @@ système, nom et version de l'application, identifiant, durées, codes d'erreur
 (https://developers.google.com/ml-kit/android-data-disclosure). Cela contredit « rien n'est envoyé » et devrait être
 déclaré sur Google Play. Il n'est donc **pas embarqué** sur Android : `android.includePlugins` dans
 `capacitor.config.ts` (liste fermée : tout nouveau module Capacitor doit y être ajouté pour exister sur Android) et
-`SCANNER_ANDROID = false` dans `pont.ts`. Décision du propriétaire du projet, demandée le 16/11/2026. Le scanner
+`SCANNER_ANDROID = false` dans `pont.ts`. Le propriétaire du projet a choisi le 16/11/2026 de le garder coupé (« rien n'est envoyé » d'abord). Le scanner
 de Google ne fonctionne pas dans un émulateur : à essayer sur un vrai téléphone s'il est activé.
 
 ### « Partager vers Cockpit » (Android, 16/11/2026)
@@ -186,7 +193,14 @@ comme un document choisi. Module propre à l'application, sans dépendance : `an
 (PDF, JPEG, PNG, WebP, HEIC). Les documents sont recopiés dans le cache (60 Mo et 20 documents au plus, copies de
 plus d'un jour retirées), attendent dans une file et sont remis une seule fois à la page (`documentsPartagesNatifs`,
 appelé par `fichiersPartages` dans `web/src/importation.ts`), application fermée (intention de lancement) comme
-ouverte (événement `recu`). iPhone : il faudrait une extension de partage (cible Xcode à part), pas encore faite.
+ouverte (événement `recu`).
+
+iPhone : « Ouvrir dans Cockpit » (feuille de partage de Mail, Fichiers, Photos) sans extension : types de documents
+déclarés dans `Info.plist` (`CFBundleDocumentTypes` : PDF, JPEG, PNG, HEIC, WebP, rang « Alternate »,
+`LSSupportsOpeningDocumentsInPlace` faux). iOS recopie le document dans l'application et la prévient par une adresse
+`file://` (événement `appUrlOpen` de `@capacitor/app`, ou `getLaunchUrl` si le document l'a lancée) ; la page la lit
+par `convertFileSrc`. Simulé dans `e2e/store.e2e.ts`, jamais essayé sur un iPhone. Une vraie extension de partage
+(cible Xcode à part, pour apparaître dans la rangée des applications de la feuille) reste possible plus tard.
 
 ## Tests
 
@@ -205,7 +219,8 @@ ouverte (événement `recu`). iPhone : il faudrait une extension de partage (cib
    Sur Android, le service worker fonctionne dans la vue web (à confirmer sur un vrai téléphone).
 3. Fait : « Me prévenir » et la carte de l'agenda disent « notification sur ce téléphone » dans l'application installée.
 4. Icône et écran de lancement (`@capacitor/assets`) : trois propositions attendent le choix du propriétaire.
-   « Partager vers Cockpit » : fait sur Android (voir plus haut), extension de partage iOS à faire.
+   « Partager vers Cockpit » : fait sur Android, « Ouvrir dans Cockpit » sur iPhone (voir plus haut).
+   `npm run store:icone -- a` (ou b, c) génère toutes les tailles une fois le choix fait.
 5. Politique de sécurité du contenu : les en-têtes de `web/public/_headers` ne s'appliquent pas dans la vue web.
    Volontairement pas encore reportée en `<meta>` : l'emballage Android peut injecter son pont en script intégré à
    la page, qu'une politique `script-src 'self'` bloquerait (application morte). À faire seulement avec un essai sur

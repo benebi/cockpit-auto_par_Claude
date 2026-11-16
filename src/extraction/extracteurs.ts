@@ -109,7 +109,10 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
         const m = avecUnite ?? (nus.length === 1 ? nus[0]! : null);
         if (!m?.[1]) break;
         const d = debut + (m.index ?? 0);
-        const f = releve({ page: pages.indexOf(texte) + 1, extrait: `${ligne.trim()} / ${valeurs.trim()}`, debut: d, fin: d + m[0].length, groupes: [m[1]] }, 0.85);
+        // Un numéro d'identification amputé sur la même ligne (16 caractères au lieu de 17) : la ligne a perdu des caractères,
+        // le compteur aussi peut-être (« 2 870 » pour « 23 870 »). Proposé, à confirmer.
+        const amputee = /(?<![A-Z0-9])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{14,16}(?![A-Z0-9])/.test(valeurs);
+        const f = releve({ page: pages.indexOf(texte) + 1, extrait: `${ligne.trim()} / ${valeurs.trim()}`, debut: d, fin: d + m[0].length, groupes: [m[1]] }, amputee ? CONFIANCE_REPAREE : 0.85);
         if (f.length) return f;
         break;
       }
@@ -588,6 +591,19 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       if (j > 150 && j <= 5 * 366) dates.shift();
       confianceDate = CONFIANCE_REPAREE;
     }
+    // Une seule date sous l'en-tête, mais pas dans la case « Date du … » : cette case est illisible (pli, tache) et la date
+    // lue appartient à une colonne plus à droite (souvent la limite de validité, même quand son en-tête est mal lu).
+    const seule = dates.length === 1 ? dates[0]! : null;
+    if (seule) {
+      const texte = pages[seule.page - 1] ?? '';
+      const dessus = texte.slice(0, seule.debut).split('\n');
+      const bas = (dessus.pop() ?? '') + texte.slice(seule.debut).split('\n')[0];
+      const haut = dessus.slice(-3).reverse().find((l) => /\bdate\s+du\b/i.test(l)) ?? '';
+      const cases = (l: string) => l.split(/\s{2,}|\t|\|/).map((c) => c.trim()).filter(Boolean);
+      const rang = cases(haut).findIndex((c) => /\bdate\s+du\b/i.test(c));
+      const caseDate = cases(bas).findIndex((c) => c.includes(seule.groupes[0]!));
+      if (rang >= 0 && cases(haut).length >= 2 && caseDate > rang) confianceDate = CONFIANCE_REPAREE;
+    }
     d = dates[0] ?? null;
   }
   if (!d) {
@@ -734,7 +750,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       faits.push(fait(favorable ? 'ct.date_validite' : 'ct.date_limite_contre_visite', { type: 'date', date: candidates[0]!.date }, candidates[0]!.t, 0.8, dateCt));
     }
   }
-  // Un procès-verbal périodique est valable un, deux ou cinq ans, jusqu'à la veille de la date anniversaire (ou ce jour-là).
+  // Un procès-verbal périodique est valable un, deux, trois (deux-roues) ou cinq ans, jusqu'à la veille de la date anniversaire (ou ce jour-là).
   // Quand une date du document est exactement la validité d'un contrôle daté à un chiffre près de celui retenu
   // (« 21/07/2024 » pour un contrôle lu « 22/01/2022 » au lieu de « 22/07/2022 »), ce chiffre est probablement mal lu :
   // la date du contrôle n'est que proposée. Pas après une contre-visite, dont la validité part du contrôle initial.
@@ -745,7 +761,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     const douteuse = toutesDates(pages).filter(({ date }) => date > debut).some(({ date }) => {
       const lendemain = new Date(Date.parse(date) + 864e5).toISOString().slice(0, 10);
       // Le contrôle que cette date validerait, pour chaque durée de validité.
-      const origines = [1, 2, 5].flatMap((ans) => [date, lendemain].map((x) => `${Number(x.slice(0, 4)) - ans}${x.slice(4)}`));
+      const origines = [1, 2, 3, 5].flatMap((ans) => [date, lendemain].map((x) => `${Number(x.slice(0, 4)) - ans}${x.slice(4)}`));
       return !origines.includes(debut) && origines.some((x) => unChiffre(debut, x));
     });
     if (douteuse) ctDate.confiance = Math.min(ctDate.confiance, CONFIANCE_REPAREE);
@@ -802,10 +818,12 @@ const HEURE = String.raw`(?:\s+[àa]\s+\d{1,2}\s?[h:]\s?\d{0,2})?`;
 
 function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
-  const periode =
+  let periode =
     // « du 01/04/2025 à 0 h 00 au 31/03/2026 à 24 h 00 » : l'heure peut suivre chaque date.
     chercher(pages, new RegExp(String.raw`(?:valable|validit[ée]|p[ée]riode|garanti)[^\n]{0,40}?du\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})${HEURE}\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i')) ??
     chercher(pages, new RegExp(String.raw`\bdu\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})${HEURE}\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i'));
+  // Carte verte en cases : « 1. Valable du / Valid from   au / to » en en-tête, les deux dates seules en tête de la ligne du dessous.
+  periode ??= chercher(pages, new RegExp(String.raw`valable\s+du\b(?![^\n]*\d{1,2}[/.-]\d{1,2}[/.-]\d{4})[^\n]*?\bau\b[^\n]*\n[ \t]*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})[ \t]+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?![\d/.-])`, 'i'));
   const debut = lireDate(periode?.groupes[0]);
   const fin = lireDate(periode?.groupes[1]);
   // Une période incohérente n'est pas retenue : mieux vaut s'abstenir que dater faux.
@@ -831,8 +849,8 @@ function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
 function extraireAvisContravention(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const DATE = '(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})';
-  let infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.infraction|infraction (?:constat[ée]e|commise)|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*)${DATE}`, 'i'));
-  const envoi = chercher(pages, new RegExp(`(?:date d.envoi(?: de l.avis)?|date de l.avis|avis envoy[ée] le|envoy[ée] le|date d.[ée]dition)\\s*[:.]?\\s*(?:le\\s+)?${DATE}`, 'i'));
+  let infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.?infraction|infraction (?:constat[ée]e|commise)|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*|[ \\t]{2,}|\\t)${DATE}`, 'i'));
+  const envoi = chercher(pages, new RegExp(`(?:date d.envoi(?: de l.avis)?|date de l.avis|avis envoy[ée] le|envoy[ée] le|date d.[ée]dition|[ée]dit[ée] le)\\s*[:.]?\\s*(?:le\\s+)?${DATE}`, 'i'));
   const dateEnvoi = lireDate(envoi?.groupes[0]);
   // Avis en rubriques : « DESCRIPTION DE L'INFRACTION » puis, dessous, « Le 23/08/2025 à 16 h 47 ». Un jour et une heure,
   // sous ce titre : le moment de l'infraction. Jamais après l'envoi de l'avis.

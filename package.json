@@ -27,7 +27,8 @@
     "store:preparer": "npm run build:telephone && cap sync && node scripts/store-android.mjs",
     "store:apk-essai": "npm run store:preparer && cd android && ./gradlew assembleDebug",
     "store:essai-emballage": "npm run store:preparer && node scripts/essai-emballage.mjs",
-    "store:aab": "npm run store:preparer && cd android && ./gradlew bundleRelease"
+    "store:aab": "npm run store:preparer && cd android && ./gradlew bundleRelease",
+    "store:icone": "node scripts/store-icone.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

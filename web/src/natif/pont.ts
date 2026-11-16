@@ -109,8 +109,9 @@ export function ecouterRetour() {
 /**
  * Scanner de documents de Google (ML Kit) sur Android : coupé. Il lit sur le téléphone, mais envoie à Google des
  * mesures d'usage (modèle du téléphone, version de l'application, identifiant d'installation), ce qui contredit
- * « rien n'est envoyé » et devrait être déclaré sur Google Play. Pour l'activer : passer ceci à vrai ET retirer le
- * module de la liste `android.includePlugins` de capacitor.config.ts. Décision du propriétaire du projet.
+ * « rien n'est envoyé » et devrait être déclaré sur Google Play. Ben a choisi le 16/11/2026 de le garder coupé.
+ * Pour l'activer un jour : passer ceci à vrai ET retirer le
+ * module de la liste `android.includePlugins` de capacitor.config.ts.
  */
 const SCANNER_ANDROID = false;
 let scannerEnPanne = false;
@@ -179,13 +180,25 @@ async function avecPartage<T>(f: (m: PartageRecuModule) => Promise<T>): Promise<
   return f(partageRecu);
 }
 
+// iPhone : « Ouvrir dans Cockpit » (types de documents déclarés dans ios/App/App/Info.plist). iOS recopie le
+// document dans l'application et la prévient par une adresse file:// ; elles attendent ici d'être lues.
+const recusIos: string[] = [];
+
 /**
- * Application Android : documents reçus par « Partager vers Cockpit » depuis une autre application, remis une seule
- * fois. Liste vide ailleurs (le navigateur passe par le service worker, l'iPhone n'a pas encore d'extension).
+ * Application installée : documents reçus d'une autre application, remis une seule fois. Android : « Partager vers
+ * Cockpit » (module PartageRecu). iPhone : « Ouvrir dans Cockpit ». Liste vide dans un navigateur (le service
+ * worker s'en charge).
  */
 export async function documentsPartagesNatifs(): Promise<File[]> {
-  if (plateformeNative() !== 'android') return [];
-  const { fichiers } = await avecPartage((m) => m.recuperer());
+  const plateforme = plateformeNative();
+  if (!plateforme) return [];
+  const fichiers = plateforme === 'android'
+    ? (await avecPartage((m) => m.recuperer())).fichiers
+    : recusIos.splice(0).map((adresse) => {
+      let nom = '';
+      try { nom = decodeURIComponent(adresse.split('/').pop() ?? ''); } catch { /* nom illisible : on s'en passe */ }
+      return { chemin: adresse, nom, type: '' };
+    });
   const c = capacitor() as (CapacitorGlobal & { convertFileSrc?: (p: string) => string }) | undefined;
   const recus: File[] = [];
   for (const f of fichiers) {
@@ -199,12 +212,27 @@ export async function documentsPartagesNatifs(): Promise<File[]> {
   return recus;
 }
 
-/** Un partage arrivé pendant que l'application est ouverte : `rappel` va chercher les documents. */
 let rappelPartage: (() => void) | undefined;
+/** Un document reçu pendant que l'application est ouverte (ou qui l'a ouverte) : `rappel` va le chercher. */
 export function ecouterPartagesNatifs(rappel: () => void) {
-  if (plateformeNative() !== 'android') return;
+  const plateforme = plateformeNative();
+  if (!plateforme) return;
   // Une seule écoute, qui appelle toujours le dernier rappel donné.
   const premiere = !rappelPartage;
   rappelPartage = rappel;
-  if (premiere) void avecPartage((m) => m.addListener('recu', () => rappelPartage?.())).then(() => undefined).catch(() => { rappelPartage = undefined; });
+  if (!premiere) return;
+  if (plateforme === 'android') {
+    void avecPartage((m) => m.addListener('recu', () => rappelPartage?.())).then(() => undefined).catch(() => { rappelPartage = undefined; });
+    return;
+  }
+  const recevoir = (adresse: string | undefined) => {
+    if (!adresse || !/^file:/i.test(adresse) || recusIos.includes(adresse)) return;
+    recusIos.push(adresse);
+    rappelPartage?.();
+  };
+  void import('@capacitor/app').then(async (m) => {
+    await m.App.addListener('appUrlOpen', ({ url }) => recevoir(url));
+    // Application lancée par le document : l'adresse est celle du lancement.
+    recevoir((await m.App.getLaunchUrl())?.url);
+  }).catch(() => { rappelPartage = undefined; });
 }
