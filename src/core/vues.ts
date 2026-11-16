@@ -22,12 +22,13 @@ export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: strin
   for (let i = 1; i < releves.length; i++) {
     const p = releves[i - 1]!;
     const c = releves[i]!;
-    if (c.km < p.km) incoherences.push(`${c.km} km le ${c.date} après ${p.km} km le ${p.date}`);
+    if (c.km < p.km) incoherences.push(`${c.km.toLocaleString('fr-FR')} km le ${c.date.split('-').reverse().join('/')}, après ${p.km.toLocaleString('fr-FR')} km le ${p.date.split('-').reverse().join('/')}. Retirez le relevé faux dans « Derniers ajouts »`);
   }
   const d = releves.at(-1);
   const premier = releves[0];
   let rythme: number | null = null;
-  if (d && premier && d.date !== premier.date && d.km >= premier.km) rythme = (d.km - premier.km) / joursEntre(premier.date, d.date);
+  // Deux relevés à quelques jours d'écart ne disent rien d'un rythme : un week-end de route ne fait pas 100 000 km par an.
+  if (d && premier && joursEntre(premier.date, d.date) >= 21 && d.km >= premier.km) rythme = (d.km - premier.km) / joursEntre(premier.date, d.date);
   return {
     releves,
     dernier: d ? { date: d.date, km: d.km, ageJours: joursEntre(d.date, aujourdhui), nature: d.assertion.nature } : null,

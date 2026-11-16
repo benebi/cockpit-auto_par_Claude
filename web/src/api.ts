@@ -45,12 +45,17 @@ export interface LigneEssentiel {
   statut: 'ok' | 'bientot' | 'depasse' | 'inconnu';
   quand: string;
   restant: string | null;
+  aCeRythme?: string;
   detail: string;
   repere?: { mois: number | null; km: number | null; personnel: boolean };
   /** Réponse « Je ne sais pas » : la ligne ne réclame plus, sans date inventée. */
   sansReponse?: true;
+  /** Réponse donnée à peu près : le jour n’est jamais affiché. */
+  approx?: true;
+  /** Réponse « D’origine ». */
+  origine?: true;
 }
-export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string }
+export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null } }
 
 export interface TableauDeBord {
   essentiel: Essentiel | null;
@@ -60,7 +65,7 @@ export interface TableauDeBord {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean }[];
   kilometrage: {
     releves: Releve[];
     dernier: { date: string; km: number; ageJours: number; nature: string } | null;
@@ -293,7 +298,7 @@ export interface ResultatImport {
   /** Note qui met plusieurs rappels à jour d'un coup : tous les lots créés, pour tout annuler d'un geste. */
   lots?: string[];
   /** Note comprise à un doute près : rien n'est appliqué, la question se pose en un geste. */
-  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string }[] };
+  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string; remplace?: boolean }[] };
   /** Photo trop floue pour être lue : proposer de la reprendre. */
   photoIllisible?: boolean;
   vehicule?: ResumeVehicule | null;
@@ -597,7 +602,7 @@ export const api = {
   partages: (id: string) => requete<{ partages: Partage[]; sections: Record<string, string>; durees: number[] }>(`/vehicules/${id}/partages`),
   creerPartage: (id: string, sections: string[], jours: number, libelle: string) => post<Partage>(`/vehicules/${id}/partages`, { sections, jours, libelle }),
   revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),
-  entretienFait: (id: string, corps: { type: string; date?: string; km?: string; ou?: string; mm?: string }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
+  entretienFait: (id: string, corps: { type: string; date?: string; km?: string; ou?: string; mm?: string; remplace?: boolean; oui?: boolean; approx?: boolean; origine?: boolean; energie?: string }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
   /** Sauvegarde complète en octets, pour la chiffrer sur l'appareil avant de la proposer. */
@@ -625,7 +630,7 @@ export const api = {
     }),
   importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),
   noter: (texte: string, vehiculeId?: string) => post<ResultatImport>('/noter', { texte, vehiculeId }),
-  creerVehicule: (corps: { marque: string; modele: string; plaque?: string; energie?: string; km?: string; miseEnCirculation?: string }) => post<{ vehiculeId: string; lotId: string; vehicule: ResumeVehicule | null }>('/vehicules', corps),
+  creerVehicule: (corps: { marque: string; modele: string; plaque?: string; energie?: string; km?: string; miseEnCirculation?: string; utilitaire?: boolean }) => post<{ vehiculeId: string; lotId: string; vehicule: ResumeVehicule | null }>('/vehicules', corps),
   reconnaitreVehicule: (propose: string, vehiculeId: string) => post<{ vehicule: ResumeVehicule | null }>(`/vehicules/${propose}/reconnaitre`, { vehiculeId }),
   completerKilometrage: (documentId: string, km: string) => post<{ assertionId: string }>(`/documents/${documentId}/kilometrage`, { km }),
   defaireReconnaissance: (id: string) => post<{ vehiculeId: string }>(`/vehicules/${id}/defaire-reconnaissance`),
@@ -643,7 +648,7 @@ export const api = {
   confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
   ignorer: (id: string) => post(`/assertions/${id}/ignorer`),
   remettreAValider: (id: string) => post(`/assertions/${id}/remettre`),
-  corriger: (id: string, valeur: string) => post(`/assertions/${id}/corriger`, { valeur }),
+  corriger: (id: string, valeur: string) => post<{ id: string }>(`/assertions/${id}/corriger`, { valeur }),
   paiement: (vehiculeId: string, montant: string, date: string, justificatif: string) => post('/paiements', { vehiculeId, montant, date, justificatif }),
   demo: () => post('/demo'),
   /**

@@ -99,7 +99,9 @@ function scoreType(indices: Indice[], texte: string, entete: string[]): number {
   for (const i of indices) {
     if (!i.motif.test(texte)) continue;
     if (!i.titre) { score += i.poids; continue; }
-    const debut = new RegExp(`^[^\\p{L}\\p{N}]{0,4}(?:${i.motif.source})`, 'u');
+    // En début de ligne, ou en tête de la colonne voisine (« CONTRÔLE AUTO DU LITTORAL    PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE » :
+    // l'adresse du centre à gauche, l'intitulé à droite, lus sur la même ligne).
+    const debut = new RegExp(`(?:^|\\s{2,})[^\\p{L}\\p{N}]{0,4}(?:${i.motif.source})`, 'u');
     score += entete.some((l) => debut.test(l)) ? i.poids : i.poids * PART_MENTION;
   }
   return Math.min(1, score);

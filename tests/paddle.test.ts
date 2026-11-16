@@ -116,6 +116,20 @@ describe('moteur PP-OCR : calculs autour des réseaux', () => {
     expect(r.image.hauteur).toBeLessThan(26);
   });
 
+  it("petit libellé serré au-dessus de sa valeur : la bande mince au bord, plus encrée, n'est pas prise pour la ligne", () => {
+    // Case de procès-verbal : le bas de « Kilométrage relevé » occupe les premières rangées sur toute la largeur, « 142 018 » dessous est plus court.
+    const c: Gris = { largeur: 100, hauteur: 37, px: new Uint8Array(100 * 37).fill(235) };
+    for (let y = 0; y < 5; y++) for (let x = 2; x < 98; x += 2) c.px[y * 100 + x] = 20;
+    for (let y = 14; y < 30; y++) for (let x = 4; x < 70; x += 4) c.px[y * 100 + x] = 20;
+    const r = resserrer(c, 'coeur');
+    expect(r.y0).toBeGreaterThan(6);
+    expect(r.image.hauteur).toBeGreaterThan(15);
+    // Une ligne qui touche le bord mais remplit la découpe reste entière.
+    const pleine: Gris = { largeur: 100, hauteur: 30, px: new Uint8Array(100 * 30).fill(235) };
+    for (let y = 0; y < 20; y++) for (let x = 2; x < 98; x += 3) pleine.px[y * 100 + x] = 20;
+    expect(resserrer(pleine, 'coeur').y0).toBe(0);
+  });
+
   it('relit autrement une ligne douteuse et garde la lecture qui rend le plus de texte sûr', async () => {
     const g: Gris = { largeur: 640, hauteur: 200, px: new Uint8Array(640 * 200).fill(255) };
     for (let y = 60; y < 84; y++) for (let x = 40; x < 600; x += 2) g.px[y * 640 + x] = 0;

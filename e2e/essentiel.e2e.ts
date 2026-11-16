@@ -98,7 +98,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(ligne(page, 'Plaquettes')).toContainText('À changer maintenant');
   });
 
-  test('« Il y a 6 mois » répond d’un toucher : le message redit ce qui est noté, et « Annuler » le défait', async ({ page }) => {
+  test('ligne déjà renseignée : une puce touchée choisit la date sans rien réécrire, « Enregistrer » confirme, « Annuler » défait', async ({ page }) => {
     const avant = await ligne(page, 'Vidange').innerText();
     await ligne(page, 'Vidange').click();
     const feuille = page.getByRole('dialog', { name: 'Vidange' });
@@ -106,10 +106,15 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect(feuille.locator('input[type=date]')).toHaveValue('');
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille).toBeVisible();
+    // Un toucher égaré sur une puce ne change pas une échéance déjà connue.
     await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
+    await expect(feuille).toBeVisible();
+    await expect(feuille.getByRole('button', { name: 'Il y a 6 mois' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await ligne(page, 'Vidange').innerText()).toBe(avant);
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille).toHaveCount(0);
     const message = page.locator('.toast', { hasText: 'Vidange : c’est noté' });
-    await expect(message).toContainText('Noté : il y a environ 6 mois.');
+    await expect(message).toBeVisible();
     await message.getByRole('button', { name: 'Annuler' }).click();
     await expect.poll(() => ligne(page, 'Vidange').innerText()).toBe(avant);
   });
@@ -128,21 +133,32 @@ test.describe("l'essentiel de l'entretien", () => {
     await feuille.locator('input[type=date]').fill('2024-06-20');
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille.getByRole('alert')).toContainText('Cette date est déjà passée');
-    await expect(feuille.getByRole('alert')).toContainText('« Fait le »');
+    // Un second toucher sur le même bouton ne déclare pas le contrôle périmé : il faut le dire par un bouton à part.
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('button', { name: 'Non, il est périmé depuis' })).toBeVisible();
+    await expect(ligne(page, 'Contrôle technique')).not.toContainText('en retard');
     // Corriger la date efface le message.
     await feuille.locator('input[type=date]').fill('2027-06-20');
     await expect(feuille.getByRole('alert')).toHaveCount(0);
+    // « Oui, fait ce jour-là » bascule sur « Fait le » en gardant la date.
+    await feuille.locator('input[type=date]').fill('2026-10-15');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await feuille.getByRole('button', { name: 'Oui, fait ce jour-là' }).click();
+    await expect(feuille.getByRole('radio', { name: 'Fait le' })).toBeChecked();
+    await expect(feuille.locator('input[type=date]')).toHaveValue('2026-10-15');
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(ligne(page, 'Contrôle technique')).toContainText('Jusqu’au 14 oct. 2028');
   });
 
-  test('contrôle technique passé hier : « Fait le », puis « Hier », un toucher suffit et s’annule', async ({ page }) => {
+  test('contrôle technique passé hier : « Fait le », « Hier », « Enregistrer », et cela s’annule', async ({ page }) => {
     const avant = await ligne(page, 'Contrôle technique').innerText();
     await ligne(page, 'Contrôle technique').click();
     const feuille = page.getByRole('dialog');
     await feuille.getByRole('radio', { name: 'Fait le' }).click();
     await feuille.getByRole('button', { name: 'Hier', exact: true }).click();
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille).toHaveCount(0);
     const message = page.locator('.toast', { hasText: 'Contrôle technique : c’est noté' });
-    await expect(message).toContainText('Noté : hier.');
     await expect(ligne(page, 'Contrôle technique')).toContainText(/Jusqu’au .* 2028/);
     await message.getByRole('button', { name: 'Annuler' }).click();
     await expect.poll(() => ligne(page, 'Contrôle technique').innerText()).toBe(avant);
@@ -159,6 +175,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await ligne(page, 'Vidange').click();
     const feuille = page.getByRole('dialog');
     await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(feuille.getByRole('alert')).toContainText('l’espace de stockage est plein');
     await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(0);
     // L'échec est journalisé dans la console, et rien d'autre : c'est attendu ici.
@@ -171,6 +188,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await expect.poll(() => ligne(page, 'Vidange').innerText()).toBe(avant);
     await ligne(page, 'Vidange').click();
     await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(page.locator('.toast', { hasText: 'Vidange : c’est noté' })).toBeVisible();
     await expect(ligne(page, 'Vidange')).toContainText('dans 12 mois');
   });

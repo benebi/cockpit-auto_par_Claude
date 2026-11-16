@@ -299,7 +299,7 @@ test.describe('restaurer sur un téléphone qui n’est plus tout à fait neuf',
     await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
     await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
     await expect(p2.getByRole('combobox', { name: 'Véhicule' }).locator('option')).toHaveCount(1);
-    await expect(p2.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans 6 mois/);
+    await expect(p2.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans environ 6 mois/);
     await autre.close();
   });
 

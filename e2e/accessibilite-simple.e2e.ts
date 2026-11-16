@@ -194,7 +194,7 @@ for (const schema of ['light', 'dark'] as const) {
     await expect(fenetre).toHaveCount(0);
     await controle('cockpit, quatre réponses données');
     // Ce que lit un lecteur d'écran sur chaque ligne : le sujet, l'échéance, puis le délai ou l'état.
-    await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange En \S+ \d{4} dans 6 mois$/);
+    await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange En \S+ \d{4} dans environ 6 mois$/);
     await expect(ligne('Contrôle technique')).toHaveAccessibleName(/^Contrôle technique .+ dans \d+ jours$/);
     await expect(ligne('Plaquettes')).toHaveAccessibleName(/^Plaquettes de frein À changer À prévoir$/);
     await ligne('Vidange').click();
@@ -207,7 +207,7 @@ for (const schema of ['light', 'dark'] as const) {
     await page.reload();
     await expect(page.locator('.carte-voiture-chiffres')).toContainText(/En retard/, { timeout: 30_000 });
     await controle('cockpit, un an plus tard');
-    await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange À faire maintenant en retard de \d+ mois$/);
+    await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange À faire maintenant en retard d’environ \d+ mois$/);
     await ligne('Contrôle technique').click();
     await controle('contrôle technique en retard');
     await page.keyboard.press('Escape');

@@ -32,8 +32,9 @@ import { vueContraventions, type ReglesContravention } from '../core/contraventi
 import { vueStationnement, type ReglesStationnement } from '../core/stationnement.js';
 import { usageDe } from '../core/achat.js';
 import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
-import { vueEssentiel, type ReglesEssentiel, type VueEssentiel } from '../core/essentiel.js';
+import { estProvisoire, vueEssentiel, type ReglesEssentiel, type VueEssentiel } from '../core/essentiel.js';
 import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
+import { ressembleASymptome } from '../core/symptome.js';
 import { ajouterMois, echeanceAnniversaire, pollutionUtilitaire, premierCt, profilCt, regimeCt, type ReglesCtPeriodique } from '../core/reglesCt.js';
 
 
@@ -89,7 +90,7 @@ export interface VueCockpit {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean }[];
   kilometrage: VueKilometrage;
   couts: VueCouts;
   dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie: boolean }[];
@@ -204,14 +205,18 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       }
       // Utilitaire léger : contrôle pollution complémentaire un an après chaque contrôle.
       const pollution = pollutionUtilitaire(profil, R.ct_periodique, ct.dateControlePeriodique);
-      if (pollution && pollution.fin < prochain) {
+      // Fenêtre passée : rien ne dit s'il a été fait, et aucun procès-verbal ne peut plus le prouver ici. On n'affirme pas un retard : le prochain rendez-vous est le contrôle technique.
+      // « contrôle pollution fait » noté depuis ce contrôle technique : l'utilisateur le dit, on le croit, le rappel se retire.
+      const pollutionDite = assertionsDe(etat, vehiculeId, 'observation.symptome').some((a) => a.valeur.type === 'texte' && (a.enregistreeLe ?? '').slice(0, 10) >= ct.dateControlePeriodique!
+        && /pollution/i.test(a.valeur.texte) && /\b(faite?|pass[ée]e?|effectu[ée]e?|ok|valid[ée]e?)\b/i.test(a.valeur.texte) && !/\b(pas|à faire|a faire|faut|rdv|rendez)\b/i.test(a.valeur.texte));
+      if (pollution && pollution.fin < prochain && pollution.fin >= aujourdhui && !pollutionDite) {
         const r = jours(aujourdhui, pollution.fin);
         echeances.push({ libelle: `Contrôle pollution complémentaire (à partir du ${dateFr(pollution.debut)})`, date: pollution.fin, joursRestants: r });
         if (r <= R.ct_periodique.rappelJoursAvant) {
           actions.push({
             id: 'ct-pollution', titre: `Faire le contrôle pollution complémentaire entre le ${dateFr(pollution.debut)} et le ${dateFr(pollution.fin)}`,
             pourquoi: `Utilitaire léger : un contrôle antipollution complémentaire est dû dans les 2 mois qui précèdent la fin d'un délai d'un an après le contrôle du ${dateFr(ct.dateControlePeriodique)}.`,
-            fermeture: 'Un procès-verbal de contrôle complémentaire.', gravite: 'legal', nature: 'regle_officielle',
+            fermeture: 'Un procès-verbal de contrôle complémentaire, ou la note « contrôle pollution fait ».', gravite: 'legal', nature: 'regle_officielle',
             source: pollution.source, echeance: pollution.fin, joursRestants: r, effort: 3,
           });
         }
@@ -224,7 +229,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     if (restants <= R.ct_periodique.rappelJoursAvant) {
       actions.push({
         id: 'ct-periodique', titre: restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’au ${dateFr(validiteDeclaree)})` : `Faire le contrôle technique au plus tard le ${dateFr(validiteDeclaree)}`,
-        pourquoi: `${validiteLue ? 'Date limite de validité lue sur votre carte grise.' : 'Date limite de validité indiquée par vous (timbre de la carte grise ou procès-verbal).'} ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
+        pourquoi: `${validiteLue ? 'Date limite de validité lue sur votre carte grise.' : 'Date limite de validité indiquée par vous (vignette du pare-brise, carte grise ou procès-verbal).'} ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
         fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
         source: regime.source, echeance: validiteDeclaree, joursRestants: restants, effort: 3,
       });
@@ -441,7 +446,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Symptômes déclarés : rappelés tels quels pour le prochain passage chez un professionnel, sans interprétation.
   const derniereFacture = assertionsDe(etat, vehiculeId, 'cout.facture').map((a) => a.dateEffet ?? '').sort().at(-1) ?? '';
   const reglees = new Set(vuePenseBetes(etat, vehiculeId, aujourdhui).filter((p) => p.origine === 'remarque' && p.fait).map((p) => p.id));
-  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id));
+  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id) && ressembleASymptome(texteValeur(a)));
   if (symptomes.length) {
     actions.push({
       id: 'symptomes', titre: `Signaler ${symptomes.length > 1 ? `${symptomes.length} observations` : 'votre observation'} à un professionnel`,
@@ -541,10 +546,39 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     deuxRoues: profil.famille === 'deux_roues',
     premiereImmatriculation: datePremiere,
   }) : null;
+  if (essentiel) {
+    // Le genre lu sur une carte grise ne se discute pas ici ; celui d'une voiture décrite à la main se rectifie d'un toucher.
+    const lus = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
+    essentiel.voiture = { miseEnCirculation: datePremiere ?? null, utilitaire: profil.famille === 'utilitaire', utilitaireModifiable: !lus && profil.famille !== 'deux_roues', energie: id['vehicule.energie'] ? String(id['vehicule.energie'].valeur).toUpperCase() : null };
+  }
 
   // Ce que « L'essentiel » affiche avec une date part aussi dans le calendrier : le contrôle conseillé des plaquettes et des pneus.
+  // Gros rouleur : quand les kilomètres arriveront avant la date, le rappel part à la date estimée d'après son rythme, pas six mois trop tard.
+  const dansJours = (n: number) => new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const vidange = essentiel?.lignes.find((l) => l.cle === 'vidange');
+  const echeanceVidange = echeances.find((e) => /^Vidange/.test(e.libelle));
+  if (vidange && echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14) {
+    Object.assign(echeanceVidange, { date: dansJours(vidange.joursEstimes), joursRestants: vidange.joursEstimes, estimee: true });
+  }
+  // Réponse « il y a environ un an » : l'échéance qui en découle n'a pas de jour sûr, elle se dit « vers ».
+  if (vidange?.approx && echeanceVidange) {
+    // Au premier du mois dit, sans jour : « en novembre 2026 ». Le mois en cours ne part plus au calendrier (la ligne dit « ce mois-ci »).
+    const premier = `${echeanceVidange.date.slice(0, 8)}01`;
+    Object.assign(echeanceVidange, { date: premier, joursRestants: premier.slice(0, 7) === aujourdhui.slice(0, 7) ? 0 : jours(aujourdhui, premier), estimee: true, auMois: true });
+  }
+  // Vidange dépassée au compteur alors que sa date est encore loin : plus aucun rappel futur, le retard est daté d'après le rythme.
+  if (vidange?.statut === 'depasse' && echeanceVidange && echeanceVidange.joursRestants > 30) {
+    const retardKm = Number((/en retard d(?:e|’environ) ([\d\s\u202f\u00a0]+) km/.exec(vidange.restant ?? '')?.[1] ?? '').replace(/\D/g, ''));
+    const retard = Math.max(1, Math.round(retardKm && km.rythmeJournalier ? retardKm / km.rythmeJournalier : 1));
+    Object.assign(echeanceVidange, { date: dansJours(-retard), joursRestants: -retard, estimee: true });
+  }
   for (const l of essentiel?.lignes ?? []) {
-    if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: l.dateControle, joursRestants: jours(aujourdhui, l.dateControle) });
+    if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
+      // Même logique que la vidange : si les kilomètres arrivent bien avant la date, le rappel part à la date estimée.
+      const j = jours(aujourdhui, l.dateControle);
+      const tot = typeof l.joursEstimes === 'number' && l.joursEstimes > 0 && l.joursEstimes < j - 14;
+      echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: tot ? l.joursEstimes! : j, ...(tot || l.approx ? { estimee: true } : {}), ...(l.approx && !tot ? { auMois: true } : {}) });
+    }
   }
 
   // Le kilométrage n'est redemandé que s'il change une réponse : une échéance en kilomètres approche, ou le relevé est vraiment ancien.
@@ -556,7 +590,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
 
   const notees = actions.map(noter).sort((a, b) => b.score - a.score);
   const evts = chronologie(etat, vehiculeId);
-  const recents = [...etat.ordreLots].reverse().map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId).slice(0, 5);
+  // Une note ou une réponse annulée ne laisse pas de ligne « annulé » ici : elle reste dans l'historique, qui sait la rétablir.
+  const recents = [...etat.ordreLots].reverse().map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId && !(l.etat === 'annule' && etat.documents.get(l.documentId)?.type === 'texte_libre')).slice(0, 5);
   return {
     vehiculeId,
     confirme: v.confirme,
@@ -578,7 +613,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
           ? { titre: 'Note retirée', date: null, explication: 'Cette note n’est plus prise en compte.', lotId: l.id, etat: l.etat, saisie }
           : { titre: `${TITRES[type] ?? 'Document'} · retiré`, date: null, explication: 'Ce que ce document avait apporté n’est plus pris en compte. Le document lui-même n’est pas effacé.', lotId: l.id, etat: l.etat, saisie };
       }
-      return { titre: e?.titre ?? 'Document', date: e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat, saisie };
+      // Une réponse donnée ici porte le nom de son sujet (« Vidange », pas « Entretien fait »), et aucun jour si elle a été donnée à peu près.
+      const sujet = /^Déclaré par vous : (Vidange|Contrôle technique|Premier contrôle technique|Plaquettes de frein|Pneus|Mise en circulation|Énergie|Véhicule utilitaire|Voiture particulière)/.exec(l.explication)?.[1];
+      return { titre: sujet ?? e?.titre ?? 'Document', date: estProvisoire(etat, l.id) ? null : e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat, saisie };
     }),
     manques,
     alertes,
