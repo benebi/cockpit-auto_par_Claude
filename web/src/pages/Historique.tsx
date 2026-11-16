@@ -49,7 +49,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
   let anneeCourante = '';
   return (
     <div className="pile">
-      <input className="champ champ-recherche" type="search" placeholder="Rechercher : pneus, vidange, 2025…" aria-label="Rechercher dans l’historique" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+      <input className="champ champ-recherche" type="search" placeholder="Rechercher : pneus, 2025…" aria-label="Rechercher dans l’historique" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
       <div className="puces" role="group" aria-label="Filtrer l’historique">
         {FILTRES.map((f) => <button key={f.cle} aria-pressed={filtre === f.cle} onClick={() => setFiltre(f.cle)}>{f.libelle}</button>)}
       </div>

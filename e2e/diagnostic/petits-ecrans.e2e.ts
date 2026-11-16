@@ -19,7 +19,7 @@ for (const texte of [100, 130]) {
     await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
     for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
     const attendre = () => expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 30_000 });
-    for (const cle of ['cockpit', 'garage', 'agenda']) {
+    for (const cle of ['cockpit', 'garage', 'agenda', 'historique', 'personnaliser', 'sauvegarde', 'validation']) {
       await page.goto(`/#/${cle}`); await attendre(); await page.waitForTimeout(500);
       await page.screenshot({ path: `${DOSSIER}/${texte}-${cle}.png` });
       await page.screenshot({ path: `${DOSSIER}/${texte}-${cle}-entier.png`, fullPage: true });
