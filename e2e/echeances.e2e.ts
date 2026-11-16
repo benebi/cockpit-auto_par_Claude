@@ -23,6 +23,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
   await expect(feuille.getByRole('heading', { name: 'Pneus' })).toBeVisible();
   await feuille.getByRole('radio', { name: 'Mesurés' }).click();
   await feuille.locator('input[inputmode=decimal]').fill('1,5');
+  await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
   await feuille.locator('button[type=submit]').click();
   await expect(feuille).toHaveCount(0);
 

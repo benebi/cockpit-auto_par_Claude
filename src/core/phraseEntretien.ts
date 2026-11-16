@@ -191,6 +191,17 @@ export interface PhrasesEntretien {
   doute: boolean;
   /** Vrai : aucune date lue alors que la phrase contient autre chose (« au printan », « chez Midas en 2O24 ») : ne surtout pas proposer « aujourd'hui ». */
   dateIllisible?: boolean;
+  /** La date limite dite ne correspond pas à la date de la visite (deux ans moins un jour) : l'une des deux est fausse. */
+  ecartCt?: { dite: string; attendue: string };
+}
+
+/** Validité d'un contrôle favorable : jusqu'à la veille du même jour, deux ans plus tard (service-public, F2878). */
+function deuxAnsApres(visite: string): string {
+  const [a, m, j] = visite.split('-').map(Number) as [number, number, number];
+  const d = new Date(Date.UTC(a + 2, m - 1, j));
+  // 29 février : pas de 29 deux ans plus tard, le jour glisse au 1er mars, la veille est le 28 février.
+  if (d.getUTCMonth() !== m - 1) d.setUTCDate(1);
+  return iso(new Date(d.getTime() - 86_400_000));
 }
 
 type Sujet = 'vidange' | 'ct' | 'plaquettes' | 'pneus';
@@ -241,6 +252,17 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
     if (limite === 'invalide' || (limite === null && !visite) || (limite !== null && limite.date <= aujourdhui)) return null;
     // « à passer avant mars » : une intention sans jour, pas une date limite lue sur un papier.
     if (limite !== null && limite.approx && /\ba (?:passer|faire) avant\b/.test(t)) return null;
+    if (limite !== null && visite && !limite.approx) {
+      // « ct fait le 4 septembre 2025 valable jusqu'au 10 octobre 2027 » : un contrôle favorable vaut deux ans (veille de l'anniversaire).
+      // Si la date limite dite s'en écarte de plus d'un mois, l'une des deux est fausse : la question est posée, rien n'est appliqué.
+      const lueVisite = lireDate(t.slice(0, t.search(/\b(jusqu|valable|a refaire avant|a repasser avant|a passer avant|a faire avant|au plus tard|prochain ct|expire|limite)/)), aujourdhui);
+      if (lueVisite && lueVisite !== 'invalide' && !lueVisite.approx && lueVisite.date <= aujourdhui) {
+        const attendue = deuxAnsApres(lueVisite.date);
+        if (Math.abs(Date.parse(attendue) - Date.parse(limite.date)) > 31 * 86_400_000) {
+          return { entretiens: [{ type: 'ct', date: lueVisite.date, km: '', ou: 'tous' }], doute: true, ecartCt: { dite: limite.date, attendue } };
+        }
+      }
+    }
     if (limite !== null) return { entretiens: [{ type: 'ct-validite', date: limite.date, approx: limite.approx, km: '', ou: 'tous' }], doute: limite.approx };
     // Aucune date limite dite, mais la date de la visite l'est : c'est un contrôle passé, lu comme tel ci-dessous.
     t = t.replace(/[,;]? ?\b(valable|jusqu)\b.*$/, '');
@@ -317,11 +339,56 @@ export function dateRefusee(texte: string, aujourdhui: string): 'impossible' | '
  * la date du rappel, ou null si rien n'est prévu clairement (question, doute, date floue ou passée).
  */
 export function rendezVousDit(texte: string, aujourdhui: string): string | null {
+  return rendezVous(texte, aujourdhui)?.date ?? null;
+}
+
+export interface RendezVous {
+  date: string;
+  /** Heure dite (« 8h30 », « à 14 h », « 9:15 »), au format HH:MM ; absente sinon. */
+  heure?: string;
+  /** « la semaine prochaine » : aucun jour n'est dit, le rappel part le lundi, au début de la semaine. */
+  debutDeSemaine?: boolean;
+}
+
+/** « 08:30 » → « 8 h 30 », « 14:00 » → « 14 h ». */
+export const heureFr = (h: string) => `${Number(h.slice(0, 2))} h${h.slice(3) === '00' ? '' : ` ${h.slice(3)}`}`;
+
+/** L'heure dite dans une phrase (« 8h », « 8h30 », « à 14 h », « 9:15 »), au format HH:MM ; null sinon. */
+export function heureDite(texte: string): string | null {
+  const t = aplatir(texte);
+  const m = t.match(/(?<![\d,.])(\d{1,2}) ?(?:h|heures?)(?: ?(\d{2}))?(?![\d])(?! ?(?:de route|de trajet|de travail))/) ?? t.match(/(?<![\d,.:])(\d{1,2}):(\d{2})(?![\d:])/);
+  if (!m || /\bdans \d{1,2} ?(?:h|heures?)\b/.test(t)) return null;
+  const h = Number(m[1]);
+  const mn = m[2] ? Number(m[2]) : 0;
+  // Un garage, un centre de contrôle : entre 6 h et 21 h. Au-delà, ce n'est sans doute pas une heure.
+  if (h < 6 || h > 21 || mn > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(mn).padStart(2, '0')}`;
+}
+
+/**
+ * Un rendez-vous ou une intervention prévue : sa date, et son heure si elle est dite. Null si rien n'est prévu
+ * clairement (question, doute, date floue ou passée). Une contre-visite datée en est un (« contre-visite le 12 décembre »).
+ */
+export function rendezVous(texte: string, aujourdhui: string): RendezVous | null {
+  const date = dateDuRendezVous(texte, aujourdhui);
+  if (!date) return null;
+  const heure = heureDite(texte);
+  const semaine = /\bsemaine prochaine\b/.test(aplatir(texte)) && !/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|le \d)/.test(aplatir(texte));
+  return { date, ...(heure ? { heure } : {}), ...(semaine ? { debutDeSemaine: true } : {}) };
+}
+
+function dateDuRendezVous(texte: string, aujourdhui: string): string | null {
   const t = corriger(aplatir(texte));
-  if (t.length > 140 || /\?/.test(t) || !/\b(rdv|rendez[- ]vous|prevue?s?|reservee?s?|programmee?s?)\b/.test(t) || /\b(pas|annulee?s?|reportee?s?|peut[- ]etre|faut|faudra|faudrait|prendre|penser|ou)\b/.test(t)) return null;
+  if (t.length > 140 || /\?/.test(t) || !/\b(rdv|rendez[- ]vous|prevue?s?|reservee?s?|programmee?s?|contre[- ]visite)\b/.test(t) || /\b(pas|annulee?s?|reportee?s?|peut[- ]etre|faut|faudra|faudrait|prendre|penser|ou|faite?s?|passee?s?|effectuee?s?)\b/.test(t)) return null;
   const jour = (n: number) => iso(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + n * 86_400_000));
   if (/\bapres[- ]demain\b/.test(t)) return jour(2);
   if (/\bdemain\b/.test(t)) return jour(1);
+  // « rdv ce soir », « rdv tout à l'heure » : aujourd'hui même.
+  if (/\b(ce soir|cet apres[- ]midi|ce matin|aujourd hui|tout a l heure|tantot)\b/.test(t)) return aujourdhui;
+  // « la semaine prochaine » sans jour : le lundi qui vient, le rappel ne peut qu'être en avance.
+  if (/\bsemaine prochaine\b/.test(t) && !new RegExp(`\\b(${JOURS.join('|')}|le \\d)`).test(t)) {
+    return jour((8 - new Date(`${aujourdhui}T00:00:00Z`).getUTCDay()) % 7 || 7);
+  }
   let m: RegExpMatchArray | null;
   if ((m = t.match(/(?<![\d./-])(\d{1,2})\/(\d{1,2})(?![\d./-])/))) {
     // « le 20/12 » sans année : la prochaine fois que ce jour arrive.
