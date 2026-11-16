@@ -103,6 +103,8 @@ function ocrPret(): Promise<Travailleur> {
       // Modèle gardé par le navigateur (IndexedDB) après le premier chargement.
       cacheMethod: 'write',
       logger: () => {},
+      // Une image illisible rejette déjà la lecture en cours : sans ce gestionnaire, tesseract.js relance en plus une exception non rattrapée.
+      errorHandler: () => {},
     }));
   const t = travailleur;
   t.catch(() => { if (travailleur === t) travailleur = null; });
@@ -123,6 +125,11 @@ function canvasDepuisGris(g: Gris): HTMLCanvasElement {
   ctx.putImageData(donnees, 0, 0);
   return canvas;
 }
+
+const IMAGE_ABIMEE = 'Cette image ne s’ouvre pas : le fichier est sans doute abîmé ou incomplet. Reprenez la photo, ou choisissez-en une autre.';
+/** Signature d'un JPEG, d'un PNG ou d'un WebP : des formats que tout navigateur décode. */
+const formatCourant = (o: Uint8Array) => (o[0] === 0xff && o[1] === 0xd8) || (o[0] === 0x89 && o[1] === 0x50 && o[2] === 0x4e && o[3] === 0x47)
+  || (o[0] === 0x52 && o[1] === 0x49 && o[2] === 0x46 && o[3] === 0x46 && o[8] === 0x57 && o[9] === 0x45 && o[10] === 0x42 && o[11] === 0x50);
 
 /** Réduit un canvas à rien : WebKit ne rend sa mémoire qu'ainsi (limite totale des canvas sur iPhone). */
 const liberer = (c: HTMLCanvasElement) => { c.width = c.height = 0; };
@@ -150,9 +157,12 @@ export const lecteurNavigateur: Lecteur = {
         try { return (await w.recognize(c, {}, { text: true, blocks: true })).data as unknown as ResultatTesseract; } finally { liberer(c); }
       };
       if (!photo) {
+        // JPEG, PNG ou WebP que le navigateur n'a pas su ouvrir : le fichier est abîmé (photo coupée, transfert interrompu).
+        // Tesseract n'y lirait rien de plus ; on le dit en clair plutôt qu'une « erreur interne ».
+        if (typeof createImageBitmap === 'function' && formatCourant(image)) throw new ErreurUtilisateur(IMAGE_ABIMEE);
         w ??= await ocrPret();
         const { pageDepuisResultat } = await import('../../../src/extraction/ocrCommun.js');
-        const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });
+        const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true }).catch(() => { throw new ErreurUtilisateur(IMAGE_ABIMEE); });
         return pageDepuisResultat(r.data as unknown as ResultatTesseract);
       }
       return await lirePhoto(photo, reconnaitre, { ...(options?.redressee ? { redressee: true } : {}), ...(options?.nettete !== undefined ? { nettete: options.nettete } : {}), lirePage });
