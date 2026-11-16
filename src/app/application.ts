@@ -968,6 +968,9 @@ export class ApplicationCommune {
       const apres = points.find((x) => x.km >= cible);
       const avant = [...points].reverse().find((x) => x.km <= cible && (!apres || x.date <= apres.date));
       if (!points.some((x) => x.km > 0)) throw new ErreurUtilisateur('Pour estimer la date, indiquez d’abord le kilométrage actuel de la voiture (« Relever le compteur »). Ou touchez une date, même à peu près (« Il y a 1 an »).');
+      // « 9000 » pour 90 000, sans date : la date estimée remonterait des années en arrière sans que rien ne le signale.
+      const actuel = points.at(-1)?.km ?? 0;
+      if (cible > 0 && cible * 5 < actuel) throw new ErreurUtilisateur(`${cible.toLocaleString('fr-FR')} km, c’est bien moins que les ${actuel.toLocaleString('fr-FR')} km de votre compteur. Un zéro oublié ? Sinon, indiquez la date.`);
       if (!apres) throw new ErreurUtilisateur(`C’est plus que votre compteur connu (${(points.at(-1)?.km ?? 0).toLocaleString('fr-FR')} km) : mettez d’abord le compteur à jour, ou indiquez la date.`);
       // Sans point plus ancien, le rythme observé (s'il est connu) permet de remonter le temps depuis le relevé suivant ;
       // à défaut, la moyenne française (environ 12 000 km par an). La date reste dite « vers », et ne sert jamais d'appui au rythme.
@@ -1113,6 +1116,16 @@ export class ApplicationCommune {
         // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
         const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
         if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
+      }
+      // Contrôle « fait le 12/03/2026 » : la date limite donnée de mémoire au départ (« jusqu'en mars 2028 ») dit la même chose, moins bien.
+      // Elle est remplacée, sinon l'historique garderait deux validités différentes.
+      if (String(corps.type) === 'ct') {
+        const vers = Date.parse(date) + 2 * 365 * 86_400_000;
+        for (const a of [...etat.assertions.values()]) {
+          if (a.vehiculeId !== vehiculeId || a.predicat !== 'ct.date_validite' || a.nature !== 'declaration_utilisateur' || !estActive(etat, a) || a.valeur.type !== 'date') continue;
+          const seules = [...etat.assertions.values()].filter((x) => x.lotId === a.lotId && x.statut !== 'retiree').every((x) => x.predicat === 'ct.date_validite');
+          if (seules && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous') && Math.abs(Date.parse(a.valeur.date) - vers) <= 365 * 86_400_000) this.cockpit.annulerLot(a.lotId, MOTIF_CORRIGE);
+        }
       }
     }
     // Le compteur repris du dernier relevé (proposé par la fiche, moins d'une semaine avant) : c'est ce relevé-là, à sa date.
@@ -1340,7 +1353,7 @@ export class ApplicationCommune {
         ...v,
         resume: d.resume,
         kilometrage: d.kilometrage.dernier,
-        prioritaire: d.prioritaire && { titre: d.prioritaire.titre, gravite: d.prioritaire.gravite, joursRestants: d.prioritaire.joursRestants ?? null, ...(d.prioritaire.retardKm ? { retardKm: d.prioritaire.retardKm } : {}) },
+        prioritaire: d.prioritaire && { titre: d.prioritaire.titre, gravite: d.prioritaire.gravite, joursRestants: d.prioritaire.joursRestants ?? null, ...(d.prioritaire.retardKm ? { retardKm: d.prioritaire.retardKm, ...(d.prioritaire.retardKmEnviron ? { retardKmEnviron: true } : {}) } : {}) },
         nbActions: (d.prioritaire ? 1 : 0) + d.suivantes.length + d.autres.length,
         prochaine,
         depenses12Mois: dep.lignes.filter((l) => l.statut !== 'devis' && (l.date ?? '') >= ilYAUnAn).reduce((s, l) => s + l.centimes, 0),
@@ -1401,7 +1414,7 @@ export class ApplicationCommune {
         return [
           ...d.echeances
             .filter((e) => e.joursRestants <= horizonJours)
-            .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants, ...(e.auMois ? { auMois: true } : {}), ...(e.retardKm ? { retardKm: e.retardKm } : {}) })),
+            .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants, ...(e.auMois ? { auMois: true } : {}), ...(e.retardKm ? { retardKm: e.retardKm, ...(e.retardKmEnviron ? { retardKmEnviron: true } : {}) } : {}) })),
           ...aControlerSansDate(d).map((libelle) => ({ vehiculeId: v.id, vehicule: d.resume, libelle, date: aujourdhui, joursRestants: 0, desQuePossible: true as const })),
         ];
       })

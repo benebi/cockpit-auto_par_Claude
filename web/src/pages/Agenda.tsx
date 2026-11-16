@@ -106,7 +106,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
                 <span className="chiffre" style={{ minWidth: 92 }}>{r.desQuePossible ? 'Maintenant' : r.auMois ? nomMois(r.date.slice(0, 7)) : dateFr(r.date)}</span>
                 <span style={{ flex: '1 1 180px', minWidth: 0 }}>{r.libelle}</span>
                 <span className="badge ligne" style={{ gap: 5 }}><i className="pastille-vehicule" style={{ background: couleur(r.vehiculeId) }} />{plaque(r.vehiculeId)}</span>
-                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.desQuePossible ? 'dès que possible' : r.auMois && r.date.slice(0, 7) === aujourdhui.slice(0, 7) ? 'ce mois-ci' : r.joursRestants < 0 ? (r.retardKm ? `en retard de ${r.retardKm.toLocaleString('fr-FR')} km` : `dépassée de ${-r.joursRestants} j`) : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
+                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.desQuePossible ? 'dès que possible' : r.auMois && r.date.slice(0, 7) === aujourdhui.slice(0, 7) ? 'ce mois-ci' : r.joursRestants < 0 ? (r.retardKm ? `en retard ${r.retardKmEnviron ? 'd’environ' : 'de'} ${r.retardKm.toLocaleString('fr-FR')} km` : `dépassée de ${-r.joursRestants} j`) : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
               </button>
             </li>
           ))}

@@ -382,7 +382,9 @@ export function vueEssentiel(
       const ess = pire.essieu.split('_')[0];
       const pose = dernierRemplacement(etat, vehiculeId, (t) => /plaquette/i.test(t) && !controleSeul(t) && (ess === 'avant' ? /avant/i.test(t) || !/arri[èe]re/i.test(t) : ess === 'arriere' ? /arri[èe]re/i.test(t) || !/avant/i.test(t) : true));
       const parcouru = pose && pose.km !== null && kmMesure !== null && !pose.origine ? kmMesure - pose.km : null;
-      const restantUsure = parcouru !== null && parcouru >= 2000 && pire.valeur < PLAQUETTES_NEUVES_MM ? ((pire.valeur - conseil) * parcouru) / (PLAQUETTES_NEUVES_MM - pire.valeur) : null;
+      // Une usure plus rapide qu'1 mm tous les 2 500 km n'est pas vraisemblable (pose mal datée, autre essieu) : rien n'est déduit.
+      const vraisemblable = parcouru !== null && (PLAQUETTES_NEUVES_MM - pire.valeur) / parcouru <= 1 / 2500;
+      const restantUsure = parcouru !== null && parcouru >= 2000 && vraisemblable && pire.valeur < PLAQUETTES_NEUVES_MM ? ((pire.valeur - conseil) * parcouru) / (PLAQUETTES_NEUVES_MM - pire.valeur) : null;
       const regle = proche ? { ...R.plaquettes, controleKm: s!.km, controleMois: s!.mois } : R.plaquettes;
       const avance = restantUsure !== null && restantUsure < regle.controleKm ? Math.max(500, Math.floor(restantUsure / 500) * 500) : null;
       const usureDite = avance !== null ? ` (usure depuis la pose : ${mmFr(conseil)} vers ${kmFr(Math.floor((kmMesure! + restantUsure!) / 100) * 100)})` : '';

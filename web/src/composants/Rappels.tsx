@@ -84,7 +84,7 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
             <li key={`${r.vehiculeId}-${r.libelle}-${r.date}`}>
               <button className="rappel bouton-nu" onClick={() => choisir(r.vehiculeId)}>
                 <span style={{ minWidth: 0, textAlign: 'left' }}>{r.libelle}<div className="vehicule-rappel">{r.vehicule}</div></span>
-                <Delai jours={r.joursRestants} />
+                <Delai jours={r.joursRestants} retardKm={r.retardKm} environ={r.retardKmEnviron} />
                 <span className="muet petit">{dateFr(r.date)}</span>
               </button>
             </li>
