@@ -1,6 +1,6 @@
 import type { MotOcr } from '../core/types.js';
 import type { PageOcr } from './ocrCommun.js';
-import { filetsHorizontaux, type Gris } from './pretraitement.js';
+import { filetsHorizontaux, nettete, qualitePhoto, type Gris } from './pretraitement.js';
 
 /**
  * Lecture optique par PP-OCRv5 (PaddleOCR) : un premier réseau trouve les lignes de texte, un second lit chaque ligne.
@@ -231,6 +231,12 @@ export function decoder(donnees: ArrayLike<number>, pas: number, classes: number
 
 /** En dessous de cette pente (un dixième des repères les plus penchés), la page est plate et se lit telle quelle. */
 const PENTE_ONDULEE = 0.012;
+/**
+ * La page n'est remise à plat que si une ligne y dérive d'au moins cette part de la hauteur de page (une demi-ligne de
+ * texte) : mesuré sur 230 photos, une feuille très froissée dérive de 0,009 à 0,047, une photo ordinaire de 0,004 le plus
+ * souvent. En dessous, la remise à plat ne change rien à la lecture et coûterait une seconde recherche des lignes.
+ */
+const DERIVE_ONDULEE = 0.007;
 
 /**
  * Feuille ondulée (froissée, gondolée, roulée) : les lignes de texte ne sont plus droites, et un libellé à gauche n'est plus
@@ -263,6 +269,9 @@ export function aplanir(g: Gris, reperes: RepereDePente[]): { image: Gris; versO
     courbes[j * (NX + 1)] = y;
     for (let i = 1; i <= NX; i++) { y += penteEn((i - 0.5) * pasX, y) * pasX; courbes[j * (NX + 1) + i] = y; }
   }
+  let derive = 0;
+  for (let j = 0; j < NY; j++) for (let i = 1; i <= NX; i++) derive = Math.max(derive, Math.abs(courbes[j * (NX + 1) + i]! - j * PAS_Y));
+  if (derive < H * DERIVE_ONDULEE) return null;
   const versOrigine = (x: number, y: number) => {
     const fi = Math.max(0, Math.min(NX - 1e-6, x / pasX)), fj = Math.max(0, Math.min(NY - 1 - 1e-6, y / PAS_Y));
     const i = Math.floor(fi), j = Math.floor(fj), dx = fi - i, dy = fj - j, k = j * (NX + 1) + i;
@@ -309,7 +318,9 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   const lues: (Boite & { texte: string; score: number })[] = [];
   let boites = boitesDepuisCarte(carte, L, H, g.largeur / L, g.hauteur / H);
   // Feuille ondulée : la page est remise à plat, puis ses lignes sont cherchées de nouveau, droites cette fois.
-  const plat = options.apercu ? null : aplanir(g, [...filetsHorizontaux(g), ...boites.flatMap((b) => b.pentes ?? [])]);
+  // Pas sur une page floue : la pente de ses taches ne dit rien du papier, et sa lecture doit rester jugée « illisible »
+  // pour proposer de reprendre la photo.
+  const plat = options.apercu || qualitePhoto(nettete(g)) === 'floue' ? null : aplanir(g, [...filetsHorizontaux(g), ...boites.flatMap((b) => b.pentes ?? [])]);
   const origine = g;
   if (plat) {
     g = plat.image;

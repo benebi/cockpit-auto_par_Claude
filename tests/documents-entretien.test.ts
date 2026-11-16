@@ -231,4 +231,12 @@ Résuitat du contróle : Favorable (A)  Date limite de validité : 13/01/2024
     expect(repererPlaques(['CERTIFICAT D\'IMMATRICULATION\nART-925-XV\nB. 22/01/2023\n'])[0]?.valeur).toBe('RT-925-XV');
     expect(repererVins(['E VF1VY81HB4D183172\n'])[0]?.valeur).toBe('VF1VY81HB4D183172');
   });
+
+  it('« E » sans son point, en début de ligne, reste le libellé du numéro de série : le 1 lu I est réparé sans perdre le numéro', () => {
+    const lu = repererVins(['D.3 ZOE\nE VFIVY81HB4D183172\n1. 12/03/2026\n'])[0];
+    expect(lu).toMatchObject({ valeur: 'VF1VY81HB4D183172', etiquete: true });
+    expect(lu!.confiance).toBeGreaterThanOrEqual(0.8);
+    // Au milieu d'une phrase, le même « E » n'étiquette rien.
+    expect(repererVins(['Pièce E VFIVY81HB4D183172\n'])[0]?.etiquete ?? false).toBe(false);
+  });
 });
