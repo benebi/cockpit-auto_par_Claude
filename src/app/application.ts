@@ -31,7 +31,7 @@ import { vueEntretien } from '../core/composants.js';
 import { ressembleASymptome } from '../core/symptome.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { compteurDit, contreVisiteDite, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
+import { compteurDit, contreVisiteDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -526,6 +526,19 @@ export class ApplicationCommune {
     }
     if (nommees.length && comprise) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Elle nomme une autre de vos voitures : aucun rappel n’est modifié ici.' };
     const lue = comprise;
+    // « vidange tous les 20 000 km » : le rappel de vidange réglé en une phrase, comme dans la carte. Ce qui n'est pas dit est gardé.
+    const intervalle = cible ? intervalleVidangeDit(texte) : null;
+    if (intervalle && cible) {
+      const avant = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'vidange')?.repere;
+      const mois = intervalle.mois ?? (intervalle.km ? avant?.mois ?? null : null);
+      const km = intervalle.km ?? (intervalle.mois ? avant?.km ?? null : null);
+      const lot = this.definirIntervalle(cible, 'vidange', mois ? String(mois) : '', km ? String(km) : '');
+      const vidange = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'vidange');
+      const duree = (n: number) => (n % 12 === 0 ? `${n / 12 === 1 ? '1 an' : `${n / 12} ans`}` : `${n} mois`);
+      const regle = [km ? `${km.toLocaleString('fr-FR')} km` : '', mois ? duree(mois) : ''].filter(Boolean).join(' ou ');
+      return { documentId: '', lotId: lot, lots: [lot], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, contradictions: [], nbAppliques: 1, nbProposes: 0,
+        explication: `Rappel de vidange : tous les ${regle}.${vidange && vidange.statut !== 'inconnu' ? ` Prochaine vidange : ${vidange.quand.charAt(0).toLowerCase()}${vidange.quand.slice(1)}${vidange.restant ? ` (${vidange.restant})` : ''}.` : ''}` };
+    }
     // « je roule environ 25 000 km par an » : le rythme qui manque tant qu'il n'y a pas deux relevés. Les rappels en kilomètres en tiennent compte.
     const parAn = !lue && cible ? kmParAnDit(texte) : null;
     if (parAn !== null && cible) {

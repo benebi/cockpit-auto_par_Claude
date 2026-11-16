@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compteurDit, contreVisiteDite, kmParAnDit, heureDite, lirePhrasesEntretien, rendezVous, rendezVousDit } from '../src/core/phraseEntretien.js';
+import { compteurDit, contreVisiteDite, kmParAnDit, intervalleVidangeDit, heureDite, lirePhrasesEntretien, rendezVous, rendezVousDit } from '../src/core/phraseEntretien.js';
 
 // Points relevés à la relecture de la PR 83 : aucune de ces phrases ne doit mettre un rappel à jour à tort.
 const J = '2026-11-16';
@@ -1084,5 +1084,36 @@ describe('neuvième lot : compteur repris', () => {
     app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2026-11-20', km: '63 500' });
     expect(app.tableauDeBord(vehiculeId).kilometrage.dernier).toMatchObject({ date: '2026-11-14', km: 63500 });
     expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'plaquettes')!.quand).toMatch(/83.500 km/);
+  });
+});
+
+describe('dixième lot : rappel de vidange dit en une phrase', () => {
+  it('« vidange tous les 20 000 km », « tous les 2 ans ou 30000 km », « chaque année » ; ni une question, ni un passé', () => {
+    expect(intervalleVidangeDit('vidange tous les 20 000 km')).toEqual({ mois: null, km: 20000 });
+    expect(intervalleVidangeDit("ma vidange c'est tous les 2 ans ou 30000 km")).toEqual({ mois: 24, km: 30000 });
+    expect(intervalleVidangeDit('le garage dit vidange tous les 10 000 km ou 1 an')).toEqual({ mois: 12, km: 10000 });
+    expect(intervalleVidangeDit('vidange chaque année')).toEqual({ mois: 12, km: null });
+    expect(intervalleVidangeDit('vidange tous les 15k')).toEqual({ mois: null, km: 15000 });
+    expect(intervalleVidangeDit('vidange tous les 6 mois')).toEqual({ mois: 6, km: null });
+    expect(intervalleVidangeDit('vidange faite il y a 2 ans')).toBeNull();
+    expect(intervalleVidangeDit('vidange tous les combien ?')).toBeNull();
+    expect(intervalleVidangeDit('vidange tous les 150000 km')).toBeNull();
+    expect(intervalleVidangeDit('je roule 20000 km par an')).toBeNull();
+  });
+
+  it('la note règle le rappel, garde ce qui n’est pas dit, et se défait d’un geste', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-intervalle-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Citroën', modele: 'C3', energie: 'ES', km: '54000', miseEnCirculation: '2019-03-10' });
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-05-10', km: '50 000' });
+    const repere = () => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'vidange')!.repere;
+    const r = app.noter('vidange tous les 20 000 km', vehiculeId);
+    expect(r.explication).toMatch(/^Rappel de vidange : tous les 20.000 km ou 1 an\. Prochaine vidange : /);
+    expect(repere()).toMatchObject({ km: 20000, mois: 12, personnel: true });
+    app.noter('vidange tous les 2 ans', vehiculeId);
+    expect(repere()).toMatchObject({ km: 20000, mois: 24 });
+    for (const l of app.noter('vidange tous les ans ou 10000 km', vehiculeId).lots!) app.cockpit.annulerLot(l);
+    expect(repere()).not.toMatchObject({ km: 10000 });
+    // Rien n'encombre les notes : c'est un réglage, pas un pense-bête.
+    expect(app.penseBetes(vehiculeId).some((p) => /tous les/.test(p.texte))).toBe(false);
   });
 });
