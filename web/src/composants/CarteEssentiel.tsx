@@ -233,11 +233,18 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     if (!kmTouche) setKm(d === aujourdhui ? propose : '');
   };
 
-  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false) => {
+  const [questionCv, setQuestionCv] = useState('');
+  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau') => {
     e?.preventDefault();
     const date = vite?.date ?? dateSaisie;
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
+    // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.
+    if (ligne.cle === 'ct' && !limite && !vite && !nature && ligne.dernierControle && date > ligne.dernierControle && Date.parse(date) - Date.parse(ligne.dernierControle) <= 62 * 86_400_000) {
+      setErreur(`Vous aviez noté un contrôle le ${dateLongue(ligne.dernierControle).toLowerCase()}. Est-ce sa contre-visite ?`);
+      setQuestionCv(date);
+      return;
+    }
     if (limite && date && date < aujourdhui && !perime) {
       setPasseConfirmee(date);
       setErreur('Cette date est déjà passée. Est-ce le jour où le contrôle a été fait ?');
@@ -246,7 +253,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setEnCours(true);
     setErreur('');
     try {
-      const type = limite ? 'ct-validite' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
+      const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
       const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...(mode === 'fait' && (vite ? vite.approx : datePuce === date && date !== aujourdhui) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
@@ -363,6 +370,12 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         </div>
         {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Si vous n’avez que le mois, indiquez le 1er.` : 'Si vous n’avez que le mois, indiquez le 1er. Contre-visite : photographiez plutôt le procès-verbal.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
+        {!limite && questionCv !== '' && questionCv === date && erreur && (
+          <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="bouton" disabled={enCours} onClick={() => { setQuestionCv(''); void enregistrer(null, undefined, false, 'contre-visite'); }}>Oui, c’est la contre-visite</button>
+            <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCv(''); void enregistrer(null, undefined, false, 'nouveau'); }}>Non, un nouveau contrôle</button>
+          </div>
+        )}
         {limite && passeConfirmee !== '' && passeConfirmee === date && erreur && (
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="bouton" disabled={enCours} onClick={() => { setCtMode('passe'); setErreur(''); setPasseConfirmee(''); }}>Oui, fait ce jour-là</button>

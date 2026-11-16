@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { noterAvecRetour } from '../noter';
 import { compteurDit, lirePhrasesEntretien, rendezVousDit } from '../../../src/core/phraseEntretien.js';
-import { Check, NotebookPen, Plus, Undo2 } from 'lucide-react';
+import { Check, NotebookPen, Plus, Trash2, Undo2 } from 'lucide-react';
 import { api, dateFr, type PenseBete } from '../api';
 import { dateLongue } from './dates';
 import { useApp } from '../contexte';
@@ -14,6 +14,7 @@ const VISIBLES = 4;
 function sousTitre(p: PenseBete) {
   if (p.origine === 'remarque') return ressembleASymptome(p.texte) ? `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''} · à signaler au prochain passage au garage` : p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Note';
   const parts: string[] = [];
+  if (p.etat === 'passe') return `Rendez-vous du ${dateFr(p.date!)}, passé`;
   if (p.date) parts.push(p.joursRestants! < 0 ? `prévu le ${dateFr(p.date)}, dépassé de ${-p.joursRestants!} j` : p.joursRestants === 0 ? "prévu aujourd’hui" : `le ${dateFr(p.date)}, dans ${p.joursRestants} j`);
   if (p.km !== null) parts.push(p.kmRestants === null ? `à ${km(p.km)}` : p.kmRestants <= 0 ? `à ${km(p.km)}, atteint` : `à ${km(p.km)}, encore ${km(p.kmRestants)}`);
   return parts.join(' ou ') || (p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Sans date');
@@ -83,8 +84,8 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
                 <div className="petit muet">{p.etat === 'du' && <span className="badge attention" style={{ marginRight: 6 }}>Échéance atteinte</span>}{sousTitre(p)}</div>
               </div>
               <div className="ligne" style={{ gap: 4, flexShrink: 0 }}>
-                <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite')}><Check size={13} /> Fait</button>
-                <button className="bouton discret petit" title="Supprimer cette note" aria-label={`Supprimer « ${p.texte} »`} onClick={() => agir(api.annulerLot(p.lotId), 'Note supprimée', p.lotId)}><Undo2 size={13} /></button>
+                {p.etat !== 'passe' && <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite')}><Check size={13} /> Fait</button>}
+                <button className="bouton discret petit" title="Supprimer cette note" aria-label={`Supprimer « ${p.texte} »`} onClick={() => agir(api.annulerLot(p.lotId), 'Note supprimée', p.lotId)}><Trash2 size={13} /></button>
               </div>
             </li>
           ))}

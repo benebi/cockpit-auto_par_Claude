@@ -47,6 +47,8 @@ export interface LigneEssentiel {
   aCeRythme?: string;
   /** Réponse « D’origine » : comme une réponse à peu près, elle se retire d’un « Finalement, je ne sais pas ». */
   origine?: true;
+  /** Contrôle technique : date du dernier contrôle périodique connu (hors contre-visite). Une date saisie peu après est peut-être sa contre-visite. */
+  dernierControle?: string;
 }
 
 export interface VueEssentiel {
@@ -268,6 +270,7 @@ export function vueEssentiel(
         quand: e.joursRestants < 0 ? 'À refaire maintenant' : `${contreVisite ? 'Contre-visite jusqu’au' : 'Jusqu’au'} ${jourFr(e.date)}`.replace(/^Jusqu’au 1er (.+)$/, (t, m: string) => (d.ct.declare && !d.ct.lu ? `Jusqu’à début ${m}` : t)),
         restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : dureeFr(e.joursRestants),
         joursEstimes: e.joursRestants,
+        ...(d.ct.dernier ? { dernierControle: d.ct.dernier } : {}),
         detail: (e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
       });
     } else if (d.ct.premierDu && neSaitPas.has('ct-jamais')) {

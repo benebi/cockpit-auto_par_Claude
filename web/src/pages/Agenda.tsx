@@ -21,6 +21,8 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
     api.vehicules().then((r) => setAujourdhui(r.aujourdhui)).catch(() => {});
   }, [version]);
 
+  // Une échéance dite au mois (réponse « il y a environ 1 an ») n'a pas de jour : « en novembre 2026 », jamais « le 1 nov. ».
+  const quandFr = (r: { date: string; auMois?: boolean }) => (r.auMois ? `en ${nomMois(r.date.slice(0, 7))}` : `le ${dateFr(r.date)}`);
   const possedes = useMemo(() => vehicules.filter((v) => v.usage === 'possede'), [vehicules]);
   // Couleur attachée au véhicule (ordre stable du garage), jamais à son rang dans le mois affiché.
   const couleur = (id: string) => {
@@ -54,7 +56,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
       <div className="ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <p className="second" style={{ margin: 0 }}>
           {enRetard.length > 0 && <><strong>{enRetard.length} échéance{enRetard.length > 1 ? 's' : ''} dépassée{enRetard.length > 1 ? 's' : ''}</strong> · </>}
-          {prochain ? <>Prochaine : {prochain.libelle}, le {dateFr(prochain.date)} ({plaque(prochain.vehiculeId)})</> : 'Aucune échéance à venir.'}
+          {prochain ? <>Prochaine : {prochain.libelle}, {quandFr(prochain)} ({plaque(prochain.vehiculeId)})</> : 'Aucune échéance à venir.'}
         </p>
         <a className="bouton petit" href="/api/agenda.ics" title="Fichier .ics à ouvrir avec votre agenda"><CalendarPlus size={13} /> Ajouter à mon agenda</a>
       </div>
@@ -101,10 +103,10 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
           {duMois.map((r) => (
             <li key={r.vehiculeId + r.libelle + r.date}>
               <button type="button" className="ligne-agenda" onClick={() => choisir(r.vehiculeId, 'cockpit')}>
-                <span className="chiffre" style={{ minWidth: 92 }}>{dateFr(r.date)}</span>
+                <span className="chiffre" style={{ minWidth: 92 }}>{r.auMois ? nomMois(r.date.slice(0, 7)) : dateFr(r.date)}</span>
                 <span style={{ flex: '1 1 180px', minWidth: 0 }}>{r.libelle}</span>
                 <span className="badge ligne" style={{ gap: 5 }}><i className="pastille-vehicule" style={{ background: couleur(r.vehiculeId) }} />{plaque(r.vehiculeId)}</span>
-                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.joursRestants < 0 ? `dépassée de ${-r.joursRestants} j` : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
+                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.auMois && r.date.slice(0, 7) === aujourdhui.slice(0, 7) ? 'ce mois-ci' : r.joursRestants < 0 ? `dépassée de ${-r.joursRestants} j` : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
               </button>
             </li>
           ))}

@@ -54,6 +54,8 @@ export interface LigneEssentiel {
   approx?: true;
   /** Réponse « D’origine ». */
   origine?: true;
+  /** Contrôle technique : date du dernier contrôle périodique connu. */
+  dernierControle?: string;
 }
 export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null } }
 
@@ -160,7 +162,7 @@ export interface Possession {
 
 export interface ResultatRecherche { type: 'vehicule' | 'information' | 'document'; titre: string; detail: string; vehiculeId: string | null; documentId: string | null; assertionId: string | null; date: string | null }
 
-export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number }
+export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; /** Échéance dite au mois, sans jour. */ auMois?: boolean }
 
 export interface AssertionVue {
   id: string;
@@ -434,7 +436,7 @@ export interface PenseBete {
   km: number | null;
   noteLe: string | null;
   fait: { le: string | null; lotId: string } | null;
-  etat: 'du' | 'a_venir' | 'sans_echeance' | 'fait';
+  etat: 'du' | 'a_venir' | 'sans_echeance' | 'passe' | 'fait';
   joursRestants: number | null;
   kmRestants: number | null;
 }
