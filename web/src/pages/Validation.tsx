@@ -18,7 +18,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
     api.attente().then(setA).catch(() => setA(null));
   }, [version]);
   if (!a) return <div className="vide chargement" role="status">Chargement…</div>;
-  if (!a.total) return <Vide icone={<Inbox size={28} />} titre="Rien à valider" texte="Ce que l’appli lit avec certitude est rangé tout seul. Les lectures incertaines arriveront ici, sans jamais rien bloquer." />;
+  if (!a.total) return <Vide icone={<Inbox size={28} />} titre="Rien à valider" texte="Ce qui est lu avec certitude se range seul. Seuls les doutes arrivent ici." />;
   const nom = (id: string | null) => {
     const v = vehicules.find((x) => x.id === id);
     return v ? [v.marque, v.modele, v.plaque].filter(Boolean).join(' ') : 'véhicule inconnu';
@@ -85,7 +85,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
 
   return (
     <div className="pile">
-      <div className="bandeau-calme"><ShieldCheck size={18} aria-hidden="true" /><span>Rien n’est bloqué. Ce qui est lu est rangé d’office ; il ne reste ici que les rares cas où l’appli a un vrai doute.</span></div>
+      <div className="bandeau-calme"><ShieldCheck size={18} aria-hidden="true" /><span>Rien n’est bloqué : ici, seulement les lectures où l’appli doute.</span></div>
       {aConfirmer.map(([vehiculeId, lots]) => (
         <div key={vehiculeId} className="carte">
           <strong>{nom(vehiculeId)}</strong>
