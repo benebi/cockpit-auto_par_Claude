@@ -16,7 +16,8 @@ const PRECACHE_LOCAL = [];
 const EMPREINTES_OCR = {};
 const CACHE = LOCAL ? `cockpit-local-${VERSION}` : 'cockpit-interface-v1';
 // Le moteur de lecture a son propre cache, commun à toutes les versions de l'interface.
-const CACHE_OCR = 'cockpit-ocr';
+// « -2 » : les réponses gardées avant le 16/11 n'avaient pas l'en-tête COEP ; la page isolée refusait alors le script du moteur.
+const CACHE_OCR = 'cockpit-ocr-2';
 // Documents reçus par « Partager » depuis une autre application, gardés le temps que la page s'ouvre et les lise.
 const CACHE_RECUS = 'cockpit-recus';
 const PRECACHE = ['/hors-ligne.html', '/icone.svg', '/icone-192.png', '/manifest.webmanifest'];
@@ -87,6 +88,9 @@ function chargerOcr(chemin) {
         }
         const entetes = new Headers();
         for (const n of ['content-type', 'cross-origin-resource-policy']) if (rep.headers.get(n)) entetes.set(n, rep.headers.get(n));
+        // Page isolée (OCR sur plusieurs cœurs) : un script de worker servi depuis le cache doit porter lui-même ces en-têtes.
+        entetes.set('Cross-Origin-Embedder-Policy', 'require-corp');
+        entetes.set('Cross-Origin-Resource-Policy', 'same-origin');
         await (await caches.open(CACHE_OCR)).put(cleOcr(chemin), new Response(new Blob(morceaux), { status: 200, headers: entetes }));
       } finally {
         clearTimeout(garde);

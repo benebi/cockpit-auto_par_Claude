@@ -31,8 +31,8 @@ function dansLeCalendrier(echeances: Echeances): { cle: 'vidange' | 'ct' | 'plaq
   return [
     ...(a(/contrôle technique|contre-visite/i) ? [{ cle: 'ct' as const, nom: 'contrôle technique' }] : []),
     ...(a(/^vidange/i) ? [{ cle: 'vidange' as const, nom: 'vidange' }] : []),
-    ...(a(/contrôler les plaquettes/i) ? [{ cle: 'plaquettes' as const, nom: 'plaquettes' }] : []),
-    ...(a(/contrôler les pneus/i) ? [{ cle: 'pneus' as const, nom: 'pneus' }] : []),
+    ...(a(/contrôler les plaquettes|changer les plaquettes/i) ? [{ cle: 'plaquettes' as const, nom: 'plaquettes' }] : []),
+    ...(a(/contrôler les pneus|changer les pneus/i) ? [{ cle: 'pneus' as const, nom: 'pneus' }] : []),
   ];
 }
 /** Le téléchargement est silencieux : on dit ce qui vient de se passer, ce que le fichier contient et quoi en faire. */

@@ -583,6 +583,10 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     Object.assign(echeanceVidange, { date: dansJours(-retard), joursRestants: -retard, estimee: true });
   }
   for (const l of essentiel?.lignes ?? []) {
+    // Usure mesurée « à changer » : un rappel au calendrier aussi, un mois après la mesure (ou tout de suite sous le minimum).
+    if (l.dateChangement && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
+      echeances.push({ libelle: l.cle === 'pneus' ? 'Changer les pneus' : 'Changer les plaquettes de frein', date: l.dateChangement, joursRestants: jours(aujourdhui, l.dateChangement) });
+    }
     if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
       // Même logique que la vidange : si les kilomètres arrivent bien avant la date, le rappel part à la date estimée.
       const j = jours(aujourdhui, l.dateControle);

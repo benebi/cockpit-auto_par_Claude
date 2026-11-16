@@ -1182,3 +1182,15 @@ describe('onzième essai à froid', () => {
     expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-10-15', km: '186 500', remplace: true })).toThrow(/Vérifiez l’année/);
   });
 });
+
+describe('douzième lot : usure à changer au calendrier', () => {
+  it('pneus mesurés à 2,5 mm : un rappel « Changer les pneus » un mois après la mesure ; sous 1,6 mm, dès demain', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-usure-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '64000', miseEnCirculation: '2019-05-22' });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-10', mm: '2,5', ou: 'arriere' });
+    const ics = () => app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261210\r\nDTEND;VALUE=DATE:20261211\r\nSUMMARY:Changer les pneus/);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-15', mm: '1,4', ou: 'arriere' });
+    expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261117\r\nDTEND;VALUE=DATE:20261118\r\nSUMMARY:En retard : Changer les pneus/);
+  });
+});

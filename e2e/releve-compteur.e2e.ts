@@ -50,6 +50,10 @@ test.describe('relever le compteur', () => {
     const bouton = feuille.getByRole('button', { name: 'Photographier le compteur' });
     await expect(feuille).toContainText('Dernier relevé');
     test.skip(await bouton.count() === 0, 'lecture photo pas encore fusionnée');
+    // Comme chez un vrai utilisateur : le moteur déjà enregistré par le service worker, la page rechargée sert ses fichiers depuis le cache (page isolée).
+    await page.waitForFunction(async () => (await (await caches.open('cockpit-ocr-2')).keys()).some((r) => r.url.endsWith('.mjs')), null, { timeout: 120_000 }).catch(() => undefined);
+    await page.goto('/#/compteur');
+    await expect(feuille).toContainText('Dernier relevé');
     const donner = async (nom: string) => {
       const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), bouton.click()]);
       expect(await selecteur.element().getAttribute('capture')).toBe('environment');

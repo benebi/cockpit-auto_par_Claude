@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 /** Attend que le moteur de lecture, téléchargé en arrière-plan après l'ouverture, soit entièrement sur le téléphone. */
 async function attendreMoteurLecture(page: Page) {
   await expect.poll(() => page.evaluate(async () => {
-    const cles = (await (await caches.open('cockpit-ocr')).keys()).map((r) => new URL(r.url).pathname);
+    const cles = (await (await caches.open('cockpit-ocr-2')).keys()).map((r) => new URL(r.url).pathname);
     return cles.includes('/ocr/fra.traineddata.gz') && cles.includes('/ocr/paddle/reconnaissance-latin.onnx');
   }), { timeout: 60_000 }).toBe(true);
 }
@@ -90,10 +90,10 @@ test.describe('Hors ligne et service worker', () => {
     });
     expect(statutAbsent).toBe(404);
     // Deux caches au plus : l'interface de cette version, et le moteur de lecture (commun à toutes les versions).
-    const interfaces = rapport.noms.filter((n) => n !== 'cockpit-ocr');
+    const interfaces = rapport.noms.filter((n) => n !== 'cockpit-ocr-2');
     expect(interfaces).toHaveLength(1);
     expect(interfaces[0]).toMatch(/^cockpit-local-[0-9a-f]{12}$/);
-    expect(rapport.entrees.filter((e) => (e.cache === 'cockpit-ocr') !== e.chemin.startsWith('/ocr/'))).toEqual([]);
+    expect(rapport.entrees.filter((e) => (e.cache === 'cockpit-ocr-2') !== e.chemin.startsWith('/ocr/'))).toEqual([]);
     expect(rapport.entrees.filter((e) => e.chemin.startsWith('/api/') || e.chemin.startsWith('/partage/'))).toEqual([]);
     expect(rapport.entrees.find((e) => e.chemin === '/assets/ancien-inexistant.js')).toBeUndefined();
     expect(rapport.entrees.filter((e) => e.chemin !== '/' && e.type.includes('text/html'))).toEqual([]);

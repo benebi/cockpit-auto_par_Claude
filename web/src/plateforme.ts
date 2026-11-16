@@ -117,7 +117,7 @@ export function suivreClavier() {
 /** Vrai quand le moteur de lecture des photos (24 Mo) est déjà enregistré sur le téléphone. */
 export async function moteurLecturePret(): Promise<boolean> {
   try {
-    const cles = await (await caches.open('cockpit-ocr')).keys();
+    const cles = await (await caches.open('cockpit-ocr-2')).keys();
     return cles.some((r) => new URL(r.url).pathname === '/ocr/paddle/reconnaissance-latin.onnx');
   } catch { return false; }
 }
