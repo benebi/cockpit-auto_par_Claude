@@ -87,7 +87,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   // Photo du tableau de bord : le chiffre lu remplit le champ, rien n'est enregistré sans « Enregistrer ».
   const lirePhoto = async (fichier: File | undefined) => {
     if (!fichier) return;
-    setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]);
+    setLecture('en-cours'); setErreur(''); setAide(''); setCandidats([]); setKm('');
     try {
       const l = await lecteur.lireCompteur(fichier, { precedent: dernier?.km ?? null });
       if (l.unite === 'mi') setAide(`${l.km !== null ? `Lu : ${l.km.toLocaleString('fr-FR')} miles. ` : ''}Ce compteur semble être en miles : tapez le kilométrage en kilomètres. Rien n’est converti.`);
