@@ -19,6 +19,7 @@ const PHOTOS = [
   { fichier: 'controle-technique--net.jpg', type: 'pv_ct', plaque: 'DX-731-LB', vin: 'VF3LCYHZPHS024681' },
   { fichier: 'ancienne-plaque--sombre.jpg', type: 'facture', plaque: '3456 RS 29' },
   { fichier: 'assurance--flou.jpg', type: 'attestation_assurance', plaque: 'BN-064-ZC' },
+  { fichier: 'facture--coin-a-l-ombre.jpg', type: 'facture', plaque: 'PR-318-MH', vin: 'UU17SR776JH369774' },
 ];
 
 const lire = (f: string) => new Uint8Array(readFileSync(path.join(import.meta.dirname, 'fixtures', 'photos', f)));
@@ -79,6 +80,17 @@ describe('prétraitement des photos', () => {
       expect(r.image.hauteur, f).toBeGreaterThan(r.image.largeur);
     }
     expect(Math.abs(redresserPhoto(decoderImage(lire('contravention--paysage.jpg'))!).angle)).toBeGreaterThan(80);
+  });
+
+  it('feuille au ras du cadre, un coin dans une ombre douce : le vrai coin est retrouvé, le bord droit de la page n’est pas coupé', () => {
+    // Avant : coin bas droit trouvé sur la limite de l'ombre (x = 1019), plaque et prix de la facture hors de la page.
+    const feuille = detecterFeuille(versBlancheur(decoderImage(lire('facture--coin-a-l-ombre.jpg'))!))!;
+    expect(feuille[2].x).toBeGreaterThan(1420);
+    expect(feuille[2].y).toBeGreaterThan(1640);
+    // Les trois autres coins ne bougent pas.
+    expect(feuille[0].x).toBeLessThan(180);
+    expect(feuille[1].x).toBeGreaterThan(1280);
+    expect(feuille[3].y).toBeGreaterThan(1860);
   });
 });
 

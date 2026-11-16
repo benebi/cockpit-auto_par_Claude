@@ -279,12 +279,13 @@ function coinsParLesBords(contour: Point[], lisse: Float32Array, l: number, h: n
       for (let t = 0.08; t <= 0.92; t += 0.02) {
         const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
         const dehors = { x: x - nx * 5, y: y - ny * 5 };
-        if (dehors.x < 0 || dehors.y < 0 || dehors.x > l - 1 || dehors.y > h - 1) return 0;
+        // Feuille au ras du cadre : là où le fond n'est plus sur la photo, il n'y a rien à comparer ; le reste du côté décide.
+        if (dehors.x < 0 || dehors.y < 0 || dehors.x > l - 1 || dehors.y > h - 1) continue;
         const d = lire(x + nx * 5, y + ny * 5) - lire(dehors.x, dehors.y);
         n++; ecart += d;
         if (d > 3) bons++;
       }
-      if (bons < n * 0.8 || ecart / n < 6) return 0;
+      if (n < 20 || bons < n * 0.8 || ecart / n < 6) return 0;
       total += ecart / n;
     }
     return total;
@@ -803,6 +804,76 @@ function effacerCotesDeCadres(g: Gris, epaisseurMax: number, procheEfface: (x: n
       }
     }
   }
+}
+
+/** Tronçon de filet horizontal (ligne de tableau, cadre, souligné) : où il passe et de combien il monte ou descend. */
+export interface TronconDeFilet { x0: number; x1: number; y: number; pente: number }
+
+/**
+ * Suit les filets à peu près horizontaux d'une page, même ondulés (feuille froissée ou gondolée) : un trait fin, plus
+ * sombre que le papier juste au-dessus et juste au-dessous, qui se prolonge de colonne en colonne en montant ou descendant
+ * d'un point au plus. Rendus par tronçons, avec leur pente : ils disent comment le papier ondule là où il n'y a pas de texte
+ * (entre un libellé à gauche et son montant à droite).
+ */
+export function filetsHorizontaux(g: Gris): TronconDeFilet[] {
+  const { image: p, echelle } = reduire(g, 1200);
+  const { largeur: L, hauteur: H, px } = p;
+  const k = 3;
+  if (L < 100 || H < 4 * k) return [];
+  // Longueur du trait qui arrive en (x, y), et d'où il vient (-1, 0, +1 ; une coupure de deux colonnes est tolérée).
+  const long = new Uint16Array(L * H);
+  const origine = new Int8Array(L * H);
+  const saut = new Uint8Array(L * H);
+  const trait = (x: number, y: number) => { const v = px[y * L + x]!; return v + 18 < px[(y - k) * L + x]! && v + 18 < px[(y + k) * L + x]!; };
+  for (let x = 0; x < L; x++) for (let y = k; y < H - k; y++) {
+    if (!trait(x, y)) continue;
+    let mieux = 0, dy = 0, pas = 1;
+    for (let recul = 1; recul <= 3 && !mieux && x - recul >= 0; recul++) for (const d of [0, -1, 1]) {
+      const yy = y + d;
+      if (yy < k || yy >= H - k) continue;
+      const v = long[yy * L + x - recul]!;
+      if (v > mieux) { mieux = v; dy = d; pas = recul; }
+    }
+    long[y * L + x] = Math.min(65535, mieux + pas);
+    origine[y * L + x] = dy;
+    saut[y * L + x] = pas;
+  }
+  const longueurMin = Math.round(L * 0.12), pasTroncon = Math.max(24, Math.round(L / 20));
+  const bouts: number[] = [];
+  for (let i = 0; i < L * H; i++) if (long[i]! >= longueurMin) bouts.push(i);
+  bouts.sort((a, b) => long[b]! - long[a]!);
+  const pris = new Uint8Array(L * H);
+  const troncons: TronconDeFilet[] = [];
+  for (const bout of bouts) {
+    if (pris[bout]) continue;
+    const xs: number[] = [], ys: number[] = [];
+    let x = bout % L, y = (bout - x) / L, libre = true;
+    for (;;) {
+      const i = y * L + x;
+      if (pris[i]) { libre = false; break; }
+      xs.push(x); ys.push(y);
+      if (long[i]! <= 1) break;
+      const d = origine[i]!, s = saut[i]!;
+      x -= s; y += d;
+    }
+    // Les points voisins d'un filet déjà suivi (son épaisseur) ne font pas un second filet.
+    for (let j = 0; j < xs.length; j++) for (let d = -2; d <= 2; d++) { const yy = ys[j]! + d; if (yy >= 0 && yy < H) pris[yy * L + xs[j]!] = 1; }
+    if (!libre || xs.length < longueurMin) continue;
+    xs.reverse(); ys.reverse();
+    for (let a = 0; a < xs.length; ) {
+      let b = a;
+      while (b < xs.length - 1 && xs[b]! - xs[a]! < pasTroncon) b++;
+      const n = b - a + 1;
+      if (xs[b]! - xs[a]! >= pasTroncon * 0.6) {
+        let sx = 0, sy = 0, sxx = 0, sxy = 0;
+        for (let j = a; j <= b; j++) { sx += xs[j]!; sy += ys[j]!; sxx += xs[j]! * xs[j]!; sxy += xs[j]! * ys[j]!; }
+        const v = sxx - (sx * sx) / n;
+        if (v > 0) troncons.push({ x0: xs[a]! / echelle, x1: xs[b]! / echelle, y: sy / n / echelle, pente: (sxy - (sx * sy) / n) / v });
+      }
+      a = b + 1;
+    }
+  }
+  return troncons;
 }
 
 export function grisVersRgba(g: Gris): ImageRgba {
