@@ -113,6 +113,26 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(avant.actions().find((a) => a.id === 'pneus-minimum')!.titre).toBe('Pneus avant sous le minimum légal');
   });
 
+  it('alertes : contre-visite à 2 semaines, 1 semaine et la veille ; papiers et paiements à 30 jours, 7 jours et la veille ; contrôle et entretien à 4 puis 2 semaines', async () => {
+    const { alertesEcheances, avancesPour } = await import('../src/core/alertes.js');
+    expect(avancesPour('Prochain contrôle technique')).toEqual([28, 14]);
+    expect(avancesPour('Contrôle pollution complémentaire (à partir du 01/08/2026)')).toEqual([28, 14]);
+    expect(avancesPour('Contre-visite')).toEqual([14, 7, 1]);
+    expect(avancesPour("Fin de l'attestation d'assurance")).toEqual([30, 7, 1]);
+    expect(avancesPour('Amende minorée (90 €)')).toEqual([30, 7, 1]);
+    expect(avancesPour('Stationnement (35 €)')).toEqual([30, 7, 1]);
+    expect(avancesPour('Vidange (repère courant)')).toEqual([28, 14]);
+    expect(avancesPour('Note : rendez-vous : garage')).toEqual([28, 14]);
+    const assurance = alertesEcheances('v', 'RENAULT CLIO', [{ libelle: "Fin de l'attestation d'assurance", date: '2027-03-31' }], '2027-01-01');
+    expect(assurance.map((a) => [a.date, a.texte])).toEqual([
+      ['2027-03-01', "Fin de l'attestation d'assurance : dans 30 jours"],
+      ['2027-03-24', "Fin de l'attestation d'assurance : dans 7 jours"],
+      ['2027-03-30', "Fin de l'attestation d'assurance : demain"],
+    ]);
+    // Avances imposées : elles l'emportent sur le rythme propre à l'échéance.
+    expect(alertesEcheances('v', 'RENAULT CLIO', [{ libelle: 'Contre-visite', date: '2027-03-31' }], undefined, [28, 14]).map((a) => a.joursAvant)).toEqual([28, 14]);
+  });
+
   it('alertes : quatre puis deux semaines avant chaque échéance, prêtes pour le calendrier comme pour une notification du téléphone', () => {
     const v = voiture({ miseEnCirculation: '10/03/2015' });
     v.fait({ type: 'ct-validite', date: '2027-01-01' });
