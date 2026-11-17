@@ -16,6 +16,18 @@ const nom = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || v
  * Le compteur du jour, en un champ (ou une photo) : c'est lui qui rend justes les rappels en kilomètres.
  * La feuille charge elle-même la voiture : elle s'ouvre aussi bien depuis le cockpit que depuis le menu ou le raccourci de l'icône.
  */
+
+/**
+ * « 219 2OO » : la lettre O tapée pour un zéro est un zéro. Mais pas si le résultat casse les milliers (« 71 000o », le début de
+ * « environ », ne devient pas 710 000) : alors rien n'est converti.
+ */
+function oPourZero(v: string): string | null {
+  if (!/[oO]/.test(v) || !/^[\d\s.,oO\u202f\u00a0]+$/.test(v) || !/\d/.test(v)) return null;
+  const r = v.replace(/[oO]/g, '0');
+  const groupes = r.trim().split(/[\s.\u202f\u00a0]+/);
+  return groupes.length > 1 && groupes.slice(1).some((g) => g.length !== 3) ? null : r;
+}
+
 export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehiculeId: string; voitures?: Vehicule[]; fermer: () => void }) {
   const { rafraichir, notifier } = useApp();
   const [vid, setVid] = useState(vehiculeId);
@@ -55,7 +67,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   // Sept chiffres au plus : au-delà ce n'est pas un compteur, et rien ne doit en être gardé par morceaux.
   // « 112000,5 » : les dixièmes ne comptent pas, et ne doivent surtout pas devenir un chiffre de plus.
   // « 219 2OO » : la lettre O tapée pour un zéro (clavier en lettres) est un zéro, pas un chiffre qui disparaît.
-  const kmTape = /^[\d\s.,oO\u202f\u00a0]+$/.test(km.trim()) && /\d/.test(km) ? km.replace(/[oO]/g, '0') : km;
+  const kmTape = oPourZero(km.trim()) ?? km;
   const valeur = Number(kmTape.trim().replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '').slice(0, 7));
   // Faute de frappe sur le relevé précédent (86 000 pour 68 000, 187 pour 187 000) : on le corrige ici, sans chercher l'historique.
   // « 960 000 » tapé pour 96 000 : l'ancien relevé a un zéro de trop. Le remplacer est alors proposé, même s'il est dix fois plus grand.
@@ -202,7 +214,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
             // « 61k », « 84,2k » : des milliers (61 000, 84 200), jamais 61 km.
             const milliers = /^\s*(\d{1,4})(?:[.,](\d{1,3}))?\s*k\s*$/i.exec(e.target.value);
             const tape = milliers ? String(Number(milliers[1]) * 1000 + Number((milliers[2] ?? '').padEnd(3, '0') || 0))
-              : /^[\d\s.,oO\u202f\u00a0]+$/.test(e.target.value) && /\d/.test(e.target.value) ? e.target.value.replace(/[oO]/g, '0') : e.target.value;
+              : oPourZero(e.target.value) ?? e.target.value;
             const dit = /[a-zà-ÿ]{2,}/i.test(tape) ? chiffresDits(tape).replace(/\s*(?:km|kilom[eè]tres?)\s*$/i, '').trim() : tape;
             const valeurDite = /^\d[\d\s\u202f\u00a0]*$/.test(dit) ? dit : tape;
             const lettres = /[a-zà-ÿ]{2,}/i.test(valeurDite);

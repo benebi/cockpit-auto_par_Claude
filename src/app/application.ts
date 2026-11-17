@@ -1056,7 +1056,21 @@ export class ApplicationCommune {
       .map((a) => a.lotId))] : [];
     for (const l of inconnus) this.cockpit.annulerLot(l, MOTIF_CORRIGE);
     let lot: string;
-    try { lot = this.declarerEntretienSeul(vehiculeId, corps); } catch (err) { for (const l of inconnus) this.cockpit.retablirLot(l); throw err; }
+    try { lot = this.declarerEntretienSeul(vehiculeId, corps); } catch (err) {
+      for (const l of inconnus) this.cockpit.retablirLot(l);
+      // Deux voitures : un compteur refusé ici qui va bien à l'autre est sans doute le sien. On le dit, comme sur la fiche du compteur.
+      const kmDit = lireKmSaisi(String(corps.km ?? ''));
+      if (err instanceof ErreurUtilisateur && /^Kilométrage à vérifier/.test(err.message) && typeof kmDit === 'number') {
+        const aujourdhui = this.cockpit.aujourdhui();
+        const autre = this.vehicules().find((v) => {
+          if (v.id === vehiculeId) return false;
+          const dernier = vueKilometrage(this.cockpit.etat(), v.id, aujourdhui).dernier;
+          return !!dernier && Math.abs(kmDit - dernier.km) <= 3000 + 100 * dernier.ageJours;
+        });
+        if (autre) throw new ErreurUtilisateur(`${err.message} Ce compteur ressemble à celui de la ${[autre.marque, autre.modele].filter(Boolean).join(' ') || 'votre autre voiture'} : changez de voiture en haut de l’écran si c’est elle.`);
+      }
+      throw err;
+    }
     this.fermerRendezVous(vehiculeId, String(corps.type ?? ''));
     return lot;
   }
@@ -1190,7 +1204,8 @@ export class ApplicationCommune {
       // Une réponse « à peu près » que celle-ci vient corriger (« il y a 1 an » à 84 000 km, puis le 15/09/2025 à 84 000) : son relevé ne compte pas.
       const etatKm = this.cockpit.etat();
       const tous = vueKilometrage(etatKm, vehiculeId, aujourdhui).releves.filter((r) => !(corps.remplace === true && estApprox(etatKm, r.assertion.lotId) && r.km === km));
-      for (const r of tous.filter((x) => !tous.some((y) => y.date === x.date && y.km > x.km))) {
+      // Le relevé le plus proche de la date dite d'abord : c'est lui que le message cite.
+      for (const r of tous.filter((x) => !tous.some((y) => y.date === x.date && y.km > x.km)).sort((x, y) => Math.abs(Date.parse(x.date) - Date.parse(date)) - Math.abs(Date.parse(y.date) - Date.parse(date)))) {
         // Le même compteur deux mois plus tard (ou plus) : la voiture n'aurait pas roulé, c'est souvent l'année qui est fausse (15/10/2025 pour 15/10/2026).
         const memeKmPlusTard = r.date > date && r.km === km && Date.parse(r.date) - Date.parse(date) > 60 * 86_400_000;
         if (memeKmPlusTard) throw new ErreurUtilisateur(`Date à vérifier : ${km.toLocaleString('fr-FR')} km sont déjà notés le ${r.date.split('-').reverse().join('/')}. Le même compteur à cette date-ci voudrait dire que la voiture n’a pas roulé entre les deux. Vérifiez l’année.`);
@@ -1772,7 +1787,9 @@ export class ApplicationCommune {
         : e.date < aujourdhui && entretien(e) ? { ...e, date: demain, enRetard: e.date } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         // Identifiant stable d'un téléchargement à l'autre (sans la date) : réimporté, le rappel de vidange remplace l'ancien au lieu de s'y ajouter.
-        const sujet = e.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '');
+        // Les rappels « Je ne sais pas » gardent le même identifiant quand leur texte change (« vidange, plaquettes et pneus », puis « pneus ») :
+        // réimporté, le rappel est mis à jour au lieu d'en ajouter un second.
+        const sujet = /^Faire vérifier au garage : /.test(e.libelle) && 'aControler' in e ? 'verifier-garage' : /^Vérifier la date du dernier contrôle technique/.test(e.libelle) ? 'verifier-ct' : e.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '');
         const uid = sha256Hex(`${id}|${sujet}|${vus.get(sujet) ?? 0}`).slice(0, 24);
         vus.set(sujet, (vus.get(sujet) ?? 0) + 1);
         // Un rendez-vous noté avec son heure (« rdv garage jeudi 8h30 ») : à cette heure-là, heure locale du téléphone, pour une heure.
@@ -1804,7 +1821,21 @@ export class ApplicationCommune {
         ].map(plier).join('\r\n');
       });
     });
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, 'END:VCALENDAR', ''].join('\r\n');
+    // Un « Je ne sais pas » remplacé depuis par une vraie réponse : le rappel « à vérifier » qu'il avait mis au calendrier est annulé
+    // (même identifiant, STATUS:CANCELLED), sinon il sonnerait encore pour une information désormais connue.
+    const annules = ids.flatMap((id) => {
+      const etat = this.cockpit.etat();
+      const deja = [...etat.assertions.values()].filter((a) => a.vehiculeId === id && a.predicat === 'entretien.historique_inconnu').map((a) => texteValeur(a));
+      if (!deja.length) return [];
+      const vue = this.tableauDeBord(id);
+      const encore: string[] = this.inconnusAVerifier(id, vue, aujourdhui).map((r) => (/^Vérifier la date du dernier contrôle/.test(r.libelle) ? 'verifier-ct' : 'verifier-garage'));
+      const possibles = [...(deja.some((t) => /^(vidange|plaquettes|pneus)/.test(t)) ? ['verifier-garage'] : []), ...(deja.some((t) => t === 'ct') ? ['verifier-ct'] : [])];
+      return possibles.filter((k) => !encore.includes(k)).map((k) => [
+        'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`,
+        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique' : 'historique d’entretien'} désormais connu · ${vue.resume}`)}`, 'END:VEVENT',
+      ].map(plier).join('\r\n'));
+    });
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, ...annules, 'END:VCALENDAR', ''].join('\r\n');
   }
 
   private verifierVehicule(vehiculeId: string) {
@@ -2048,12 +2079,22 @@ export class ApplicationCommune {
       const n = valeur.nombre;
       if (!(n > 0) || n > 2_000_000) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
       for (const r of vueKilometrage(this.cockpit.etat(), a.vehiculeId, this.cockpit.aujourdhui()).releves) {
-        if (r.assertion.id === a.id) continue;
+        if (r.assertion.id === a.id || (r.date === a.dateEffet && a.valeur.type === 'nombre' && r.km === a.valeur.nombre)) continue;
         const avant = r.date < a.dateEffet || (r.date === a.dateEffet && r.assertion.enregistreeLe <= a.enregistreeLe);
         if ((avant && r.km > n) || (r.date > a.dateEffet && r.km < n)) {
           throw new ErreurUtilisateur(`Impossible : ${r.km.toLocaleString('fr-FR')} km sont connus le ${r.date.split('-').reverse().join('/')}. Vérifiez le chiffre que vous venez de taper.`);
         }
       }
+    }
+    // Le même relevé noté deux fois le même jour (à la création, puis avec une mesure « à 48 000 km ») : les deux sont corrigés,
+    // sinon le plus élevé des deux reste le compteur du jour et la correction annoncée ne se voit pas.
+    if (a.predicat === 'odometre.releve' && valeur.type === 'nombre' && a.valeur.type === 'nombre' && a.vehiculeId && a.dateEffet) {
+      const etat = this.cockpit.etat();
+      const ancien = a.valeur.nombre;
+      const jumeaux = [...etat.assertions.values()].filter((x) => x.id !== a.id && x.vehiculeId === a.vehiculeId && x.predicat === 'odometre.releve' && x.dateEffet === a.dateEffet && estActive(etat, x) && x.valeur.type === 'nombre' && x.valeur.nombre === ancien);
+      const r = this.cockpit.corriger(assertionId, valeur);
+      for (const x of jumeaux) this.cockpit.corriger(x.id, valeur);
+      return r;
     }
     return this.cockpit.corriger(assertionId, valeur);
   }
