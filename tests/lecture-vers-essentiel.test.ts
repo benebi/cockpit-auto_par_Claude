@@ -437,3 +437,19 @@ describe('page de carnet d’entretien : la dernière révision, proposée puis 
     expect(ligne().quand.replace(/[\u00a0\u202f]/g, ' ')).toBe('Vers 104 400 km ou avril 2027');
   });
 });
+
+describe('date de document mal lue (« 14/10/2025 » pour 2026, lue sûre par l’OCR)', () => {
+  it('un relevé plus récent à un kilométrage plus bas : le document est mis en attente, rien n’est appliqué, la date est citée', async () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-annee-'));
+    dossiers.push(dossier);
+    const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+    await app.importer('carte-grise.txt', new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', 'carte-grise.txt'))));
+    const id = app.vehicules()[0]!.id;
+    app.cockpit.confirmerVehicule(id);
+    await app.importer('a.txt', new TextEncoder().encode(`${entete(1, '12/05/2026', '98 000')}Vidange moteur 89,00\nTotal TTC : 89,00 €\n`), id);
+    const r = await app.importer('b.txt', new TextEncoder().encode(`${entete(2, '14/10/2025', '102 650')}Diagnostic électronique 69,00\nTotal TTC : 69,00 €\n`), id);
+    expect(r.etat).toBe('en_attente');
+    expect(r.nbAppliques).toBe(0);
+    expect(r.explication).toMatch(/la date du document/);
+  });
+});

@@ -301,7 +301,7 @@ export class Cockpit {
         const nouveau = f.valeur.nombre;
         for (const r of km.releves) {
           if ((r.date < f.dateEffet && r.km > nouveau) || (r.date > f.dateEffet && r.km < nouveau)) {
-            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, c’est ${r.km > nouveau ? 'moins' : 'plus'} que les ${r.km.toLocaleString('fr-FR')} km relevés le ${jourFr(r.date)}. Vérifiez le chiffre.`);
+            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, c’est ${r.km > nouveau ? 'moins' : 'plus'} que les ${r.km.toLocaleString('fr-FR')} km relevés le ${jourFr(r.date)}. Vérifiez le kilométrage et la date du document (une année mal lue donne le même écart).`);
             break;
           }
           // Le même jour, un compteur ne recule pas de plus de quelques kilomètres : c'est une faute de frappe,

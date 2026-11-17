@@ -161,6 +161,18 @@ describe('afficheur à segments : les segments éteints ne font pas un faux kilo
     expect(r.candidats.slice(0, 2)).toEqual([279045, 289845]);
   });
 
+  it('voiture neuve : « ODO 888 » sur un afficheur aux segments éteints, la relecture en deux tons propose 272 en premier, jamais affirmé', async () => {
+    const photo = { largeur: 400, hauteur: 200, pixels: new Uint8Array(400 * 200 * 4) };
+    for (let i = 0; i < photo.pixels.length; i += 4) { const v = ((i / 4) % 7) * 36; photo.pixels.set([v, v, v, 255], i); }
+    const huit = page([['ODO', 100, 400, 80], ['888', 300, 400, 120], ['km', 450, 400, 40]]);
+    const lues = [huit, huit, page([['TRIP 12.4', 100, 300, 200], ['272', 300, 400, 120]])];
+    let n = 0;
+    const r = await lireCompteurImage(photo, async () => lues[Math.min(n++, 2)]!);
+    expect(r.km).toBeNull();
+    expect(r.candidats[0]).toBe(272);
+    expect(r.candidats).not.toContain(888);
+  });
+
   it('rien de relu : une valeur à trois « 8 », ou un écran plein de « 8 » ailleurs, n’est que proposée', async () => {
     const photo = { largeur: 400, hauteur: 200, pixels: new Uint8Array(400 * 200 * 4) };
     for (let i = 0; i < photo.pixels.length; i += 4) { const v = ((i / 4) % 7) * 36; photo.pixels.set([v, v, v, 255], i); }

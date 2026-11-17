@@ -103,3 +103,4 @@ const DOCS = [
 ];
 
 export function corpusPneusFreins() { return DOCS; }
+export function corpusPneusFreinsOutils() { return { page, entete, vehicule, lignes, totaux }; }

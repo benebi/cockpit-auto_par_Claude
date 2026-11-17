@@ -34,6 +34,12 @@ describe('page de carnet d’entretien : la dernière révision ou vidange lisib
     expect(r.km?.valeur).toMatchObject({ nombre: 74205 });
   });
 
+  it('un bout de tampon lu sur sa propre ligne (« AN ») ne coupe pas l’entrée de son opération', () => {
+    const r = lire(`CARNET DE SERVICE\nVisite n° 3— Vidange + filtre à huile + filtre à air\nKm au compteur : 74 205\nAN\nDate : 18 / 09 / 2025  CENTRE\nProchaine visite à 94 000 km ou le 09/2026`);
+    expect(r.op?.valeur).toMatchObject({ libelle: 'Vidange (carnet)' });
+    expect(r.op?.confiance).toBeLessThan(0.6);
+    expect(r.km?.valeur).toMatchObject({ nombre: 74205 });
+  });
   it('« Km  89410  Date » : un mot après le nombre n’en fait pas un code postal ; « 35000 RENNES » en est un', () => {
     const r = lire(`CARNET D'ENTRETIEN\nRévision des 90 000 km  Km  89410  Date  17/04/2025\nGARAGE\n35000 RENNES`);
     expect(r.km?.valeur).toMatchObject({ nombre: 89410 });
