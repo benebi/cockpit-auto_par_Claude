@@ -264,7 +264,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const [dateSaisie, setDate] = useState('');
   const date = dateSaisie;
   // Une mesure n’est pas forcément du jour (« le garagiste m’a dit 4 mm » la semaine dernière) : rien n’est prérempli, « Aujourd’hui » se touche.
-  const setMode = (m: 'fait' | 'mesure' | 'ok') => { setModeBrut(m); if (question) setDate(''); };
+  // « Vues, bonnes » : les deux essieux d'office (on les regarde ensemble), un seul si on le choisit.
+  const setMode = (m: 'fait' | 'mesure' | 'ok') => { setModeBrut(m); if (question) setDate(''); if (m === 'ok' && !ouTouche) setOu('tous'); };
   // Le kilométrage du jour est proposé ; pour une date passée, on ne devine pas : le champ se vide tant qu’il n’a pas été touché.
   const propose = essentiel.kmPropose !== null && essentiel.kmSur ? kmFr(essentiel.kmPropose) : '';
   const environ = essentiel.kmPropose !== null && !essentiel.kmSur ? `Environ ${kmFr(Math.round(essentiel.kmPropose / 100) * 100)} ?` : 'Facultatif';
@@ -317,7 +318,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     }
     fermer();
   };
-  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau' | 'correction' | 'cv-passee' | 'cv-attente') => {
+  const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau' | 'correction' | 'cv-passee' | 'cv-attente' | 'cv-inconnue') => {
     e?.preventDefault();
     // Une mesure sans date est une mesure du jour : on ne la refuse pas pour un champ laissé vide.
     const date = vite?.date ?? (dateSaisie || (usure && mode !== 'fait' ? aujourdhui : ''));
@@ -348,7 +349,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setErreur('');
     try {
       const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : ligne.cle === 'ct' && cvDemandee && nature !== 'cv-passee' ? 'ct-defavorable' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle === 'plaquettes' && mode === 'ok' ? 'plaquettes-ok' : ligne.cle;
-      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, ...(parKm && !vite && !date ? { dateParKm: true } : {}), ...(nature === 'nouveau' ? { nouveau: true } : {}), ...(nature === 'cv-passee' ? { cvPassee: true } : {}), km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...((mode === 'fait' && (vite ? vite.approx : (datePuce === date || (auMoisCt && !limite)) && date !== aujourdhui)) || (limite && auMoisCt && !vite) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
+      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, ...(parKm && !vite && !date ? { dateParKm: true } : {}), ...(nature === 'nouveau' ? { nouveau: true } : {}), ...(nature === 'cv-passee' ? { cvPassee: true } : {}), ...(nature === 'cv-inconnue' ? { cvInconnue: true } : {}), km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...((mode === 'fait' && (vite ? vite.approx : (datePuce === date || (auMoisCt && !limite)) && date !== aujourdhui)) || (limite && auMoisCt && !vite) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
@@ -414,7 +415,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {usure && (
           <>
             <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés'], ...(ligne.cle === 'plaquettes' ? [['ok', 'Vues, bonnes'] as ['ok', string]] : [])]} />
-            {mode !== 'ok' && <Segments nom="Où" valeur={sansOu || ouADire ? ('' as typeof ou) : ou} changer={(v) => { setOu(v); setOuTouche(true); }} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />}
+            <Segments nom="Où" valeur={sansOu || ouADire ? ('' as typeof ou) : ou} changer={(v) => { setOu(v); setOuTouche(true); }} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />
           </>
         )}
         {usure && mode === 'mesure' && (
@@ -520,7 +521,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             <button type="button" className="bouton" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-passee'); }}>Oui, elle est passée</button>
             <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-attente'); }}>Non, pas encore</button>
             {/* Sans savoir, le contrôle reste noté : par prudence il est compté comme sans contre-visite (un contrôle complet à repasser), plutôt que perdu. */}
-            <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-attente'); }}>Je ne sais pas</button>
+            <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-inconnue'); }}>Je ne sais pas</button>
           </div>
         )}
         {limite && passeConfirmee !== '' && passeConfirmee === date && erreur && (

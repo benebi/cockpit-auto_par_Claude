@@ -351,6 +351,13 @@ export function vueEssentiel(
     const e = d.ct.echeance;
     if (d.ct.dispense) {
       lignes.push({ ...base, statut: 'ok', quand: 'Dispensé', restant: null, detail: 'Véhicule de collection dispensé de contrôle technique.' });
+    } else if (e && /^Vérifier si la contre-visite/.test(e.libelle)) {
+      // « Je ne sais pas » à « La contre-visite a-t-elle été passée ? », délai passé : on ne dit ni « en règle » ni « plus valable ».
+      lignes.push({
+        ...base, sansReponse: true, statut: 'bientot', quand: 'Contre-visite à vérifier', restant: null,
+        ...(d.ct.dernier ? { dernierControle: d.ct.dernier } : {}),
+        detail: 'Une contre-visite était demandée. Si elle a été passée, indiquez sa date : le contrôle reste valable deux ans. Sinon, un contrôle complet est à refaire.',
+      });
     } else if (e) {
       const contreVisite = /^contre-visite/i.test(e.libelle);
       // Contre-visite non passée dans le délai : le contrôle n'est plus valable, c'est un contrôle complet qui est à refaire.
@@ -365,7 +372,7 @@ export function vueEssentiel(
         joursEstimes: e.joursRestants,
         ...(d.ct.dernier ? { dernierControle: d.ct.dernier, ...(ctAuMois ? { dernierAuMois: true } : {}) } : {}),
         // Dépassé : la question est « suis-je en règle ? ». La réponse est dite, sans dramatiser.
-        detail: (complet ? `Délai de contre-visite dépassé le ${jourFr(e.date)} : un contrôle complet est à refaire. ` : e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)} : plus en règle pour rouler. ` : '') + (d.ct.dernier ? `Dernier contrôle ${ctAuMois ? `vers ${moisFr(d.ct.dernier)}` : `le ${jourFr(d.ct.dernier)}`}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
+        detail: (complet ? `Délai de contre-visite dépassé le ${jourFr(e.date)} : un contrôle complet est à refaire. ` : e.joursRestants < 0 ? `${e.auMois && !contreVisite ? `Valable jusqu’en ${moisFr(e.date)}` : `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)}`} : plus en règle pour rouler. ` : '') + (d.ct.dernier ? `Dernier contrôle ${ctAuMois ? `vers ${moisFr(d.ct.dernier)}` : `le ${jourFr(d.ct.dernier)}`}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
       });
     } else if (d.ct.premierDu && neSaitPas.has('ct-jamais')) {
       // « Pas encore passé » : la date limite du premier contrôle est derrière nous, c'est un retard.
@@ -526,8 +533,10 @@ export function vueEssentiel(
       // L'autre essieu mesuré se redit aussi (« 4 mm à l’avant, 5,5 mm à l’arrière ») : sa mesure n'est pas perdue.
       const essieuPire = pire.roue.split('_')[0]!;
       const autres = roues.filter((r) => r.roue.split('_')[0] !== essieuPire).sort((x, y) => x.profondeur!.mm - y.profondeur!.mm);
-      const autreDit = position_ && autres[0] ? `, ${mmFr(autres[0].profondeur!.mm)} ${position(autres[0].roue.split('_')[0]!)}` : '';
-      const parMesure = ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${autreDit}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}`, proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
+      // Mesurée un autre jour, elle garde sa date : « mesuré le 16 déc. » ne vaut que pour la mesure du jour.
+      const autreLe = autres[0]?.profondeur!.date && autres[0].profondeur!.date !== pire.profondeur!.date ? ` le ${jourFr(autres[0].profondeur!.date)}` : '';
+      const autreDit = position_ && autres[0] ? `, ${mmFr(autres[0].profondeur!.mm)} ${position(autres[0].roue.split('_')[0]!)}${autreLe}` : '';
+      const parMesure = ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${autreLe ? '' : autreDit}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${autreLe ? autreDit : ''}${proche ? ' : à suivre de près' : ''}`, proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
       // Un seul essieu mesuré, l'autre changé depuis (« avant changés en janvier », puis « arrière : 5 mm ») : l'autre essieu garde son propre rappel.
       // Le plus proche des deux est retenu, et l'autre est redit : une saisie n'efface pas l'autre.
       const autreEssieu = essieuPire === 'avant' ? 'arriere' : essieuPire === 'arriere' ? 'avant' : null;

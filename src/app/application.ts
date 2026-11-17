@@ -1073,9 +1073,12 @@ export class ApplicationCommune {
         for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
         // Donné au mois (« octobre 2026 ») : dit « vers octobre 2026 », pour que ni l'écran ni le calendrier ne l'affirment au 1er.
         const auMoisCv = corps.approx === true && date.endsWith('-01') ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : null;
-        return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique ${auMoisCv ?? `du ${jourFr(date)}`}, contre-visite à passer`, date, null, [
+        // « La contre-visite a-t-elle été passée ? — Je ne sais pas » : le doute est gardé avec le contrôle, rien n'est affirmé.
+        const cvInconnue = corps.cvInconnue === true;
+        return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique ${auMoisCv ?? `du ${jourFr(date)}`}, ${cvInconnue ? 'contre-visite demandée, passée ou non : à vérifier' : 'contre-visite à passer'}`, date, null, [
           { predicat: 'ct.date', valeur: { type: 'date', date } },
           { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'defavorable_majeure' } },
+          ...(cvInconnue ? [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte' as const, texte: 'ct-contre-visite' } }] : []),
         ]);
       }
       const initial = this.controleAvant(vehiculeId, date);
@@ -1179,6 +1182,8 @@ export class ApplicationCommune {
     const nom = (e: string) => (e === 'arriere' ? 'arrière' : e);
     const mm = (max: number) => {
       const n = Number(String(corps.mm ?? '').replace(',', '.').replace(/\s|mm/gi, ''));
+      // « 26 » aux plaquettes : c'est l'épaisseur d'un disque (20 à 30 mm), pas d'une plaquette. On le dit.
+      if (Number.isFinite(n) && n >= 22 && n <= 40 && String(corps.type).startsWith('plaquettes')) throw new ErreurUtilisateur(`${n.toLocaleString('fr-FR')} mm, c’est l’épaisseur d’un disque de frein, pas des plaquettes (au plus ${max} mm neuves). Indiquez l’épaisseur des plaquettes.`);
       if (!Number.isFinite(n) || n < 0 || n > max) throw new ErreurUtilisateur(`Indiquez une mesure en millimètres (0 à ${max}).`);
       // Arrondi vers le bas : 1,59 mm ne devient jamais 1,6 mm (le minimum légal), une usure n'est jamais embellie.
       return Math.floor(n * 10 + 1e-9) / 10;
@@ -1211,6 +1216,8 @@ export class ApplicationCommune {
     // « Il y a 6 mois » touché d'un doigt : la réponse est gardée comme elle a été donnée, au mois près, jamais comme un jour précis.
     const approx = (corps.approx === true || parKm !== null) && date < aujourdhui && ['vidange', 'plaquettes', 'pneus', 'ct', 'ct-defavorable'].includes(String(corps.type));
     const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    // (Après les comparaisons aux relevés, qui disent mieux où est l'erreur.) « 1 048 000 » pour 104 800 sur une voiture de 2017 : plus de 100 000 km par an depuis la mise en circulation, c'est un zéro de trop.
+    if (km !== null) verifierKmVraisemblable(km, date, premiere ?? null);
     const quand = `${approx ? `vers ${MOIS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : `le ${date.split('-').reverse().join('/')}`}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
     const lieu = ou === 'tous' ? '' : ` ${nom(ou)}`;
     let texte: string;
@@ -2187,3 +2194,12 @@ function contient(bloc: Uint8Array, motif: Uint8Array): boolean {
   return false;
 }
 export { FormatNonPrisEnCharge };
+
+/** Kilométrage impossible pour l'âge de la voiture (plus de 100 000 km par an, ou plus d'un million) : refusé sur place, avant d'être compté partout. */
+export function verifierKmVraisemblable(km: number, date: string, miseEnCirculation: string | null): void {
+  const fr = (n: number) => n.toLocaleString('fr-FR');
+  if (km >= 1_000_000) throw new ErreurUtilisateur(`Kilométrage à vérifier : ${fr(km)} km, c’est plus d’un million. Un zéro de trop ?`);
+  if (!miseEnCirculation || date < miseEnCirculation) return;
+  const ans = Math.max(1, (Date.parse(date) - Date.parse(miseEnCirculation)) / (365.25 * 86_400_000));
+  if (km > 150_000 && km / ans > 100_000) throw new ErreurUtilisateur(`Kilométrage à vérifier : ${fr(km)} km pour une voiture mise en circulation en ${miseEnCirculation.slice(0, 4)}, c’est plus de 100 000 km par an. Un zéro de trop ?`);
+}

@@ -198,8 +198,10 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
           <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : dernier ? `Plus de ${dernier.km.toLocaleString('fr-FR')}` : 'Le chiffre du compteur'} onChange={(e) => {
             // Des lettres tapées ici (« vidange faite hier ») : elles ne disparaissent pas sans un mot, on dit où les écrire.
             // « soixante-quatre mille » (dicté ou tapé) : lu en chiffres, comme dans une note.
-            const dit = /[a-zà-ÿ]{2,}/i.test(e.target.value) ? chiffresDits(e.target.value).replace(/\s*(?:km|kilom[eè]tres?)\s*$/i, '').trim() : e.target.value;
-            const valeurDite = /^\d[\d\s\u202f\u00a0]*$/.test(dit) ? dit : e.target.value;
+            // « 148 2OO » : la lettre O tapée pour un zéro devient un zéro dès la frappe, au lieu de disparaître (« 1 482 »).
+            const tape = /^[\d\s.,oO\u202f\u00a0]+$/.test(e.target.value) && /\d/.test(e.target.value) ? e.target.value.replace(/[oO]/g, '0') : e.target.value;
+            const dit = /[a-zà-ÿ]{2,}/i.test(tape) ? chiffresDits(tape).replace(/\s*(?:km|kilom[eè]tres?)\s*$/i, '').trim() : tape;
+            const valeurDite = /^\d[\d\s\u202f\u00a0]*$/.test(dit) ? dit : tape;
             const lettres = /[a-zà-ÿ]{2,}/i.test(valeurDite);
             const brut = valeurDite.replace(/[^\d.,\s]/g, '').slice(0, 10);
             // Les milliers espacés pendant la frappe : « 256 000 » se relit d'un coup d'œil, « 2560000 » non.

@@ -174,7 +174,18 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const defaillances = ouverts.map((d) => `${d.libelle} (${d.gravite})`).join(' ; ') || 'voir le procès-verbal';
       const calcul = ct.dateLimiteContreVisite ? '' : ` Date calculée : contrôle ${duCt} + ${R.contre_visite.delaiMois} mois.`;
       const cvDefavorable = ct.estContreVisite ? ` La contre-visite du ${dateFr(ct.date)} est elle aussi défavorable : le délai reste compté depuis le contrôle initial.` : '';
-      if (restants < 0) {
+      // Contre-visite demandée, passée ou non : « Je ne sais pas ». Une fois le délai passé, on demande de vérifier, sans affirmer que le contrôle n'est plus valable.
+      const cvInconnue = !ct.estContreVisite && assertionsDe(etat, vehiculeId, 'entretien.historique_inconnu').some((a) => texteValeur(a) === 'ct-contre-visite' && a.dateEffet === ct.dateControlePeriodique);
+      if (restants < 0 && cvInconnue) {
+        echeances.push({ libelle: 'Vérifier si la contre-visite a été passée', date: aujourdhui, joursRestants: 0 });
+        actions.push({
+          id: 'ct-contre-visite-inconnue',
+          titre: 'Contre-visite passée ou non : à vérifier',
+          pourquoi: `Contrôle ${duCt} avec contre-visite demandée, à passer avant le ${dateFr(limite)}. Si elle a été passée, indiquez-la : le contrôle reste valable deux ans. Sinon, un contrôle complet est à refaire. Le procès-verbal de contre-visite, ou la vignette du pare-brise, le dit.`,
+          fermeture: 'La date de la contre-visite, ou d’un nouveau contrôle complet.',
+          gravite: 'legal', nature: 'regle_officielle', source: R.contre_visite.source, echeance: aujourdhui, joursRestants: 0, effort: 1,
+        });
+      } else if (restants < 0) {
         echeances.push({ libelle: 'Validité du contrôle technique (contrôle complet à refaire)', date: limite, joursRestants: restants });
         actions.push({
           id: 'ct-complet',
@@ -575,7 +586,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   }
 
   // L'essentiel : la réponse courte aux quatre questions d'entretien, à partir de ce qui vient d'être calculé.
-  const echeanceCt = echeances.find((e) => /^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique)/.test(e.libelle)) ?? null;
+  const echeanceCt = echeances.find((e) => /^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vérifier si la contre-visite)/.test(e.libelle)) ?? null;
   const essentiel = R.essentiel ? vueEssentiel(etat, vehiculeId, aujourdhui, R.essentiel, {
     entretien, km,
     pneus: R.pneus ? vuePneus(etat, vehiculeId, aujourdhui, R.pneus) : null,

@@ -2671,3 +2671,65 @@ describe('trente-cinquième essai : VTC qui roule 5 000 km par mois', () => {
     expect(l.statut).toBe('bientot');
   });
 });
+
+describe('trente-sixième essai : petit rouleur méfiant', () => {
+  const c3 = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-roger-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Citroën', modele: 'C3', energie: 'ES', km: '142000', miseEnCirculation: '2008-05-01' } as never);
+    const ligne = (c: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === c)!;
+    return { app, vehiculeId, ligne, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('« Vues, bonnes » sans essieu après « avant changées », arrière inconnu : la ligne n’est plus « À faire contrôler »', () => {
+    const { app, vehiculeId, ligne, le } = c3();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-inconnu' } as never);
+    le('2027-04-16');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', ou: 'avant', date: '2027-03-20', km: '144500' } as never);
+    expect(ligne('plaquettes').quand).toBe('À faire contrôler');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-ok', ou: 'inconnu', date: '2027-03-20' } as never);
+    expect(ligne('plaquettes').statut).toBe('ok');
+  });
+  it('validité du CT au mois, dépassée : « Valable jusqu’en mars 2027 », pas « jusqu’au 1er mars »', () => {
+    const { app, vehiculeId, ligne, le } = c3();
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-03-01', approx: true } as never);
+    le('2027-04-16');
+    expect(ligne('ct').detail).toMatch(/^Valable jusqu’en mars 2027 : plus en règle/);
+    expect(ligne('ct').restant).toBe('en retard de 16 jours');
+  });
+  it('mesure de l’avant un an après une mesure des quatre : l’arrière garde sa propre date', () => {
+    const { app, vehiculeId, ligne, le } = c3();
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'inconnu', mm: '5', date: '2026-11-16' } as never);
+    le('2027-12-16');
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'avant', mm: '3,5', date: '2027-12-16' } as never);
+    expect(ligne('pneus').detail).toMatch(/^3,5 mm à l’avant, mesuré le 16 déc\. 2027, 5 mm à l’arrière le 16 nov\. 2026/);
+  });
+});
+
+describe('trente-sixième essai : carnet papier, saisie pressée', () => {
+  const p3008 = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-sophie-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '3008', energie: 'GO', miseEnCirculation: '2017-04-01' } as never);
+    const ligne = (c: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === c)!;
+    return { app, vehiculeId, ligne, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('« 1048000 » pour une voiture de 2017 : refusé, un zéro de trop', () => {
+    const { app, vehiculeId } = p3008();
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-16', km: '1048000', approx: true } as never)).toThrow(/Un zéro de trop/);
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-16', km: '104800', approx: true } as never)).not.toThrow();
+  });
+  it('contre-visite « Je ne sais pas », délai passé : à vérifier, jamais « plus de contrôle valide »', () => {
+    const { app, vehiculeId, ligne } = p3008();
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2025-03-01', approx: true, cvInconnue: true } as never);
+    expect(ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Contre-visite à vérifier' });
+    const vue = app.tableauDeBord(vehiculeId);
+    expect(JSON.stringify(vue)).not.toMatch(/plus de contrôle valide|complet est nécessaire/);
+    expect(app.agenda(vehiculeId)).not.toMatch(/délai de contre-visite dépassé/i);
+    app.declarerEntretien(vehiculeId, { type: 'ct-contre-visite', date: '2025-04-10' } as never);
+    expect(ligne('ct').quand).toMatch(/^Jusqu’au/);
+  });
+  it('« 26 mm » aux plaquettes : l’épaisseur d’un disque, et c’est dit', () => {
+    const { app, vehiculeId } = p3008();
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'avant', mm: '26' } as never)).toThrow(/épaisseur d’un disque/);
+  });
+});
