@@ -1018,7 +1018,9 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     const x = new Date(Date.UTC(a, m - 1 + 2, j));
     if (x.getUTCDate() === j) {
       const t = chercher(pages, /(co\w{0,3}e[- ]?visite[^\n]*)/i);
-      if (t) faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: new Date(x.getTime() - 864e5).toISOString().slice(0, 10) }, t, CONFIANCE_REPAREE, dateCt));
+      // « avant le 32/13/2026 » : une date entière lue, mais impossible ; ce n'est pas un libellé sans date, on s'abstient.
+      // La date proposée est calculée, pas lue : elle le dit (nature « calcul »).
+      if (t && !/\d{1,2}\s?[/.-]\s?\d{1,2}\s?[/.-]\s?\d{4}/.test(t.groupes[0] ?? '')) faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: new Date(x.getTime() - 864e5).toISOString().slice(0, 10) }, t, CONFIANCE_REPAREE, dateCt, 'calcul'));
     }
   }
   // Un procès-verbal périodique est valable un, deux, trois (deux-roues) ou cinq ans, jusqu'à la veille de la date anniversaire (ou ce jour-là).

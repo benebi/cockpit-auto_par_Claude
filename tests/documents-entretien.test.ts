@@ -250,3 +250,16 @@ Résuitat du contróle : Favorable (A)  Date limite de validité : 13/01/2024
     expect(repererVins(['Pièce E VFIVY81HB4D183172\n'])[0]?.etiquete ?? false).toBe(false);
   });
 });
+
+describe('limite de contre-visite calculée', () => {
+  const limite = (l: string) => extraire('pv_ct', [`PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate du contrôle : 14/03/2026\nRésultat : S - Défavorable\n${l}`], '2026-11-17').filter((f) => f.predicat === 'ct.date_limite_contre_visite');
+  it('illisible : proposée, et dite calculée', () => {
+    const f = limite('Contre-visite à effectuer avant le 0/os/z026');
+    expect(f).toHaveLength(1);
+    expect(f[0]!.nature).toBe('calcul');
+    expect(f[0]!.confiance).toBeLessThan(0.6);
+  });
+  it('une date entière lue mais impossible : on s\'abstient', () => {
+    expect(limite('Contre-visite à effectuer avant le 32/13/2026')).toHaveLength(0);
+  });
+});
