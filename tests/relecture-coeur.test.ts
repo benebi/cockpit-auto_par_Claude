@@ -3501,3 +3501,36 @@ describe('cinquante-cinquième essai : jeune conducteur, langage SMS, budget ser
     expect(app.depenses(vehiculeId).lignes?.some?.((l: { centimes: number | null }) => l.centimes === 12000) ?? JSON.stringify(app.depenses(vehiculeId)).includes('12000')).toBe(true);
   });
 });
+
+describe('cinquante-cinquième essai : deux ans de rappels au calendrier', () => {
+  const yaris = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid55s-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '52000' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); } };
+  };
+  it('plaquettes « Je ne sais pas », vidange connue : le rappel de vérification tombe à la vidange, pas deux semaines plus tard', () => {
+    const { app, vehiculeId } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-05-16', km: '45000' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-inconnu' } as never);
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics).not.toMatch(/DTSTART;VALUE=DATE:20261130/);
+    const vidange = /DTSTART;VALUE=DATE:(\d{8})[\s\S]*?SUMMARY:Vidange/.exec(ics.split('BEGIN:VEVENT').find((b) => /SUMMARY:Vidange/.test(b))!)![1];
+    const verif = ics.split('BEGIN:VEVENT').find((b) => /Faire vérifier au garage : plaquettes/.test(b))!;
+    expect(verif).toContain(`DTSTART;VALUE=DATE:${vidange}`);
+  });
+  it('premier calendrier : aucun « Rappel remplacé » pour des rappels jamais envoyés', () => {
+    const { app, vehiculeId } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-06-01', km: '47000', ou: 'tous' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', km: '52000', ou: 'arriere', mm: '2,5' } as never);
+    expect(app.agenda(vehiculeId)).not.toMatch(/STATUS:CANCELLED/);
+  });
+  it('CT valable jusqu’en mars : le compte à rebours va jusqu’au 31 mars', () => {
+    const { app, vehiculeId, le } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-03-01' } as never);
+    le('2027-02-01');
+    const ct = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!;
+    expect(ct.quand).toBe('En mars 2027 au plus tard');
+    expect(ct.restant).toBe('dans 58 jours');
+  });
+});

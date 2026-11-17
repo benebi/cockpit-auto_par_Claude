@@ -62,7 +62,7 @@ export interface LigneEssentiel {
   dernierControle?: string;
   dernierAuMois?: true;
 }
-export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null; vin?: string } }
+export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; kmRecent?: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null; vin?: string } }
 
 export interface TableauDeBord {
   essentiel: Essentiel | null;

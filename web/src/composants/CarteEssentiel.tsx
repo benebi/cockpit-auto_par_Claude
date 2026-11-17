@@ -118,7 +118,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
       <div className="carte-titre">
         <h2 id="titre-essentiel">L’essentiel</h2>
         <span className="petit muet">{aFaire ? [enRetard ? `${enRetard} en retard` : '', aFaire - enRetard ? `${aFaire - enRetard} à prévoir` : ''].filter(Boolean).join(', ') : // Sans relevé récent, « à jour » ne vaut que pour les dates : chez qui roule beaucoup, les kilomètres peuvent dire autre chose.
-          essentiel.lignes.every((l) => l.statut === 'ok') ? (essentiel.kmSur ? 'Tout est à jour' : 'À jour d’après les dates : indiquez le compteur') : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
+          essentiel.lignes.every((l) => l.statut === 'ok') ? (essentiel.kmSur || essentiel.kmRecent ? 'Tout est à jour' : 'À jour d’après les dates : indiquez le compteur') : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
       {essentiel.prochain && <p className="essentiel-prochain">Prochain entretien : <strong>{essentiel.prochain.libelle.toLowerCase()}</strong>, {essentiel.prochain.restant}.</p>}
       {inconnues.length >= 2 && (
@@ -566,7 +566,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
       </form>
 
       {ligne.cle === 'ct' && essentiel.voiture && <MaVoiture vehiculeId={vehiculeId} voiture={essentiel.voiture} ouvrir={versVoiture} />}
-      {ligne.cle === 'ct' && !etape && concerneParAge(essentiel.voiture?.miseEnCirculation) && <RappelAirbag vin={essentiel.voiture?.vin} />}
+      {ligne.cle === 'ct' && !etape && concerneParAge(essentiel.voiture?.miseEnCirculation) && <RappelAirbag vin={essentiel.voiture?.vin} anneeInconnue={!essentiel.voiture?.miseEnCirculation} />}
 
       {ligne.cle === 'vidange' && ligne.repere && (
         <details className="repli essentiel-rappel">

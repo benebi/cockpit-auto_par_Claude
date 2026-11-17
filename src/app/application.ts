@@ -1886,17 +1886,22 @@ export class ApplicationCommune {
    * Ce qui a reçu « Je ne sais pas » (vidange, plaquettes, pneus, date du contrôle technique) : à faire vérifier deux semaines après la réponse.
    * Passé ce jour, la date tombe : le rappel reste « dès que possible » tant que la réponse manque, au lieu de disparaître du calendrier et de l'agenda.
    */
-  private inconnusAVerifier(id: string, vue: { essentiel?: { lignes: LigneEssentiel[] } | null }, aujourdhui: string): { libelle: string; date: string; joursRestants: number }[] {
+  private inconnusAVerifier(id: string, vue: { essentiel?: { lignes: LigneEssentiel[] } | null; echeances?: { libelle: string; date: string }[] }, aujourdhui: string): { libelle: string; date: string; joursRestants: number }[] {
     const lignes = (vue.essentiel?.lignes ?? []).filter((l) => l.sansReponse);
     const inconnus = lignes.filter((l) => l.cle === 'vidange' || l.cle === 'plaquettes' || l.cle === 'pneus');
     const ctInconnu = lignes.some((l) => l.cle === 'ct' && l.quand === 'Date à vérifier');
     if (!inconnus.length && !ctInconnu) return [];
     const repondu = assertionsDe(this.cockpit.etat(), id, 'entretien.historique_inconnu').map((a) => a.dateEffet ?? aujourdhui).sort().at(-1) ?? aujourdhui;
     const date = new Date(Date.parse(`${repondu}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10);
-    const joursRestants = Math.max(0, Math.round((Date.parse(date) - Date.parse(aujourdhui)) / 86_400_000));
+    const jours = (d: string) => Math.max(0, Math.round((Date.parse(d) - Date.parse(aujourdhui)) / 86_400_000));
+    const joursRestants = jours(date);
     const noms = inconnus.map((l) => l.libelle.toLowerCase());
+    // Vidange connue : « au prochain passage au garage », c'est la vidange prévue. Le rappel tombe ce jour-là, pas deux semaines après la réponse,
+    // où il sonnerait sans rendez-vous derrière (plaquettes et pneus d'historique inconnu ne pressent pas).
+    const vidange = inconnus.some((l) => l.cle === 'vidange') ? undefined
+      : (vue.echeances ?? []).filter((e) => /vidange|r[ée]vision/i.test(e.libelle) && e.date > date).map((e) => e.date).sort()[0];
     return [
-      ...(inconnus.length ? [{ libelle: `Faire vérifier au garage : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} (historique inconnu)`, date, joursRestants }] : []),
+      ...(inconnus.length ? [{ libelle: `Faire vérifier au garage : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} (historique inconnu)`, date: vidange ?? date, joursRestants: vidange ? jours(vidange) : joursRestants }] : []),
       ...(ctInconnu ? [{ libelle: 'Vérifier la date du dernier contrôle technique (vignette du pare-brise)', date, joursRestants }] : []),
     ];
   }
@@ -2066,10 +2071,20 @@ export class ApplicationCommune {
     // sinon les deux restent dans l'agenda du téléphone après réimport.
     const usureAnnulees = ids.flatMap((id) => {
       const resume = this.tableauDeBord(id).resume;
+      // Un ancien rappel n'a pu être importé que si l'organe a changé un autre jour que la création de la voiture,
+      // et l'annulation ne se renvoie que deux mois : au-delà, elle reviendrait dans chaque fichier, datée du jour.
+      const toutes = [...this.cockpit.etat().assertions.values()].filter((a) => a.vehiculeId === id);
+      const premierJour = toutes.map((a) => a.enregistreeLe.slice(0, 10)).sort()[0] ?? aujourdhui;
+      const changementPlausible = (organe: string) => {
+        const rx = organe === 'pneus' ? /pneu/i : /plaquette|frein/i;
+        const dernier = toutes.filter((a) => rx.test(a.predicat) || rx.test(texteValeur(a))).map((a) => a.enregistreeLe.slice(0, 10)).sort().at(-1);
+        return !!dernier && dernier > premierJour && dernier >= ajouterMois(aujourdhui, -2);
+      };
       return [['pneus', 'Faire contrôler les pneus', 'Faire contrôler les pneus à la prochaine révision', 'Changer les pneus'], ['plaquettes', 'Faire contrôler les plaquettes de frein', 'Faire contrôler les plaquettes de frein à la prochaine révision', 'Changer les plaquettes de frein']]
         // Seulement les transitions vraisemblables (sinon le premier calendrier annoncerait des rappels jamais importés) :
         // « à changer » émis annule « à contrôler » ; « à changer » disparu après un changement de moins de six mois s'annule.
         .flatMap(([organe, ...sujets]) => {
+          if (!changementPlausible(organe!)) return [];
           const changer = sujets.find((k) => k.startsWith('Changer'))!;
           if (emis.has(`${id}|${changer}`)) return sujets.filter((k) => k !== changer && !emis.has(`${id}|${k}`));
           const recent = ajouterMois(aujourdhui, -6);
