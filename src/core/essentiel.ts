@@ -67,6 +67,8 @@ export interface VueEssentiel {
   kmPropose: number | null;
   /** Vrai si ce kilométrage est un relevé de moins de 8 jours : lui seul est pré-rempli, une estimation n’est que suggérée. */
   kmSur: boolean;
+  /** Un relevé de moins de deux mois : les échéances au km tiennent, inutile de réclamer le compteur. */
+  kmRecent?: boolean;
   /** Le prochain rendez-vous quand rien n’est à prévoir : la ligne à jour dont l’échéance arrive en premier. */
   prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
@@ -407,7 +409,9 @@ export function vueEssentiel(
         ...base, statut,
         quand: e.joursRestants < 0 ? (complet ? 'Contrôle complet à refaire' : 'À refaire maintenant') : `${contreVisite ? 'Contre-visite jusqu’au' : 'Jusqu’au'} ${jourFr(e.date)}`.replace(/^Jusqu’au 1er .+$/, (t) => (d.ct.declare && !d.ct.lu ? `En ${moisFr(e.date)} au plus tard` : t)),
         // Dite au mois et ce mois-là : « ce mois-ci », pas un nombre de jours jusqu'à une fin de mois que personne n'a dite.
-        restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : e.auMois && e.date <= aujourdhui ? 'ce mois-ci' : dureeFr(e.joursRestants),
+        // Au mois (« mars 2027 ») : valable jusqu'à la fin du mois, le compte à rebours va jusqu'au dernier jour, pas jusqu'au 1er.
+        restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : e.auMois && e.date <= aujourdhui ? 'ce mois-ci'
+          : dureeFr(e.auMois ? Math.round((Date.UTC(Number(e.date.slice(0, 4)), Number(e.date.slice(5, 7)), 0) - Date.parse(`${aujourdhui}T00:00:00Z`)) / 86_400_000) : e.joursRestants),
         joursEstimes: e.joursRestants,
         ...(d.ct.dernier ? { dernierControle: d.ct.dernier, ...(ctAuMois ? { dernierAuMois: true } : {}) } : {}),
         // Dépassé : la question est « suis-je en règle ? ». La réponse est dite, sans dramatiser.
@@ -666,5 +670,5 @@ export function vueEssentiel(
   // Ce qui vient en premier parmi les lignes à jour : seulement si l’échéance se compte (date, ou kilomètres avec un rythme connu).
   const suivante = lignes.filter((l) => l.statut === 'ok' && l.restant && typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0];
   const prochain = suivante && !lignes.some((l) => l.statut === 'bientot' || l.statut === 'depasse') ? { cle: suivante.cle, libelle: suivante.libelle, restant: suivante.restant! } : null;
-  return { lignes, prochain, kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, source: R.source };
+  return { lignes, prochain, kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, ...(d.km.dernier && d.km.dernier.ageJours <= 60 ? { kmRecent: true } : {}), source: R.source };
 }

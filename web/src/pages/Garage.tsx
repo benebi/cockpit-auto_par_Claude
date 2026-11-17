@@ -48,7 +48,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
               <div className="ligne" style={{ minWidth: 0 }}>
                 <div className="icone-vehicule">{v.energie === 'EL' ? <BatteryCharging size={20} /> : <Car size={20} />}</div>
                 <div style={{ minWidth: 0, textAlign: 'left' }}>
-                  <h2 style={{ margin: 0 }}>{[v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule'}</h2>
+                  <h2 style={{ margin: 0 }}>{[v.marque, v.modele].filter(Boolean).join(' ') || 'Ma voiture'}</h2>
                   <div className="ligne" style={{ gap: 6 }}>
                     <div className="plaque">{v.plaque ?? 'plaque inconnue'}</div>
                     {v.critair && actif('critair') && <PastilleCritair classe={v.critair.classe} nonClasse={v.critair.nonClasse} taille={20} />}

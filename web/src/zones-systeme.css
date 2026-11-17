@@ -117,8 +117,10 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
 /* Fenêtre centrée (bilan d'un document) : jamais sous l'heure ni sous la barre de gestes, même à 200 %. */
 .voile.modale-centre { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
 .voile.modale-centre > .modale { max-height: calc(var(--vv-hauteur, 100dvh) - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
-/* Boutons collés en bas d'une fenêtre qui défile : ils couvrent aussi la marge du bas, rien ne passe dessous. */
-.modale .suite-doc-actions { bottom: -22px; padding-bottom: 30px; margin-bottom: -22px; }
+/* Boutons collés en bas d'une fenêtre qui défile : la fenêtre n'a plus de marge du bas (le contenu la porte), les boutons
+   collent au bord et rien ne passe dessous ; ce qui les suit (« Retirer ce document ») n'est jamais recouvert. */
+.modale:has(.suite-doc-actions) { padding-bottom: 0; }
+.modale .suite-doc { padding-bottom: 22px; }
 /* Lien d'évitement : entièrement caché hors focus, quelle que soit la taille du texte ; sous l'heure quand il apparaît. */
 .lien-evitement:not(:focus) { top: 0; transform: translateY(-120%); }
 .lien-evitement:focus { top: calc(env(safe-area-inset-top, 0px) + 12px); }
@@ -136,8 +138,8 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
   .ligne-composant > summary { gap: 6px; }
   .cal-jour { padding: 2px 0; text-align: center; }
   .cal-num { white-space: nowrap; font-size: 0.6875rem; letter-spacing: -0.03em; }
-  main .carte, .action-principale { padding-left: 12px; padding-right: 12px; }
-  .action-principale h2.titre-action { hyphens: auto; }
+  main .carte, main .action-principale { padding-left: 8px; padding-right: 8px; }
+  main .action-principale h2.titre-action { font-size: 0.9375rem; }
   .essentiel-ligne .essentiel-texte { grid-column: 1; grid-row: 1; }
   .essentiel-ligne .badge { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 4px; }
   .essentiel-ligne .essentiel-fleche { grid-column: 2; grid-row: 1 / span 2; }

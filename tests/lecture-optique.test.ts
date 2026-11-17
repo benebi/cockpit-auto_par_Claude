@@ -73,4 +73,39 @@ describe('photo prise dans le noir', () => {
     const claire = { largeur: l, hauteur: h, px: Uint8Array.from({ length: l * h }, (_, i) => ((i % l) % 12 < 2 ? 30 : 200)) };
     expect(eclaircir(claire)).toBe(claire);
   });
+
+  it('les coins blancs ajoutés en redressant la photo ne la font pas passer pour claire', async () => {
+    const { eclaircir } = await import('../src/extraction/lectureOptique.js');
+    const l = 60, h = 40;
+    // Un tiers de la photo en blanc pur (coins du redressement), le reste : papier à 30, texte à 10.
+    const tournee = { largeur: l, hauteur: h, px: Uint8Array.from({ length: l * h }, (_, i) => (i % l < 20 ? 255 : (i % l) % 12 < 2 ? 10 : 30)) };
+    const e = eclaircir(tournee);
+    expect(e).not.toBe(tournee);
+    expect(e.px[20 * l + 30]!).toBeGreaterThan(150);
+  });
+
+  it('une capture d’écran sur fond blanc pur, au texte net, reste telle quelle', async () => {
+    const { eclaircir } = await import('../src/extraction/lectureOptique.js');
+    const l = 60, h = 40;
+    // Fond blanc pur, texte noir bordé d'un gris à 40 : sans le blanc, tout tiendrait sous 50.
+    const capture = { largeur: l, hauteur: h, px: Uint8Array.from({ length: l * h }, (_, i) => ((i % l) % 12 < 2 ? 0 : (i % l) % 12 === 2 ? 40 : 255)) };
+    expect(eclaircir(capture)).toBe(capture);
+  });
+
+  it('une page noire et bruitée, droite, n’est pas tournée de travers en la redressant', async () => {
+    const { redresserPhoto } = await import('../src/extraction/pretraitement.js');
+    const l = 600, h = 800;
+    const pixels = new Uint8Array(l * h * 4);
+    let graine = 7;
+    const hasard = () => { graine = (graine * 1103515245 + 12345) & 0x7fffffff; return graine / 0x7fffffff; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
+      // Lignes de texte horizontales (traits sombres d'une ligne sur deux), papier à 32, bruit du capteur de ± 14.
+      const texte = y % 40 > 24 && y % 40 < 34 && x > 60 && x < 540 && (x % 9) < 4;
+      const v = Math.max(0, Math.min(255, (texte ? 12 : 32) + (hasard() - 0.5) * 28));
+      const i = (y * l + x) * 4;
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = v; pixels[i + 3] = 255;
+    }
+    const r = redresserPhoto({ largeur: l, hauteur: h, pixels });
+    expect(Math.abs(r.angle)).toBeLessThanOrEqual(5);
+  });
 });
