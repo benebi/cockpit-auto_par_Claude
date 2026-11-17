@@ -3233,3 +3233,41 @@ describe('quarante-huitième essai : voiture en leasing, deux voitures entretenu
     expect(app.tableauDeBord(duster).essentiel!.lignes.find((l) => l.cle === 'pneus')!.detail).toMatch(/4 mm à l’avant/);
   });
 });
+
+describe('quarante-neuvième essai : méfiance envers le garage, carnet ressaisi dans le désordre', () => {
+  const corsa = (km = '115000') => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid49-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Opel', modele: 'Corsa', energie: 'ES', km, miseEnCirculation: '2016-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  type R = { explication: string; proposition?: { entretiens: { type: string; date: string }[] } };
+  it('une question sur une mesure reçoit une réponse (obligatoire ou conseillé), et rien n’est enregistré', () => {
+    const { app, vehiculeId, ligne } = corsa();
+    expect((app.noter('est-ce que je dois changer les pneus à 3 mm ?', vehiculeId) as R).explication).toMatch(/minimum légal est de 1,6 mm.*conseillé.*pas obligatoire/);
+    expect((app.noter('le garage veut changer les plaquettes à 5 mm c’est normal ?', vehiculeId) as R).explication).toMatch(/rien ne presse/);
+    expect(ligne('pneus').statut).toBe('inconnu');
+    expect(ligne('plaquettes').statut).toBe('inconnu');
+  });
+  it('« plaquettes + disques 380€, j’ai refusé » n’est pas une dépense ; « bon pour l’hiver » n’est pas une date', async () => {
+    const { app, vehiculeId } = corsa();
+    app.noter('garage : plaquettes + disques 380€, j’ai refusé', vehiculeId);
+    expect(JSON.stringify(app.historique(vehiculeId))).not.toMatch(/cout\.depense/);
+    const { dateMesureDite } = await import('../src/core/phraseEntretien.js');
+    expect(dateMesureDite('pneus vérifiés : 3 mm, ils disent que c’est bon pour l’hiver', '2026-12-07')).toBeNull();
+  });
+  it('« Vidange le 2026-06-18 à 155 800 km » : la date AAAA-MM-JJ est lue', () => {
+    const { app, vehiculeId } = corsa('165000');
+    expect((app.noter('Vidange le 2026-06-18 à 155 800 km', vehiculeId) as R).proposition!.entretiens[0]).toMatchObject({ type: 'vidange', date: '2026-06-18' });
+  });
+  it('une vidange ancienne déjà notée, redite par une note : déjà connue, pas doublée', () => {
+    const { app, vehiculeId } = corsa('165000');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-06-20', km: '134000', remplace: true } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-06-18', km: '155800' } as never);
+    expect((app.noter('vidange faite le 20/06/2025 à 134 000 km', vehiculeId) as R).explication).toMatch(/déjà à jour/);
+  });
+  it('« pneus été montés le 05/04/2026 », noté en novembre : remonter les hiver maintenant, pas dans un an', () => {
+    const { app, vehiculeId } = corsa();
+    expect((app.noter('pneus été montés le 05/04/2026 à 151 400 km', vehiculeId) as R).explication).toMatch(/« Remonter les pneus hiver » le 16\/11\/2026/);
+  });
+});

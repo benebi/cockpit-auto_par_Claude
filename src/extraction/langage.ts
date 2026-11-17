@@ -77,7 +77,7 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
       ...base, predicat: 'energie.plein', confiance: 0.9,
       valeur: { type: 'plein', vecteur, quantite, unite: electrique ? 'kWh' : 'L', centimes, complet, lieu },
     });
-  } else if (centimes !== null && !/\bdevis\b/.test(t)) {
+  } else if (centimes !== null && !/\b(?:devis|refuse\w*|propose\w*|voulai\w*|veut|voudrai\w*|demande\w*)\b/.test(t)) {
     const categorie = CATEGORIES.find(([m]) => m.test(t))?.[1] ?? 'autre';
     faits.push({ ...base, predicat: 'cout.depense', confiance: 0.9, valeur: { type: 'montant', centimes, devise: 'EUR', categorie } });
   }
