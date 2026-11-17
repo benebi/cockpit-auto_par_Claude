@@ -2,7 +2,7 @@ import type { MotOcr } from '../core/types.js';
 import type { ImageRgba } from '../plateforme/png.js';
 import { ETIQUETTE_CLE, fusionnerLectures, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
 import { nettoyerLecture, repererPlaques, repererVins } from './reperage.js';
-import { demiTour, effacerFilets, tourner, imagePourOcr, qualitePhoto, redresserPhoto, versGris, zoomer, type Gris, type PhotoRedressee, type VersOrigine } from './pretraitement.js';
+import { CLARTE_PAPIER_MIN, demiTour, eclaircir, effacerFilets, tourner, imagePourOcr, qualitePhoto, redresserPhoto, versGris, zoomer, type Gris, type PhotoRedressee, type VersOrigine } from './pretraitement.js';
 
 /** Moteur de reconnaissance propre à la plateforme (tesseract.js sous Node ou dans le navigateur). */
 export type Reconnaisseur = (image: Gris, mode: ModeLecture) => Promise<ResultatTesseract>;
@@ -81,35 +81,8 @@ async function lireAvecMoteurDePage(photo: ImageRgba, r: PhotoRedressee, lirePag
   };
 }
 
-/**
- * Photo prise dans le noir (papier sous 50 de clarté) : les niveaux du texte et du papier tiennent dans une vingtaine de
- * valeurs, sous le bruit du capteur. Un léger lissage puis un étirement de ces niveaux sur toute l'échelle rendent au
- * moteur une page qu'il sait lire. Une photo plus claire est rendue telle quelle.
- */
-export function eclaircir(g: Gris): Gris {
-  const compte = new Uint32Array(256);
-  for (let i = 0; i < g.px.length; i += 7) compte[g.px[i]!]!++;
-  const n = compte.reduce((a, b) => a + b, 0);
-  const centile = (q: number) => { let vus = 0; for (let v = 0; v < 256; v++) { vus += compte[v]!; if (vus >= n * q) return v; } return 255; };
-  const haut = centile(0.9);
-  if (haut >= CLARTE_PAPIER_MIN) return g;
-  const bas = centile(0.01), clair = centile(0.995);
-  if (clair - bas < 4) return g;
-  // Moyenne 3 × 3 calculée sur place : une image intégrale de la photo entière pèserait des dizaines de mégaoctets.
-  const { largeur: l, hauteur: h } = g;
-  const px = new Uint8Array(g.px.length);
-  for (let y = 0; y < h; y++) {
-    const y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
-    for (let x = 0; x < l; x++) {
-      const x0 = Math.max(0, x - 1), x1 = Math.min(l - 1, x + 1);
-      let somme = 0;
-      for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) somme += g.px[yy * l + xx]!;
-      const moyenne = somme / ((x1 - x0 + 1) * (y1 - y0 + 1));
-      px[y * l + x] = Math.max(0, Math.min(255, Math.round(((moyenne - bas) * 255) / (clair - bas))));
-    }
-  }
-  return { largeur: l, hauteur: h, px };
-}
+/** Éclaircissement d'une page prise dans le noir : voir pretraitement.ts, où le redressement s'en sert aussi. */
+export { eclaircir } from './pretraitement.js';
 
 /**
  * Une page dont une part des lignes n'a pas pu être lue avec assurance (photo floue) vaut moins que la moyenne de ses
@@ -147,11 +120,7 @@ export function claretePapier(photo: ImageRgba): number {
   return 0;
 }
 
-/**
- * Photo trop sombre : même lue avec assurance, un chiffre s'y confond avec un autre (« 11/03/2015 » lu « 11/08/2015 » à 0,92).
- * Comme une photo pas nette, rien n'en est appliqué d'office.
- */
-export const CLARTE_PAPIER_MIN = 50;
+export { CLARTE_PAPIER_MIN };
 
 const plafonnee = (lu: LecturePhoto, n: number | undefined, clarte: number): LecturePhoto =>
   ((n !== undefined && qualitePhoto(n) !== 'nette') || clarte < CLARTE_PAPIER_MIN) && lu.confiance > CONFIANCE_PHOTO_PAS_NETTE ? { ...lu, confiance: CONFIANCE_PHOTO_PAS_NETTE } : lu;

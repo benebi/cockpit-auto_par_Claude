@@ -379,7 +379,7 @@ export function reechantillonner(src: ImageRgba, largeur: number, hauteur: numbe
  * Inclinaison du texte, en degrés : l'angle qui rend les lignes de texte les plus nettes (profil de projection).
  * Cherche aussi autour de 90° : une photo prise en paysage a son texte vertical.
  */
-export function estimerAngle(g: Gris, ecartMax = 20): number {
+export function estimerAngle(g: Gris, ecartMax = 20, paysage = true): number {
   const { image: p } = reduire(g, 900);
   const { largeur: l, hauteur: h } = p;
   const fond = flou(p.px, l, h, 12);
@@ -412,7 +412,7 @@ export function estimerAngle(g: Gris, ecartMax = 20): number {
     return t;
   };
   let meilleur = 0, sMax = -1;
-  for (const centre of [0, 90]) {
+  for (const centre of paysage ? [0, 90] : [0]) {
     for (let d = -ecartMax; d <= ecartMax; d += ecartMax > 5 ? 1 : 0.5) {
       const v = score(centre + d);
       if (v > sMax) { sMax = v; meilleur = centre + d; }
@@ -535,6 +535,46 @@ export interface PhotoRedressee {
   conseils?: ConseilPhoto[];
 }
 
+
+/**
+ * Photo trop sombre : même lue avec assurance, un chiffre s'y confond avec un autre (« 11/03/2015 » lu « 11/08/2015 » à 0,92).
+ * Comme une photo pas nette, rien n'en est appliqué d'office.
+ */
+export const CLARTE_PAPIER_MIN = 50;
+
+/**
+ * Photo prise dans le noir (papier sous 50 de clarté) : les niveaux du texte et du papier tiennent dans une vingtaine de
+ * valeurs, sous le bruit du capteur. Un léger lissage puis un étirement de ces niveaux sur toute l'échelle rendent au
+ * moteur une page qu'il sait lire. Une photo plus claire est rendue telle quelle.
+ */
+export function eclaircir(g: Gris): Gris {
+  const compte = new Uint32Array(256);
+  for (let i = 0; i < g.px.length; i += 7) compte[g.px[i]!]!++;
+  // Les coins ajoutés en blanc pur par le redressement (photo tournée de quelques degrés) ne sont pas du papier : comptés,
+  // ils faisaient passer une page prise dans le noir pour une page claire, qui n'était alors pas éclaircie.
+  compte[255] = 0;
+  const n = compte.reduce((a, b) => a + b, 0);
+  const centile = (q: number) => { let vus = 0; for (let v = 0; v < 256; v++) { vus += compte[v]!; if (vus >= n * q) return v; } return 255; };
+  const haut = centile(0.9);
+  if (haut >= CLARTE_PAPIER_MIN) return g;
+  const bas = centile(0.01), clair = centile(0.995);
+  if (clair - bas < 4) return g;
+  // Moyenne 3 × 3 calculée sur place : une image intégrale de la photo entière pèserait des dizaines de mégaoctets.
+  const { largeur: l, hauteur: h } = g;
+  const px = new Uint8Array(g.px.length);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
+    for (let x = 0; x < l; x++) {
+      const x0 = Math.max(0, x - 1), x1 = Math.min(l - 1, x + 1);
+      let somme = 0;
+      for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) somme += g.px[yy * l + xx]!;
+      const moyenne = somme / ((x1 - x0 + 1) * (y1 - y0 + 1));
+      px[y * l + x] = Math.max(0, Math.min(255, Math.round(((moyenne - bas) * 255) / (clair - bas))));
+    }
+  }
+  return { largeur: l, hauteur: h, px };
+}
+
 /**
  * Géométrie : recadre la feuille, redresse sa perspective, corrige l'inclinaison et le mode paysage.
  * Le sens haut/bas (photo à l'envers) est tranché ensuite par la lecture elle-même.
@@ -562,7 +602,11 @@ export function redresserPhoto(photo: ImageRgba): PhotoRedressee {
     }
   }
   // Feuille déjà redressée : seule une petite inclinaison résiduelle (ou le mode paysage) reste possible.
-  const angle = estimerAngle(versGris(image), feuille ? 3 : 20);
+  // Photo prise dans le noir : le bruit du capteur noie les lignes et l'inclinaison mesurée partait de travers (jusqu'à 17°,
+  // ou un quart de tour, pour une page droite à 2° près). Elle est mesurée sur la page éclaircie et lissée, à 5° près au
+  // plus : une page sombre couchée est rattrapée à la lecture (quart de tour essayé quand presque rien n'est lu).
+  const gris = versGris(image), clair = eclaircir(gris);
+  const angle = clair === gris ? estimerAngle(gris, feuille ? 3 : 20) : estimerAngle(clair, 5, false);
   if (Math.abs(angle) >= 0.4) {
     const r = tourner(image, -angle);
     const avant = vers;
