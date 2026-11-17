@@ -228,7 +228,8 @@ function SuiviImports({ suivis, enCours, arreter, fermer, aller, ajouter, nomDe 
   const nouveau = fini && !annule ? res.find((r): r is ResultatImport & { vehicule: ResumeVehicule } => !r.doublon && !retires.has(r.documentId) && !!r.vehicule?.nouveau && !r.vehicule.confirme) : undefined;
   if (nouveau && !detail) {
     return (
-      <div className="voile modale-centre">
+      // Voile plein : rien de la voiture proposée (sélecteur « à confirmer », accueil) n'apparaît derrière avant « Oui, enregistrer ».
+      <div className="voile modale-centre voile-plein">
         <div ref={boite} className="modale" role="dialog" aria-modal="true" aria-labelledby="titre-import" tabIndex={-1}>
           <SuitePremierDocument resultat={nouveau} ajouter={ajouter} accueil={() => aller('cockpit')} fermer={fermer} retirer={() => retirer([nouveau.documentId])} />
           {suivis.length > 1 && <div className="suite-doc"><button className="lien petit" onClick={() => setDetail(true)}>Détail des {aImporter} documents importés</button></div>}

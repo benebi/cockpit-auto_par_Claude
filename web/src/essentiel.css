@@ -106,10 +106,13 @@
 /* « C'est bien votre voiture ? » : ce qui a été lu, avant tout enregistrement. */
 .suite-doc-lu { width: 100%; max-width: 360px; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; text-align: left; }
 .suite-doc-lu div { display: grid; gap: 2px; }
-.suite-doc-lu dt { font-size: 13px; color: var(--texte-2); }
-.suite-doc-lu dd { margin: 0; font-size: 16px; font-weight: 600; }
+.suite-doc-lu dt { font-size: 0.8125rem; color: var(--texte-2); }
+.suite-doc-lu dd { margin: 0; font-size: 1rem; font-weight: 600; }
 .suite-doc-ct { width: 100%; max-width: 360px; box-sizing: border-box; display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); text-align: left; }
-.suite-doc-ct span { font-size: 14px; line-height: 1.45; color: var(--texte-2); }
+.suite-doc-ct span { font-size: 0.875rem; line-height: 1.45; color: var(--texte-2); }
 
 /* « Fait » sur chaque rendez-vous (planche du 17/11) : un geste, la feuille s'ouvre. */
 .essentiel-fait { flex-shrink: 0; min-width: 3.5rem; min-height: 2.5rem; padding: 0 .75rem; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--bordure, #C9CED6); border-radius: .75rem; font-size: .9375rem; font-weight: 500; color: var(--texte); }
+
+/* Avant « Oui, enregistrer » : la voiture proposée n'apparaît pas derrière la question (sélecteur « à confirmer », accueil). */
+.voile.voile-plein { background: var(--fond, #F6F7F9); }
