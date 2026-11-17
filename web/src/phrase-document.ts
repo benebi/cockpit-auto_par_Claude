@@ -3,7 +3,7 @@
  * Rien n'est deviné : la phrase ne reprend que des valeurs lues sur le document ; s'il en manque trop, pas de phrase.
  * Une amende ou un avis de stationnement n'est jamais présenté comme payé.
  */
-export interface ValeurLue { predicat: string; valeur: string }
+export interface ValeurLue { predicat: string; valeur: string; dateEffet?: string | null }
 
 const minuscule = (t: string) => (/^[A-ZÀ-Ý][a-zà-ÿ]/u.test(t) ? t[0]!.toLowerCase() + t.slice(1) : t);
 const court = (t: string, max = 60) => (t.length <= max ? t : `${t.slice(0, t.lastIndexOf(' ', max)).replace(/[\s,;:(]+$/u, '')}…`);
@@ -53,6 +53,15 @@ export function phraseDocument(type: string, lues: ValeurLue[]): string | null {
     const limite = une('stationnement.date_limite');
     if (!montant && !limite) return null;
     return `Avis de stationnement${montant ? ` : forfait indiqué de ${montant}` : ''}${limite ? `, date limite indiquée le ${limite}` : ''}.`;
+  }
+  // Étiquette collée par l'atelier : ce qu'elle annonce, et la vidange faite qu'elle rappelle, confirmés du même geste.
+  if (type === 'etiquette_entretien') {
+    const prochain = une('entretien.prochain_annonce');
+    if (!prochain) return null;
+    const fait = lues.find((a) => a.predicat === 'operation.realisee');
+    const quand = fait?.dateEffet && /^\d{4}-\d{2}-\d{2}$/.test(fait.dateEffet) ? ` le ${fait.dateEffet.slice(8, 10)}/${fait.dateEffet.slice(5, 7)}/${fait.dateEffet.slice(0, 4)}` : '';
+    const nomFait = fait?.valeur.replace(/\s*\(étiquette\)$/u, '').trim();
+    return `${prochain}.${nomFait ? ` ${nomFait} faite${quand}${aKm}.` : ''}`;
   }
   if (type === 'ticket_energie') {
     const plein = une('energie.plein');

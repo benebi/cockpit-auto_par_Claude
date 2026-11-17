@@ -149,3 +149,57 @@ describe('historique sous la facture : seul un vrai encadré est écarté', () =
     expect(ops('GARAGE\nFacture du 12/03/2026\nKilométrage 84 500 km\nDésignation   Prix\nVidange huile moteur  89,00\nTotal TTC 89,00 €\nHistorique de votre véhicule\n14/06/2025  70 300  Courroie distribution')).toEqual(['Vidange huile moteur']);
   });
 });
+
+describe('photo du soir : mots d’atelier abîmés, opérations lues à tort', () => {
+  const ops = (x: string) => extraire('facture', [x]).filter((f) => f.predicat === 'operation.realisee');
+  const libelles = (x: string) => ops(x).map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
+  it('« Hule moteur (vadange) », « Fatre à ait » : remis d’aplomb, seulement proposés', () => {
+    const t = "CONCESSION\nFacture atelier 2026/04/0388 du 22/04/2026\nHule moteur (0W20 4.25 L (vadange)  63.75\nFatre à ait  27.40\nTotal TTC  314,88€\n";
+    expect(libelles(t)).toEqual(['Huile moteur (0W20 4.25 L (vidange)', 'Filtre à air']);
+    expect(ops(t).every((f) => f.confiance < 0.6)).toBe(true);
+    // Une ligne à 0,00 n'est pas réparée : « Contrôle géométre (non effectué) » ne devient pas une géométrie.
+    expect(libelles("GARAGE\nFacture du 12/03/2026\nCONTROLE GEOMETRE (HON effeCT)  0.00\nTotal TTC 89,00 €")).toEqual([]);
+  });
+  it('« à renplacer au prochain passage », « Plaquettes avant à 40 % » : rien n’a été fait', () => {
+    expect(libelles("GARAGE\nFacture du 09/01/2026\nDisque de frein avant  105,00\nLiquide de frein : à renplacer au prochain passage\nPlaquettes avane à 40 %.\nTotal TTC 314,16 €")).toEqual(['Disque de frein avant']);
+  });
+  it('« Aucune vidange » sur la facture d’une électrique : la révision n’est pas une vidange', async () => {
+    const { composantsDe } = await import('../src/core/composants.js');
+    const t = "ÉLECTRO GARAGE\nFacture n° FE-26-00118 du 22/01/2026\nRévision constructeur 2 ans / 30 000 km  45,00\nTotal TTC  189,70 €\nAucune vidange : moteur électrique.";
+    expect(libelles(t).flatMap((l) => composantsDe(l).map((c) => c.id))).not.toContain('vidange');
+    expect(libelles(t.replace('Aucune vidange : moteur électrique.', '')).flatMap((l) => composantsDe(l).map((c) => c.id))).toContain('vidange');
+  });
+});
+
+describe('photo du soir : carte grise et procès-verbal', () => {
+  it('« DJ-905-MK  3009/2014  06/01/2026 » : première immatriculation proposée', () => {
+    const f = extraire('carte_grise', ["CERTIFICAT D'IMMATRICULATION\nDUPLICATA\nDJ-905-MK  3009/2014  06/01/2026\nWVWZZZAUZEP512345  GO"]).find((x) => x.predicat === 'vehicule.date_premiere_immatriculation');
+    expect(f?.valeur).toEqual({ type: 'date', date: '2014-09-30' });
+    expect(f!.confiance).toBeLessThan(0.6);
+  });
+  it('« Défaillances majeures : 1.4.1.a … » sur la ligne de son titre : défavorable proposé', () => {
+    const t = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nImmatriculation  EQ-358-DF  Date de la visite  09/06/2026\nRésultat :  A Favorable  S Défavorable, défaillance majeure  R Défavorable, défaillance critique\nDéfadiances majeures : 1.4.1a Frein de stationnement : efficacité inférieure au minimum.";
+    const faits = extraire('pv_ct', [t]);
+    expect(faits.find((x) => x.predicat === 'ct.defaut')?.valeur).toMatchObject({ code: '1.4.1a', gravite: 'majeure' });
+    const r = faits.find((x) => x.predicat === 'ct.resultat');
+    expect(r?.valeur).toEqual({ type: 'texte', texte: 'defavorable_majeure' });
+    expect(r!.confiance).toBeLessThan(0.7);
+  });
+});
+
+describe('mots d\'atelier réparés : un vrai mot voisin reste tel quel', () => {
+  it('« Vidage réservoir lave-glace » n\'est pas une vidange, « Feutre isolant » n\'est pas un filtre', () => {
+    for (const ligne of ['Vidage réservoir lave-glace  12,00', 'Feutre isolant capot  45,00']) {
+      const libelles = extraire('facture', [`GARAGE\nFacture du 12/03/2026\n${ligne}\nTotal TTC 57,00 €`], '2026-11-17')
+        .filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
+      expect(libelles.some((l) => /vidange|filtre/i.test(l)), ligne).toBe(false);
+    }
+  });
+});
+
+describe('procès-verbal froissé : libellé de l’échéance abîmé', () => {
+  it('« Procan controle avant le » au-dessus de « 21.07.2026 » : échéance lue', () => {
+    const t = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE - VÉHICULE UTILITAIRE LÉGER\nImmat.  Genre  Catégorie  Compteur\nFK-950-AE  VASP  N1  98204 km\nContrôle du  Résultat  Procan controle avant le\n22.07.2025  A - FAVORABLE  21.07.2026\n";
+    expect(extraire('pv_ct', [t]).find((f) => f.predicat === 'ct.date_validite')?.valeur).toEqual({ type: 'date', date: '2026-07-21' });
+  });
+});

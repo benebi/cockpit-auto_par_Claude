@@ -43,7 +43,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
   aller: (page: string) => void;
   nomVehicule: (id: string | null) => string | null;
 }) {
-  const { ouvrirDocument, version } = useApp();
+  const { ouvrirDocument, version, rafraichir } = useApp();
   const lignes = suivis.map((s) => {
     const choix = s.resultat ? reclasses[s.resultat.documentId] : undefined;
     const r = choix && choix !== 'laisse' ? choix : s.resultat;
@@ -70,7 +70,9 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
     // Même document relu après un complément (kilométrage ajouté) : l'écran ne se vide pas le temps de la relecture.
     if (idLu.current !== idSeul) setLus(null);
     idLu.current = idSeul;
-    if (idSeul) api.document(idSeul).then((d) => setLus(d.assertions.filter((a) => a.active))).catch(() => setLus([]));
+    // Une étiquette d'atelier n'est jamais appliquée d'office : ses lectures proposées font la phrase, et « Oui, c'est ça » les confirme.
+    const proposees = seul?.r?.type === 'etiquette_entretien';
+    if (idSeul) api.document(idSeul).then((d) => setLus(d.assertions.filter((a) => a.active || (proposees && a.statut === 'proposee')))).catch(() => setLus([]));
   }, [idSeul, version]);
   // Photo trop floue pour être lue : on le dit, et on propose de la reprendre plutôt que de laisser un document vide.
   const floue = seul?.etat === 'floue';
@@ -160,7 +162,12 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
 
       {phrase && seul?.r?.type === 'facture' && seul.r.vehiculeId && lus && <ComplementFacture key={seul.r.documentId} documentId={seul.r.documentId} vehiculeId={seul.r.vehiculeId} lus={lus} surLot={(l) => { lotComplement.current = l; }} />}
       <div className="suite-doc-actions">
-        <button type="button" className="bouton primaire grand" onClick={fermer} data-focus-initial>{phrase ? 'Oui, c’est ça' : 'Terminé'}</button>
+        <button type="button" className="bouton primaire grand" onClick={async () => {
+          const aConfirmer = phrase && seul?.r?.type === 'etiquette_entretien' ? (lus ?? []).filter((x) => x.statut === 'proposee') : [];
+          for (const x of aConfirmer) await api.confirmer(x.id).catch(() => undefined);
+          if (aConfirmer.length) rafraichir();
+          fermer();
+        }} data-focus-initial>{phrase ? 'Oui, c’est ça' : 'Terminé'}</button>
         {phrase && <button type="button" className="bouton grand" onClick={() => ouvrirDocument(idSeul!)}>Corriger</button>}
       </div>
       <div className="suite-doc-liens">

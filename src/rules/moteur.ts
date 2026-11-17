@@ -151,6 +151,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   const validiteSeule = assertionsDe(etat, vehiculeId, 'ct.date_validite').filter((a) => !lotsCt.has(a.lotId))
     .sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe) || rang(a.lotId) - rang(b.lotId)).filter((a) => !ctConnu || (a.nature === 'declaration_utilisateur' && (rang(a.lotId) > dernierRangCt || (a.valeur.type === 'date' && a.valeur.date > finCtConnu)))).at(-1);
   const ct = validiteSeule ? null : ctConnu;
+  // Un contrôle donné au mois (« octobre 2026 ») est redit au mois : « contrôle d’octobre 2026 », jamais « du 01/10/2026 ».
+  const moisCt = ct ? new Date(`${ct.dateControlePeriodique}T00:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+  const duCt = ct ? (ct.periodiqueAuMois ? `${/^[aeiou]/.test(moisCt) ? 'd’' : 'de '}${moisCt}` : `du ${dateFr(ct.dateControlePeriodique)}`) : '';
   const validiteDeclaree = validiteSeule?.valeur.type === 'date' ? validiteSeule.valeur.date : null;
   let premierCtDu: string | null = null;
   // Lue sur un document (champ X.1 de la carte grise) plutôt que dite par l'utilisateur : on ne lui attribue pas ce qu'il n'a pas dit.
@@ -169,14 +172,14 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const limite = ct.dateLimiteContreVisite ?? ajouterMois(ct.dateControlePeriodique, R.contre_visite.delaiMois);
       const restants = jours(aujourdhui, limite);
       const defaillances = ouverts.map((d) => `${d.libelle} (${d.gravite})`).join(' ; ') || 'voir le procès-verbal';
-      const calcul = ct.dateLimiteContreVisite ? '' : ` Date calculée : contrôle du ${dateFr(ct.dateControlePeriodique)} + ${R.contre_visite.delaiMois} mois.`;
+      const calcul = ct.dateLimiteContreVisite ? '' : ` Date calculée : contrôle ${duCt} + ${R.contre_visite.delaiMois} mois.`;
       const cvDefavorable = ct.estContreVisite ? ` La contre-visite du ${dateFr(ct.date)} est elle aussi défavorable : le délai reste compté depuis le contrôle initial.` : '';
       if (restants < 0) {
         echeances.push({ libelle: 'Validité du contrôle technique (contrôle complet à refaire)', date: limite, joursRestants: restants });
         actions.push({
           id: 'ct-complet',
           titre: 'Délai de contre-visite dépassé : un nouveau contrôle technique complet est nécessaire',
-          pourquoi: `Contrôle du ${dateFr(ct.dateControlePeriodique)} défavorable, sans contre-visite favorable connue avant le ${dateFr(limite)}.${cvDefavorable} Le véhicule n'a plus de contrôle valide. ${sanction} Si une contre-visite favorable a eu lieu dans le délai, ajoutez son procès-verbal. Défaillances relevées : ${defaillances}.${calcul}`,
+          pourquoi: `Contrôle ${duCt} défavorable, sans contre-visite favorable connue avant le ${dateFr(limite)}.${cvDefavorable} Le véhicule n'a plus de contrôle valide. ${sanction} Si une contre-visite favorable a eu lieu dans le délai, ajoutez son procès-verbal. Défaillances relevées : ${defaillances}.${calcul}`,
           fermeture: 'Un procès-verbal de contre-visite favorable passée dans le délai, ou d’un nouveau contrôle technique complet.',
           gravite: critique ? 'securite' : 'legal', nature: 'regle_officielle', source: R.contre_visite.source, echeance: limite, joursRestants: restants, effort: 3,
         });
@@ -185,7 +188,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
         actions.push({
           id: 'contre-visite',
           titre: `Passer la contre-visite au plus tard le ${dateFr(limite)}`,
-          pourquoi: `Contrôle du ${dateFr(ct.dateControlePeriodique)} défavorable : il n'est valable que jusqu'au ${dateFr(critique ? ct.date : limite)}.${cvDefavorable} Défaillances à faire réparer : ${defaillances}.${calcul} Après le ${dateFr(limite)}, un contrôle complet est à refaire.`,
+          pourquoi: `Contrôle ${duCt} défavorable : il n'est valable que jusqu'au ${dateFr(critique ? ct.date : limite)}.${cvDefavorable} Défaillances à faire réparer : ${defaillances}.${calcul} Après le ${dateFr(limite)}, un contrôle complet est à refaire.`,
           fermeture: 'Un procès-verbal de contre-visite favorable.', gravite: critique ? 'securite' : 'legal',
           nature: 'regle_officielle', source: R.contre_visite.source, echeance: limite, joursRestants: restants, effort: 3,
         });
@@ -202,7 +205,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       if (restants <= R.ct_periodique.rappelJoursAvant) {
         actions.push({
           id: 'ct-periodique', titre: restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’au ${dateFr(prochain)})` : `Faire le contrôle technique au plus tard le ${dateFr(prochain)}`,
-          pourquoi: `Dernier contrôle périodique connu le ${dateFr(ct.dateControlePeriodique)}. ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
+          pourquoi: `Dernier contrôle périodique connu ${ct.periodiqueAuMois ? `vers ${new Date(`${ct.dateControlePeriodique}T00:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })}` : `le ${dateFr(ct.dateControlePeriodique)}`}. ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
           fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
           source: regime.source, echeance: prochain, joursRestants: restants, effort: 3,
         });
@@ -629,7 +632,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const j = jours(aujourdhui, l.dateControle);
       // Le même seuil que la ligne de l'écran (qui ne redit plus la date quand les kilomètres arrivent plus de deux semaines avant).
       const tot = typeof l.joursEstimes === 'number' && l.joursEstimes > 0 && l.joursEstimes < j - 14;
-      echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: tot ? l.joursEstimes! : j, ...(kmVise(l.quand) ? { km: kmVise(l.quand) } : {}), ...(tot || l.approx ? { estimee: true } : {}), ...(l.approx && !tot ? { auMois: true } : {}) });
+      // Repère déjà passé (« contrôle conseillé il y a 1 300 km ») : c'est maintenant, pas à la date lointaine — l'écran, l'agenda et le calendrier disent pareil.
+      const atteint = l.quand === 'À faire contrôler';
+      echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: atteint ? aujourdhui : tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: atteint ? 0 : tot ? l.joursEstimes! : j, ...(kmVise(l.quand) ? { km: kmVise(l.quand) } : {}), ...(tot || l.approx ? { estimee: true } : {}), ...(l.approx && !tot ? { auMois: true } : {}) });
     }
   }
 

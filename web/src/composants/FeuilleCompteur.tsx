@@ -3,6 +3,7 @@ import { Camera, Check, Loader2 } from 'lucide-react';
 import { api, type TableauDeBord, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { Feuille } from './Feuilles';
+import { chiffresDits } from '../../../src/core/phraseEntretien.js';
 import * as lecteur from '../local/lireCompteur';
 
 /** La vraie lecture n'a pas de `LECTURE_FACTICE` : le bouton photo n'apparaît qu'avec elle. */
@@ -196,8 +197,11 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
         <label className="champ-etiquete">Kilométrage affiché aujourd’hui
           <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : dernier ? `Plus de ${dernier.km.toLocaleString('fr-FR')}` : 'Le chiffre du compteur'} onChange={(e) => {
             // Des lettres tapées ici (« vidange faite hier ») : elles ne disparaissent pas sans un mot, on dit où les écrire.
-            const lettres = /[a-zà-ÿ]{2,}/i.test(e.target.value);
-            const brut = e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10);
+            // « soixante-quatre mille » (dicté ou tapé) : lu en chiffres, comme dans une note.
+            const dit = /[a-zà-ÿ]{2,}/i.test(e.target.value) ? chiffresDits(e.target.value).replace(/\s*(?:km|kilom[eè]tres?)\s*$/i, '').trim() : e.target.value;
+            const valeurDite = /^\d[\d\s\u202f\u00a0]*$/.test(dit) ? dit : e.target.value;
+            const lettres = /[a-zà-ÿ]{2,}/i.test(valeurDite);
+            const brut = valeurDite.replace(/[^\d.,\s]/g, '').slice(0, 10);
             // Les milliers espacés pendant la frappe : « 256 000 » se relit d'un coup d'œil, « 2560000 » non.
             setKm(/^[\d\s\u202f\u00a0]+$/.test(brut) && brut.replace(/\D/g, '').length > 3 ? Number(brut.replace(/\D/g, '')).toLocaleString('fr-FR') : brut);
             setErreur(lettres ? 'Ici, seulement le chiffre du compteur. Pour un entretien ou une remarque, écrivez-le dans les notes.' : '');

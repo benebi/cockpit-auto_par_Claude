@@ -82,8 +82,10 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
   if (/\bavant[- ]hier\b/.test(t)) return precise(jour(aujourdhui, 2));
   if (/\bhier\b/.test(t)) return precise(jour(aujourdhui, 1));
   if (/\b(aujourd ?hui|auj|ajd|ojd|aujd|ce jour|ce matin|cet apres[- ]midi|cet aprem|ce midi|ce soir|tout a l heure|a l instant)\b/.test(t)) return precise(aujourdhui);
-  if ((m = t.match(new RegExp(`\\b(?:environ |a peu pres |vers )?(?:il y a|y a|ya|voila|ca fait) (?:environ |a peu pres )?(\\d{1,3}|${Object.keys(NOMBRES).join('|')}) (jours?|semaines?|mois|ans?|annees?)\\b`)))) {
+  if ((m = t.match(new RegExp(`\\b(?:environ |a peu pres |vers )?(?:il y a|y a|ya|voila|ca fait) (?:environ |a peu pres )?(\\d{1,3}|${Object.keys(NOMBRES).join('|')}) (jours?|semaines?|mois|ans?|annees?)( et demie?)?\\b`)))) {
     const n = NOMBRES[m[1]!] ?? Number(m[1]);
+    // « il y a 1 an et demi » : dix-huit mois, pas un an.
+    if (m[3] && /^(an|annee)/.test(m[2]!)) return { date: moisAvant(aujourdhui, 12 * n + 6), approx: true };
     const flou = /environ|a peu pres/.test(m[0]!);
     const d = m[2]!.startsWith('jour') ? jour(aujourdhui, n) : m[2]!.startsWith('semaine') ? jour(aujourdhui, 7 * n) : moisAvant(aujourdhui, m[2] === 'mois' ? n : 12 * n);
     // « il y a 2 ans » ne dit pas le jour : à confirmer. « il y a 3 jours », « il y a 2 semaines » le disent assez.
@@ -198,6 +200,10 @@ const oral = (t: string) => t
 /** Sans accents ni majuscules ; les fautes et abréviations courantes des quatre sujets sont ramenées à leur forme simple. */
 const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
 const corriger = (t: string) => oral(t)
+  // « 1 an et demi » : dix-huit mois, dit avant que « et » ne coupe la phrase en deux.
+  .replace(/\b(\d{1,2}|un|deux|trois|quatre|cinq) (?:ans?|annees?) et demie?\b/g, (_x, n: string) => `${12 * ({ un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5 }[n] ?? Number(n)) + 6} mois`)
+  // « il faut revenir pour les feux », « je dois y retourner pour les freins » après un contrôle : c'est une contre-visite, dite sans le mot.
+  .replace(/\b(?:il )?(?:faut|faudra|dois|doit|devrai|devra)(?: y)? (?:revenir|repasser|retourner|y retourner|y repasser) pour\b/g, 'contre-visite pour')
   // Le style des SMS et courriels de garage : « à effectuer avant le », « réalisé le ».
   .replace(/\ba (?:effectuer|realiser)\b/g, 'a faire').replace(/\b(?:realisee?|effectue)\b/g, 'fait')
   // « j'ai fait changer l'huile aujourd'hui », « changé l'huile moteur » : une vidange faite, dite avec ses mots.
@@ -543,8 +549,9 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
   }
   // « ct fé le 25 fev contre visite plakette », « ct fait aujourd'hui contre-visite freins » : la raison suit, sans « pour ». La contre-visite reste à passer.
-  if (/^[ ,.;:-]*(?:(?:les?|la|l|des|aux?) )?(?:plaquettes|freins?|feux?|phares?|pneus|echappement|pollution|eclairage|direction|retro\w*|ceintures?|essieu|carrosserie|fuite)\b[a-z ]{0,30}$/.test(apres) && /\bct\b/.test(avant)) {
-    const d = lireDate(avant, aujourdhui);
+  if (/^[ ,.;:-]*(?:(?:les?|la|l|des|aux?) )?(?:plaquettes|freins?|feux?|phares?|pneus|echappement|pollution|eclairage|direction|retro\w*|ceintures?|essieu|carrosserie|fuite)\b[a-z0-9 ]{0,30}$/.test(apres) && /\bct\b/.test(avant)) {
+    // « ct fait contre visite feux arriere 70k » : sans date, « fait » dit aujourd'hui (proposé, jamais appliqué seul).
+    const d = lireDate(avant, aujourdhui) ?? (/\b(?:fait|passe)\s*$/.test(avant.trim()) ? { date: aujourdhui, approx: false } : null);
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
   }
   if (/\b(defavorable|refusee?|ratee?|echec|ko|recalee?|a passer|a faire|a prendre|a repasser|prevue?|rdv|rendez|demain|prochaine?|dans \d|avant le|jusqu|pas|non|peut[- ]etre|pense|crois)\b/.test(apres)) return null;
@@ -646,7 +653,7 @@ const valeurDite = (mots: string[]): number => {
  * d'une unité, d'un mois ou d'une virgule dite : rien d'autre n'est touché.
  */
 export function chiffresDits(texte: string): string {
-  const jetons = texte.split(/(\s+|-)/);
+  const jetons = texte.split(/(\s+|-|[,;:!?.](?!\d))/);
   const mots = jetons.map((j, i) => (i % 2 === 0 ? sansAccent(j) : null));
   const suivant = (i: number) => { for (let k = i + 2; k < mots.length; k += 2) if (mots[k]) return mots[k]!; return ''; };
   const precedent = (i: number) => { for (let k = i - 2; k >= 0; k -= 2) if (mots[k]) return mots[k]!; return ''; };
