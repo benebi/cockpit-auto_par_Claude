@@ -14,6 +14,7 @@ const cleMois = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1
 const nomMois = (cle: string) => new Date(`${cle}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 
 /** Toutes les échéances des véhicules possédés, mois par mois. Chaque véhicule garde sa couleur, toujours doublée de sa plaque. */
+
 export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choisir: (id: string, page: string) => void }) {
   const { version } = useApp();
   const [rappels, setRappels] = useState<Rappel[] | null>(null);
@@ -48,7 +49,8 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
     const jour = i - decalage + 1;
     return jour >= 1 && jour <= nbJours ? `${courant}-${String(jour).padStart(2, '0')}` : null;
   });
-  const duMois = rappels.filter((r) => r.date.startsWith(courant));
+  // Le mois en cours montre aussi les retards des mois passés, en tête : « 2 échéances dépassées » se retrouvent dans la liste.
+  const duMois = [...(courant === aujourdhui.slice(0, 7) ? rappels.filter((r) => r.joursRestants < 0 && r.date.slice(0, 7) < courant) : []), ...rappels.filter((r) => r.date.startsWith(courant))];
   const deplacer = (n: number) => setMois(cleMois(new Date(Date.UTC(a, m - 1 + n, 1))));
   const enRetard = rappels.filter((r) => r.joursRestants < 0);
   const prochain = rappels.find((r) => r.joursRestants >= 0);

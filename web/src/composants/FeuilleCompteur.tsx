@@ -33,6 +33,14 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   const photo = useRef<HTMLInputElement>(null);
   const champ = useRef<HTMLInputElement>(null);
   const possedees = voitures.filter((v) => v.usage === 'possede');
+  // Le dernier relevé des autres voitures du foyer : un chiffre tapé qui leur ressemble est sans doute le leur.
+  const [autresKm, setAutresKm] = useState<{ id: string; km: number }[]>([]);
+  useEffect(() => {
+    if (possedees.length < 2) return;
+    let perime = false;
+    api.garage().then((g) => { if (!perime) setAutresKm(g.filter((v) => v.kilometrage).map((v) => ({ id: v.id, km: v.kilometrage!.km }))); }).catch(() => undefined);
+    return () => { perime = true; };
+  }, [possedees.length]);
   useEffect(() => {
     let perime = false;
     setD(null);
@@ -75,10 +83,17 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     // Un bond inhabituel (plus de 400 km par jour depuis le dernier relevé) : souvent le compteur d'une autre voiture, ou un chiffre en trop.
     // On le fait confirmer une fois, en nommant la voiture, plutôt que de l'enregistrer en silence.
     const jours = Math.max(1, dernier?.ageJours ?? 1);
-    if (dernier && n - dernier.km > 5000 && (n - dernier.km) / jours > 400 && confirme !== n) {
+    // Le chiffre ressemble au dernier relevé d'une autre voiture du foyer (à 3 % près) : on la nomme.
+    const ressemble = possedees.length > 1 ? autresKm.find((a) => a.id !== vid && Math.abs(a.km - n) <= Math.max(1500, a.km * 0.03)) : undefined;
+    const autreVoiture = ressemble ? possedees.find((v) => v.id === ressemble.id) : undefined;
+    const bond = !!dernier && n - dernier.km > 5000 && ((n - dernier.km) / jours > 400 || (n - dernier.km > 20000 && (n - dernier.km) / jours > 120));
+    if (dernier && confirme !== n && (bond || (autreVoiture && n - dernier.km > 3000))) {
       const v = voitures.find((x) => x.id === vid);
       setConfirme(n);
-      setErreur(`${(n - dernier.km).toLocaleString('fr-FR')} km de plus en ${jours} jour${jours > 1 ? 's' : ''}${v && possedees.length > 1 ? ` pour ${nom(v)}` : ''} : est-ce bien le compteur de cette voiture ? Vérifiez, puis touchez à nouveau « Enregistrer ».`);
+      const ecart = `${(n - dernier.km).toLocaleString('fr-FR')} km de plus en ${jours} jour${jours > 1 ? 's' : ''}${v && possedees.length > 1 ? ` pour ${nom(v)}` : ''}`;
+      setErreur(autreVoiture
+        ? `${ecart}. Ce chiffre est proche du compteur de ${nom(autreVoiture)} (${ressemble!.km.toLocaleString('fr-FR')} km) : n’est-ce pas le sien ? Changez de voiture ci-dessus, ou touchez à nouveau « Enregistrer ».`
+        : `${ecart} : est-ce bien le compteur de cette voiture ? Vérifiez, puis touchez à nouveau « Enregistrer ».`);
       return;
     }
     setEnCours(true);
@@ -131,7 +146,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
       {possedees.length > 1 && (
         <div className="essentiel-quand-vite" role="group" aria-label="Quelle voiture">
           {possedees.map((v) => (
-            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setConfirme(null); setMiles(null); setEnMiles(false); setKm(''); setErreur(''); setAide(''); setCandidats([]); champ.current?.focus(); }}>{nom(v)}</button>
+            <button key={v.id} type="button" className="puce-choix" aria-pressed={v.id === vid} disabled={enCours} onClick={() => { setVid(v.id); setConfirme(null); setErreur(''); setAide(''); setCandidats([]); champ.current?.focus(); }}>{nom(v)}</button>
           ))}
         </div>
       )}
@@ -159,7 +174,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
           </div>
         )}
         <label className="champ-etiquete">Kilométrage affiché aujourd’hui
-          <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : 'Ex. 91 200'} onChange={(e) => {
+          <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : dernier ? `Plus de ${dernier.km.toLocaleString('fr-FR')}` : 'Le chiffre du compteur'} onChange={(e) => {
             // Des lettres tapées ici (« vidange faite hier ») : elles ne disparaissent pas sans un mot, on dit où les écrire.
             const lettres = /[a-zà-ÿ]{2,}/i.test(e.target.value);
             setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10));

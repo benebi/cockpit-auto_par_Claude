@@ -178,18 +178,27 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat.startsWith('demarche.'))) titre = 'Démarche';
     else if (as.some((a) => a.predicat === 'vehicule.usage')) titre = 'Statut du véhicule';
     else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d'entretien";
-    else if (as.some((a) => a.predicat === 'entretien.historique_inconnu')) titre = 'Réponse « Je ne sais pas »';
+    else if (as.some((a) => a.predicat === 'entretien.historique_inconnu')) {
+      // « Je ne sais pas » dit sur quoi : deux réponses de suite ne se ressemblent plus dans « Derniers ajouts ».
+      const sujet = ({ vidange: 'vidange', plaquettes: 'plaquettes de frein', pneus: 'pneus', ct: 'contrôle technique', 'ct-jamais': 'premier contrôle technique' } as Record<string, string>)[(() => { const v = as.find((x) => x.predicat === 'entretien.historique_inconnu')!.valeur; return v.type === 'texte' ? v.texte : ''; })()] ?? '';
+      titre = `Je ne sais pas${sujet ? ` : ${sujet}` : ''}`;
+    }
     else if (as.some((a) => a.predicat === 'pense_bete.note')) titre = 'Note';
     // Ce qui a été dit à la main porte son nom, pas « Note » : la création de la voiture, un entretien, un contrôle.
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'vehicule.marque')) titre = 'Voiture décrite à la main';
     // « Valable jusqu'en mars 2027 », dit le 16 novembre : ce n'est pas un contrôle passé le 16 novembre.
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'ct.date_validite') && !as.some((a) => a.predicat === 'ct.date')) titre = 'Validité du contrôle technique';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'ct.date')) titre = 'Contrôle technique';
+    // « D’origine » : jamais changé depuis la mise en circulation. Ce n'est pas un remplacement à 0 km, c'est une réponse.
+    else if (doc?.type === 'texte_libre' && /d’origine, jamais chang/.test(lot.explication)) titre = 'D’origine, jamais changé';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'operation.realisee')) titre = 'Entretien fait';
     else if (as.some((a) => a.predicat === 'pense_bete.fait')) titre = 'Note faite';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Note';
     else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = `Kilométrage${as[0]?.valeur.type === 'nombre' ? ` : ${as[0].valeur.nombre.toLocaleString('fr-FR')} km` : ''}`;
-    evts.push({ lotId, date, titre, details, etat: lot.etat });
+    const detailsDits = titre === 'D’origine, jamais changé' ? [lot.explication.replace(/^Déclaré par vous : /, '').replace(/\.$/, '')]
+      // « Je ne sais pas » : le sujet est déjà dans le titre, pas de « ct » brut en dessous.
+      : titre.startsWith('Je ne sais pas') ? [] : details;
+    evts.push({ lotId, date, titre, details: detailsDits, etat: lot.etat });
   }
   return evts.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 }
