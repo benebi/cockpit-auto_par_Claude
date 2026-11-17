@@ -1781,7 +1781,9 @@ export class ApplicationCommune {
         : e.date < aujourdhui && entretien(e) ? { ...e, date: demain, enRetard: e.date } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         // Identifiant stable d'un téléchargement à l'autre (sans la date) : réimporté, le rappel de vidange remplace l'ancien au lieu de s'y ajouter.
-        const sujet = e.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '');
+        // Les rappels « Je ne sais pas » gardent le même identifiant quand leur texte change (« vidange, plaquettes et pneus », puis « pneus ») :
+        // réimporté, le rappel est mis à jour au lieu d'en ajouter un second.
+        const sujet = /^Faire vérifier au garage : /.test(e.libelle) && 'aControler' in e ? 'verifier-garage' : /^Vérifier la date du dernier contrôle technique/.test(e.libelle) ? 'verifier-ct' : e.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '');
         const uid = sha256Hex(`${id}|${sujet}|${vus.get(sujet) ?? 0}`).slice(0, 24);
         vus.set(sujet, (vus.get(sujet) ?? 0) + 1);
         // Un rendez-vous noté avec son heure (« rdv garage jeudi 8h30 ») : à cette heure-là, heure locale du téléphone, pour une heure.
@@ -1813,7 +1815,21 @@ export class ApplicationCommune {
         ].map(plier).join('\r\n');
       });
     });
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, 'END:VCALENDAR', ''].join('\r\n');
+    // Un « Je ne sais pas » remplacé depuis par une vraie réponse : le rappel « à vérifier » qu'il avait mis au calendrier est annulé
+    // (même identifiant, STATUS:CANCELLED), sinon il sonnerait encore pour une information désormais connue.
+    const annules = ids.flatMap((id) => {
+      const etat = this.cockpit.etat();
+      const deja = [...etat.assertions.values()].filter((a) => a.vehiculeId === id && a.predicat === 'entretien.historique_inconnu').map((a) => texteValeur(a));
+      if (!deja.length) return [];
+      const vue = this.tableauDeBord(id);
+      const encore: string[] = this.inconnusAVerifier(id, vue, aujourdhui).map((r) => (/^Vérifier la date du dernier contrôle/.test(r.libelle) ? 'verifier-ct' : 'verifier-garage'));
+      const possibles = [...(deja.some((t) => /^(vidange|plaquettes|pneus)/.test(t)) ? ['verifier-garage'] : []), ...(deja.some((t) => t === 'ct') ? ['verifier-ct'] : [])];
+      return possibles.filter((k) => !encore.includes(k)).map((k) => [
+        'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`,
+        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique' : 'historique d’entretien'} désormais connu · ${vue.resume}`)}`, 'END:VEVENT',
+      ].map(plier).join('\r\n'));
+    });
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, ...annules, 'END:VCALENDAR', ''].join('\r\n');
   }
 
   private verifierVehicule(vehiculeId: string) {

@@ -2855,3 +2855,18 @@ describe('trente-neuvième essai : deux voitures, électrique et cas limites', (
     expect(ligne('ct').statut).toBe('depasse');
   });
 });
+
+describe('quarantième essai : rappel « Je ne sais pas » retiré du calendrier une fois répondu', () => {
+  it('plaquettes « je ne sais pas », puis changées : le rappel garage repart annulé, sous le même identifiant', () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid40-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '60000', miseEnCirculation: '2019-05-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-inconnu' } as never);
+    const avant = app.agenda(vehiculeId).replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => /Faire vérifier au garage/.test(x))!;
+    const uid = /UID:(\S+)/.exec(avant)![1];
+    maintenant = new Date('2026-11-20T10:00:00');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', ou: 'tous', date: '2026-11-20', km: '60200', remplace: true } as never);
+    const apres = app.agenda(vehiculeId).replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => x.includes(`UID:${uid}`))!;
+    expect(apres).toMatch(/STATUS:CANCELLED/);
+  });
+});
