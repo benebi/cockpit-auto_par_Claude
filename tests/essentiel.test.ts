@@ -91,7 +91,7 @@ describe("l’essentiel de l’entretien", () => {
       const l = ligne(cle, v)!;
       expect(l.statut).toBe('bientot');
       expect(l.quand).toBe(cle === 'vidange' ? 'Au prochain passage au garage' : 'À faire contrôler');
-      expect(l.restant).toBeNull();
+      expect([null, 'à votre prochaine vidange']).toContain(l.restant); // vidange connue : le rappel de vérifier tombe à la vidange
       expect(l.detail).toMatch(/inconnu/);
       app.cockpit.annulerLot(lotId);
       expect(ligne(cle, v)!.statut).toBe('inconnu');

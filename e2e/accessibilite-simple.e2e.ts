@@ -124,7 +124,7 @@ for (const schema of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: schema, reducedMotion: 'reduce' });
     const controle = async (ecran: string) => { await controleComplet(page, ecran); await controleOrdre(page, ecran); };
     const fenetre = page.getByRole('dialog');
-    const ligne = (nom: string) => page.locator('.essentiel-ligne', { hasText: nom });
+    const ligne = (nom: string) => page.locator('.essentiel-ligne', { hasText: new RegExp(`^\\s*${nom}`) });
     await ouvrir(page);
     await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
     await fenetre.getByRole('textbox', { name: 'Marque' }).fill('megan');

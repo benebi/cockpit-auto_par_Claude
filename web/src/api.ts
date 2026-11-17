@@ -1,5 +1,6 @@
 /** Client de l'API locale. Toutes les écritures portent l'en-tête X-Cockpit (protection CSRF côté serveur). */
 import { estRedressee, netteteDe } from './photo';
+import { formatDate, formatNombre } from './formatsFr';
 
 export interface Vehicule {
   id: string;
@@ -730,7 +731,7 @@ export const api = {
 };
 
 export const euros = (centimes: number, decimales = 2) =>
-  (centimes / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+  formatNombre({ style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales }).format(centimes / 100);
 // « 1er nov. 2026 » et non « 1 nov. 2026 » : le premier du mois s'écrit avec l'ordinal.
-export const dateFr = (iso: string | null | undefined) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/^1 /, '1er ') : 'date inconnue');
-export const kmFr = (km: number) => `${Math.round(km).toLocaleString('fr-FR')} km`;
+export const dateFr = (iso: string | null | undefined) => (iso ? formatDate({ day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`)).replace(/^1 /, '1er ') : 'date inconnue');
+export const kmFr = (km: number) => `${formatNombre().format(Math.round(km))} km`;

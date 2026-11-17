@@ -10,7 +10,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await entrerDemo(page);
     await expect(page.locator('.carte-essentiel')).toBeVisible();
   });
-  const ligne = (page: import('@playwright/test').Page, nom: string) => page.locator('.essentiel-ligne', { hasText: nom });
+  const ligne = (page: import('@playwright/test').Page, nom: string) => page.locator('.essentiel-ligne', { hasText: new RegExp(`^\\s*${nom}`) });
 
   test('les quatre réponses sont visibles sans défiler, juste sous la carte voiture', async ({ page }) => {
     const lignes = page.locator('.essentiel-ligne');

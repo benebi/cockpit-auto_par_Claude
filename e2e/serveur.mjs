@@ -5,6 +5,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const racine = path.resolve(import.meta.dirname, '../web/dist-telephone');
 const port = Number(process.argv[2] ?? process.env.PORT_E2E ?? 4173);
@@ -30,6 +31,10 @@ function lireEntetes() {
 }
 const correspond = (motif, chemin) => (motif.endsWith('*') ? chemin.startsWith(motif.slice(0, -1)) : chemin === motif);
 
+const COMPRESSIBLES = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.webmanifest', '.wasm', '.txt']);
+const compresses = new Map();
+const debut = Date.now();
+
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   let chemin = decodeURIComponent(url.pathname);
@@ -43,5 +48,15 @@ http.createServer((req, res) => {
   for (const r of lireEntetes()) if (correspond(r.motif, chemin)) for (const [k, v] of Object.entries(r.entetes)) res.setHeader(k, v);
   res.setHeader('Content-Type', TYPES[path.extname(fichier)] ?? 'application/octet-stream');
   res.statusCode = statut;
-  res.end(fs.readFileSync(fichier));
+  let corps = fs.readFileSync(fichier);
+  // Compressé comme le fait l'hébergeur : les mesures de rapidité (e2e/rapidite) voient le poids réel transféré.
+  if (/gzip/.test(String(req.headers['accept-encoding'] ?? '')) && COMPRESSIBLES.has(path.extname(fichier)) && corps.length > 1024) {
+    let z = compresses.get(fichier);
+    if (!z || z.taille !== corps.length) compresses.set(fichier, z = { taille: corps.length, octets: zlib.gzipSync(corps, { level: 6 }) });
+    corps = z.octets;
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+  }
+  if (process.env.JOURNAL_SERVEUR) console.log(`${((Date.now() - debut) / 1000).toFixed(2)}\t${Math.round(corps.length / 1024)}\t${chemin}`);
+  res.end(corps);
 }).listen(port, () => console.log(`dist-telephone servi sur http://localhost:${port}`));
