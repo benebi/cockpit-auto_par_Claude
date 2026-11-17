@@ -604,3 +604,62 @@ export function lirePhraseEntretien(texte: string, aujourdhui: string): PhraseEn
   if (r.doute && e.date !== null) return null;
   return e;
 }
+
+const NOMBRES_DITS: Record<string, number> = {
+  zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13,
+  quatorze: 14, quinze: 15, seize: 16, vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60, cent: 100, cents: 100, mille: 1000,
+};
+const sansAccent = (m: string) => m.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const valeurDite = (mots: string[]): number => {
+  let total = 0;
+  let courant = 0;
+  for (const m of mots) {
+    if (m === 'et') continue;
+    const v = NOMBRES_DITS[m]!;
+    if (v === 100) courant = (courant || 1) * 100;
+    else if (v === 1000) { total += (courant || 1) * 1000; courant = 0; }
+    else if (v === 20 && courant % 100 === 4) courant += 76; // quatre-vingt
+    else courant += v;
+  }
+  return total + courant;
+};
+
+/**
+ * La dictée écrit parfois les nombres en lettres (« vidange faite à cent quatre vingt dix mille », « le dix janvier »,
+ * « trois virgule cinq millimètres ») : ils sont remis en chiffres. Un mot seul (« un bruit », « pneu neuf ») ne l'est que suivi
+ * d'une unité, d'un mois ou d'une virgule dite : rien d'autre n'est touché.
+ */
+export function chiffresDits(texte: string): string {
+  const jetons = texte.split(/(\s+|-)/);
+  const mots = jetons.map((j, i) => (i % 2 === 0 ? sansAccent(j) : null));
+  const suivant = (i: number) => { for (let k = i + 2; k < mots.length; k += 2) if (mots[k]) return mots[k]!; return ''; };
+  const precedent = (i: number) => { for (let k = i - 2; k >= 0; k -= 2) if (mots[k]) return mots[k]!; return ''; };
+  const UNITE = /^(mm|millimetres?|km|kms|kilometres?|bornes|virgule|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)$/;
+  let sortie = '';
+  let i = 0;
+  while (i < jetons.length) {
+    const m = mots[i];
+    if (m && m in NOMBRES_DITS) {
+      const run: number[] = [i];
+      let k = i + 2;
+      while (k < jetons.length) {
+        const w = mots[k];
+        if (w && w in NOMBRES_DITS) { run.push(k); k += 2; continue; }
+        // « soixante et onze », « vingt et un » : le « et » fait partie du nombre.
+        if (w === 'et' && ['un', 'onze'].includes(mots[k + 2] ?? '')) { run.push(k); k += 2; continue; }
+        break;
+      }
+      const dernier = run[run.length - 1]!;
+      const nombreMots = run.filter((x) => mots[x] !== 'et').length;
+      const seulMotArticle = nombreMots === 1 && (m === 'un' || m === 'une');
+      if (!seulMotArticle && (nombreMots >= 2 || UNITE.test(suivant(dernier)) || precedent(i) === 'virgule')) {
+        sortie += String(valeurDite(run.map((x) => mots[x]!)));
+        i = dernier + 1;
+        continue;
+      }
+    }
+    sortie += jetons[i];
+    i += 1;
+  }
+  return sortie.replace(/(\d+) virgule (\d+)/gi, '$1,$2').replace(/(\d+(?:,\d+)?) ?millim[eè]tres?\b/gi, '$1 mm');
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compteurDit, contreVisiteDite, kmParAnDit, intervalleVidangeDit, heureDite, lirePhrasesEntretien, rendezVous, rendezVousDit } from '../src/core/phraseEntretien.js';
+import { chiffresDits, compteurDit, contreVisiteDite, kmParAnDit, intervalleVidangeDit, heureDite, lirePhrasesEntretien, rendezVous, rendezVousDit } from '../src/core/phraseEntretien.js';
 
 // Points relevés à la relecture de la PR 83 : aucune de ces phrases ne doit mettre un rappel à jour à tort.
 const J = '2026-11-16';
@@ -2244,5 +2244,57 @@ describe('vingt-septième essai : voiture vendue, contrôle « dès que possible
     const c = app.controle(vehiculeId).points.find((x) => x.id === 'contradictions')!;
     expect(c.titre).toBe('Aucun document à comparer');
     expect(c.detail).not.toMatch(/concordent/);
+  });
+});
+
+describe('vingt-huitième essai : gros rouleur qui dicte ses notes', () => {
+  const octavia = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-mathieu-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Skoda', modele: 'Octavia', energie: 'GO', km: '162000', miseEnCirculation: '2019-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('nombres dictés en lettres : remis en chiffres, sans toucher « un bruit » ni « pneu neuf »', () => {
+    expect(chiffresDits('vidange faite ce matin à cent quatre vingt dix mille')).toBe('vidange faite ce matin à 190000');
+    expect(chiffresDits('pneus arrière changés le dix janvier')).toBe('pneus arrière changés le 10 janvier');
+    expect(chiffresDits('pneus avant mesurés trois virgule cinq millimètres')).toBe('pneus avant mesurés 3,5 mm');
+    expect(chiffresDits('à soixante et onze mille km')).toBe('à 71000 km');
+    expect(chiffresDits('un bruit à l’avant, pneu neuf, les deux pneus')).toBe('un bruit à l’avant, pneu neuf, les deux pneus');
+  });
+  it('« vidange faite ce matin à cent quatre vingt dix mille » : le compteur est pris', () => {
+    const { app, vehiculeId, le } = octavia();
+    le('2027-06-28');
+    app.noter('vidange faite ce matin à cent quatre vingt dix mille', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier!.km).toBe(190_000);
+  });
+  it('pneus arrière bas puis changés, avant mesurés bas plus tard : le délai part de la mesure de l’avant', () => {
+    const { app, vehiculeId, le } = octavia();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2025-06-01', ou: 'tous' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', mm: '3', ou: 'arriere' } as never);
+    le('2027-01-12');
+    app.noter('pneus arrière changés le 10 janvier', vehiculeId);
+    le('2027-06-28');
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2027-06-28', mm: '3', ou: 'avant' } as never);
+    const e = app.tableauDeBord(vehiculeId).echeances.find((x) => /^Changer les pneus/.test(x.libelle))!;
+    expect(e.date > '2027-06-28').toBe(true);
+  });
+  it('pneus arrière bas jamais changés, puis avant bas : l’arrière reste en retard (plus usé ne devient pas moins urgent)', () => {
+    const { app, vehiculeId, le } = octavia();
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', mm: '3', ou: 'arriere' } as never);
+    le('2027-06-28');
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2027-06-28', mm: '3', ou: 'avant' } as never);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.statut).toBe('depasse');
+  });
+  it('contrôle technique dépassé : il est dit que la voiture n’est plus en règle', () => {
+    const { app, vehiculeId, le } = octavia();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2024-11-01' } as never);
+    le('2026-11-20');
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!.detail).toMatch(/plus en règle pour rouler/);
+  });
+  it('vidange saisie : l’historique dit « Vidange », sans filtre à huile que personne n’a dit', () => {
+    const { app, vehiculeId } = octavia();
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-10-01', km: '160000' } as never);
+    const h = JSON.stringify(app.historique(vehiculeId));
+    expect(h).not.toMatch(/filtre à huile/);
   });
 });

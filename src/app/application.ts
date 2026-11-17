@@ -31,7 +31,7 @@ import { vueEntretien } from '../core/composants.js';
 import { ressembleASymptome } from '../core/symptome.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { MOTS_RENDEZ_VOUS, compteurDit, contreVisiteDite, dateMesureDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
+import { MOTS_RENDEZ_VOUS, chiffresDits, compteurDit, contreVisiteDite, dateMesureDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -521,7 +521,9 @@ export class ApplicationCommune {
    * (« vidange faite hier », « ct passé le 02/11/2026 »), met à jour le rappel comme le ferait la carte
    * « L'essentiel ». Sans date, rien n'est deviné : la phrase reste une note, et on dit comment la compléter.
    */
-  noter(texte: string, vehiculeId?: string): ResultatImport {
+  noter(texteDit: string, vehiculeId?: string): ResultatImport {
+    // Dictée : « à cent quatre vingt dix mille », « le dix janvier » sont lus (et gardés) en chiffres, comme s'ils avaient été tapés.
+    const texte = chiffresDits(texteDit);
     const etat = this.cockpit.etat();
     const aujourdhui = this.cockpit.aujourdhui();
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
@@ -1115,7 +1117,7 @@ export class ApplicationCommune {
       case 'vidange':
         if (this.entretien(vehiculeId).electrique) throw new ErreurUtilisateur('Pas de vidange sur un véhicule électrique.');
         texte = origine ? `Vidange : huile d’origine, jamais changée depuis le ${date.split('-').reverse().join('/')}` : `Vidange faite ${quand}`;
-        faits = [op('Vidange et filtre à huile')];
+        faits = [op('Vidange')];
         break;
       case 'plaquettes':
         texte = origine ? `Plaquettes de frein d’origine, jamais changées depuis le ${date.split('-').reverse().join('/')}` : `Plaquettes de frein${lieu} changées ${quand}`;

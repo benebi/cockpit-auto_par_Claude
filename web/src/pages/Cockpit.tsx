@@ -277,5 +277,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
 /** Relevés du compteur notés chaque semaine : seul le plus récent reste dans « Derniers ajouts », pour que la vidange ou le contrôle ne disparaissent pas en une semaine (les autres sont dans l’historique). */
 function ajoutsUtiles<T extends { titre: string }>(liste: T[]): T[] {
   const premier = liste.findIndex((x) => /^Kilométrage/.test(x.titre));
-  return liste.filter((x, i) => !/^Kilométrage/.test(x.titre) || i === premier);
+  // « Je ne sais pas : vidange » suivi plus tard de la vraie vidange (facture retrouvée) : la réponse corrigée ne traîne plus à côté.
+  const sujet = (t: string) => t.toLowerCase().replace(/^je ne sais pas : /, '').replace(/ (avant|arrière)$/, '').replace(/^premier /, '');
+  const corrige = (x: T, i: number) => /^Je ne sais pas : /.test(x.titre) && liste.slice(0, i).some((y) => !/^Je ne sais pas/.test(y.titre) && sujet(y.titre).startsWith(sujet(x.titre)));
+  return liste.filter((x, i) => (!/^Kilométrage/.test(x.titre) || i === premier) && !corrige(x, i));
 }
