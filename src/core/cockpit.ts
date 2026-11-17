@@ -194,6 +194,8 @@ export class Cockpit {
     let vehiculeId: string | null = vehiculeImpose ?? null;
     let etatLot: EtatLot = 'en_attente';
     let explication = '';
+    /** Kilométrages lus qui sautent trop loin des relevés déjà connus : proposés, jamais appliqués d'office. */
+    const kmDouteux = new Set<FaitExtrait>();
     let creerVehicule = false;
     let plaqueApprochee = false;
 
@@ -248,6 +250,9 @@ export class Cockpit {
             break;
           }
         }
+        // Bond invraisemblable par rapport au relevé voisin (« 88 760 » lu pour « 38 760 ») : le chiffre est seulement proposé.
+        // Seulement pour un document lu : un relevé que l'utilisateur tape ou confirme lui-même reste le sien.
+        if (methode !== 'texte_libre' && f.nature !== 'declaration_utilisateur' && kmInvraisemblable(km.releves, f.dateEffet, nouveau)) kmDouteux.add(f);
       }
       if (contradictions.length) {
         explication = 'Mis en attente : ' + contradictions.join(' ');
@@ -263,6 +268,9 @@ export class Cockpit {
       }
     }
 
+    for (const f of kmDouteux) {
+      if (f.valeur.type === 'nombre') explication = `${explication} Le kilométrage lu (${f.valeur.nombre.toLocaleString('fr-FR')} km) est très loin de vos derniers relevés : vérifiez-le avant de le garder.`.trim();
+    }
     if (document.type === 'inconnu') {
       // On dit ce qu'on a lu, sans inventer ce qu'est le document : l'utilisateur choisit son type d'un geste.
       const lu = plaques[0] ? `la plaque ${plaques[0]}` : vins.length ? 'le numéro de série (VIN)' : 'quelques informations';
@@ -286,7 +294,7 @@ export class Cockpit {
       const seuil = def.sensibilite === 'identifiant_vehicule' ? def.seuilAuto : Math.min(def.seuilAuto, SEUIL_LECTURE_ACCEPTEE);
       // Une plaque ou un numéro de série identique à celui du véhicule déjà confirmé ne demande rien de plus.
       const dejaConnu = def.sensibilite === 'identifiant_vehicule' && f.valeur.type === 'texte' && identifiantsConnus.has(f.valeur.texte);
-      const auto = !def.jamaisAuto && (dejaConnu || f.confiance >= seuil);
+      const auto = !def.jamaisAuto && !kmDouteux.has(f) && (dejaConnu || f.confiance >= seuil);
       const assertion: Assertion = {
         id: nouvelId('as'), lotId, vehiculeId, predicat: f.predicat, valeur: f.valeur, dateEffet: f.dateEffet,
         nature: f.nature, methode, confiance: f.confiance, statut: auto ? 'auto_appliquee' : 'proposee',
@@ -779,3 +787,24 @@ export class Cockpit {
 }
 
 export { estActive, assertionsDe };
+
+/** Au-delà, un écart entre deux relevés n'est pas un trajet : 400 km par jour, c'est près de 150 000 km par an. */
+const KM_PAR_JOUR_MAX = 400;
+/** Écart toujours plausible, quel que soit le délai (vacances, erreur de date d'un jour). */
+const ECART_KM_TOLERE = 10_000;
+
+/**
+ * Un kilométrage lu qui s'éloigne de ses relevés voisins (le précédent et le suivant dans le temps) plus vite qu'une
+ * voiture ne roule : un chiffre mal lu (« 8 » pour « 3 ») plutôt qu'un vrai trajet.
+ */
+export function kmInvraisemblable(releves: { date: string; km: number }[], date: string, km: number): boolean {
+  const jours = (a: string, b: string) => Math.abs(Date.parse(b) - Date.parse(a)) / 864e5;
+  const avant = releves.filter((r) => r.date <= date).at(-1);
+  const apres = releves.find((r) => r.date > date);
+  const trop = (r: { date: string; km: number } | undefined) => {
+    if (!r) return false;
+    const ecart = Math.abs(km - r.km);
+    return ecart > ECART_KM_TOLERE && ecart > KM_PAR_JOUR_MAX * jours(r.date, date);
+  };
+  return trop(avant) || trop(apres);
+}

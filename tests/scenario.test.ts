@@ -121,6 +121,25 @@ describe('documents suivants', () => {
     expect(vueKilometrage(c.etat(), vehiculeId, '2026-06-02').releves.map((x) => x.km)).toEqual([88120]);
   });
 
+  it('un kilométrage qui bondit plus vite qu\'une voiture ne roule est seulement proposé, le reste du document est appliqué', () => {
+    const { c, vehiculeId, avancer } = vehiculeConfirme();
+    importer(c, 'facture-vidange.txt');
+    avancer('2026-06-02T09:00:00Z');
+    // 88 120 km le 01/06/2026, puis « 138 120 » lu deux semaines plus tard (un « 3 » pris pour un « 8 » ailleurs, un chiffre de trop).
+    const texte = fixture('facture-km-incoherent.txt').replace('01/06/2026', '15/06/2026').replace('61 000 km', '138 120 km').replace('2026-0099', '2026-0120');
+    avancer('2026-06-16T09:00:00Z');
+    const r = c.importerDocument({ nom: 'bond.txt', typeMime: 'text/plain', pages: [texte], methode: 'texte_pdf' });
+    expect(r.etat).toBe('applique');
+    expect(r.explication).toContain('très loin de vos derniers relevés');
+    const km = [...c.etat().assertions.values()].find((a) => a.lotId === r.lotId && a.predicat === 'odometre.releve');
+    expect(km?.statut).toBe('proposee');
+    expect([...c.etat().assertions.values()].some((a) => a.lotId === r.lotId && a.predicat === 'cout.facture' && a.statut === 'auto_appliquee')).toBe(true);
+    // Le sens dangereux : un trajet ordinaire (1 500 km en deux semaines) reste appliqué d'office.
+    const normal = c.importerDocument({ nom: 'normal.txt', typeMime: 'text/plain', pages: [texte.replace('138 120 km', '89 620 km').replace('2026-0120', '2026-0121')], methode: 'texte_pdf' });
+    expect([...c.etat().assertions.values()].find((a) => a.lotId === normal.lotId && a.predicat === 'odometre.releve')?.statut).toBe('auto_appliquee');
+    expect(vueKilometrage(c.etat(), vehiculeId, '2026-06-16').releves.map((x) => x.km)).toContain(89620);
+  });
+
   it("ignore un document déjà importé", () => {
     const { c } = vehiculeConfirme();
     importer(c, 'facture-vidange.txt');
