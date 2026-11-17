@@ -195,7 +195,7 @@ describe('notes en langage courant : ce que l’application en fait', () => {
     for (const [phrase, question, corps] of [
       ['vidange faite la semaine dernière', 'vidange faite vers le 05/11/2026 ?', { type: 'vidange', date: '2026-11-05' }],
       ['vidange faite', 'vidange faite aujourd’hui ?', { type: 'vidange', date: '2026-11-12' }],
-      ['révision faite hier à 95 900 km', 'vidange faite le 11/11/2026 à 95 900 km ?', { type: 'vidange', date: '2026-11-11', km: '95900' }],
+      ['révision faite hier à 95 900 km', 'vidange faite le 11/11/2026 à 95 900 km, freins et pneus vus bons à la révision ?', { type: 'vidange', date: '2026-11-11', km: '95900' }],
       ['freins avant changés hier', 'plaquettes avant changées le 11/11/2026 ?', { type: 'plaquettes', ou: 'avant' }],
       ['ct ok jusqu’en mars', 'contrôle technique à refaire en mars 2027 au plus tard (rappel dès le 1er) ?', { type: 'ct-validite', date: '2027-03-01' }],
     ] as const) {
@@ -203,7 +203,7 @@ describe('notes en langage courant : ce que l’application en fait', () => {
       expect(r.etat, phrase).toBe('applique');
       expect(r.lots, phrase).toBeUndefined();
       expect(r.explication.replace(/[\u202f\u00a0]/g, ' '), phrase).toContain(`Ajouté à vos notes. Mettre à jour vos rappels : ${question}`);
-      expect(r.proposition!.entretiens, phrase).toMatchObject([corps]);
+      expect(r.proposition!.entretiens[0], phrase).toMatchObject(corps); // une révision ajoute freins et pneus vus bons
       expect(app.tableauDeBord(v).essentiel!.lignes.every((l) => l.statut === 'inconnu'), phrase).toBe(true);
       // Le « oui » applique exactement ce qui a été proposé.
       const lot = app.declarerEntretien(v, r.proposition!.entretiens[0]!);

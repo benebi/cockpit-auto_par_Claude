@@ -107,8 +107,8 @@ const POSITIONS: [RegExp, PositionPneu][] = [
   [/\b(avd|av d|avant droit)\b/, 'avant_droit'],
   [/\b(arg|ar g|arriere gauche)\b/, 'arriere_gauche'],
   [/\b(ard|ar d|arriere droit)\b/, 'arriere_droit'],
-  [/\b(avant|av)\b/, 'avant'],
-  [/\b(arriere|ar)\b/, 'arriere'],
+  [/\b(avant|av|de devant)\b/, 'avant'],
+  [/\b(arriere|ar|de derriere)\b/, 'arriere'],
 ];
 
 /** « pneus avant 3 mm », « pression avant 2,4 arrière 2,2 bar », « montage pneus hiver ». */
@@ -185,7 +185,7 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
   if (!/plaquette|disque|liquide de frein/.test(texte)) return [];
   const t = texte.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b/g, (m) => ' '.repeat(m.length));
   const faits: FaitExtrait[] = [];
-  const essieu = (s: string) => (/\b(arriere|ar)\b/.test(s) ? 'arriere' : /\b(avant|av)\b/.test(s) ? 'avant' : null);
+  const essieu = (s: string) => (/\b(arriere|ar|de derriere)\b/.test(s) ? 'arriere' : /\b(avant|av|de devant)\b/.test(s) ? 'avant' : null);
   const liquide = t.match(/liquide de frein[^\d]{0,30}(\d+(?:[.,]\d+)?)\s*%/);
   if (liquide) {
     const v = Number(liquide[1]!.replace(',', '.'));

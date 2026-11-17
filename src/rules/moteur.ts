@@ -622,7 +622,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
 
   // L'essentiel : la réponse courte aux quatre questions d'entretien, à partir de ce qui vient d'être calculé.
   const echeanceCt = echeances.find((e) => /^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vérifier si la contre-visite)/.test(e.libelle)) ?? null;
-  const essentiel = R.essentiel ? vueEssentiel(etat, vehiculeId, aujourdhui, R.essentiel, {
+  // Moto ou scooter : un pneu arrière dure souvent 10 000 km ; le contrôle se rapproche (5 000 km ou 12 mois), au lieu du repère d'une voiture.
+  const reglesEssentiel = R.essentiel && profil.famille === 'deux_roues' ? { ...R.essentiel, pneus: { ...R.essentiel.pneus, controleKm: 5000, controleMois: 12 } } : R.essentiel;
+  const essentiel = reglesEssentiel ? vueEssentiel(etat, vehiculeId, aujourdhui, reglesEssentiel, {
     entretien, km,
     pneus: R.pneus ? vuePneus(etat, vehiculeId, aujourdhui, R.pneus) : null,
     freins: R.freins ? vueFreins(etat, vehiculeId, R.freins) : null,
@@ -633,7 +635,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   if (essentiel) {
     // Le genre lu sur une carte grise ne se discute pas ici ; celui d'une voiture décrite à la main se rectifie d'un toucher.
     const lus = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
-    essentiel.voiture = { miseEnCirculation: datePremiere ?? null, utilitaire: profil.famille === 'utilitaire', utilitaireModifiable: !lus && profil.famille !== 'deux_roues', energie: id['vehicule.energie'] ? String(id['vehicule.energie'].valeur).toUpperCase() : null, ...(id['vehicule.vin'] ? { vin: String(id['vehicule.vin'].valeur) } : {}) };
+    essentiel.voiture = { miseEnCirculation: datePremiere ?? null, utilitaire: profil.famille === 'utilitaire', utilitaireModifiable: !lus && profil.famille !== 'deux_roues', deuxRoues: profil.famille === 'deux_roues', genreModifiable: !lus, energie: id['vehicule.energie'] ? String(id['vehicule.energie'].valeur).toUpperCase() : null, ...(id['vehicule.vin'] ? { vin: String(id['vehicule.vin'].valeur) } : {}) };
   }
 
   // Ce que « L'essentiel » affiche avec une date part aussi dans le calendrier : le contrôle conseillé des plaquettes et des pneus.

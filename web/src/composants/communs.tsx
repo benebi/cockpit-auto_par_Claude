@@ -110,6 +110,21 @@ export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, 
       const cible = boite.querySelector<HTMLElement>('[data-focus-initial]') ?? candidats.find((x) => !estSaisie(x));
       (cible ?? boite).focus({ preventScroll: true });
     }
+    // Le contenu change pendant que la fenêtre est ouverte (lecture terminée, phrase « C'est bien ça ? » qui remplace l'attente) :
+    // si l'élément qui avait le focus disparaît, le focus retombe sur la page entière et le lecteur d'écran se perd.
+    // Il revient alors sur la réponse attendue de la fenêtre.
+    // Seul cas visé : l'élément de la fenêtre qui avait le focus vient d'être retiré du document.
+    let dansBoite: Element | null = boite?.contains(document.activeElement) ? document.activeElement : null;
+    const suivre = (e: FocusEvent) => { dansBoite = e.target as Element; };
+    boite?.addEventListener('focusin', suivre);
+    const surveillance = focusInitial && boite && typeof MutationObserver !== 'undefined' ? new MutationObserver(() => {
+      if (pileDialogues[pileDialogues.length - 1] !== jeton || !boite.isConnected) return;
+      if (!dansBoite || dansBoite.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+      dansBoite = null;
+      const cible = boite.querySelector<HTMLElement>('[data-focus-initial]') ?? [...boite.querySelectorAll<HTMLElement>(FOCALISABLES)].find((x) => !estSaisie(x));
+      (cible ?? boite).focus({ preventScroll: true });
+    }) : null;
+    if (surveillance && boite) surveillance.observe(boite, { childList: true, subtree: true });
     const clavier = (e: KeyboardEvent) => {
       if (pileDialogues[pileDialogues.length - 1] !== jeton) return;
       if (e.key === 'Escape' && rappel.current) { e.preventDefault(); rappel.current(); return; }
@@ -123,6 +138,8 @@ export function useDialogue(ref: RefObject<HTMLElement | null>, actif: boolean, 
     };
     document.addEventListener('keydown', clavier);
     return () => {
+      surveillance?.disconnect();
+      boite?.removeEventListener('focusin', suivre);
       document.removeEventListener('keydown', clavier);
       const i = pileDialogues.indexOf(jeton);
       if (i >= 0) pileDialogues.splice(i, 1);

@@ -73,7 +73,7 @@ export interface VueEssentiel {
   prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
   /** Ce que l’on sait de la voiture et que l’utilisateur peut rectifier depuis la fiche du contrôle technique. */
-  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null; /** Numéro d’identification (case E de la carte grise), s’il a été lu. */ vin?: string };
+  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Moto ou scooter (dit à la création ou corrigé ensuite). */ deuxRoues?: boolean; /** Le genre n'a pas été lu sur la carte grise : il se corrige à la main. */ genreModifiable?: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null; /** Numéro d’identification (case E de la carte grise), s’il a été lu. */ vin?: string };
 }
 
 export interface EcheanceCt { libelle: string; date: string; joursRestants: number; auMois?: boolean }
@@ -169,7 +169,7 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const restant = kmSuppose ? 'maintenant, d’après votre rythme' : kmDabord ? (km! < 0 ? `en retard ${estime ? 'd’environ' : 'de'} ${kmRond(-km!, estime)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(kmVersDit > 0 ? kmVersDit : km!, !!env)}`) : jours !== null ? (approx ? delaiApprox(moisEcart) : jours < 0 ? retardFr(jours) : dureeFr(jours)) : null;
   const joursEstimes = kmEnJours !== null && (jours === null || kmEnJours < jours) ? Math.round(kmEnJours) : jours;
   // Les kilomètres viennent d'abord : on dit aussi vers quel mois, pour que l'écran et le calendrier parlent de la même date.
-  const aCeRythme = kmDabord && km! > 0 && kmEnJours !== null && kmEnJours >= 45 ? `vers ${moisFr(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + Math.round(kmEnJours) * 86_400_000).toISOString().slice(0, 10))}` : null;
+  const aCeRythme = kmDabord && km! > 0 && kmEnJours !== null && kmEnJours >= 14 ? `vers ${moisFr(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + Math.round(kmEnJours) * 86_400_000).toISOString().slice(0, 10))}` : null;
   // À ce rythme, les kilomètres arrivent des mois avant la date : la date n'est plus la bonne réponse, elle n'est pas redite (« vers 165 000 km », pas « ou novembre 2027 »).
   const ouDit = kmDabord && km! > 0 && cible.km !== null && jours !== null && kmEnJours !== null && (jours - kmEnJours > 14
     // Réponse au mois : les kilomètres atteints un mois plus tôt (avril, la date disant mai) font l'échéance d'avril, comme au calendrier.
@@ -293,9 +293,10 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     ...base, statut: e.statut === 'ok' ? 'ok' : 'bientot',
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     // Repère passé : un conseil, pas une obligation (la ligne reste orange), mais depuis combien de temps se dit, sinon rien ne distingue un mois de deux ans.
-    // D'origine et repère largement dépassé (« il y a 41 000 km ») : aucun danger affirmé, seulement à faire regarder à la prochaine révision.
+    // D'origine au repère dépassé (pneus de moins de six ans, plaquettes) : aucun danger affirmé, à faire regarder à la prochaine révision
+    // (plus de km ne doit jamais sembler moins urgent : « dépassé de 17 mois » à 31 000 km, puis « prochaine révision » à 43 000, se contredisaient).
     // Pneus d'origine : leur âge compte (caoutchouc durci), le contrôle reste à faire, pas renvoyé à une révision.
-    restant: atteint && depart.origine && base.cle === 'pneus' && !!depart.date && ajouterMois(depart.date, 72) < aujourdhui ? 'jamais changés : à faire vérifier' : atteint && depart.origine && kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm ? 'à faire regarder à la prochaine révision'
+    restant: atteint && depart.origine && base.cle === 'pneus' && !!depart.date && ajouterMois(depart.date, 72) < aujourdhui ? 'jamais changés : à faire vérifier' : atteint && depart.origine ? 'à faire regarder à la prochaine révision'
       // Plaquettes d'un petit rouleur : la date du repère est passée, pas ses kilomètres. Elles s'usent en roulant : à regarder à la prochaine révision, sans alarme.
       : atteint && base.cle === 'plaquettes' && r.controleKm === R.plaquettes.controleKm && r.controleMois === R.plaquettes.controleMois && (kmDepart !== null && kmActuel !== null ? kmActuel - kmDepart : rythme && rythme > 0 && depart.date ? rythme * joursEntre(depart.date, aujourdhui) : Infinity) < r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
@@ -433,7 +434,8 @@ export function vueEssentiel(
     } else if (d.ct.premierDu) {
       // La date du premier contrôle est passée et on ne sait pas s’il a eu lieu : on le demande, sans effacer la date ni crier au retard.
       lignes.push({
-        ...base, statut: 'inconnu', quand: `Dû au plus tard le ${jourFr(d.ct.premierDu)}`, restant: 'déjà passé ?',
+        // Orange, pas gris : une obligation peut-être en retard passe avant un simple contrôle conseillé.
+        ...base, statut: 'bientot', quand: `Dû au plus tard le ${jourFr(d.ct.premierDu)}`, restant: 'déjà passé ?',
         detail: `Le premier contrôle devait être passé au plus tard le ${jourFr(d.ct.premierDu)}. S’il est fait, indiquez jusqu’à quand il est valable ; sinon, passez-le sans attendre.`,
       });
     } else if (neSaitPas.has('ct')) {
@@ -566,7 +568,9 @@ export function vueEssentiel(
       // Seules comptent les mesures de l'essieu qui est aujourd'hui « à changer » : une vieille mesure basse de l'autre essieu, déjà remplacé, ne date rien.
       const essieuxBas = new Set(roues.filter((r) => r.profondeur!.mm <= R2.conseilMm).map((r) => r.roue.split('_')[0]!));
       const premiere = premiereMesureAChanger(etat, vehiculeId, 'pneu.mesure', R2.conseilMm, (pos) => (pos === 'tous' || [...essieuxBas].some((e) => pos.startsWith(e)) ? depuisEssieu(pos) : '9999-12-31'));
-      const debut = (pire.profondeur!.date && premiere) || pire.profondeur!.date;
+      // « Vus, bons » au garage après la mesure (au-dessus du minimum légal) : le délai pour les changer repart de ce contrôle.
+      const vusDepuis = !(pire.profondeur!.mm < R2.minimumLegalMm) && pneusControles?.date && pire.profondeur!.date && pneusControles.date > pire.profondeur!.date ? pneusControles.date : null;
+      const debut = vusDepuis ?? ((pire.profondeur!.date && premiere) || pire.profondeur!.date);
       // Le délai suit le roulage : un mois pour qui roule beaucoup, jusqu'à trois pour un petit rouleur (environ 1 000 km dans tous les cas).
       // Seul un rythme observé (deux relevés) allonge le délai : la moyenne depuis la mise en circulation ne dit rien du roulage d'aujourd'hui,
       // et la date annoncée (déjà mise au calendrier) ne doit pas bouger quand on renseigne l'âge de la voiture.
@@ -658,15 +662,23 @@ export function vueEssentiel(
       .filter(({ t }) => sujet.test(t) && !/\d ?mm\b/.test(t) && !/\b(?:disques?|tambours?|etriers?)\b/.test(t) && /\b(?:a|sont a|faut|faudra|faudrait|doivent etre|seront a) ?(?:changer|remplacer|prevoir)\b|\b(?:usee?s?|limite|naze|mortes?)\b/.test(t) && !/\b(?:pas|rien|aucun\w*) (?:besoin )?(?:de |a )?(?:les |le )?(?:changer|remplacer)\b|\bpas (?:encore )?usee?s?\b|\b(?:changee?s?|remplacee?s?|neu(?:f|ve)s?)\b/.test(t))
       .sort((a, b) => a.date.localeCompare(b.date)).at(-1);
     if (!avis) continue;
-    const essieu = /\b(?:av|avant)\b/.test(avis.t) ? 'avant' : /\b(?:ar|arr|arriere)\b/.test(avis.t) ? 'arrière' : '';
+    const essieu = /\b(?:av|avant|devant)\b/.test(avis.t) ? 'avant' : /\b(?:ar|arr|arriere|derriere)\b/.test(avis.t) ? 'arrière' : '';
     const fem = cle === 'plaquettes';
     Object.assign(l, {
-      statut: 'bientot', quand: 'À changer bientôt', restant: null, sansReponse: undefined, dateControle: undefined, joursEstimes: undefined,
+      // Un mois après la note, le rappel est passé : « à changer maintenant », comme au calendrier et dans les échéances (pas trois états différents).
+      ...(ajouterMois(avis.date, 1) < aujourdhui ? { statut: 'depasse', quand: 'À changer maintenant' } : { statut: 'bientot', quand: 'À changer bientôt' }), restant: null, sansReponse: undefined, dateControle: undefined, joursEstimes: undefined,
       dateChangement: ajouterMois(avis.date, 1), aChangerDit: `${essieu ? `${essieu}, ` : ''}signalé${fem ? 'es' : 's'} le ${jourFr(avis.date)}`,
       detail: `Signalé${fem ? 'es' : 's'} à changer${essieu ? ` à l’${essieu === 'avant' ? 'avant' : 'arrière'}` : ''} dans votre note du ${jourFr(avis.date)}. Prévoyez le changement ; une fois fait, indiquez-le ici.`,
     });
   }
 
+  // Révision du carnet constructeur (votre rappel, tous les 20 000 km ou 2 ans au moins) : le garage y regarde freins et pneus.
+  // Un contrôle conseillé passé, sans mesure, attend donc la révision au lieu d'un « dès que possible » qui sonne pour rien.
+  const vid = lignes.find((l) => l.cle === 'vidange');
+  const carnet = !!vid?.repere?.personnel && vid.statut !== 'inconnu' && ((vid.repere.km ?? 0) >= 20_000 || (vid.repere.mois ?? 0) >= 24);
+  if (carnet) for (const l of lignes) {
+    if ((l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && /^repère dépassé/.test(l.restant ?? '') && !/\bmm\b/.test(l.detail)) l.restant = 'à faire regarder à la prochaine révision';
+  }
   // Ce qui vient en premier parmi les lignes à jour : seulement si l’échéance se compte (date, ou kilomètres avec un rythme connu).
   const suivante = lignes.filter((l) => l.statut === 'ok' && l.restant && typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0];
   const prochain = suivante && !lignes.some((l) => l.statut === 'bientot' || l.statut === 'depasse') ? { cle: suivante.cle, libelle: suivante.libelle, restant: suivante.restant! } : null;

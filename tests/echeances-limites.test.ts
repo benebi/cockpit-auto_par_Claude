@@ -60,7 +60,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(voiture({ miseEnCirculation: '05/12/2022' }).ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Jusqu’au 4 déc. 2026', restant: 'dans 19 jours' });
     // Quatre ans passés sans procès-verbal connu : une question, pas une date inventée ni une alarme.
     const quatreAns = voiture({ miseEnCirculation: '14/11/2022' });
-    expect(quatreAns.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû au plus tard le 13 nov. 2026', restant: 'déjà passé ?' });
+    expect(quatreAns.ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Dû au plus tard le 13 nov. 2026', restant: 'déjà passé ?' });
     expect(quatreAns.ligne('ct').detail).toMatch(/S’il est fait, indiquez jusqu’à quand il est valable.*sinon, passez-le sans attendre\./);
     // Voiture plus ancienne : le premier contrôle est loin derrière, on pose seulement la question.
     expect(voiture({ miseEnCirculation: '10/03/2015' }).ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'À renseigner', restant: '' });
@@ -195,7 +195,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
 
     // Trois mois plus tard : le premier contrôle de la 208 est passé de six jours. La date reste dite, avec la question.
     v.horloge.jour = '2027-02-15';
-    expect(v.ligne('ct')).toMatchObject({ statut: 'inconnu', quand: 'Dû au plus tard le 9 févr. 2027', restant: 'déjà passé ?' });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Dû au plus tard le 9 févr. 2027', restant: 'déjà passé ?' });
     expect(v.ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 54 000 km ou octobre 2027' });
     // Le compteur a 92 jours : il est redemandé, et la valeur estimée n’est que proposée, jamais enregistrée.
     const km = v.actions().find((a) => a.id === 'kilometrage')!;
