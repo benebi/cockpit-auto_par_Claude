@@ -136,8 +136,8 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
   .ligne-composant > summary { gap: 6px; }
   .cal-jour { padding: 2px 0; text-align: center; }
   .cal-num { white-space: nowrap; font-size: 0.6875rem; letter-spacing: -0.03em; }
-  main .carte, .action-principale { padding-left: 12px; padding-right: 12px; }
-  .action-principale h2.titre-action { hyphens: auto; }
+  main .carte, main .action-principale { padding-left: 8px; padding-right: 8px; }
+  main .action-principale h2.titre-action { font-size: 0.9375rem; }
   .essentiel-ligne .essentiel-texte { grid-column: 1; grid-row: 1; }
   .essentiel-ligne .badge { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 4px; }
   .essentiel-ligne .essentiel-fleche { grid-column: 2; grid-row: 1 / span 2; }
