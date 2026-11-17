@@ -553,7 +553,7 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
   }
   // « ct passé le 10 novembre, contre-visite pour les feux » : la raison de la contre-visite suit, elle reste à passer.
-  if (/^[ ,.;:-]*(?:a (?:faire|passer) )?pour (?:les?|la|l|des|un|une|mes|ses)\b/.test(apres) && /\bct\b/.test(avant)) {
+  if (/^[ ,.;:-]*(?:a (?:faire|passer) )?(?:pour|pr) (?:(?:les?|la|l|des|un|une|mes|ses) )?[a-z]/.test(apres) && /\bct\b/.test(avant)) {
     const d = lireDate(avant, aujourdhui);
     // « …, contre visite pour un feu stop, repassé le 10 avril ok » : la suite dit qu'elle est passée, et quand.
     const suite = apres.replace(/^.*?(?=\b(?:repasse\w*|re ?passee?|refaite?|passee?|faite?)\b)/, '');

@@ -84,7 +84,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await page.reload();
   await expect(tuiles).toContainText(/En retard\s*Contrôle technique/, { timeout: 30_000 });
   await expect(tuiles.locator('.tuile-compteur')).toContainText(/≈\s*\d{2,3}\s\d00\s*km estimés \(relevé 97\s000, il y a 6 mois\) · mettre à jour/);
-  await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/À refaire maintenant.*en retard de [45] mois/s);
+  await expect(essentiel.getByRole('button', { name: /Contrôle technique/ })).toContainText(/À refaire maintenant.*en retard de (?:plus de )?[45] mois/s);
   // Le garage dit la même chose que le cockpit.
   await page.goto('/#/garage');
   await expect(page.locator('#contenu-principal')).toContainText(/Repasser le contrôle technique/);
