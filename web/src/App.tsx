@@ -118,6 +118,8 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
   const [enCours, setEnCours] = useState(false);
   const [ecoute, setEcoute] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
+  // Brouillon repris d'une fois précédente : il se dit, et s'efface d'un toucher. Sinon la note suivante se collait derrière, sans qu'on le voie dans un champ étroit.
+  const [repris] = useState(() => !initial && !!texte);
   useEffect(() => {
     const remplir = (e: Event) => {
       setTexte((e as CustomEvent<string>).detail);
@@ -167,6 +169,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
       <input ref={champ} className="champ" data-focus-initial={autoFocus ? '' : undefined} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder={LOCAL ? "Écrivez ici…" : "Une remarque, des km, un plein…"} title="Exemples : « plein 42 L 76,50 € à 88 500 km », « 91 200 km », « bruit à l'avant en freinant »" aria-label="Noter un plein, un kilométrage ou une remarque" enterKeyHint="send" autoFocus={autoFocus} />
       {Reco && <button type="button" className={`bouton ${ecoute ? 'primaire' : ''}`} onClick={dicter} title="Dicter (utilise la reconnaissance vocale du navigateur)"><Mic size={15} /></button>}
       <button type="submit" className="bouton" aria-disabled={enCours || undefined}><Send size={15} /> Noter</button>
+      {repris && texte && <button type="button" className="lien petit brouillon-repris" onClick={() => { setTexte(''); champ.current?.focus(); }}>Brouillon repris : l’effacer</button>}
     </form>
   );
 }

@@ -53,7 +53,9 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   const estimation = d?.essentiel && !d.essentiel.kmSur && d.essentiel.kmPropose ? d.essentiel.kmPropose : k?.estimationAujourdhui ?? null;
   // Sept chiffres au plus : au-delà ce n'est pas un compteur, et rien ne doit en être gardé par morceaux.
   // « 112000,5 » : les dixièmes ne comptent pas, et ne doivent surtout pas devenir un chiffre de plus.
-  const valeur = Number(km.trim().replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '').slice(0, 7));
+  // « 219 2OO » : la lettre O tapée pour un zéro (clavier en lettres) est un zéro, pas un chiffre qui disparaît.
+  const kmTape = /^[\d\s.,oO\u202f\u00a0]+$/.test(km.trim()) && /\d/.test(km) ? km.replace(/[oO]/g, '0') : km;
+  const valeur = Number(kmTape.trim().replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '').slice(0, 7));
   // Faute de frappe sur le relevé précédent (86 000 pour 68 000, 187 pour 187 000) : on le corrige ici, sans chercher l'historique.
   // « 960 000 » tapé pour 96 000 : l'ancien relevé a un zéro de trop. Le remplacer est alors proposé, même s'il est dix fois plus grand.
   const zeroEnTrop = (n: number) => !!dernier && n >= 1000 && Math.abs(dernier.km / 10 - n) <= Math.max(1000, n * 0.05);

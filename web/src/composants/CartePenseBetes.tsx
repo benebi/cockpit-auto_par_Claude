@@ -110,7 +110,7 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
                 {(() => {
                   // Question restée sans réponse (bandeau fermé, page rechargée) : elle reste à portée, sur la note elle-même.
                   const prop = propositionDeNote(p.lotId);
-                  return prop && prop.vehiculeId === vehiculeId ? <button className="bouton petit" style={{ marginTop: 6 }} aria-label={prop.question} title={prop.question} onClick={() => appliquerProposition(vehiculeId, prop, { notifier, rafraichir }, p.lotId)}><Check size={13} /> Mettre à jour le rappel</button> : null;
+                  return prop && prop.vehiculeId === vehiculeId ? <button className="bouton petit" style={{ marginTop: 6 }} title={prop.question} onClick={() => appliquerProposition(vehiculeId, prop, { notifier, rafraichir }, p.lotId)}><Check size={13} /> Mettre à jour le rappel</button> : null;
                 })()}
               </div>
               <div className="ligne" style={{ gap: 4, flexShrink: 0 }}>

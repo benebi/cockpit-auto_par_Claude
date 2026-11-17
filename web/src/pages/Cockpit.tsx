@@ -54,13 +54,15 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const rang = (cle: string) => (cle === clePremier ? -1 : ordreRetard.indexOf(cle));
   const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => rang(a.cle) - rang(b.cle))[0] : undefined;
   // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
-  // Une usure mesurée « à changer » passe aussi avant une échéance datée lointaine : c'est elle, l'urgence.
-  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand))) : undefined;
+  // Une usure mesurée « à changer », un contrôle conseillé déjà passé ou ce qui tombe dans le mois passent aussi avant une échéance datée lointaine : c'est l'urgence.
+  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand) || /^contrôle conseillé il y a/.test(l.restant ?? '') || (typeof l.joursEstimes === 'number' && l.joursEstimes <= 31))) : undefined;
   // Une autre ligne « bientôt » qui arrive avant (vidange due ce mois-ci, pneus dans 30 jours) : c'est elle que la tuile met en avant.
   const avant = bientotKmSeul && typeof bientotKmSeul.joursEstimes === 'number'
     ? d.essentiel!.lignes.filter((l) => l !== bientotKmSeul && l.statut === 'bientot' && !l.sansReponse && typeof l.joursEstimes === 'number' && l.joursEstimes < bientotKmSeul.joursEstimes!).sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]
     : undefined;
-  const bientotKm = avant ?? bientotKmSeul;
+  // « À faire en premier » désigne déjà l'un des quatre (contre-visite à passer, obligation légale) : la tuile dit le même, pas une autre urgence.
+  const premierBientot = bientotKmSeul && clePremier ? d.essentiel!.lignes.find((l) => l.cle === clePremier && l.statut === 'bientot' && !l.sansReponse) : undefined;
+  const bientotKm = premierBientot ?? avant ?? bientotKmSeul;
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
@@ -72,6 +74,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
     .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange|Faire contrôler les (pneus|plaquettes))/.test(e.libelle))
     .filter((e) => !actif('contraventions') || !/^Amende /.test(e.libelle));
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
+  // Contrôle donné au mois (« mai 2025 ») : redit au mois, jamais comme le 1er.
+  const ctLigne = d.essentiel?.lignes.find((l) => l.cle === 'ct');
+  const ctAuMois = !!ctAMontrer && !!ctLigne?.dernierAuMois && ctLigne.dernierControle === ctAMontrer.date;
   // Mode simple : un papier qui manque (attestation, carte grise) ne prend jamais la grande carte « à faire en premier » ;
   // il attend, replié, dans « autres choses à voir ». La place est à ce qui est à faire sur la voiture.
   // Mode simple : un papier manquant ou un compteur jamais indiqué (la tuile du haut le propose déjà) ne prend pas la grande carte.
@@ -210,7 +215,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
             {ctAMontrer && (
               <li>
                 <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.contreVisite && ctAMontrer.resultat?.startsWith('favorable') ? 'Contre-visite passée' : ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Fait' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
-                <div className="muet petit">{ctAMontrer.contreVisite && ctAMontrer.dateControle ? `Contrôle du ${dateFr(ctAMontrer.dateControle)}, contre-visite le ${dateFr(ctAMontrer.date)}` : dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
+                <div className="muet petit">{ctAMontrer.contreVisite && ctAMontrer.dateControle ? `Contrôle du ${dateFr(ctAMontrer.dateControle)}, contre-visite le ${dateFr(ctAMontrer.date)}` : ctAuMois ? `vers ${new Date(`${ctAMontrer.date}T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
             {echeances.length > 4 && <li><button className="bouton discret petit" onClick={() => aller('agenda')}>Voir les {d.echeances.length} échéances dans l’agenda</button></li>}
@@ -278,5 +283,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
 /** Relevés du compteur notés chaque semaine : seul le plus récent reste dans « Derniers ajouts », pour que la vidange ou le contrôle ne disparaissent pas en une semaine (les autres sont dans l’historique). */
 function ajoutsUtiles<T extends { titre: string }>(liste: T[]): T[] {
   const premier = liste.findIndex((x) => /^Kilométrage/.test(x.titre));
-  return liste.filter((x, i) => !/^Kilométrage/.test(x.titre) || i === premier);
+  // « Je ne sais pas : vidange » suivi plus tard de la vraie vidange (facture retrouvée) : la réponse corrigée ne traîne plus à côté.
+  const sujet = (t: string) => t.toLowerCase().replace(/^je ne sais pas : /, '').replace(/ (avant|arrière)$/, '').replace(/^premier /, '');
+  const corrige = (x: T, i: number) => /^Je ne sais pas : /.test(x.titre) && liste.slice(0, i).some((y) => !/^Je ne sais pas/.test(y.titre) && sujet(y.titre).startsWith(sujet(x.titre)));
+  return liste.filter((x, i) => (!/^Kilométrage/.test(x.titre) || i === premier) && !corrige(x, i));
 }

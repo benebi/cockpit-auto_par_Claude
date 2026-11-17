@@ -198,6 +198,10 @@ const oral = (t: string) => t
 /** Sans accents ni majuscules ; les fautes et abréviations courantes des quatre sujets sont ramenées à leur forme simple. */
 const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
 const corriger = (t: string) => oral(t)
+  // Le style des SMS et courriels de garage : « à effectuer avant le », « réalisé le ».
+  .replace(/\ba (?:effectuer|realiser)\b/g, 'a faire').replace(/\b(?:realisee?|effectue)\b/g, 'fait')
+  // « j'ai fait changer l'huile aujourd'hui », « changé l'huile moteur » : une vidange faite, dite avec ses mots.
+  .replace(/\b(?:j ai |on a |j )?(?:fait )?(?:changer|change|changee|vidanger) (?:l |de l )?huile(?: moteur)?\b/g, 'vidange faite')
   .replace(/\b(vidanges?|videnges?|vidnages?|vidages?|vidanje|vindange|vidang|vidange moteur|changement d huile|huile moteur changee?|huile changee?)\b/g, (x) => (/huile.*changee?$/.test(x) ? 'vidange faite' : 'vidange'))
   .replace(/\bc\.?t\.?(?= |$)|\bcontr?o?l?l?es? ?te(?:ch|hc|c)\w*\b/g, 'ct')
   .replace(/\bplaquet+es?\b|\bplaquetes?\b|\bplaqettes?\b|\bplakett?es?\b|\bplaquettes de freins?\b|\bplaquettes freins?\b/g, 'plaquettes')
@@ -209,6 +213,8 @@ const corriger = (t: string) => oral(t)
   .replace(/\bjusqua\b/g, 'jusqu a')
   .replace(/\bjusqu(?=au\b|en\b)/g, 'jusqu ')
   .replace(/\bcest\b/g, 'c est')
+  // Tapé vite, au téléphone : « vidnage fé », « ct fé le 3 mars », « fait » abrégé.
+  .replace(/\b(?:fe|fais|fet|fai)\b/g, 'faite')
   .replace(/\b(\d{2,3}) ?k\b(?! ?m)/g, '$1 000 km')
   .replace(/\b(avt|av)\b(?![- ]hier)/g, 'avant')
   .replace(/\b(arr|ar)\b/g, 'arriere');
@@ -332,6 +338,11 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
   if (/\b(faite?s?|changee?s?|remplacee?s?|refaite?s?|effectuee?s?)\b/.test(t.replace(/\b(pneus?|plaquettes?)\b[^,;.]*?\d+(?:[.,]\d+)? ?mm\b/g, ''))) {
     t = t.replace(/[,;]? ?(?:et )?\b(?:pneus?|plaquettes?)\b[^,;.]*?\d+(?:[.,]\d+)? ?mm\b/g, ' ').replace(/ +/g, ' ').trim();
   }
+  // « mon mari avait fait la vidange », « ma femme a changé les pneus » : un proche qui s'occupait de cette voiture, pas une autre voiture.
+  // La phrase est lue, mais rien ne s'applique sans un « oui ».
+  const PROCHE = /\b(?:mon|ma) (?:mari|femme|fils|fille|pere|mere|frere|soeur|compagnon|compagne) (?:l |les )?(?:a|avait|est|etait)\b/;
+  const parUnProche = PROCHE.test(t) && !/\b(?:voiture|auto|vehicule|caisse|bagnole) (?:de|du|d)\b/.test(t);
+  if (parUnProche) t = t.replace(new RegExp(PROCHE.source, 'g'), 'on a');
   if (PAS_FAIT.test(t) || PAS_SUR.test(t) || AILLEURS.test(t) || /€/.test(t) || AUTRES_ORGANES.test(t)) return null;
   // « vidange de la twingo », « ct sur la 308 » : la voiture est nommée, ce n'est peut-être pas celle-ci. Jamais appliqué sans un oui.
   const voitureNommee = /\b(?:vidange|ct|plaquettes|pneus) (?:de|sur|a|pour) (?:la|le|l|ma|mon) \w+|\b(?:sur|pour) (?:la|le|l|ma|mon) (?!voiture\b|auto\b)\w+/.test(t);
@@ -349,7 +360,7 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
   const pneuSeul = /\bpneu\b/.test(aplatir(texte)) || /\b(un|1|2|deux|3|trois) pneus\b|\b(droite?|gauche)\b/.test(t);
   // « changé les pneus avant hier » : avant-hier, ou les pneus avant hier ? Les deux se lisent : jamais appliqué sans un oui.
   const avantHierAmbigu = /\b(pneus|plaquettes) avant hier\b/.test(corriger(aplatir(texte.replace(/avant-hier/gi, 'avanthier'))));
-  let doute = voitureNommee || dateFloue || avantHierAmbigu;
+  let doute = voitureNommee || dateFloue || avantHierAmbigu || parUnProche;
   for (let i = 0; i < morceaux.length; i++) {
     const x = morceaux[i]!;
     let sujets = SUJETS.filter(([, r]) => r.test(x)).map(([s]) => s);
@@ -518,7 +529,7 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
   const avant = t.slice(0, i);
   const apres = t.slice(i + 'contrevisite'.length);
   // « ct pas bon le 2 novembre, contre visite à faire » : le contrôle est daté, la contre-visite reste à passer.
-  if (/^[ ,.;:-]*(?:est |reste )?a (?:faire|passer|prendre|repasser)\b/.test(apres) && /\bct\b/.test(avant) && !/\?/.test(t)) {
+  if (/^[ ,.;:-]*(?:est |reste )?(?:a (?:faire|passer|prendre|repasser)\b|avant (?:le|du)\b)/.test(apres) && /\bct\b/.test(avant) && !/\?/.test(t)) {
     const d = lireDate(avant, aujourdhui);
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
   }
@@ -529,6 +540,11 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
     const suite = apres.replace(/^.*?(?=\b(?:repasse\w*|re ?passee?|refaite?|passee?|faite?)\b)/, '');
     const passee = suite !== apres ? lireDate(suite, aujourdhui) : null;
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui && passee && passee !== 'invalide' && !passee.approx && passee.date > d.date && passee.date <= aujourdhui) return { controle: d.date, contreVisite: passee.date };
+    if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
+  }
+  // « ct fé le 25 fev contre visite plakette », « ct fait aujourd'hui contre-visite freins » : la raison suit, sans « pour ». La contre-visite reste à passer.
+  if (/^[ ,.;:-]*(?:(?:les?|la|l|des|aux?) )?(?:plaquettes|freins?|feux?|phares?|pneus|echappement|pollution|eclairage|direction|retro\w*|ceintures?|essieu|carrosserie|fuite)\b[a-z ]{0,30}$/.test(apres) && /\bct\b/.test(avant)) {
+    const d = lireDate(avant, aujourdhui);
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
   }
   if (/\b(defavorable|refusee?|ratee?|echec|ko|recalee?|a passer|a faire|a prendre|a repasser|prevue?|rdv|rendez|demain|prochaine?|dans \d|avant le|jusqu|pas|non|peut[- ]etre|pense|crois)\b/.test(apres)) return null;
@@ -603,4 +619,63 @@ export function lirePhraseEntretien(texte: string, aujourdhui: string): PhraseEn
   const e = r.entretiens[0]!;
   if (r.doute && e.date !== null) return null;
   return e;
+}
+
+const NOMBRES_DITS: Record<string, number> = {
+  zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13,
+  quatorze: 14, quinze: 15, seize: 16, vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60, cent: 100, cents: 100, mille: 1000,
+};
+const sansAccent = (m: string) => m.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const valeurDite = (mots: string[]): number => {
+  let total = 0;
+  let courant = 0;
+  for (const m of mots) {
+    if (m === 'et') continue;
+    const v = NOMBRES_DITS[m]!;
+    if (v === 100) courant = (courant || 1) * 100;
+    else if (v === 1000) { total += (courant || 1) * 1000; courant = 0; }
+    else if (v === 20 && courant % 100 === 4) courant += 76; // quatre-vingt
+    else courant += v;
+  }
+  return total + courant;
+};
+
+/**
+ * La dictée écrit parfois les nombres en lettres (« vidange faite à cent quatre vingt dix mille », « le dix janvier »,
+ * « trois virgule cinq millimètres ») : ils sont remis en chiffres. Un mot seul (« un bruit », « pneu neuf ») ne l'est que suivi
+ * d'une unité, d'un mois ou d'une virgule dite : rien d'autre n'est touché.
+ */
+export function chiffresDits(texte: string): string {
+  const jetons = texte.split(/(\s+|-)/);
+  const mots = jetons.map((j, i) => (i % 2 === 0 ? sansAccent(j) : null));
+  const suivant = (i: number) => { for (let k = i + 2; k < mots.length; k += 2) if (mots[k]) return mots[k]!; return ''; };
+  const precedent = (i: number) => { for (let k = i - 2; k >= 0; k -= 2) if (mots[k]) return mots[k]!; return ''; };
+  const UNITE = /^(mm|millimetres?|km|kms|kilometres?|bornes|virgule|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)$/;
+  let sortie = '';
+  let i = 0;
+  while (i < jetons.length) {
+    const m = mots[i];
+    if (m && m in NOMBRES_DITS) {
+      const run: number[] = [i];
+      let k = i + 2;
+      while (k < jetons.length) {
+        const w = mots[k];
+        if (w && w in NOMBRES_DITS) { run.push(k); k += 2; continue; }
+        // « soixante et onze », « vingt et un » : le « et » fait partie du nombre.
+        if (w === 'et' && ['un', 'onze'].includes(mots[k + 2] ?? '')) { run.push(k); k += 2; continue; }
+        break;
+      }
+      const dernier = run[run.length - 1]!;
+      const nombreMots = run.filter((x) => mots[x] !== 'et').length;
+      const seulMotArticle = nombreMots === 1 && (m === 'un' || m === 'une');
+      if (!seulMotArticle && (nombreMots >= 2 || UNITE.test(suivant(dernier)) || precedent(i) === 'virgule')) {
+        sortie += String(valeurDite(run.map((x) => mots[x]!)));
+        i = dernier + 1;
+        continue;
+      }
+    }
+    sortie += jetons[i];
+    i += 1;
+  }
+  return sortie.replace(/(\d+) virgule (\d+)/gi, '$1,$2').replace(/(\d+(?:,\d+)?) ?millim[eè]tres?\b/gi, '$1 mm');
 }

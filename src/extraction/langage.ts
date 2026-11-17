@@ -37,6 +37,12 @@ function dateDe(t: string, aujourdhui: string): string {
   return dateDite(t, aujourdhui) ?? aujourdhui;
 }
 
+// Ce qui reste d'une phrase une fois le relevé de compteur ôté : une vraie remarque (« bruit au freinage »), ou rien.
+export function remarqueAvecLeReleve(texte: string): boolean {
+  return normaliser(texte).replace(/(?<![\d.,])\d[\d .]*\s*(?:km|kms)?\b/g, ' ').split(/[^a-zà-ÿ]+/i)
+    .some((m) => m.length > 2 && !/^(?:compteur|kilometrage|kilométrage|odometre|aujourd|aujourdhui|hui|hier|ce|matin|soir|actuel(?:lement)?|affiche|indique|suis|est|les|des|une|pile|environ|vers|presque|bornes|kilometres?|kilomètres?|releve|relevé|noter|note|voiture|fait|pour|avec|sur|dans|mon|ma|mes|le|la|il|elle|on|et|jai|avoir|aux|maintenant|nouveau|desormais|déjà|deja|tout|juste)$/i.test(m));
+}
+
 export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCompteur = false): FaitExtrait[] {
   // Dictée vocale : « 6 millimètres », « 38000 kilomètres » s'écrivent comme on les tape.
   const t = normaliser(texte).replace(/\bmillim[eè]tres?\b/gi, 'mm').replace(/\bkilom[eè]tres?\b/gi, 'km');
@@ -83,7 +89,10 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
     faits.push({ ...base, predicat: 'odometre.releve', confiance: 0.9, valeur: { type: 'nombre', nombre: kmVal, unite: 'km' } });
   }
 
-  if (!faits.length) {
+  // « compteur 62 100 km, bruit au freinage » : le relevé est pris, et la remarque qui l'accompagne reste une note, au lieu d'être perdue.
+  const seulReleve = faits.length === 1 && faits[0]!.predicat === 'odometre.releve';
+  const resteDit = seulReleve && remarqueAvecLeReleve(t);
+  if (!faits.length || resteDit) {
     // Un symptôme reste une observation : aucune cause n'est déduite.
     faits.push({ ...base, predicat: 'observation.symptome', confiance: 1, valeur: { type: 'texte', texte: texte.trim() } });
   }
