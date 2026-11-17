@@ -159,8 +159,15 @@ test.describe('application installée : notifications du téléphone', () => {
     }
     await expect(feuille).toHaveCount(0);
     // La vidange vient d'être faite : ses alertes partent à l'an prochain.
-    await expect.poll(async () => (await telephone(page)).enAttente.filter((n) => /^Vidange/.test(n.title)).map((n) => new Date(n.schedule.at).getTime()).sort()[0] ?? 0).toBeGreaterThan(Date.now() + 300 * 86_400_000);
+    // On attend que les anciennes alertes de vidange soient remplacées, puis la nouvelle échéance doit être plus loin
+    // (au plus tard à un an, plus tôt si les 15 000 km tombent avant au rythme de la voiture).
+    const vidange = (l: Programmee[]) => l.filter((n) => /^Vidange/.test(n.title));
+    const premiere = (l: Programmee[]) => Math.min(...vidange(l).map((n) => new Date(n.schedule.at).getTime()));
+    const clesVidangeAvant = vidange(avant).map((n) => n.extra.cle);
+    await expect.poll(async () => vidange((await telephone(page)).enAttente).some((n) => clesVidangeAvant.includes(n.extra.cle))).toBe(false);
     const apres = (await telephone(page)).enAttente;
+    expect(premiere(apres)).toBeGreaterThan(premiere(avant));
+    expect(premiere(apres)).toBeGreaterThan(Date.now() + 120 * 86_400_000);
     expect(apres.filter((n) => /^Vidange/.test(n.title))).toHaveLength(2);
     expect(new Set(apres.map((n) => n.extra.cle)).size).toBe(apres.length);
     const clesAvant = avant.filter((n) => /^Vidange/.test(n.title)).map((n) => n.extra.cle);
@@ -265,7 +272,7 @@ test.describe('application iPhone : sans service worker', () => {
       champ.files = transfert.files;
       champ.dispatchEvent(new Event('change', { bubbles: true }));
     }, b64);
-    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
     await page.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
     const image = page.locator('.image-preuve img').first();
     await expect(image).toHaveAttribute('src', /^blob:/, { timeout: 30_000 });
@@ -298,7 +305,7 @@ test.describe('application installée : scanner de documents du système', () =>
     await ouvrir(page);
     const choix = compterChoix(page);
     await photographier(page);
-    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
     const tel = await telephone(page);
     expect(tel.scans).toBe(1);
     // Sans filtre ni « nettoyage », rendue en fichier ; plusieurs pages permises sur iPhone.
@@ -352,7 +359,7 @@ test.describe('application Android : documents reçus par « Partager »', () =>
     const f = ct();
     await page.addInitScript((f) => { (window as unknown as { __partager: (x: unknown[]) => void }).__partager([f]); }, f);
     await ouvrir(page);
-    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
     expect(((await telephone(page)) as unknown as { partages: unknown[] }).partages).toHaveLength(0);
   });
 
@@ -363,7 +370,7 @@ test.describe('application Android : documents reçus par « Partager »', () =>
     await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
     await expect.poll(async () => !!((await telephone(page)) as unknown as { ecoutePartage: string }).ecoutePartage).toBe(true);
     await page.evaluate((f) => { (window as unknown as { __partager: (x: unknown[]) => void }).__partager([f]); }, ct());
-    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
     await page.waitForTimeout(500);
     expect(((await telephone(page)) as unknown as { partages: unknown[] }).partages).toHaveLength(0);
   });
@@ -385,7 +392,7 @@ test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit 
     await servir(page);
     await page.addInitScript((url) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, true); }, adresse);
     await ouvrir(page);
-    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
   });
 
   test('application ouverte : le document est lu, une seule fois', async ({ page }) => {
@@ -398,7 +405,7 @@ test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit 
     await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
     await expect.poll(async () => ((await telephone(page)) as unknown as { ecoutesOuverture: string[] }).ecoutesOuverture.length).toBe(2);
     await page.evaluate((url) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, false); }, adresse);
-    await page.getByRole('button', { name: /Créer mon véhicule/ }).click({ timeout: 180_000 });
+    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
     expect(lectures).toBe(1);
   });
 });
