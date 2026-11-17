@@ -199,14 +199,19 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
             // Des lettres tapées ici (« vidange faite hier ») : elles ne disparaissent pas sans un mot, on dit où les écrire.
             // « soixante-quatre mille » (dicté ou tapé) : lu en chiffres, comme dans une note.
             // « 148 2OO » : la lettre O tapée pour un zéro devient un zéro dès la frappe, au lieu de disparaître (« 1 482 »).
-            const tape = /^[\d\s.,oO\u202f\u00a0]+$/.test(e.target.value) && /\d/.test(e.target.value) ? e.target.value.replace(/[oO]/g, '0') : e.target.value;
+            // « 61k », « 84,2k » : des milliers (61 000, 84 200), jamais 61 km.
+            const milliers = /^\s*(\d{1,4})(?:[.,](\d{1,3}))?\s*k\s*$/i.exec(e.target.value);
+            const tape = milliers ? String(Number(milliers[1]) * 1000 + Number((milliers[2] ?? '').padEnd(3, '0') || 0))
+              : /^[\d\s.,oO\u202f\u00a0]+$/.test(e.target.value) && /\d/.test(e.target.value) ? e.target.value.replace(/[oO]/g, '0') : e.target.value;
             const dit = /[a-zà-ÿ]{2,}/i.test(tape) ? chiffresDits(tape).replace(/\s*(?:km|kilom[eè]tres?)\s*$/i, '').trim() : tape;
             const valeurDite = /^\d[\d\s\u202f\u00a0]*$/.test(dit) ? dit : tape;
             const lettres = /[a-zà-ÿ]{2,}/i.test(valeurDite);
             const brut = valeurDite.replace(/[^\d.,\s]/g, '').slice(0, 10);
             // Les milliers espacés pendant la frappe : « 256 000 » se relit d'un coup d'œil, « 2560000 » non.
-            setKm(/^[\d\s\u202f\u00a0]+$/.test(brut) && brut.replace(/\D/g, '').length > 3 ? Number(brut.replace(/\D/g, '')).toLocaleString('fr-FR') : brut);
-            setErreur(lettres ? 'Ici, seulement le chiffre du compteur. Pour un entretien ou une remarque, écrivez-le dans les notes.' : '');
+            // Un nombre écrit en lettres, en cours de frappe (« quarante mi… ») : les lettres restent, elles seront lues une fois le nombre complet.
+            const enLettres = lettres && /^[a-zà-ÿ\s-]+$/i.test(valeurDite.trim());
+            setKm(enLettres ? valeurDite.slice(0, 40) : /^[\d\s\u202f\u00a0]+$/.test(brut) && brut.replace(/\D/g, '').length > 3 ? Number(brut.replace(/\D/g, '')).toLocaleString('fr-FR') : brut);
+            setErreur(enLettres ? '' : lettres ? 'Ici, seulement le chiffre du compteur. Pour un entretien ou une remarque, écrivez-le dans les notes.' : '');
           }} />
         </label>
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}

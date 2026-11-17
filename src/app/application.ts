@@ -525,15 +525,24 @@ export class ApplicationCommune {
   noter(texteDit: string, vehiculeId?: string): ResultatImport {
     // « prochaine vidange 245 000 » (écrit par le garage sur l'étiquette) : gardé comme l'étiquette lue en photo, et le reste de la phrase est lu à part.
     const annonceDite = /\bprochaine\s+vidange\s*(?:a|à|:|vers|au|pr[ée]vue\s+[àa])?\s*(\d{2,3}(?:[\s.\u202f\u00a0]\d{3})|\d{4,6})\s*(?:km\b)?/i.exec(texteDit);
-    const kmAnnonce = annonceDite ? Number(annonceDite[1]!.replace(/\D/g, '')) : null;
     const cibleAnnonce = vehiculeId ?? (this.vehicules().length === 1 ? this.vehicules()[0]!.id : undefined);
-    const kmConnu = cibleAnnonce ? vueKilometrage(this.cockpit.etat(), cibleAnnonce, this.cockpit.aujourdhui()).dernier?.km ?? null : null;
-    if (annonceDite && kmAnnonce && cibleAnnonce && (kmConnu === null || (kmAnnonce > kmConnu && kmAnnonce - kmConnu <= 60_000))) {
-      const reste = (texteDit.slice(0, annonceDite.index) + texteDit.slice(annonceDite.index + annonceDite[0].length)).replace(/^[\s,;.]+|[\s,;.]+$/g, '').replace(/\(\s*\)/g, '').trim();
-      const lot = this.cockpit.declarerEntretien(cibleAnnonce, `Prochaine vidange annoncée par le garage : à ${kmAnnonce.toLocaleString('fr-FR')} km (note)`, this.cockpit.aujourdhui(), null, [
-        { predicat: 'entretien.prochain_annonce', valeur: { type: 'echeance_entretien', composant: 'vidange', libelle: 'Prochaine vidange', km: kmAnnonce, date: null, precision: 'jour' } as never },
+    const dernierKm = cibleAnnonce ? vueKilometrage(this.cockpit.etat(), cibleAnnonce, this.cockpit.aujourdhui()).dernier ?? null : null;
+    const kmConnu = dernierKm?.km ?? null;
+    // « vidange dans 4200 km d'après la voiture », « entretien dans 4 200 km » : compté depuis un compteur récent (un mois au plus).
+    const dansDit = annonceDite ? null : /\b(?:vidange|entretien|r[ée]vision|service)\s+(?:[àa]\s+faire\s+|pr[ée]vue?\s+)?dans\s+(\d{1,3}(?:[\s.\u202f\u00a0]\d{3})|\d{3,6}|\d{1,3}\s?k)\s*(?:kms?\b)?/i.exec(texteDit);
+    const kmDans = dansDit ? lireKmSaisi(dansDit[1]!.replace(/\s?k$/i, 'k')) : null;
+    const relatif = !!dansDit && typeof kmDans === 'number' && kmDans > 0 && kmDans <= 50_000 && kmConnu !== null && dernierKm!.ageJours <= 31;
+    const kmAnnonce = annonceDite ? Number(annonceDite[1]!.replace(/\D/g, '')) : relatif ? kmConnu! + (kmDans as number) : null;
+    const parLaVoiture = relatif && /voiture|ordi|tableau|bord|compteur|affiche/i.test(texteDit);
+    const trouve = annonceDite ?? (relatif ? dansDit : null);
+    if (trouve && kmAnnonce && cibleAnnonce && (kmConnu === null || (kmAnnonce > kmConnu && kmAnnonce - kmConnu <= 60_000))) {
+      const annonceDite_ = trouve;
+      const reste = (texteDit.slice(0, annonceDite_.index) + texteDit.slice(annonceDite_.index + annonceDite_[0].length)).replace(/\b(?:d.?apr[èe]s|selon)\s+(?:la voiture|l.?ordi\w*(?: de bord)?|le tableau de bord|le compteur)\b/i, '').replace(/^[\s,;.]+|[\s,;.]+$/g, '').replace(/\(\s*\)/g, '').trim();
+      const source = relatif ? (parLaVoiture ? 'ordinateur de bord' : 'indiquée par vous') : 'garage';
+      const lot = this.cockpit.declarerEntretien(cibleAnnonce, `Prochaine vidange (${source}) : à ${kmAnnonce.toLocaleString('fr-FR')} km (note)`, this.cockpit.aujourdhui(), null, [
+        { predicat: 'entretien.prochain_annonce', valeur: { type: 'echeance_entretien', composant: 'vidange', libelle: `Prochaine vidange (${source})`, km: kmAnnonce, date: null, precision: 'jour' } as never },
       ]);
-      const dit = `Prochaine vidange à ${kmAnnonce.toLocaleString('fr-FR')} km, comme l’a écrit le garage : le rappel la suit.`;
+      const dit = `Prochaine vidange à ${kmAnnonce.toLocaleString('fr-FR')} km${relatif ? ` (${kmConnu!.toLocaleString('fr-FR')} + ${(kmDans as number).toLocaleString('fr-FR')})` : ', comme l’a écrit le garage'} : le rappel la suit.`;
       if (reste.replace(/[^a-z0-9]/gi, '').length >= 3 && !/^\(?\s*(?:etiquette|étiquette|garage|du garage|sur l.?étiquette)[^a-z]*\)?$/i.test(reste)) {
         const r = this.noter(reste, cibleAnnonce);
         return { ...r, explication: `${r.explication} ${dit}` };
@@ -1353,6 +1362,15 @@ export class ApplicationCommune {
       const kmDistincts = (lotId: string) => { const k = kmDuLotApp(etat, vehiculeId, lotId); return typeof km === 'number' && k !== null && Math.abs(k - km) > 2000; };
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
         && (a.dateEffet > date || corrigeProvisoire(a) || proche(a.dateEffet)) && !kmDistincts(a.lotId) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
+      // « Il y a 1 an » touché alors qu'une réponse précise plus récente existe (le 15/03/2027 à 39 500 km) : c'est la question mal lue
+      // (« quand était la dernière ? »), pas une correction. Une réponse à peu près n'efface pas une date exacte plus récente.
+      if (corps.approx === true) {
+        const exacte = remplacees.filter((a) => a.dateEffet! > date && Date.parse(a.dateEffet!) - Date.parse(date) > 31 * 86_400_000 && !estApprox(etat, a.lotId) && !estOrigine(etat, a.lotId) && km === null && kmDuLotApp(etat, vehiculeId, a.lotId) !== null).sort((x, y) => y.dateEffet!.localeCompare(x.dateEffet!))[0];
+        if (exacte) {
+          const k = kmDuLotApp(etat, vehiculeId, exacte.lotId);
+          throw new ErreurUtilisateur(`Une réponse plus récente est déjà notée : le ${exacte.dateEffet!.split('-').reverse().join('/')}${k !== null ? ` à ${k.toLocaleString('fr-FR')} km` : ''}. Elle est gardée. Si elle est fausse, indiquez la date exacte de la dernière fois.`);
+        }
+      }
       for (const lot of new Set(remplacees.map((a) => a.lotId))) {
         // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
         const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
@@ -2186,10 +2204,13 @@ export function lireKmSaisi(saisie: string): number | null | false {
   // « 58 000 environ », « ~58000 », « à peu près 58 000 » : le nombre est gardé, un compteur se donne toujours à peu près.
   const t = saisie.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(?:~|environ|env\.?|a peu pres|vers|a|au moins)\s*|\s*(?:environ|env\.?|a peu pres|~|\?)$/g, '').trim();
   if (!t) return null;
+  // Dicté : « trente huit mille », « trente neuf mille cinq cents ».
+  if (/[a-z]{4,}/.test(t.replace(/\b(?:kms?|kilometres?)\b/g, ''))) { const dit = chiffresDits(t).trim(); if (dit !== t && /^[\d\s]+(?:kms?)?$/.test(dit)) return lireKmSaisi(dit); }
   // « 219 2oo » : la lettre o tapée pour un zéro.
   if (t.includes('o') && /^[\d\s.o\u202f\u00a0]+(?:kms?)?$/.test(t) && /\d/.test(t)) return lireKmSaisi(t.replace(/o/g, '0'));
-  const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
-  if (milliers && !milliers[2]) return Number(milliers[1]) <= 2000 ? Number(milliers[1]) * 1000 : false;
+  const milliers = /^(\d{1,4})(?:[.,](\d{1,3}))?\s?k(m)?$/.exec(t);
+  // « 61k », « 84,2k » : des milliers.
+  if (milliers && !milliers[3]) return Number(milliers[1]) <= 2000 ? Number(milliers[1]) * 1000 + Number((milliers[2] ?? '').padEnd(3, '0') || 0) : false;
   const brut = t.replace(/[\s.\u202f\u00a0]/g, '').replace(/kms?$/, '');
   // Au-delà de 2 millions de kilomètres, c'est une faute de frappe : rien n'est enregistré.
   return /^\d{1,7}$/.test(brut) && Number(brut) <= 2_000_000 ? Number(brut) : false;

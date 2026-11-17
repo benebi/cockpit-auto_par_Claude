@@ -176,7 +176,20 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const cvDefavorable = ct.estContreVisite ? ` La contre-visite du ${dateFr(ct.date)} est elle aussi défavorable : le délai reste compté depuis le contrôle initial.` : '';
       // Contre-visite demandée, passée ou non : « Je ne sais pas ». Une fois le délai passé, on demande de vérifier, sans affirmer que le contrôle n'est plus valable.
       const cvInconnue = !ct.estContreVisite && assertionsDe(etat, vehiculeId, 'entretien.historique_inconnu').some((a) => texteValeur(a) === 'ct-contre-visite' && a.dateEffet === ct.dateControlePeriodique);
-      if (restants < 0 && cvInconnue) {
+      // Contrôle donné au mois (« mars 2027 ») : compté du 1er, le délai peut sembler passé alors qu'il court encore si le contrôle date du 20.
+      // Tant que le dernier jour possible n'est pas passé, on demande la date du procès-verbal au lieu d'affirmer « plus de contrôle valide ».
+      const finMois = ct.periodiqueAuMois && !ct.dateLimiteContreVisite ? new Date(Date.UTC(Number(ct.dateControlePeriodique.slice(0, 4)), Number(ct.dateControlePeriodique.slice(5, 7)), 0)).toISOString().slice(0, 10) : null;
+      const douteJour = !cvInconnue && restants < 0 && !!finMois && jours(aujourdhui, ajouterMois(finMois, R.contre_visite.delaiMois)) >= 0;
+      if (douteJour) {
+        echeances.push({ libelle: 'Vérifier si la contre-visite a été passée', date: aujourdhui, joursRestants: 0 });
+        actions.push({
+          id: 'ct-contre-visite-inconnue',
+          titre: 'Contre-visite : regardez la date du contrôle sur le procès-verbal',
+          pourquoi: `Contrôle ${duCt}, sans le jour : le délai de contre-visite (${R.contre_visite.delaiMois} mois) finit entre le ${dateFr(limite)} et le ${dateFr(ajouterMois(finMois!, R.contre_visite.delaiMois))}. Indiquez le jour exact du contrôle : s'il reste du temps, passez la contre-visite ; sinon, un contrôle complet est à refaire.`,
+          fermeture: 'Le jour exact du contrôle, ou la date de la contre-visite.',
+          gravite: 'legal', nature: 'regle_officielle', source: R.contre_visite.source, echeance: aujourdhui, joursRestants: 0, effort: 1,
+        });
+      } else if (restants < 0 && cvInconnue) {
         echeances.push({ libelle: 'Vérifier si la contre-visite a été passée', date: aujourdhui, joursRestants: 0 });
         actions.push({
           id: 'ct-contre-visite-inconnue',
@@ -605,9 +618,13 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Gros rouleur : quand les kilomètres arriveront avant la date, le rappel part à la date estimée d'après son rythme, pas six mois trop tard.
   const dansJours = (n: number) => new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   const vidange = essentiel?.lignes.find((l) => l.cle === 'vidange');
+  // Dernière vidange inconnue, prochaine écrite (étiquette, ordinateur de bord) : elle part au calendrier à la date estimée d'après le rythme.
+  if (vidange && !echeances.some((e) => /^Vidange/.test(e.libelle)) && /^(?:Indiqué par l’ordinateur de bord|Indiqué par vous|Annoncé par l’atelier)/.test(vidange.detail ?? '') && typeof vidange.joursEstimes === 'number') {
+    echeances.push({ libelle: 'Vidange', date: dansJours(Math.max(0, vidange.joursEstimes)), joursRestants: Math.max(0, vidange.joursEstimes), estimee: true });
+  }
   const echeanceVidange = echeances.find((e) => /^Vidange/.test(e.libelle));
   // Le kilométrage visé part avec l'échéance : un rappel « vidange » sans les kilomètres ne sert pas au gros rouleur.
-  const kmVise = (quand: string | undefined) => { const k = /vers ([\d\s\u202f\u00a0]+) km/i.exec(quand ?? '')?.[1]; return k ? Number(k.replace(/\D/g, '')) : undefined; };
+  const kmVise = (quand: string | undefined) => { const k = /(?:vers|^à) ([\d\s\u202f\u00a0]+) km/i.exec(quand ?? '')?.[1]; return k ? Number(k.replace(/\D/g, '')) : undefined; };
   if (vidange && echeanceVidange && kmVise(vidange.quand)) echeanceVidange.km = kmVise(vidange.quand);
   // Seulement quand ce sont bien les kilomètres qui arrivent d'abord (« vers 173 500 km ») : chez un petit rouleur, l'écart vient du mois arrondi, pas du rythme.
   const parKm = !!vidange && !!echeanceVidange && /km/.test(vidange.restant ?? '') && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14;
