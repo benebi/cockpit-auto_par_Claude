@@ -2373,3 +2373,60 @@ describe('trentième essai : retour après huit mois, rattrapage en une note', (
     expect(r.proposition?.entretiens.map((e) => e.type) ?? r.lots?.map(() => 'vidange')).toContain('vidange');
   });
 });
+
+describe('trente et unième essai : électrique d’occasion, voiture reprise avec ses factures', () => {
+  const zoe = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-malik-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Zoe', energie: 'EL', km: '61000', miseEnCirculation: '2019-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  const notes = (app: Application, id: string) => (app.historique(id) as { titre: string }[]).map((e) => e.titre);
+  it('un relevé dit avec une remarque : le compteur est pris, la remarque reste dans les notes', () => {
+    const { app, vehiculeId } = zoe();
+    const r = app.noter('compteur 62 100 km, bruit au freinage', vehiculeId);
+    expect(r.explication).toMatch(/^Compteur mis à jour : 62.100 km\. Le reste est ajouté à vos notes\./);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier?.km).toBe(62_100);
+    expect(app.aDireAuGarage(vehiculeId).remarques.map((x) => x.texte)).toContain('compteur 62 100 km, bruit au freinage');
+    expect(app.noter('j’ai 63000 au compteur', vehiculeId).explication).toMatch(/^Compteur mis à jour : 63.000 km\.$/);
+  });
+  it('électrique : « vidange faite aujourd’hui à 62 100 km » garde la phrase, en plus du compteur', () => {
+    const { app, vehiculeId } = zoe();
+    app.noter('vidange faite aujourd’hui à 62 100 km', vehiculeId);
+    expect(notes(app, vehiculeId)).toContain('Note');
+  });
+  it('« je ne sais pas » : le rappel de faire vérifier ne disparaît pas après trois mois, ni de l’agenda ni du calendrier', () => {
+    const { app, vehiculeId, le } = zoe();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-inconnu' } as never);
+    le('2027-05-16');
+    expect(app.rappels().map((x) => x.libelle)).toContain('Faire vérifier au garage : plaquettes de frein (historique inconnu)');
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toMatch(/DTSTART;VALUE=DATE:20270517[\s\S]*?SUMMARY:Faire vérifier au garage : plaquettes de frein \(historique inconnu\)/);
+  });
+  it('contrôle technique « je ne sais pas » : un rappel de vérifier sa date, à l’agenda puis au calendrier', () => {
+    const { app, vehiculeId, le } = zoe();
+    app.declarerEntretien(vehiculeId, { type: 'ct-inconnu' } as never);
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toMatch(/SUMMARY:Vérifier la date du dernier contrôle technique \(vignette du pare-brise\)/);
+    le('2027-11-16');
+    expect(app.rappels().map((x) => x.libelle)).toContain('Vérifier la date du dernier contrôle technique (vignette du pare-brise)');
+  });
+  it('pneus mesurés à changer : la date annoncée ne bouge pas quand on renseigne l’âge de la voiture', () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-malik-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Zoe', energie: 'EL', km: '62000' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', mm: '2,5', ou: 'avant' } as never);
+    const avant = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.dateChangement;
+    expect(avant).toBe('2026-12-16');
+    app.declarerEntretien(vehiculeId, { type: 'mise-en-circulation', date: '2019-03-01' } as never);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.dateChangement).toBe(avant);
+    void maintenant;
+  });
+  it('« mon mari avait fait la vidange le 20 mai 2025 » : lu, proposé, pas perdu en simple note', () => {
+    const { app, vehiculeId } = zoe();
+    const app2 = new Application(mkdtempSync(join(tmpdir(), 'cockpit-jeanne-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId: clio } = app2.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '118000' } as never);
+    const r = app2.noter('Bonjour, mon mari avait fait la vidange le 20 mai 2025.', clio);
+    expect(r.proposition?.entretiens).toEqual([expect.objectContaining({ type: 'vidange', date: '2025-05-20' })]);
+    expect(app2.noter('vidange de la voiture de mon mari faite hier', clio).proposition).toBeFalsy();
+    void app; void vehiculeId;
+  });
+});

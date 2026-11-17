@@ -29,6 +29,7 @@ import { controlerDossier } from '../core/coherence.js';
 import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { ressembleASymptome } from '../core/symptome.js';
+import { remarqueAvecLeReleve } from '../extraction/langage.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
 import { MOTS_RENDEZ_VOUS, chiffresDits, compteurDit, contreVisiteDite, dateMesureDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
@@ -625,7 +626,14 @@ export class ApplicationCommune {
       // Moins que le dernier relevé : rien n'est enregistré comme compteur, la phrase reste une note et on dit pourquoi.
       if (dernier && releve < dernier.km) return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km) : le compteur n’est pas modifié.` };
       const r = this.cockpit.noter(`${releve} km`, cible);
-      if (r.etat === 'applique' && r.nbAppliques) return avecRdv({ ...r, explication: `Compteur mis à jour : ${releve.toLocaleString('fr-FR')} km.` });
+      if (r.etat === 'applique' && r.nbAppliques) {
+        // « compteur 62 100, bruit au freinage » : la remarque reste dans les notes, à côté du relevé.
+        if (remarqueAvecLeReleve(texte) && !(texte.trim().length <= LONGUEUR_NOTE && rendezVous(texte, aujourdhui, this.cockpit.heure()))) {
+          const n = this.cockpit.noter(texte, cible, true);
+          return avecRdv({ ...r, lots: [r.lotId, n.lotId].filter((x): x is string => !!x), explication: `Compteur mis à jour : ${releve.toLocaleString('fr-FR')} km. Le reste est ajouté à vos notes.` });
+        }
+        return avecRdv({ ...r, explication: `Compteur mis à jour : ${releve.toLocaleString('fr-FR')} km.` });
+      }
       // Refusé (un chiffre en trop) : rien ne reste en attente, la phrase est gardée comme note.
       if (r.lotId) this.cockpit.annulerLot(r.lotId);
       return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. ${releve.toLocaleString('fr-FR')} km, c’est très loin de votre dernier relevé${dernier ? ` (${dernier.km.toLocaleString('fr-FR')} km)` : ''} : le compteur n’est pas modifié. Un chiffre en trop ?` };
@@ -1549,6 +1557,25 @@ export class ApplicationCommune {
    * Rappels de tous les véhicules possédés, échéances dépassées ou à moins de `horizonJours`.
    * Calculés à la demande, sans envoi : l'interface peut les afficher en notification locale.
    */
+  /**
+   * Ce qui a reçu « Je ne sais pas » (vidange, plaquettes, pneus, date du contrôle technique) : à faire vérifier deux semaines après la réponse.
+   * Passé ce jour, la date tombe : le rappel reste « dès que possible » tant que la réponse manque, au lieu de disparaître du calendrier et de l'agenda.
+   */
+  private inconnusAVerifier(id: string, vue: { essentiel?: { lignes: LigneEssentiel[] } | null }, aujourdhui: string): { libelle: string; date: string; joursRestants: number }[] {
+    const lignes = (vue.essentiel?.lignes ?? []).filter((l) => l.sansReponse);
+    const inconnus = lignes.filter((l) => l.cle === 'vidange' || l.cle === 'plaquettes' || l.cle === 'pneus');
+    const ctInconnu = lignes.some((l) => l.cle === 'ct' && l.quand === 'Date à vérifier');
+    if (!inconnus.length && !ctInconnu) return [];
+    const repondu = assertionsDe(this.cockpit.etat(), id, 'entretien.historique_inconnu').map((a) => a.dateEffet ?? aujourdhui).sort().at(-1) ?? aujourdhui;
+    const date = new Date(Date.parse(`${repondu}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10);
+    const joursRestants = Math.max(0, Math.round((Date.parse(date) - Date.parse(aujourdhui)) / 86_400_000));
+    const noms = inconnus.map((l) => l.libelle.toLowerCase());
+    return [
+      ...(inconnus.length ? [{ libelle: `Faire vérifier au garage : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} (historique inconnu)`, date, joursRestants }] : []),
+      ...(ctInconnu ? [{ libelle: 'Vérifier la date du dernier contrôle technique (vignette du pare-brise)', date, joursRestants }] : []),
+    ];
+  }
+
   rappels(horizonJours = 183) {
     return this.vehicules()
       .filter((v) => v.usage === 'possede')
@@ -1561,6 +1588,10 @@ export class ApplicationCommune {
             .filter((e) => e.joursRestants <= horizonJours)
             .map((e) => ({ vehiculeId: v.id, vehicule: d.resume, libelle: e.libelle, date: e.date, joursRestants: e.joursRestants, ...(e.auMois ? { auMois: true } : {}), ...(e.retardKm ? { retardKm: e.retardKm, ...(e.retardKmEnviron ? { retardKmEnviron: true } : {}) } : {}) })),
           ...aControlerSansDate(d).map((libelle) => ({ vehiculeId: v.id, vehicule: d.resume, libelle, date: aujourdhui, joursRestants: 0, desQuePossible: true as const })),
+          // « Je ne sais pas » : le rappel de faire vérifier, daté deux semaines après la réponse, puis « dès que possible » tant que rien n'est dit.
+          ...this.inconnusAVerifier(v.id, d, aujourdhui).map((r) => r.date > aujourdhui
+            ? { vehiculeId: v.id, vehicule: d.resume, libelle: r.libelle, date: r.date, joursRestants: r.joursRestants }
+            : { vehiculeId: v.id, vehicule: d.resume, libelle: r.libelle, date: aujourdhui, joursRestants: 0, desQuePossible: true as const }),
         ];
       })
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -1607,13 +1638,8 @@ export class ApplicationCommune {
       // Plaquettes ou pneus « à faire contrôler » (repère passé, mesure proche du minimum) n'ont plus de date : sans rien au calendrier,
       // le rappel promis disparaîtrait. Il part demain matin, une fois, « dès que possible ». « Je ne sais pas » n'en crée pas.
       const aControler = aControlerSansDate(vue).map((libelle) => ({ libelle, date: demain, joursRestants: 1, aControler: true as const }));
-      // « Je ne sais pas » (voiture sans carnet) : aucune date n'est inventée, mais un rappel deux semaines après la réponse
-      // dit de faire vérifier au garage ce qui est inconnu (revenant chaque mois, trois fois). Sans lui, personne ne relancerait.
-      const inconnus = (vue.essentiel?.lignes ?? []).filter((l) => l.sansReponse && (l.cle === 'vidange' || l.cle === 'plaquettes' || l.cle === 'pneus'));
-      const repondu = assertionsDe(this.cockpit.etat(), id, 'entretien.historique_inconnu').map((a) => a.dateEffet ?? aujourdhui).sort().at(-1) ?? aujourdhui;
-      const dateInconnus = new Date(Date.parse(`${repondu}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10);
-      const noms = inconnus.map((l) => l.libelle.toLowerCase());
-      const aVerifier = inconnus.length && dateInconnus >= aujourdhui ? [{ libelle: `Faire vérifier au garage : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} (historique inconnu)`, date: dateInconnus, joursRestants: 14, aControler: true as const }] : [];
+      // « Je ne sais pas » (voiture sans carnet) : aucune date n'est inventée, mais un rappel dit de faire vérifier ce qui est inconnu.
+      const aVerifier = this.inconnusAVerifier(id, vue, aujourdhui).map((r) => ({ ...r, date: r.date < demain ? demain : r.date, aControler: true as const }));
       return [...vue.echeances, ...aControler, ...aVerifier].map((e) => ('auMois' in e && e.auMois && e.date < aujourdhui && e.date.slice(0, 7) === aujourdhui.slice(0, 7) ? { ...e, date: demain, ceMois: e.date }
         : e.date < aujourdhui && entretien(e) ? { ...e, date: demain, enRetard: e.date } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);

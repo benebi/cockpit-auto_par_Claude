@@ -445,7 +445,10 @@ export function vueEssentiel(
       const premiere = premiereMesureAChanger(etat, vehiculeId, 'pneu.mesure', R2.conseilMm, (pos) => (pos === 'tous' || [...essieuxBas].some((e) => pos.startsWith(e)) ? depuisEssieu(pos) : '9999-12-31'));
       const debut = (pire.profondeur!.date && premiere) || pire.profondeur!.date;
       // Le délai suit le roulage : un mois pour qui roule beaucoup, jusqu'à trois pour un petit rouleur (environ 1 000 km dans tous les cas).
-      const delaiMois = rythme ? Math.min(3, Math.max(1, Math.round(1000 / (rythme * 30)))) : 1;
+      // Seul un rythme observé (deux relevés) allonge le délai : la moyenne depuis la mise en circulation ne dit rien du roulage d'aujourd'hui,
+      // et la date annoncée (déjà mise au calendrier) ne doit pas bouger quand on renseigne l'âge de la voiture.
+      const rythmeObserve = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : null;
+      const delaiMois = rythmeObserve ? Math.min(3, Math.max(1, Math.round(1000 / (rythmeObserve * 30)))) : 1;
       const sous = sousLegal || (!!debut && ajouterMois(debut, delaiMois) < aujourdhui);
       const tous = roues.length === 4 && roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm);
       // Les deux roues d'un essieu à la même mesure : « à l'arrière », pas « à l'arrière gauche » (personne n'a dit gauche).

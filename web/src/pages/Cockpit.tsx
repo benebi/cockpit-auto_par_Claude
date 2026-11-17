@@ -53,8 +53,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const rang = (cle: string) => (cle === clePremier ? -1 : ordreRetard.indexOf(cle));
   const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => rang(a.cle) - rang(b.cle))[0] : undefined;
   // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
-  // Une usure mesurée « à changer » passe aussi avant une échéance datée lointaine : c'est elle, l'urgence.
-  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand))) : undefined;
+  // Une usure mesurée « à changer », un contrôle conseillé déjà passé ou ce qui tombe dans le mois passent aussi avant une échéance datée lointaine : c'est l'urgence.
+  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand) || /^contrôle conseillé il y a/.test(l.restant ?? '') || (typeof l.joursEstimes === 'number' && l.joursEstimes <= 31))) : undefined;
   // Une autre ligne « bientôt » qui arrive avant (vidange due ce mois-ci, pneus dans 30 jours) : c'est elle que la tuile met en avant.
   const avant = bientotKmSeul && typeof bientotKmSeul.joursEstimes === 'number'
     ? d.essentiel!.lignes.filter((l) => l !== bientotKmSeul && l.statut === 'bientot' && !l.sansReponse && typeof l.joursEstimes === 'number' && l.joursEstimes < bientotKmSeul.joursEstimes!).sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]

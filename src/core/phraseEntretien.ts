@@ -336,6 +336,11 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
   if (/\b(faite?s?|changee?s?|remplacee?s?|refaite?s?|effectuee?s?)\b/.test(t.replace(/\b(pneus?|plaquettes?)\b[^,;.]*?\d+(?:[.,]\d+)? ?mm\b/g, ''))) {
     t = t.replace(/[,;]? ?(?:et )?\b(?:pneus?|plaquettes?)\b[^,;.]*?\d+(?:[.,]\d+)? ?mm\b/g, ' ').replace(/ +/g, ' ').trim();
   }
+  // « mon mari avait fait la vidange », « ma femme a changé les pneus » : un proche qui s'occupait de cette voiture, pas une autre voiture.
+  // La phrase est lue, mais rien ne s'applique sans un « oui ».
+  const PROCHE = /\b(?:mon|ma) (?:mari|femme|fils|fille|pere|mere|frere|soeur|compagnon|compagne) (?:l |les )?(?:a|avait|est|etait)\b/;
+  const parUnProche = PROCHE.test(t) && !/\b(?:voiture|auto|vehicule|caisse|bagnole) (?:de|du|d)\b/.test(t);
+  if (parUnProche) t = t.replace(new RegExp(PROCHE.source, 'g'), 'on a');
   if (PAS_FAIT.test(t) || PAS_SUR.test(t) || AILLEURS.test(t) || /€/.test(t) || AUTRES_ORGANES.test(t)) return null;
   // « vidange de la twingo », « ct sur la 308 » : la voiture est nommée, ce n'est peut-être pas celle-ci. Jamais appliqué sans un oui.
   const voitureNommee = /\b(?:vidange|ct|plaquettes|pneus) (?:de|sur|a|pour) (?:la|le|l|ma|mon) \w+|\b(?:sur|pour) (?:la|le|l|ma|mon) (?!voiture\b|auto\b)\w+/.test(t);
@@ -353,7 +358,7 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
   const pneuSeul = /\bpneu\b/.test(aplatir(texte)) || /\b(un|1|2|deux|3|trois) pneus\b|\b(droite?|gauche)\b/.test(t);
   // « changé les pneus avant hier » : avant-hier, ou les pneus avant hier ? Les deux se lisent : jamais appliqué sans un oui.
   const avantHierAmbigu = /\b(pneus|plaquettes) avant hier\b/.test(corriger(aplatir(texte.replace(/avant-hier/gi, 'avanthier'))));
-  let doute = voitureNommee || dateFloue || avantHierAmbigu;
+  let doute = voitureNommee || dateFloue || avantHierAmbigu || parUnProche;
   for (let i = 0; i < morceaux.length; i++) {
     const x = morceaux[i]!;
     let sujets = SUJETS.filter(([, r]) => r.test(x)).map(([s]) => s);
