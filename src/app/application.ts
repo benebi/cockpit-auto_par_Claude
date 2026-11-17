@@ -526,6 +526,31 @@ export class ApplicationCommune {
     const texte = chiffresDits(texteDit);
     const etat = this.cockpit.etat();
     const aujourdhui = this.cockpit.aujourdhui();
+    // Retour après des mois, tout rattrapé d'une traite (« Pneus avant changés en mai. Le CT passé le 12 juin. La vidange en mars à 99 800 km.
+    // Compteur aujourd'hui 102 650. ») : trop long pour être lu d'un bloc, chaque phrase est lue comme si elle avait été notée seule.
+    const phrasesNote = texte.split(/(?<=[.!;])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+    if (phrasesNote.length >= 2 && !lirePhrasesEntretien(texte, aujourdhui)) {
+      const utiles = phrasesNote.filter((x) => lirePhrasesEntretien(x, aujourdhui) || compteurDit(x) !== null);
+      if (utiles.length >= 2) {
+        const resultats: ResultatImport[] = [];
+        const refus: string[] = [];
+        for (const x of utiles) {
+          try { resultats.push(this.noter(x, vehiculeId)); } catch (e) { refus.push(`« ${x.replace(/[.!;]$/, '')} » : ${(e as Error).message}`); }
+        }
+        if (resultats.length) {
+          const props = resultats.flatMap((r) => (r.proposition ? [r.proposition] : []));
+          const { proposition: _p, ...dernier } = resultats.at(-1)!;
+          return {
+            ...dernier,
+            // Les questions de chaque phrase n'en font qu'une, dite à la fin : un seul « Oui » répond à tout.
+            explication: [...resultats.map((r) => r.explication.replace(/^Ajouté à vos notes\. /, '')).filter((x) => !props.some((q) => x === q.question || x.endsWith(q.question))), ...refus,
+              ...(props.length ? [props.length === 1 ? props[0]!.question : `Mettre à jour vos rappels : ${props.map((q) => q.question.replace(/^Mettre à jour vos rappels : /, '').replace(/ ?\?$/, '')).join(' ; ')} ?`] : [])].join(' '),
+            lots: resultats.flatMap((r) => r.lots ?? (r.lotId ? [r.lotId] : [])),
+            ...(props.length ? { proposition: { question: props.length === 1 ? props[0]!.question : `Mettre à jour vos rappels : ${props.map((q) => q.question.replace(/^Mettre à jour vos rappels : /, '').replace(/ ?\?$/, '')).join(' ; ')} ?`, entretiens: props.flatMap((q) => q.entretiens) } } : {}),
+          } as ResultatImport;
+        }
+      }
+    }
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
     // « vidange faite hier à 106300, garage dit plaquettes av 8mm ar 7mm » : les mesures ne doivent pas faire perdre la vidange.
     // La phrase est relue sans ses morceaux de mesures (en mm) ; les mesures, elles, restent lues avec la note.
@@ -1125,6 +1150,8 @@ export class ApplicationCommune {
         break;
       case 'plaquettes-mesure': {
         const v = mm(20);
+        // Une plaquette neuve fait une dizaine de millimètres (garniture) : au-delà de 14, c'est sans doute l'épaisseur du disque, lue sur la même facture.
+        if (v > 14) throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm, c’est plus qu’une plaquette neuve (environ 10 à 12 mm) : c’est peut-être l’épaisseur du disque. Indiquez celle de la plaquette.`);
         texte = `Plaquettes de frein${lieu} : ${v.toLocaleString('fr-FR')} mm mesurés ${quand}`;
         faits = [{ predicat: 'frein.mesure', valeur: { type: 'frein', element: 'plaquettes', essieu: ou, valeur: v, unite: 'mm' } }];
         break;

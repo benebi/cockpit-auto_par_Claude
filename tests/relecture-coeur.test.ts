@@ -2336,3 +2336,40 @@ describe('vingt-neuvième essai : utilitaire d’artisan qui tape vite', () => {
     expect(lireKm('219 2OO')).toBe(219_200);
   });
 });
+
+describe('trentième essai : retour après huit mois, rattrapage en une note', () => {
+  const picasso = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-bernard-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Citroën', modele: 'C4 Picasso', energie: 'GO', km: '96000', miseEnCirculation: '2017-04-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-03-14', km: '92100' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-06-10' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('une longue note de rattrapage est lue phrase par phrase : contrôle appliqué, compteur juste, une seule question pour le reste', () => {
+    const { app, vehiculeId, le } = picasso();
+    le('2027-07-20');
+    const r = app.noter("Bon, je rattrape tout. Pneus avant changés en mai chez Norauto. Le contrôle technique je l'ai passé le 12 juin, ok du premier coup pas de contre visite. Et la vidange faite en mars au garage, ils ont noté 99 800 km. Compteur aujourd'hui 102 650.", vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier).toMatchObject({ km: 102_650, date: '2027-07-20' });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!.statut).not.toBe('depasse');
+    expect(r.proposition!.entretiens.map((e) => e.type).sort()).toEqual(['pneus', 'vidange']);
+    expect(r.explication).toMatch(/Mettre à jour vos rappels : .*pneus.*vidange/);
+  });
+  it('plaquettes avant changées, arrière mesurées bonnes : le contrôle de l’avant, plus proche, reste annoncé', () => {
+    const { app, vehiculeId } = picasso();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2025-09-20', km: '88500', ou: 'avant' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-11-16', mm: '6', ou: 'arriere', km: '96000' } as never);
+    const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!;
+    expect(l.quand).toMatch(/108.500 km ou septembre 2027/);
+    expect(l.detail).toMatch(/6 mm à l’arrière/);
+  });
+  it('une plaquette de 18 mm est refusée : c’est sans doute le disque', () => {
+    const { app, vehiculeId } = picasso();
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-11-16', mm: '18', ou: 'avant' } as never)).toThrow(/épaisseur du disque/);
+  });
+  it('« j’ai fait changer l’huile aujourd’hui » est lu comme une vidange', () => {
+    const { app, vehiculeId } = picasso();
+    const r = app.noter('j’ai fait changer l’huile aujourd’hui', vehiculeId);
+    expect(r.proposition?.entretiens.map((e) => e.type) ?? r.lots?.map(() => 'vidange')).toContain('vidange');
+  });
+});

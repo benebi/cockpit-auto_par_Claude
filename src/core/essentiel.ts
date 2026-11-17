@@ -405,7 +405,15 @@ export function vueEssentiel(
       const regle = proche ? { ...R.plaquettes, controleKm: s!.km, controleMois: s!.mois } : R.plaquettes;
       const avance = restantUsure !== null && restantUsure < regle.controleKm ? Math.max(500, Math.floor(restantUsure / 500) * 500) : null;
       const usureDite = avance !== null ? ` (usure depuis la pose : ${mmFr(conseil)} vers ${kmFr(Math.floor((kmMesure! + restantUsure!) / 100) * 100)})` : '';
-      lignes.push(ligneControle(base, { date: pire.date, km: kmMesure }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : ${proche || avance !== null ? 'à suivre' : 'bon'}, à changer à ${mmFr(conseil)}${usureDite}`, avance !== null ? { ...regle, controleKm: avance } : regle, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+      const parMesure = ligneControle(base, { date: pire.date, km: kmMesure }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : ${proche || avance !== null ? 'à suivre' : 'bon'}, à changer à ${mmFr(conseil)}${usureDite}`, avance !== null ? { ...regle, controleKm: avance } : regle, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
+      // Un seul essieu mesuré, l'autre changé à une date connue (« avant changées en septembre 2025 », « arrière 6 mm ») :
+      // le contrôle de l'essieu non mesuré court toujours. Le plus proche des deux est celui que la ligne annonce.
+      const autreEssieu = essieuxMesures.size === 1 && !essieuxMesures.has('tous') ? (essieuxMesures.has('avant') ? 'arriere' : 'avant') : null;
+      const poseAutre = autreEssieu ? dernierRemplacement(etat, vehiculeId, (t) => /plaquette/i.test(t) && !controleSeul(t) && (autreEssieu === 'avant' ? /avant/i.test(t) : /arri[èe]re/i.test(t))) : null;
+      const parPoseAutre = poseAutre && poseAutre.date && !poseAutre.origine
+        ? ligneControle(base, poseAutre, `${autreEssieu === 'avant' ? 'Avant changées' : 'Arrière changées'} ${poseAutre.approx ? `vers ${moisFr(poseAutre.date)}` : `le ${jourFr(poseAutre.date)}`}${poseAutre.km !== null ? ` à ${kmFr(poseAutre.km)}` : ''} ; ${texte.replace(/ \((?:avant|arrière) non mesuré\)$/, '')}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves)
+        : null;
+      lignes.push(parPoseAutre && (parPoseAutre.joursEstimes ?? Infinity) < (parMesure.joursEstimes ?? Infinity) ? parPoseAutre : parMesure);
     } else if (controlees && (!change || (controlees.date ?? '') > (change.depart.date ?? ''))) {
       // « plaquettes ok » à la révision : un contrôle sans mesure. Le prochain part de ce jour-là ; le dernier changement reste dit.
       lignes.push(ligneControle(base, controlees, `Contrôlées le ${jourFr(controlees.date!)}${controlees.km !== null ? ` à ${kmFr(controlees.km)}` : ''}, jugées bonnes${change ? `. ${change.origine}` : ''}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
