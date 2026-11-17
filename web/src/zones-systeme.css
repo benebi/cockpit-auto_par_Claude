@@ -28,7 +28,8 @@
 .echeance > :first-child { flex: 1 1 9em; min-width: 0; }
 .echeance > :nth-child(3) { flex-basis: 100%; }
 /* Titre de l'action principale : sur un écran étroit, il ne grandit plus au point de couper « recommandations ». */
-@media (max-width: 380px) { .action-principale h2.titre-action { font-size: min(1.3125rem, 6.4vw); } }
+/* Petit écran : le titre rétrécit pour ne pas couper « kilométrage », mais jamais sous le corps du texte (texte agrandi). */
+@media (max-width: 380px) { .action-principale h2.titre-action { font-size: max(1rem, min(1.3125rem, 6.4vw)); } }
 .sans-coupure { white-space: nowrap; }
 /* Accueil (premier lancement) : l'illustration commence sous l'heure et l'encoche ; les deux grandes tuiles s'empilent
    quand le texte agrandi ne tient plus sur deux colonnes. */
@@ -112,3 +113,16 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
   .vue-dessus .roue { padding-left: 2px; padding-right: 2px; }
   .vue-dessus .roue-nom { overflow-wrap: normal; word-break: normal; hyphens: none; }
 }
+
+/* Fenêtre centrée (bilan d'un document) : jamais sous l'heure ni sous la barre de gestes, même à 200 %. */
+.voile.modale-centre { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.voile.modale-centre > .modale { max-height: calc(var(--vv-hauteur, 100dvh) - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+/* Boutons collés en bas d'une fenêtre qui défile : ils couvrent aussi la marge du bas, rien ne passe dessous. */
+.modale .suite-doc-actions { bottom: -22px; padding-bottom: 30px; margin-bottom: -22px; }
+/* Lien d'évitement : entièrement caché hors focus, quelle que soit la taille du texte ; sous l'heure quand il apparaît. */
+.lien-evitement:not(:focus) { top: 0; transform: translateY(-120%); }
+.lien-evitement:focus { top: calc(env(safe-area-inset-top, 0px) + 12px); }
+/* « À valider » : un en-tête par document, son bouton « Tout confirmer » passe dessous quand la place manque. */
+.validation-groupe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 4px; border-top: 1px solid var(--bord); }
+.validation-groupe:first-child { border-top: 0; padding-top: 4px; }
+.validation-groupe h3 { margin: 0; flex: 1 1 10em; font-weight: 700; }

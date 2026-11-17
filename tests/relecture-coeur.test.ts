@@ -3147,3 +3147,168 @@ describe('quarante-sixième essai : hybride sans carnet, petit rouleur sur petit
     expect(ev).not.toMatch(/RRULE/);
   });
 });
+
+describe('quarante-septième essai : utilitaire dicté le soir, occasion aux infos floues', () => {
+  const kangoo = () => {
+    let m = new Date('2026-11-16T20:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid47-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '189900', miseEnCirculation: '2017-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T20:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  type R = { explication: string; proposition?: { entretiens: { type: string; ou: string; date: string }[] } };
+  it('« vidange et filtres faits hier à 189 900, pneus avant neufs, et le garage dit que les disques arrière sont limite » : vidange et pneus avant proposés, rien d’inventé', () => {
+    const { app, vehiculeId, ligne } = kangoo();
+    const r = app.noter('vidange et filtres faits hier à 189 900, pneus avant neufs, et le garage dit que les disques arrière sont limite', vehiculeId) as R;
+    expect(r.proposition!.entretiens.map((e) => [e.type, e.ou, e.date])).toEqual([['vidange', 'tous', '2026-11-15'], ['pneus', 'avant', '2026-11-15']]);
+    expect(ligne('pneus').quand).not.toMatch(/À changer/);
+  });
+  it('« ah j’avais oublié : vidange faite début février vers 200 500 » et « pneus arrière changés ce matin, les plaquettes pas besoin de les changer » : proposés', () => {
+    const { app, vehiculeId, le } = kangoo();
+    le('2027-03-20');
+    expect((app.noter('ah j’avais oublié : vidange faite début février vers 200 500', vehiculeId) as R).proposition!.entretiens[0]).toMatchObject({ type: 'vidange', date: '2027-02-01' });
+    le('2027-04-12');
+    expect((app.noter('pneus arrière changés ce matin à 208 000, et les plaquettes le garage dit pas besoin de les changer', vehiculeId) as R).proposition!.entretiens[0]).toMatchObject({ type: 'pneus', ou: 'arriere' });
+  });
+  it('un changement saisi après l’avis l’efface, même daté de la veille de la note', () => {
+    const { app, vehiculeId, le, ligne } = kangoo();
+    app.noter('le garage dit pneus avant a changer bientot', vehiculeId);
+    expect(ligne('pneus').quand).toBe('À changer bientôt');
+    le('2026-11-17');
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-11-15', ou: 'avant', remplace: true } as never);
+    expect(ligne('pneus').quand).not.toMatch(/À changer/);
+  });
+  it('« vidange et filtres faits hier », « disques et plaquettes changés hier » : proposés, jamais appliqués seuls', async () => {
+    const { lirePhrasesEntretien } = await import('../src/core/phraseEntretien.js');
+    expect(lirePhrasesEntretien('vidange et filtres faits hier', '2026-11-16')).toMatchObject({ doute: true, entretiens: [{ type: 'vidange' }] });
+    expect(lirePhrasesEntretien('disques et plaquettes changés hier', '2026-11-16')).toMatchObject({ doute: true, entretiens: [{ type: 'plaquettes' }] });
+  });
+});
+
+describe('quarante-septième essai : pneus à 3 mm chez un petit rouleur', () => {
+  it('mesurés à 3 mm, 300 km plus tard : « à changer bientôt », sans retard affirmé', () => {
+    let m = new Date('2026-06-01T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid47p-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '62000', miseEnCirculation: '2013-03-01' } as never);
+    m = new Date('2026-11-25T10:00:00');
+    app.noter('compteur 64000', vehiculeId);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', mm: '3', ou: 'avant', date: '2026-11-25' } as never);
+    m = new Date('2027-04-01T10:00:00');
+    const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'pneus')!;
+    expect(l).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    expect(l.dateChangement).toBeUndefined();
+  });
+});
+
+describe('quarante-huitième essai : voiture en leasing, deux voitures entretenues soi-même', () => {
+  const deux = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid48-')), () => m);
+    const { vehiculeId: duster } = app.creerVehicule({ marque: 'Dacia', modele: 'Duster', energie: 'GO', km: '210300', miseEnCirculation: '2014-03-01' } as never);
+    const { vehiculeId: clio } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '148500', miseEnCirculation: '2004-03-01' } as never);
+    return { app, duster, clio, le: (d: string) => { m = new Date(`${d}T10:00:00`); } };
+  };
+  type R = { explication: string; proposition?: { question: string; entretiens: { type: string; ou: string }[] } };
+  it('« plaquettes avant changées moi même à 210 300 km » sur la Clio relevée à 148 500 : la question dit que c’est sans doute le Duster', () => {
+    const { app, clio } = deux();
+    const r = app.noter('plaquettes avant changées moi même à 210 300 km', clio) as R;
+    expect(r.proposition!.question).toMatch(/^210\s300 km, c’est 61\s800 km de plus que le dernier relevé de cette voiture : peut-être la DACIA DUSTER \?/);
+  });
+  it('« vidange faite moi-même 5W40 à 210 300 » le jour où la vidange est notée : déjà à jour, pas de doublon', () => {
+    const { app, duster } = deux();
+    app.declarerEntretien(duster, { type: 'vidange', date: '2026-11-16', km: '210300', remplace: true } as never);
+    const r = app.noter('vidange faite moi-même 5W40 à 210 300', duster) as R;
+    expect(r.explication).toMatch(/déjà à jour/);
+    expect(r.proposition).toBeUndefined();
+  });
+  it('« changé moi-même les plaquettes avant et les 2 pneus avant la semaine dernière » : les deux sont proposés', () => {
+    const { app, duster, le } = deux();
+    le('2027-05-18');
+    const r = app.noter('changé moi-même les plaquettes avant et les 2 pneus avant la semaine dernière, vers 220 000', duster) as R;
+    expect(r.proposition!.entretiens.map((e) => e.type)).toEqual(['plaquettes', 'pneus']);
+  });
+  it('« pneus arr 6mm » : l’arrière est compris, la mesure de l’avant reste', () => {
+    const { app, duster } = deux();
+    app.declarerEntretien(duster, { type: 'pneus-mesure', mm: '4', ou: 'avant', date: '2026-11-16' } as never);
+    app.noter('pneus arr 6mm', duster);
+    expect(app.tableauDeBord(duster).essentiel!.lignes.find((l) => l.cle === 'pneus')!.detail).toMatch(/4 mm à l’avant/);
+  });
+});
+
+describe('quarante-neuvième essai : méfiance envers le garage, carnet ressaisi dans le désordre', () => {
+  const corsa = (km = '115000') => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid49-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Opel', modele: 'Corsa', energie: 'ES', km, miseEnCirculation: '2016-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  type R = { explication: string; proposition?: { entretiens: { type: string; date: string }[] } };
+  it('une question sur une mesure reçoit une réponse (obligatoire ou conseillé), et rien n’est enregistré', () => {
+    const { app, vehiculeId, ligne } = corsa();
+    expect((app.noter('est-ce que je dois changer les pneus à 3 mm ?', vehiculeId) as R).explication).toMatch(/minimum légal est de 1,6 mm.*conseillé.*pas obligatoire/);
+    expect((app.noter('le garage veut changer les plaquettes à 5 mm c’est normal ?', vehiculeId) as R).explication).toMatch(/rien ne presse/);
+    expect(ligne('pneus').statut).toBe('inconnu');
+    expect(ligne('plaquettes').statut).toBe('inconnu');
+  });
+  it('« plaquettes + disques 380€, j’ai refusé » n’est pas une dépense ; « bon pour l’hiver » n’est pas une date', async () => {
+    const { app, vehiculeId } = corsa();
+    app.noter('garage : plaquettes + disques 380€, j’ai refusé', vehiculeId);
+    expect(JSON.stringify(app.historique(vehiculeId))).not.toMatch(/cout\.depense/);
+    const { dateMesureDite } = await import('../src/core/phraseEntretien.js');
+    expect(dateMesureDite('pneus vérifiés : 3 mm, ils disent que c’est bon pour l’hiver', '2026-12-07')).toBeNull();
+  });
+  it('« Vidange le 2026-06-18 à 155 800 km » : la date AAAA-MM-JJ est lue', () => {
+    const { app, vehiculeId } = corsa('165000');
+    expect((app.noter('Vidange le 2026-06-18 à 155 800 km', vehiculeId) as R).proposition!.entretiens[0]).toMatchObject({ type: 'vidange', date: '2026-06-18' });
+  });
+  it('une vidange ancienne déjà notée, redite par une note : déjà connue, pas doublée', () => {
+    const { app, vehiculeId } = corsa('165000');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-06-20', km: '134000', remplace: true } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-06-18', km: '155800' } as never);
+    expect((app.noter('vidange faite le 20/06/2025 à 134 000 km', vehiculeId) as R).explication).toMatch(/déjà à jour/);
+  });
+  it('« pneus été montés le 05/04/2026 », noté en novembre : remonter les hiver maintenant, pas dans un an', () => {
+    const { app, vehiculeId } = corsa();
+    expect((app.noter('pneus été montés le 05/04/2026 à 151 400 km', vehiculeId) as R).explication).toMatch(/« Remonter les pneus hiver » le 16\/11\/2026/);
+  });
+});
+
+describe('cinquantième essai : voiture héritée sans papiers, note du garagiste dictée d’un bloc', () => {
+  const p206 = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid50-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '206', energie: 'ES', km: '190000', miseEnCirculation: '2005-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  it('une longue note dictée : les mesures sont prises, et la réponse dit que la vidange et le contrôle technique ne le sont pas', () => {
+    const { app, vehiculeId, le } = p206();
+    le('2026-11-30');
+    const r = app.noter('alors le garagiste a dit la vidange c fait aujourd’hui a 191200 km les plaquettes avant il reste 3 mm faut les changer bientot l’arriere ca va les pneus avant 2 mm faut changer les pneus arriere 5 mm et le controle technique il est passé le 25 novembre mais contre visite pour les freins avant', vehiculeId);
+    expect(r.explication).toMatch(/La vidange et le contrôle technique ne sont pas notés : redites-les en une phrase courte/);
+  });
+  it('plaquettes arrière « Vues, bonnes » avant le changement de l’avant : l’arrière n’est plus « inconnu »', () => {
+    const { app, vehiculeId, le, ligne } = p206();
+    le('2027-01-10');
+    app.noter('plaquettes avant changées ajd 191900km', vehiculeId);
+    le('2027-01-20');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-ok', date: '2026-11-25', ou: 'arriere' } as never);
+    expect(ligne('plaquettes').detail).toMatch(/arrière vues bonnes le 25 nov\. 2026/);
+    expect(ligne('plaquettes').detail).not.toMatch(/inconnu/);
+  });
+});
+
+describe('cinquantième essai : vocabulaire précis, essieu dit après la valeur', () => {
+  it('« 7 mm AV, 4 mm AR », « 2,3 bar AV, 2,5 bar AR », « plaquettes 3 mm AV, 6 mm AR » : l’avant et l’arrière ne sont pas inversés', async () => {
+    const { extraireLangageNaturel } = await import('../src/extraction/langage.js');
+    const lu = (t: string) => extraireLangageNaturel(t, '2027-09-16').filter((f) => /mesure/.test(f.predicat)).map((f) => { const v = f.valeur as { position?: string; essieu?: string; valeur: number }; return [v.position ?? v.essieu, v.valeur]; });
+    expect(lu('pneus mesurés ce jour : 7 mm AV, 4 mm AR')).toEqual([['avant', 7], ['arriere', 4]]);
+    expect(lu('pressions à froid 2,3 bar AV, 2,5 bar AR')).toEqual([['avant', 2.3], ['arriere', 2.5]]);
+    expect(lu('plaquettes 3 mm AV, 6 mm AR')).toEqual([['avant', 3], ['arriere', 6]]);
+    expect(lu('pneus AV 7 mm, AR 8 mm')).toEqual([['avant', 7], ['arriere', 8]]);
+  });
+  it('« CT fait aujourd’hui à 245 200 km » : le kilométrage est gardé comme relevé', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid50j-')), () => new Date('2027-05-10T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Mercedes', modele: 'Classe C', energie: 'GO', km: '244300' } as never);
+    app.noter('CT fait aujourd’hui à 245 200 km, favorable sans défaillance', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier?.km).toBe(245200);
+  });
+});

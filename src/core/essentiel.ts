@@ -250,7 +250,10 @@ function remplacementParEssieu(etat: Etat, vehiculeId: string, concerne: (libell
     return { depart: (av.date ?? '') <= (ar.date ?? '') ? av : ar, origine: `${cote('Avant changé' + e, av, avDit)}, ${cote('arrière', ar, arDit)}` };
   }
   const seul = av ?? ar;
-  return seul ? { depart: seul, origine: `${av ? 'Avant' : 'Arrière'} changé${e} ${dire(seul)} ; ${av ? 'arrière' : 'avant'} inconnu` } : null;
+  // L'autre essieu « Vu, bon » (sans changement) : il n'est plus inconnu, on dit quand il a été vu.
+  const autreVu = seul ? dernierRemplacement(etat, vehiculeId, (t) => controleSeul(t) && !/mesur|pression|gonfl/i.test(t) && (feminin ? /plaquette/i : /pneu/i).test(t) && (av ? /arri[èe]re/i : /avant/i).test(t)) : null;
+  const autreDit = autreVu?.date ? `${av ? 'arrière' : 'avant'} ${feminin ? 'vues bonnes' : 'vus bons'} le ${jourFr(autreVu.date)}` : `${av ? 'arrière' : 'avant'} inconnu`;
+  return seul ? { depart: seul, origine: `${av ? 'Avant' : 'Arrière'} changé${e} ${dire(seul)} ; ${autreDit}` } : null;
 }
 
 /**
@@ -426,7 +429,8 @@ export function vueEssentiel(
       // « Je ne sais pas » : aucune date inventée, on dit seulement où la lire.
       lignes.push({
         ...base, sansReponse: true, statut: 'bientot', quand: 'Date à vérifier', restant: null,
-        detail: 'La vignette du pare-brise indique le mois et l’année limites. Indiquez-les ici.',
+        // Achetée d'occasion : le contrôle fait pour la vente a moins de six mois, sa date est sur le procès-verbal remis à l'achat.
+        detail: 'La date limite est sur la vignette du pare-brise, ou sur le procès-verbal (remis à la vente, si achetée d’occasion).',
       });
     } else {
       lignes.push({
@@ -549,7 +553,12 @@ export function vueEssentiel(
       // et la date annoncée (déjà mise au calendrier) ne doit pas bouger quand on renseigne l'âge de la voiture.
       const rythmeObserve = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : null;
       const delaiMois = rythmeObserve ? Math.min(3, Math.max(1, Math.round(1000 / (rythmeObserve * 30)))) : 1;
-      const sous = sousLegal || (!!debut && ajouterMois(debut, delaiMois) < aujourdhui);
+      // Petit rouleur : à 3 mm, quelques centaines de kilomètres depuis la mesure n'usent pas un pneu jusqu'au minimum. Pas de retard affirmé
+      // tant que moins de 1 500 km sont estimés depuis la mesure (au-dessus de 2 mm) ; le rappel reste « à changer bientôt », sans date dépassée.
+      const rythmeConnu = d.km.rythmeJournalier && d.km.rythmeJournalier > 0 ? d.km.rythmeJournalier : null;
+      const peuRoule = !!debut && rythmeConnu !== null && rythmeConnu * joursEntre(debut, aujourdhui) < 1500 && pire.profondeur!.mm > 2;
+      const delaiPasse = !!debut && ajouterMois(debut, delaiMois) < aujourdhui;
+      const sous = sousLegal || (delaiPasse && !peuRoule);
       const tous = roues.length === 4 && roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm);
       // Les deux roues d'un essieu à la même mesure : « à l'arrière », pas « à l'arrière gauche » (personne n'a dit gauche).
       const essieu = pire.roue.split('_')[0]!;
@@ -560,7 +569,7 @@ export function vueEssentiel(
       const autreEssieuDit = !tous && autreEssieu ? ` (${mmFr(autreEssieu.profondeur!.mm)} ${position(autreEssieu.roue.split('_')[0]!)})` : '';
       lignes.push({
         ...base, statut: sous ? 'depasse' : 'bientot', quand: sous ? 'À changer maintenant' : 'À changer bientôt', restant: null,
-        ...(pire.profondeur!.date ? { dateChangement: sousLegal ? pire.profondeur!.date : ajouterMois(debut!, delaiMois) } : {}),
+        ...(pire.profondeur!.date && !(delaiPasse && peuRoule) ? { dateChangement: sousLegal ? pire.profondeur!.date : ajouterMois(debut!, delaiMois) } : {}),
         aChangerDit: `${tous ? '' : nomEssieu(ou)}${mmFr(pire.profondeur!.mm)} mesurés`,
         detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${autreEssieuDit}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sousLegal ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
       });
@@ -616,12 +625,16 @@ export function vueEssentiel(
   for (const [cle, sujet] of [['plaquettes', /\bplaquettes?\b|\bfreins?\b/], ['pneus', /\bpneus?\b/]] as const) {
     const l = lignes.find((x) => x.cle === cle);
     if (!l || l.statut === 'depasse' || /^À changer/.test(l.quand)) continue;
-    const dernierChange = dernierRemplacement(etat, vehiculeId, (t) => (cle === 'pneus' ? /pneu/i : /plaquette/i).test(t) && !controleSeul(t))?.date ?? '';
+    // Un changement noté après l'avis l'efface, même daté de la veille (« changés hier », saisi le lendemain de la note).
+    const changes = assertionsDe(etat, vehiculeId, 'operation.realisee').filter((a) => (cle === 'pneus' ? /pneu/i : /plaquette/i).test(texteValeur(a)) && !controleSeul(texteValeur(a)) && a.dateEffet);
+    const dernierChange = changes.map((a) => a.dateEffet!).sort().at(-1) ?? '';
+    const changeNoteLe = changes.map((a) => a.enregistreeLe).sort().at(-1) ?? '';
     const avis = [...assertionsDe(etat, vehiculeId, 'observation.symptome'), ...assertionsDe(etat, vehiculeId, 'pense_bete.note')]
-      .filter((a) => a.dateEffet && a.dateEffet > dernierChange && a.dateEffet >= ajouterMois(aujourdhui, -3))
-      .map((a) => ({ date: a.dateEffet!, t: texteValeur(a).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') }))
+      .filter((a) => a.dateEffet && a.dateEffet > dernierChange && a.enregistreeLe > changeNoteLe && a.dateEffet >= ajouterMois(aujourdhui, -3))
+      // L'avis et son sujet dans le même morceau de phrase : « pneus avant neufs, et les disques sont limite » ne dit rien des pneus.
+      .flatMap((a) => { const tout = texteValeur(a).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return /\d ?mm\b/.test(tout) ? [] : tout.split(/[,;:.!]|\bet\b|\bmais\b/).map((t) => ({ date: a.dateEffet!, t })); })
       // Une mesure dite dans la note (« 3mm jcrois ») passe par sa propre question : l'avis seul ne décide pas à sa place.
-      .filter(({ t }) => sujet.test(t) && !/\d ?mm\b/.test(t) && /\b(?:a|sont a|faut|faudra|faudrait|doivent etre|seront a) ?(?:changer|remplacer|prevoir)\b|\b(?:usee?s?|limite|naze|mortes?)\b/.test(t) && !/\b(?:pas|rien|aucun\w*) (?:besoin )?(?:de |a )?(?:changer|remplacer)\b|\bpas (?:encore )?usee?s?\b|\b(?:changee?s?|remplacee?s?|neu(?:f|ve)s?) (?:hier|aujourd|ce matin|le|la semaine)/.test(t))
+      .filter(({ t }) => sujet.test(t) && !/\d ?mm\b/.test(t) && !/\b(?:disques?|tambours?|etriers?)\b/.test(t) && /\b(?:a|sont a|faut|faudra|faudrait|doivent etre|seront a) ?(?:changer|remplacer|prevoir)\b|\b(?:usee?s?|limite|naze|mortes?)\b/.test(t) && !/\b(?:pas|rien|aucun\w*) (?:besoin )?(?:de |a )?(?:les |le )?(?:changer|remplacer)\b|\bpas (?:encore )?usee?s?\b|\b(?:changee?s?|remplacee?s?|neu(?:f|ve)s?)\b/.test(t))
       .sort((a, b) => a.date.localeCompare(b.date)).at(-1);
     if (!avis) continue;
     const essieu = /\b(?:av|avant)\b/.test(avis.t) ? 'avant' : /\b(?:ar|arr|arriere)\b/.test(avis.t) ? 'arrière' : '';

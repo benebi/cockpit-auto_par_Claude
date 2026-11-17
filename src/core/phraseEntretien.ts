@@ -124,7 +124,7 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
       if (m[2]! > aujourdhui.slice(0, 4)) return 'invalide';
       return auPlus(`${m[2]}-${m[1] === 'debut' ? '01-15' : m[1] === 'fin' ? '12-15' : '07-01'}`);
     }
-    const SAISONS: [RegExp, string][] = [[/\b(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
+    const SAISONS: [RegExp, string][] = [[/\b(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(?<!pour )(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(?<!pour )(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(?<!pour )(?<!pour l )(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
     // « à refaire avant l'été » : une échéance à venir, pas la date de ce qui est dit. « changés juste avant l'été » : le mois d'avant.
     const avantSaison = /\bavant (?:l |le |cet )?(?:ete|printemps|automne|hiver)\b/.test(t);
     if (avantSaison && /\b(?:a (?:re)?faire|a changer|a prevoir|a revoir|prevoir|a surveiller|refaire)\b[^.]*\bavant (?:l |le |cet )?(?:ete|printemps|automne|hiver)\b/.test(t)) return null;
@@ -182,6 +182,7 @@ function lireDateFuture(t: string, aujourdhui: string): DateLue | null | 'invali
  * (« la vidange faite en mai à 38000 km ») : les mots de remplissage s'effacent, les tournures parlées prennent leur forme courte.
  */
 const oral = (t: string) => t
+  .replace(/\barr\b\.?/g, 'arriere')
   .replace(/\b(?:euh+|heu+|hum+|bah|alors|donc|voila|hein|en fait|du coup|bon ben)\b/g, ' ')
   .replace(/\bau mois d(?:e |  ?)(?=[a-z])/g, 'en ')
   .replace(/\bau mois d (?=(?:avril|aout|octobre)\b)/g, 'en ')
@@ -310,7 +311,34 @@ export function lirePhrasesEntretien(texteBrut: string, aujourdhui: string): Phr
     // Seulement si la phrase dit quand : « je crois que la vidange est faite » ne devient pas « faite aujourd'hui ? ».
     return r && r.entretiens.every((e) => e.date) ? { ...r, doute: true } : null;
   }
-  return lirePhrasesEntretienStrict(texte, aujourdhui);
+  return lirePhrasesEntretienStrict(texte, aujourdhui) ?? lirePhrasesEnPartie(texte, aujourdhui);
+}
+
+/**
+ * Une note dictée qui mêle ce qui est fait et ce qui ne l'est pas (« vidange faite hier, pneus avant neufs, et le garage dit que les disques
+ * sont limite ») : les morceaux qui ne disent pas un entretien fait sont mis de côté, le reste est lu. Toujours proposé, jamais appliqué seul.
+ */
+function lirePhrasesEnPartie(texte: string, aujourdhui: string): PhrasesEntretien | null {
+  // « vidange et filtres » : les filtres changés avec la vidange, pas un autre entretien.
+  const t0 = texte.replace(/\b(vidange)\s+(?:et|\+|avec)\s+(?:les\s+|des\s+)?filtres?\b/gi, '$1');
+  if (AILLEURS.test(corriger(aplatir(t0)))) return null;
+  const morceaux = t0.split(/\s*(?:[,;:!]|\.(?=\s)|\bet\b|\bmais\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+  const bloque = (x: string) => { const a = corriger(aplatir(x)); return PAS_FAIT.test(a) || PAS_SUR.test(a) || AUTRES_ORGANES.test(a) || /€/.test(a); };
+  // Seuls certains morceaux se mettent de côté sans changer le sens du reste : un autre organe (« les disques sont limite »),
+  // un aparté (« ah j'avais oublié »), un avis sur un sujet (« les plaquettes, pas besoin de les changer »).
+  // « ct passé hier, à repasser », « mais pas le filtre », « ct demain » : le morceau parle du reste, ou d'autre chose à venir. Rien n'est lu.
+  const SUJET_PRINCIPAL = /\b(vidange|ct|controle technique|plaquettes?|pneus?|freins?)\b/;
+  const ecartable = (x: string) => {
+    const a = corriger(aplatir(x));
+    if (/^(?:pas|ni|sans|sauf)\b/.test(a)) return false;
+    if (!SUJET_PRINCIPAL.test(a)) return (AUTRES_ORGANES.test(a) && !/\b(?:pas|ni|sauf)\b/.test(a)) || /^(?:(?:ah|bon|alors|au fait|tiens|oh)(?: oui)? )?(?:j ?avais|j ai) oubli\w*$/.test(a);
+    return /\b(?:pas besoin|rien a (?:changer|faire|signaler)|ok|bon(?:ne)?s?|nickel|ras)\b/.test(a) && !/\b(?:a changer|a faire|a prevoir|bientot|demain)\b/.test(a.replace(/\bpas besoin de (?:les? )?changer\b/, ''));
+  };
+  if (morceaux.some((x) => bloque(x) && !ecartable(x))) return null;
+  const gardes = morceaux.filter((x) => !bloque(x));
+  if (!gardes.length || (gardes.length === morceaux.length && t0 === texte)) return null;
+  const r = lirePhrasesEntretienStrict(gardes.join(', '), aujourdhui);
+  return r ? { ...r, doute: true } : null;
 }
 
 function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesEntretien | null {
@@ -388,7 +416,9 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
     for (const sujet of sujets) {
       // Le verbe est dans le même morceau, ou dans le suivant quand il est mis en commun (« vidange et ct faits hier »).
       const suivant = morceaux.slice(i + 1).find((y) => FAIT[sujet].test(y) && /\b(faite?s?|fais|ok|effectuee?s?|changee?s?|remplacee?s?)\b/.test(y));
-      const dit = FAIT[sujet].test(x) || (voisins.includes(sujet) && /\b(faite?s?|fais|ok|effectuee?s?|changee?s?|remplacee?s?|neufs?|refaite?s?)\b/.test(x));
+      // « changé les plaquettes avant et les 2 pneus avant » : le verbe dit en tête vaut pour la suite de l'énumération.
+      const verbeEnTete = i > 0 && (sujet === 'pneus' || sujet === 'plaquettes') && /\b(?:changee?s?|remplacee?s?|refaite?s?|montee?s?|posee?s?)\b/.test(morceaux[0]!) && !/\b(?:a |pas|faut|prevoir|mesur\w*)\b|\d ?mm\b/.test(x);
+      const dit = FAIT[sujet].test(x) || verbeEnTete || (voisins.includes(sujet) && /\b(faite?s?|fais|ok|effectuee?s?|changee?s?|remplacee?s?|neufs?|refaite?s?)\b/.test(x));
       const d = (dates[i] as DateLue | null) ?? commune;
       // « pneus avant mesurés à 3 mm » dans une révision : c'est une mesure, lue à part ; le reste de la phrase compte quand même.
       if (!dit && (sujet === 'pneus' || sujet === 'plaquettes') && /\d(?:[.,]\d+)? ?mm\b/.test(x)) continue;
@@ -410,7 +440,8 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
       const avant = /\bavant\b/.test(x.replace(/\bavant[- ]hier\b/g, '').replace(/\bavant (?:l |le |la |les |cet |cette |d |de |noel\b|pacques\b|paques\b)\S*/g, ''));
       const arriere = /\barriere\b/.test(x);
       const km = lireKm(x) || (commune || lues.length <= 1 ? lireKm(t) : '');
-      entretiens.push({ type: sujet, date: d?.date ?? null, ...(d?.approx ? { approx: true } : {}), km: sujet === 'ct' ? '' : km, ou: sujet === 'plaquettes' || sujet === 'pneus' ? (avant && !arriere ? 'avant' : arriere && !avant ? 'arriere' : 'tous') : 'tous' });
+      // « CT fait aujourd'hui à 245 200 km » : le kilométrage dit est gardé (il sert de relevé), comme pour une vidange.
+      entretiens.push({ type: sujet, date: d?.date ?? null, ...(d?.approx ? { approx: true } : {}), km, ou: sujet === 'plaquettes' || sujet === 'pneus' ? (avant && !arriere ? 'avant' : arriere && !avant ? 'arriere' : 'tous') : 'tous' });
     }
   }
   if (!entretiens.length || new Set(entretiens.map((e) => e.type)).size !== entretiens.length) return null;

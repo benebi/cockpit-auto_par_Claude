@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { CarFront, Check, CheckCheck, EyeOff, FileText, Inbox, Link2, ShieldCheck } from 'lucide-react';
 import { api, type Attente, type Vehicule } from '../api';
 import { useApp } from '../contexte';
@@ -19,6 +19,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
   }, [version]);
   if (!a) return <div className="vide chargement" role="status">Chargement…</div>;
   if (!a.total) return <Vide icone={<Inbox size={28} />} titre="Rien à valider" texte="Ce qui est lu avec certitude se range seul. Seuls les doutes arrivent ici." />;
+  const groupes = new Set(a.assertions.map((x) => x.lotId)).size;
   const nom = (id: string | null) => {
     const v = vehicules.find((x) => x.id === id);
     return v ? [v.marque, v.modele, v.plaque].filter(Boolean).join(' ') : 'véhicule inconnu';
@@ -135,9 +136,21 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
             {a.assertions.length > 1 && <button className="bouton discret petit" onClick={() => void ignorer(a.assertions.map((x) => x.id))}><EyeOff size={14} /> Tout ignorer</button>}
           </div>
           <ul className="liste-lignes">
-            {a.assertions.map((x) => (
-              <li key={x.id} style={{ padding: '12px 0' }}>
-                <div className="ligne-liste-sous">{x.libelle} · {nom(x.vehiculeId)}</div>
+            {a.assertions.map((x, i) => {
+              // Plusieurs documents : chacun a son en-tête et se confirme d'un geste, au lieu de treize « Confirmer » à la suite.
+              const groupe = a.assertions.filter((y) => y.lotId === x.lotId);
+              const debut = groupes > 1 && a.assertions.findIndex((y) => y.lotId === x.lotId) === i;
+              const atelier = groupe.find((y) => y.predicat === 'atelier.nom')?.valeur;
+              const date = groupe.find((y) => y.predicat === 'document.date')?.valeur;
+              return (<Fragment key={x.id}>
+              {debut && (
+                <li className="validation-groupe">
+                  <h3 className="petit">{atelier ?? 'Document'}{date ? ` · ${date}` : ''}</h3>
+                  {groupe.length > 1 && <button className="bouton petit" onClick={() => faire(async () => { for (const y of groupe) await api.confirmer(y.id); }, `${groupe.length} informations confirmées`)}><CheckCheck size={14} /> Tout confirmer ({groupe.length})</button>}
+                </li>
+              )}
+              <li style={{ padding: '12px 0' }}>
+                <div className="ligne-liste-sous">{x.libelle}{vehicules.length > 1 ? ` · ${nom(x.vehiculeId)}` : ''}</div>
                 <div className="ligne-liste-titre" style={{ marginTop: 2 }}>{x.valeur}</div>
                 {x.extrait && <div className="muet petit" style={{ marginTop: 2 }}>{x.nature === 'calcul' ? 'Calculé, pas lu, d’après' : 'Lu :'} « {x.extrait} »</div>}
                 <div className="actions-validation">
@@ -146,7 +159,8 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
                   {x.documentId && <button className="bouton discret" onClick={() => ouvrirDocument(x.documentId!, x.id)}><FileText size={15} /> Preuve</button>}
                 </div>
               </li>
-            ))}
+              </Fragment>);
+            })}
           </ul>
         </div>
       )}
