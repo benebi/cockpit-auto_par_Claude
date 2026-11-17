@@ -330,10 +330,14 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
   let historique = 0;
   for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
     if (historique && historique !== t.page) historique = 0;
-    if (/^\W*(?:historique\b|(?:interventions?|entretiens?|passages?)\s+pr[ée]c[ée]dent|derni(?:er|ère)s?\s+(?:interventions?|entretiens?|passages?)\b)/i.test((t.groupes[0] ?? '').trim())) historique = t.page;
+    // Un titre seul, sans chiffre : « Historique : dernier passage le 14/06/2025 » ou « Dernier entretien : 14/06/2025 à
+    // 70 300 km » en tête de facture renseignent une ligne, ils n'ouvrent pas un encadré d'historique.
+    if (!/\d/.test(t.groupes[0] ?? '') && /^\W*(?:historique\b|(?:interventions?|entretiens?|passages?)\s+pr[ée]c[ée]dent|derni(?:er|ère)s?\s+(?:interventions?|entretiens?|passages?)\b)/i.test((t.groupes[0] ?? '').trim())) historique = t.page;
     if (historique) continue;
     // Ligne d'historique sans son titre : « 14/06/2025  84 300  Plaquettes de frein avant », une date puis un kilométrage.
-    if (/^\W*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\s+\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:\s*km)?\s+[A-Za-zÀ-ÿ]/i.test((t.groupes[0] ?? '').trim())) continue;
+    // Une ligne datée du jour de la facture (« 12/03/2026  84 500 km  Vidange  89,00 ») est une ligne de la facture.
+    const dateKmEnTete = (t.groupes[0] ?? '').trim().match(/^\W*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\s+\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:\s*km)?\s+[A-Za-zÀ-ÿ]/i);
+    if (dateKmEnTete && !(dateDoc && lireDate(dateKmEnTete[1]) === dateDoc)) continue;
     // Encadré d'observations à gauche du cadre des totaux : « Pneus avant 4 mm.  TOTAL TTC en euros  412,38 » est lu sur une
     // seule ligne. Le total n'est pas le prix de l'observation : la ligne s'arrête à la case du total.
     const ligne = (t.groupes[0] ?? '').trim().replace(CASE_DE_TOTAL, '').trim();
