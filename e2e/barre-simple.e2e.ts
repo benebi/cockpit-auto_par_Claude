@@ -24,8 +24,19 @@ test('Réglages : prévenir, vidange, voitures, sauvegarde, et « Plus de foncti
   await expect(page.getByRole('heading', { level: 1, name: 'Réglages' })).toBeVisible();
   await expect(barre(page).getByRole('button', { name: /^Réglages/ })).toHaveAttribute('aria-current', 'page');
   const main = page.locator('main');
-  await expect(main.getByRole('link', { name: /Rappels dans mon calendrier/ })).toHaveAttribute('href', /agenda\.ics$/);
-  await expect(main.getByRole('button', { name: /Vidange : tous les 15.000.km ou 1.an/ })).toBeVisible();
+  await expect(main.getByRole('link', { name: /Ajouter à mon calendrier/ })).toHaveAttribute('href', /agenda\.ics$/);
+  // Me prévenir : un mois et une semaine avant par défaut, le jour même sur demande ; le choix reste après rechargement.
+  await expect(main.getByRole('checkbox', { name: 'Un mois avant' })).toBeChecked();
+  await expect(main.getByRole('checkbox', { name: 'Une semaine avant' })).toBeChecked();
+  await expect(main.getByRole('checkbox', { name: 'Le jour même' })).not.toBeChecked();
+  await main.getByRole('checkbox', { name: 'Le jour même' }).check();
+  await page.reload();
+  await expect(main.getByRole('checkbox', { name: 'Le jour même' })).toBeChecked();
+  // Vidange : le rythme se lit, et se change sur place.
+  const vidange = main.locator('details.reglages-repli');
+  await expect(vidange.locator('summary')).toContainText(/Tous les 15.000.km ou 1.an/);
+  await vidange.locator('summary').click();
+  await expect(vidange.getByRole('radiogroup', { name: 'Tous les combien de kilomètres' }).getByRole('radio', { name: /^15.000.km$/ })).toHaveAttribute('aria-checked', 'true');
   await main.getByRole('button', { name: /Mes voitures/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Mon garage' })).toBeVisible();
 

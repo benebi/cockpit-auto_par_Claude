@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bell, Car, ChevronRight, DatabaseBackup, Droplets, Inbox, LayoutGrid } from 'lucide-react';
+import { Bell, Car, ChevronDown, ChevronRight, DatabaseBackup, Droplets, Inbox, LayoutGrid } from 'lucide-react';
 import { api, type LigneEssentiel } from '../api';
 import { useApp } from '../contexte';
 import { formatNombre } from '../formatsFr';
+import { ReglageVidange } from '../composants/CarteEssentiel';
+import { ecrirePrevenir, lirePrevenir, type ChoixPrevenir } from '../prevenir';
 
 /** Application installée depuis un store : les rappels sont des notifications du téléphone, pas un fichier calendrier. */
 const estInstallee = () => (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true;
@@ -11,6 +13,8 @@ const rythme = (r: NonNullable<LigneEssentiel['repere']>) => [
   r.km ? `${formatNombre().format(r.km)}\u00a0km` : '',
   r.mois ? (r.mois % 12 === 0 ? `${r.mois / 12}\u00a0an${r.mois > 12 ? 's' : ''}` : `${r.mois}\u00a0mois`) : '',
 ].filter(Boolean).join(' ou ');
+
+const CASES: [keyof ChoixPrevenir, string][] = [['unMois', 'Un mois avant'], ['uneSemaine', 'Une semaine avant'], ['jourMeme', 'Le jour même']];
 
 function Ligne({ icone, titre, sous, valeur, ...cible }: { icone: ReactNode; titre: string; sous?: string; valeur?: string } & ({ onClick: () => void } | { href: string })) {
   const corps = (
@@ -43,23 +47,46 @@ export function PageReglages({ vehiculeId, voitures, attente, aller, plusDeFonct
     return () => { perime = true; };
   }, [vehiculeId, version]);
   const installee = estInstallee();
+  const [prevenir, setPrevenir] = useState<ChoixPrevenir>(lirePrevenir);
+  const changer = (cle: keyof ChoixPrevenir, oui: boolean) => { const n = { ...prevenir, [cle]: oui }; setPrevenir(n); ecrirePrevenir(n); };
   return (
     <div className="pile reglages">
       <section className="carte" aria-labelledby="reglages-prevenir">
         <h2 id="reglages-prevenir" className="reglages-titre">Me prévenir</h2>
+        <fieldset className="reglages-cases">
+          <legend className="visuellement-cache">Quand me prévenir avant une échéance</legend>
+          {CASES.map(([cle, libelle]) => (
+            <label key={cle} className="reglages-case">
+              <span>{libelle}</span>
+              <input type="checkbox" checked={prevenir[cle]} onChange={(e) => changer(cle, e.target.checked)} />
+            </label>
+          ))}
+        </fieldset>
         <ul className="liste-lignes">
           {vehiculeId && (
             <Ligne icone={<Bell size={18} />} href={`/api/vehicules/${vehiculeId}/agenda.ics`}
-              titre={installee ? 'Notifications de ce téléphone' : 'Rappels dans mon calendrier'}
-              sous="Contrôle technique, vidange, freins, pneus : 4 puis 2 semaines avant." />
-          )}
-          {vehiculeId && (
-            <Ligne icone={<Droplets size={18} />} onClick={() => aller('cockpit')}
-              titre={vidange?.repere ? `Vidange : tous les ${rythme(vidange.repere)}` : 'Vidange'}
-              sous={vidange?.repere?.personnel ? 'Votre rythme. Il se change dans la ligne Vidange de l’accueil.' : 'Repère général. Il se change dans la ligne Vidange de l’accueil.'} />
+              titre={installee ? 'Activer les notifications' : 'Ajouter à mon calendrier'}
+              sous="Contrôle technique, vidange, freins, pneus." />
           )}
         </ul>
       </section>
+
+      {vehiculeId && (
+        <section className="carte" aria-labelledby="reglages-vidange">
+          <h2 id="reglages-vidange" className="reglages-titre">Vidange</h2>
+          <details className="repli reglages-repli">
+            <summary>
+              <span className="ligne-liste-icone" aria-hidden="true"><Droplets size={18} /></span>
+              <span className="ligne-liste-corps">
+                <span className="ligne-liste-titre" style={{ display: 'block' }}>{vidange?.repere ? `Tous les ${rythme(vidange.repere)}` : 'Rythme du rappel'}</span>
+                <span className="ligne-liste-sous" style={{ display: 'block' }}>{vidange?.repere?.personnel ? 'Votre réglage. Touchez pour le changer.' : 'Repère général. Touchez pour le changer.'}</span>
+              </span>
+              <ChevronDown size={18} aria-hidden="true" className="muet" />
+            </summary>
+            <ReglageVidange vehiculeId={vehiculeId} />
+          </details>
+        </section>
+      )}
 
       <section className="carte" aria-labelledby="reglages-donnees">
         <h2 id="reglages-donnees" className="reglages-titre">Mes données</h2>

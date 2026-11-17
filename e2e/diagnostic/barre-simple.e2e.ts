@@ -10,7 +10,7 @@ for (const sombre of [false, true]) test(`barre simple ${sombre ? 'sombre' : 'cl
   await expect(page.getByRole('heading', { level: 1, name: 'Réglages' })).toBeVisible();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `/tmp/claude-0/barre-${s}-reglages.png` });
-  await page.getByRole('heading', { name: 'Affichage' }).scrollIntoViewIfNeeded();
+  await page.getByRole('heading', { name: 'Mes données' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `/tmp/claude-0/barre-${s}-reglages-bas.png` });
   await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
