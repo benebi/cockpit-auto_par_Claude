@@ -37,7 +37,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
   };
 
   if (!rappels) return <div className="vide chargement" role="status">Chargement…</div>;
-  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Photographiez la carte grise, le contrôle technique ou l'attestation d'assurance : les dates viendront ici." />;
+  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Photographiez la carte grise, le contrôle technique ou l’attestation d’assurance : les dates viendront ici." />;
 
   const courant = mois ?? aujourdhui.slice(0, 7);
   const [a, m] = courant.split('-').map(Number) as [number, number];
@@ -68,7 +68,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
           <h2 style={{ textTransform: 'capitalize' }} aria-live="polite">{nomMois(courant)}</h2>
           <div className="ligne" style={{ gap: 4 }}>
             <button className="bouton discret petit fleche-mois" onClick={() => deplacer(-1)} aria-label="Mois précédent"><ChevronLeft size={16} /></button>
-            <button className="bouton petit" onClick={() => setMois(null)} disabled={courant === aujourdhui.slice(0, 7)}>Aujourd'hui</button>
+            <button className="bouton petit" onClick={() => setMois(null)} disabled={courant === aujourdhui.slice(0, 7)}>Aujourd’hui</button>
             <button className="bouton discret petit fleche-mois" onClick={() => deplacer(1)} aria-label="Mois suivant"><ChevronRight size={16} /></button>
           </div>
         </div>
@@ -135,7 +135,7 @@ function CarteNotifications() {
               : "4 puis 2 semaines avant chaque échéance, même appli fermée. Rien ne passe par Internet.")
             : p === 'denied'
             ? "Bloquées par le navigateur : autorisez-les dans ses réglages, puis revenez ici."
-            : "Une semaine avant chaque échéance, puis une fois dépassée, à l'ouverture de l'appli. Rien ne passe par Internet."}
+            : "Une semaine avant chaque échéance, puis une fois dépassée, à l’ouverture de l’appli. Rien ne passe par Internet."}
         </p>
       </div>
       {actives ? (

@@ -64,7 +64,7 @@ function RappelComposant({ c, vehiculeId }: { c: Composant; vehiculeId: string }
           {c.repere?.personnel && <button className="bouton petit" type="button" onClick={() => void envoyer('', '', 'Repère général rétabli')}>Revenir au repère général</button>}
           <button className="bouton discret petit" type="button" onClick={() => setOuvert(false)}>Annuler</button>
         </div>
-        <div className="petit muet" style={{ marginTop: 6 }}>Reprenez l'intervalle de votre carnet constructeur : c'est lui qui fait foi.</div>
+        <div className="petit muet" style={{ marginTop: 6 }}>Reprenez l’intervalle de votre carnet constructeur : c’est lui qui fait foi.</div>
       </form>
     );
   }

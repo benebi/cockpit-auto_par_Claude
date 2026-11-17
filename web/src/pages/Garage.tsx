@@ -54,7 +54,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
                   </div>
                 </div>
               </div>
-              {v.usage === 'etude' && <span className="badge accent">À l'étude</span>}
+              {v.usage === 'etude' && <span className="badge accent">À l’étude</span>}
               {!v.confirme && <span className="badge attention">À confirmer</span>}
               {v.enAttente > 0 && v.confirme && <span className="badge" title="À valider, quand vous voulez"><Inbox size={12} aria-hidden="true" /> {v.enAttente} à valider</span>}
             </div>
@@ -63,7 +63,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
                 <div className="ligne" style={{ flexWrap: 'wrap', gap: 6 }}>{(profil !== 'simple' || v.prioritaire.gravite === 'securite') && <BadgeGravite gravite={v.prioritaire.gravite} />}{v.prioritaire.joursRestants !== null && <Delai jours={v.prioritaire.joursRestants} />}</div>
                 <strong>{v.prioritaire.titre}</strong>
               </div>
-            ) : <div className="prioritaire-garage muet">Rien à faire d'après les documents connus.</div>}
+            ) : <div className="prioritaire-garage muet">Rien à faire d’après les documents connus.</div>}
             <div className="faits-garage petit">
               {/* Ce qui est en retard vient d'abord, dans l'ordre du cockpit ; la prochaine date attend qu'il soit fait. */}
               {retards(v).slice(0, 2).map((l) => <span key={l.libelle} className="retard-garage"><AlertTriangle size={13} aria-hidden="true" /> {l.libelle} · {l.restant ?? 'à faire maintenant'}</span>)}
@@ -88,7 +88,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
           <summary><span>Chiffres du garage</span><ChevronDown size={18} aria-hidden="true" /></summary>
         <div className="grille g4" style={{ marginTop: 4 }}>
           <div className="carte kpi"><div className="etiquette"><Car size={14} /> Véhicules</div><div className="valeur">{liste.length}</div><div className="sous">{liste.filter((v) => !v.confirme).length ? `${liste.filter((v) => !v.confirme).length} à confirmer` : 'tous confirmés'}</div></div>
-          <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l'étude</div></div>
+          <div className="carte kpi"><div className="etiquette"><Wallet size={14} /> Dépenses sur 12 mois</div><div className="valeur">{euros(total, 0)}</div><div className="sous">vos véhicules, hors véhicules à l’étude</div></div>
           <div className="carte kpi"><div className="etiquette"><CalendarRange size={14} /> Budget des 12 prochains mois</div><div className="valeur">{euros(liste.reduce((s, v) => s + (v.budget12Mois ?? 0), 0), 0)}</div><div className="sous">postes chiffrés par vos documents, détail dans Coûts</div></div>
           <div className="carte kpi"><div className="etiquette"><AlertTriangle size={14} /> Actions ouvertes</div><div className="valeur">{liste.reduce((s, v) => s + v.nbActions, 0)}</div><div className="sous">{liste.reduce((s, v) => s + v.alertes, 0) ? `${liste.reduce((s, v) => s + v.alertes, 0)} alerte(s)` : 'aucune alerte de sécurité'}</div></div>
         </div>

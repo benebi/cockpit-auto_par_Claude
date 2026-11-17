@@ -59,7 +59,7 @@ export function BoutonRapprochement() {
               {r.releve.nbLignes} opération{r.releve.nbLignes > 1 ? 's' : ''} lue{r.releve.nbLignes > 1 ? 's' : ''}{r.releve.du ? `, du ${dateFr(r.releve.du)} au ${dateFr(r.releve.au)}` : ''}.
               Le relevé n'est pas conservé : seule la ligne que vous confirmez est notée, avec un libellé masqué.
             </p>
-            {!r.suggestions.length && <p className="vide">Aucun débit du même montant qu'une facture non payée, entre 15 jours avant et 90 jours après sa date.</p>}
+            {!r.suggestions.length && <p className="vide">Aucun débit du même montant qu’une facture non payée, entre 15 jours avant et 90 jours après sa date.</p>}
             <ul className="liste-rapprochement">
               {r.suggestions.map((s) => (
                 <li key={s.assertionId}>
@@ -74,7 +74,7 @@ export function BoutonRapprochement() {
                       {s.candidats.map((c) => (
                         <li key={`${c.date}-${c.libelle}`}>
                           <span><span className="chiffre">{dateFr(c.date)}</span> · {c.libelle || <span className="muet">sans libellé</span>} <span className="muet petit">({c.ecartJours >= 0 ? `${c.ecartJours} j après` : `${-c.ecartJours} j avant`} la facture)</span></span>
-                          <button className="bouton petit" onClick={() => confirmer(s, c)}><Check size={13} /> C'est ce paiement</button>
+                          <button className="bouton petit" onClick={() => confirmer(s, c)}><Check size={13} /> C’est ce paiement</button>
                         </li>
                       ))}
                     </ul>
@@ -82,7 +82,7 @@ export function BoutonRapprochement() {
                 </li>
               ))}
             </ul>
-            <p className="muet petit" style={{ marginBottom: 0 }}>Un montant identique ne suffit pas à prouver un paiement : vérifiez le libellé avant de confirmer. Rien n'est confirmé sans votre clic.</p>
+            <p className="muet petit" style={{ marginBottom: 0 }}>Un montant identique ne suffit pas à prouver un paiement : vérifiez le libellé avant de confirmer. Rien n’est confirmé sans votre clic.</p>
           </div>
         </div>
       )}

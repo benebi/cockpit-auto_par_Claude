@@ -26,14 +26,14 @@ function FormulaireAchat({ vehiculeId, p, fermer }: { vehiculeId: string; p: Pos
   return (
     <div className="colonne" style={{ gap: 10 }}>
       <form className="ligne" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); void envoyer(() => api.declarerAchat(vehiculeId, prix, date, km), 'Achat enregistré'); }}>
-        <label className="champ-etiquete">Prix d'achat (€)<input className="champ" style={{ width: 120 }} inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} /></label>
-        <label className="champ-etiquete">Date d'achat<input className="champ" style={{ width: 150 }} type="date" lang="fr" value={date} onChange={(e) => setDate(e.target.value)} />{date && <span className="date-lisible">{dateLongue(date)}</span>}</label>
-        <label className="champ-etiquete">Km à l'achat (facultatif)<input className="champ" style={{ width: 130 }} inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} /></label>
-        <button className="bouton petit" type="submit" disabled={!prix.trim() || !date}>Enregistrer l'achat</button>
+        <label className="champ-etiquete">Prix d’achat (€)<input className="champ" style={{ width: 120 }} inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} /></label>
+        <label className="champ-etiquete">Date d’achat<input className="champ" style={{ width: 150 }} type="date" lang="fr" value={date} onChange={(e) => setDate(e.target.value)} />{date && <span className="date-lisible">{dateLongue(date)}</span>}</label>
+        <label className="champ-etiquete">Km à l’achat (facultatif)<input className="champ" style={{ width: 130 }} inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} /></label>
+        <button className="bouton petit" type="submit" disabled={!prix.trim() || !date}>Enregistrer l’achat</button>
       </form>
       <form className="ligne" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); void envoyer(() => api.declarerRevente(vehiculeId, revente), 'Estimation enregistrée'); }}>
         <label className="champ-etiquete">Revente estimée par vous (€)<input className="champ" style={{ width: 120 }} inputMode="decimal" value={revente} onChange={(e) => setRevente(e.target.value)} /></label>
-        <button className="bouton petit" type="submit" disabled={!revente.trim()}>Enregistrer l'estimation</button>
+        <button className="bouton petit" type="submit" disabled={!revente.trim()}>Enregistrer l’estimation</button>
       </form>
       <button className="bouton discret" type="button" style={{ alignSelf: 'flex-start' }} onClick={fermer}>Fermer</button>
     </div>
@@ -77,7 +77,7 @@ export function CartePossession({ vehiculeId }: { vehiculeId: string }) {
             <>
               <div className="etiquette petit muet">Dépenses connues</div>
               <div style={{ fontSize: '1.875rem', fontWeight: 650, margin: '4px 0 2px' }}>{euros(p.depensesCentimes, 0)}</div>
-              <div className="petit second">Le coût total demande le prix d'achat.</div>
+              <div className="petit second">Le coût total demande le prix d’achat.</div>
             </>
           )}
           {p.manque.length > 0 && <div className="petit" style={{ marginTop: 10, color: 'var(--attention)' }}>Pour compléter : {p.manque.join(', ')}.</div>}

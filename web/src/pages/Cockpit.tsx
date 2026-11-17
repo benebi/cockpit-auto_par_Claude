@@ -181,7 +181,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         </div>
         {/* Rien d'autre à surveiller : pas de carte vide sous « L'essentiel », la carte d'action dit déjà quoi ajouter. */}
         <div className={`carte${essentielAffiche && !echeances.length && !ctAMontrer && !d.assurance && !actif('entretien') ? ' cache-barre' : ''}`}>
-          <div className="carte-titre"><h2><CalendarClock size={16} /> {essentielAffiche ? 'Autres échéances' : 'Échéances'}</h2>{(d.echeances.length > 0) && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter à l'agenda du téléphone toutes les échéances"><CalendarPlus size={13} /> Ajouter à l'agenda</a>}</div>
+          <div className="carte-titre"><h2><CalendarClock size={16} /> {essentielAffiche ? 'Autres échéances' : 'Échéances'}</h2>{(d.echeances.length > 0) && <a className="bouton discret petit" href={`/api/vehicules/${vehiculeId}/agenda.ics`} aria-label="Ajouter à l'agenda du téléphone toutes les échéances"><CalendarPlus size={13} /> Ajouter à l’agenda</a>}</div>
           <ul className="liste">
             {echeances.slice(0, 4).map((e) => (
               <li key={e.libelle} className="echeance">
@@ -211,7 +211,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
         <details className="carte repli derniers-ajouts" open={!LOCAL}>
           <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{d.dernieres.slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant'}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           {d.enAttente > 0 && actif('validation') && <button className="lien petit montre-barre" style={{ marginBottom: 10, textAlign: 'left' }} onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} lecture{d.enAttente > 1 ? 's' : ''} à vérifier, quand vous voulez</button>}
-          <div style={{ textAlign: 'right', marginTop: 8 }}><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
+          <div style={{ textAlign: 'right', marginTop: 8 }}><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l’historique</button></div>
           <ul className="liste">
             {d.dernieres.slice(0, 5).map((x) => (
               <li key={x.lotId}>
@@ -240,7 +240,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {d.ct?.defauts.filter((x) => !x.clos && x.gravite !== 'mineure').map((x) => (
               <li key={x.code}><span className="badge attention">CT</span> {x.libelle} <span className="muet">({x.gravite})</span></li>
             ))}
-            {!d.manques.length && <li className="muet">Rien à compléter pour l'instant.</li>}
+            {!d.manques.length && <li className="muet">Rien à compléter pour l’instant.</li>}
           </ul>
         </div>}
       </div>
