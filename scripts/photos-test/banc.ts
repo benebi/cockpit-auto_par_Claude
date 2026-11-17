@@ -22,10 +22,11 @@ async function champs(texteLu: string, confianceOcr = 1, mots?: import('../../sr
   const { classer } = await import('../../src/extraction/classifier.js');
   const { extraire } = await import('../../src/extraction/extracteurs.js');
   const { detecterVehicule } = await import('../../src/extraction/reperage.js');
-  const page = { texte: texteLu };
-  const { type } = classer([page.texte]);
-  let faits = extraire(type, [page.texte]);
-  if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule([page.texte])];
+  // Plusieurs pages (PDF) : séparées par un saut de page « \f », lues ensemble comme dans l'application.
+  const pages = texteLu.split('\f');
+  const { type } = classer(pages);
+  let faits = extraire(type, pages);
+  if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule(pages)];
   // Comme l'application : une valeur lue dans un morceau de ligne peu sûr n'est que proposée.
   if (mots) faits = (await import('../../src/extraction/extracteurs.js')).selonLesMots(faits, [mots]);
   const v = (p: string) => faits.find((f) => f.predicat === p);

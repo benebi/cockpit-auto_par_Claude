@@ -56,4 +56,11 @@ describe('papiers courants : autres mises en page', () => {
     const t = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE PÉRIODIQUE\nImmatriculation  EB-662-JR  Date  27/01/2026\nN° VIN  VF1BZ0A0645822190  Km au compteur  164 812\nRésultat : S (défaillance(s) majeure(s), contre-visite)\nVéhicule à présenter en contre-visite avant le 26/03/2026.\n";
     expect(valeur('pv_ct', 'ct.date', [t])).toEqual({ type: 'date', date: '2026-01-27' });
   });
+
+  it('PDF : « TOTAL TTC ........ 89,90 » et « Date et heure de l’infraction 11/02/2026 » à une seule espace', () => {
+    const ticket = "FACTURE 212-0057731\nVEHICULE DQ-871-ZN\nOFFRE VIDANGE ECO 5W30 ..... 69,90\nTOTAL TTC .................. 89,90\nDONT TVA 20% ............... 14,98\n03/05/2025 11:08 CAISSE 2\n";
+    expect(valeur('facture', 'cout.facture', [ticket])).toMatchObject({ type: 'montant', centimes: 8990 });
+    const avis = "AVIS DE CONTRAVENTION\nDate et heure de l'infraction 11/02/2026 à 08 h 12\nVéhicule  PEUGEOT - HB-217-KC\nMontant de l'amende forfaitaire : 135 €\n";
+    expect(valeur('avis_contravention', 'contravention.date_infraction', [avis])).toEqual({ type: 'date', date: '2026-02-11' });
+  });
 });

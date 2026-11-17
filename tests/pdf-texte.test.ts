@@ -21,6 +21,11 @@ describe('texte des PDF', () => {
     expect(page).toBe('Date  12/03/2025\nTotal  89,00\n');
   });
 
+  it('un blanc seul très large entre deux cases (Chromium) ne colle pas les colonnes', async () => {
+    const [page] = await textePdf(pdf([f('Immatriculation', 44, 742, 54), f(' ', 98, 742, 146), f('EB-662-JR', 171, 742, 39), f(' ', 210, 742, 277), f('Date', 349, 742, 17), f(' ', 366, 742, 239), f('27/01/2026', 485, 742, 40, true)]), new Uint8Array());
+    expect(page).toBe('Immatriculation  EB-662-JR  Date  27/01/2026\n');
+  });
+
   it('écarte les caractères à usage privé d’une police sans correspondance', async () => {
     const [page] = await textePdf(pdf([f('KN', 30, 700, 12), f('', 42, 700, 4), f('637', 46, 700, 16), f('', 62, 700, 4), f('PX', 66, 700, 12)]), new Uint8Array());
     expect(page).toBe('KN 637 PX\n');

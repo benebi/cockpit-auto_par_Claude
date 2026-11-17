@@ -413,8 +413,9 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   faits.push(...kilometrage(pages, dateDoc));
   const atelier = chercher(pages, /(?:^|\n)[ \t]*((?:garage|atelier|centre auto|carrosserie|norauto|feu vert|midas|speedy|point s|euromaster|vulco|eurorepar|motrio|bosch car service)\b[^\n]{0,60})/i);
   if (atelier?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: avantColonne(atelier.groupes[0]) }, atelier, 0.8, dateDoc));
-  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|t\\.?v\\.?a\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+(?:payer|r[ée]gler)|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:estim[ée]\\s+)?(?:t\\.?t\\.?c\\.?|total|[àa]\\s+(?:payer|r[ée]gler))|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:\\([^)\\n]{0,40}\\))?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*[:.]?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
+  const total = chercher(pages, new RegExp(`(?:total\\s+(?:t\\.?t\\.?c\\.?|t\\.?v\\.?a\\.?c\\.?|net(?:\\s+[àa]\\s+payer)?|[àa]\\s+(?:payer|r[ée]gler)|g[ée]n[ée]ral)|net\\s+[àa]\\s+payer|montant\\s+(?:estim[ée]\\s+)?(?:t\\.?t\\.?c\\.?|total|[àa]\\s+(?:payer|r[ée]gler))|[àa]\\s+payer)[ \\t]*(?:t\\.?t\\.?c\\.?)?[ \\t]*(?:\\([^)\\n]{0,40}\\))?[ \\t]*(?:€|eur(?:os?)?\\b)?[ \\t]*(?:[.…]{2,}|[:.])?[ \\t]*${MONTANT}(?![ \\t]*%)[ \\t]*(?:€|eur)?`, 'i'));
   let centimes = lireMontant(total?.groupes[0]);
+  // (« TOTAL TTC .......... 89,90 » : les points de conduite d'un ticket imprimé en PDF sont admis.)
   // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
   const ht = lireMontant(chercher(pages, new RegExp(`(?:total|montant)[ \\t]+h\\.?t\\.?[ \\t]*[:.]?[ \\t]*${MONTANT}`, 'i'))?.groupes[0]);
   const tva = lireMontant(chercher(pages, new RegExp(`(?:total\\s+)?t\\.?v\\.?a\\.?[^\\n\\d]{0,12}(?:\\d{1,2}(?:[.,]\\d{1,2})?\\s*%)?[^\\n\\d]{0,6}${MONTANT}(?![ \\t]*%)`, 'i'))?.groupes[0]);
@@ -981,7 +982,7 @@ function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
 function extraireAvisContravention(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   const DATE = '(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})';
-  let infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.?infraction|infraction (?:constat[ée]e|commise|relev[ée]e)|infraction du|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*|[ \\t]{2,}|\\t)${DATE}`, 'i'));
+  let infraction = chercher(pages, new RegExp(`(?:date (?:et heure )?de l.?infraction|infraction (?:constat[ée]e|commise|relev[ée]e)|infraction du|constat[ée]e)[^\\n]{0,30}?(?:le\\s+|:\\s*|[ \\t]{2,}|\\t|(?<=infraction)[ \\t])${DATE}`, 'i'));
   const envoi = chercher(pages, new RegExp(`(?:date d.envoi(?: de l.avis)?|date de l.avis|avis envoy[ée] le|envoy[ée] le|date d.[ée]dition|[ée]dit[ée] le)\\s*[:.]?\\s*(?:le\\s+)?${DATE}`, 'i'));
   const dateEnvoi = lireDate(envoi?.groupes[0]);
   // Avis en rubriques : « DESCRIPTION DE L'INFRACTION » puis, dessous, « Le 23/08/2025 à 16 h 47 ». Un jour et une heure,
