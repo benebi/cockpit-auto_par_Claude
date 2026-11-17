@@ -582,13 +582,29 @@ function rappelConstructeur(pages: string[], dateCt: string | null, defauts: Fai
   return [];
 }
 
-/** Date du contrôle trouvée par sa seule échéance : la veille d'un anniversaire (1, 2 ou 5 ans, ou 2 mois). Une seule paire, ou rien. */
+/** Date du contrôle trouvée par sa seule échéance : la veille d'un anniversaire (1, 2, 3 ou 5 ans, ou 2 mois). Une seule paire, ou rien. */
 function paireControleEcheance(pages: string[]): Trouvaille | null {
   // « 22.07 2025 » : le second point perdu par la lecture.
-  const dates = chercherTout(pages, /(?<![\d/.-])(\d{2})[/.-](\d{2})[/. -](\d{4})(?![\d/.-])/).flatMap((t) => {
-    const iso = `${t.groupes[2]}-${t.groupes[1]}-${t.groupes[0]}`;
+  const valide = (j: string, m: string, a: string) => {
+    const iso = `${a}-${m}-${j}`;
     const ms = Date.parse(iso);
-    return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== iso ? [] : [{ iso, t }];
+    return Number(a) >= 1950 && Number(a) <= 2100 && !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === iso ? iso : null;
+  };
+  // Photo floue : un 0 lu 6 (« 17/62/2626 »). Une date impossible n'est réparée ainsi que pour être le jour du contrôle, et
+  // seulement si elle tombe alors pile la veille d'un anniversaire d'une date lue telle quelle.
+  const reparations = (texte: string): string[] => {
+    const six = [...texte].flatMap((c, i) => (c === '6' ? [i] : []));
+    if (!six.length || six.length > 4) return [];
+    return Array.from({ length: (1 << six.length) - 1 }, (_, k) => [...texte].map((c, i) => (six.includes(i) && ((k + 1) >> six.indexOf(i)) & 1 ? '0' : c)).join(''));
+  };
+  const dates = chercherTout(pages, /(?<![\d/.-])(\d{2})[/.-](\d{2})[/. -](\d{4})(?![\d/.-])/).flatMap((t) => {
+    const [j, m, a] = t.groupes as [string, string, string];
+    const iso = valide(j, m, a);
+    if (iso) return [{ iso, t, repare: false }];
+    return reparations(`${j}${m}${a}`).flatMap((r) => {
+      const isoR = valide(r.slice(0, 2), r.slice(2, 4), r.slice(4));
+      return isoR ? [{ iso: isoR, t: { ...t, groupes: [r.slice(0, 2), r.slice(2, 4), r.slice(4)] }, repare: true }] : [];
+    });
   });
   const veille = (iso: string, ans: number, mois: number) => {
     const [a, m, j] = iso.split('-').map(Number) as [number, number, number];
@@ -596,7 +612,8 @@ function paireControleEcheance(pages: string[]): Trouvaille | null {
     if (x.getUTCDate() !== j) return null; // 29 février, 31 du mois : pas d'anniversaire exact
     return new Date(x.getTime() - 864e5).toISOString().slice(0, 10);
   };
-  const paires = dates.filter((a) => dates.some((b) => [[1, 0], [2, 0], [5, 0], [0, 2]].some(([n, m]) => veille(a.iso, n!, m!) === b.iso)));
+  // Un an (utilitaire), deux (voiture), trois (deux-roues), cinq (collection), ou deux mois (contre-visite).
+  const paires = dates.filter((a) => dates.some((b) => !b.repare && [[1, 0], [2, 0], [3, 0], [5, 0], [0, 2]].some(([n, m]) => veille(a.iso, n!, m!) === b.iso)));
   if (new Set(paires.map((p) => p.iso)).size !== 1) return null;
   const t = paires[0]!.t;
   return { ...t, groupes: [`${t.groupes[0]}/${t.groupes[1]}/${t.groupes[2]}`] };
@@ -614,6 +631,8 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       : null);
   // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
   d ??= chercher(pages, new RegExp(String.raw`(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(${DATE_LONGUE})`, 'i'));
+  // « Date de la visite 17/62/2626 » : le libellé est là mais la date est impossible ; les autres pistes restent ouvertes.
+  if (d && !lireDate(d.groupes[0])) d = null;
   let confianceDate = 0.95;
   // Procès-verbal en cases, autant de valeurs que d'en-têtes : la date est celle de la colonne « Date du contrôle ».
   // « Date do contrle » : l'en-tête de la case abîmé par la lecture (petits caractères), reconnu tant qu'il en reste la forme.

@@ -85,6 +85,25 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     window.addEventListener('hashchange', surHash);
     return () => window.removeEventListener('hashchange', surHash);
   }, []);
+  // Une feuille ou une fenêtre qui s'ouvre sur un écran sans fenêtre (Ajouter, une fiche…) retire les notifications
+  // d'avant : sur un petit écran en texte agrandi, « Vidange : c'est noté · Annuler » recouvrait « Oui, c'est ça » de la
+  // feuille suivante. Les erreurs restent ; une notification née avec la fenêtre (moins d'une demi-seconde) la suit, et
+  // les questions à la suite (l'essentiel) gardent la leur, la fenêtre restant ouverte de l'une à l'autre.
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return;
+    const compter = () => window.document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
+    let avant = compter();
+    const observateur = new MutationObserver(() => {
+      const n = compter();
+      if (avant === 0 && n > 0) {
+        const seuil = Date.now() - 500;
+        setToasts((l) => (l.some((x) => x.type !== 'danger' && x.id <= seuil) ? l.filter((x) => x.type === 'danger' || x.id > seuil) : l));
+      }
+      avant = n;
+    });
+    observateur.observe(window.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['role'] });
+    return () => observateur.disconnect();
+  }, []);
   // Hauteur occupée par les notifications : une feuille ouverte s'arrête dessous, son bouton Fermer n'est jamais recouvert
   // (texte agrandi dans les réglages du téléphone, où une notification prend trois ou quatre lignes).
   const pile = useRef<HTMLDivElement>(null);

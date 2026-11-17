@@ -659,7 +659,8 @@ export class Cockpit {
     this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'annule', motif });
     for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
     // Une correction annulée rend la réponse qu'elle avait remplacée : « Annuler » remet l'état d'avant, pas un trou.
-    for (const l of this.remplacesPar(lotId)) if (this.etat().lots.get(l)?.etat === 'annule') this.retablirLot(l, false);
+    // Seulement quand c'est la correction qu'on annule : remplacée à son tour par une autre, elle ne ressuscite pas ce qu'elle corrigeait.
+    if (motif !== MOTIF_CORRIGE) for (const l of this.remplacesPar(lotId)) if (this.etat().lots.get(l)?.etat === 'annule') this.retablirLot(l, false);
     return { vehiculesRetires };
   }
 

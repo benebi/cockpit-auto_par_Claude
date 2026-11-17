@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo } from './outils.js';
+import { test, expect, entrerDemo, ouvrir as ouvrirAppli, choisirFichier, texte, selecteurOuChoix } from './outils.js';
 import type { Locator, Page } from '@playwright/test';
 
 /**
@@ -90,11 +90,8 @@ async function toucher(page: Page, b: Locator, nom: string) {
   return { defaut, ouvreFenetre };
 }
 
-for (const cle of PAGES) {
-  test(`page ${cle} : aucun bouton mort, fenêtres comprises`, async ({ page, context }) => {
-    test.setTimeout(600_000);
-    context.on('page', (p) => void p.close().catch(() => undefined));
-    await entrerDemo(page);
+/** Touche chaque bouton de la page, puis chaque bouton des fenêtres qu'ils ouvrent ; renvoie les boutons morts. */
+async function boutonsMorts(page: Page, cle: string): Promise<string[]> {
     await page.goto(`/#/${cle}`);
     await page.waitForTimeout(500);
     const zone = page.locator('#contenu-principal .contenu');
@@ -139,6 +136,35 @@ for (const cle of PAGES) {
         await revenir(page, cle);
       }
     }
-    expect(defauts, `boutons sans effet sur la page ${cle}`).toEqual([]);
+    return defauts;
+}
+
+for (const cle of PAGES) {
+  test(`page ${cle} : aucun bouton mort, fenêtres comprises`, async ({ page, context }) => {
+    test.setTimeout(600_000);
+    context.on('page', (p) => void p.close().catch(() => undefined));
+    await entrerDemo(page);
+    expect(await boutonsMorts(page, cle), `boutons sans effet sur la page ${cle}`).toEqual([]);
+  });
+}
+
+/**
+ * Nouvel utilisateur en mode simple, juste après sa carte grise : la carte « L'essentiel » pose ses quatre questions,
+ * l'agenda et le garage sont presque vides. Ce sont d'autres boutons que ceux de la démo, à toucher de même.
+ */
+for (const cle of ['cockpit', 'garage', 'agenda']) {
+  test(`nouvel utilisateur, page ${cle} : aucun bouton mort, fenêtres comprises`, async ({ page, context }) => {
+    test.setTimeout(600_000);
+    context.on('page', (p) => void p.close().catch(() => undefined));
+    await ouvrirAppli(page);
+    const fenetre = page.getByRole('dialog');
+    const selecteur = await selecteurOuChoix(page, page.getByRole('button', { name: /Charger un document/ }));
+    if (selecteur) await selecteur.setFiles(texte('carte-grise.txt'));
+    else await choisirFichier(page, fenetre.getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
+    await fenetre.getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await expect(fenetre.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+    await fenetre.getByRole('button', { name: 'Aller à l’accueil' }).click();
+    await expect(fenetre).toHaveCount(0);
+    expect(await boutonsMorts(page, cle), `boutons sans effet sur la page ${cle} d’un nouvel utilisateur`).toEqual([]);
   });
 }

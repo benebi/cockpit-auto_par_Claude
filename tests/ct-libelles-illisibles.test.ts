@@ -53,3 +53,15 @@ describe('intitulé abîmé par une photo très floue', () => {
     expect(classer(['AUTO BILAN DES COTEAUX\nAnse, le 02/01/2026\nObjet : votre prochain controle tecinique\n']).type).not.toBe('pv_ct');
   });
 });
+
+describe('photo floue : un 0 lu 6 dans la date du contrôle', () => {
+  it('« 17/62/2626 » réparée seulement si elle tombe la veille d’un anniversaire de l’échéance lue, et proposée', () => {
+    const t = 'PROCÉS-VERBAL DE CONTRÔLE TECHNIQUE\nimmatricu  GH-602-ZE  Date de la visite  17/62/2626\nMarque / modele  KIA CEED  Kilometrage releve  84 102 km\nResultat  A - Favorable  Prochaine visite avant le  16/02/2028\n';
+    expect(lu(extraire('pv_ct', [t]), 'ct.date')).toEqual({ date: '2026-02-17', confiance: 0.55 });
+    // Sans échéance qui confirme, la date impossible reste illisible.
+    expect(lu(extraire('pv_ct', [t.replace('16/02/2028', '')]), 'ct.date')).toBeNull();
+    // Deux-roues : trois ans de validité.
+    const m = 'PROCES-VERBAL DE CONTRÔLE TECHNIQUE - DEUX-ROUES\nimmatriculation  FM-226-QT\nDate du contrdle  29/05/2626\nRésultat  A-FAVORABLE\nLimite de validite  28/05/2029\n';
+    expect(lu(extraire('pv_ct', [m]), 'ct.date')?.date).toBe('2026-05-29');
+  });
+});
