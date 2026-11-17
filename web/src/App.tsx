@@ -1,6 +1,6 @@
 import { insecable } from './delai';
 import { choisirTailleTexte, lireTailleTexte, type TailleTexte } from './tailleTexte';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { noterAvecRetour } from './noter';
 import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
 import { Lock, SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
@@ -18,6 +18,11 @@ import { BilanImport } from './composants/BilanImport';
 import { FeuilleNouvelleVoiture } from './composants/FeuilleNouvelleVoiture';
 import { demanderQuestionsEssentiel } from './essentielSuite';
 import { PageCockpit } from './pages/Cockpit';
+/**
+ * L'accueil ne se redessine pas quand une feuille s'ouvre par-dessus (Ajouter, Relever, Noter) : sur un téléphone
+ * lent, tout redessiner figeait l'écran le temps d'une image ou deux au toucher (mesuré par e2e/rapidite.e2e.ts).
+ */
+const AccueilVoiture = memo(PageCockpit);
 import { HoteReleveCompteur } from './composants/FeuilleCompteur';
 import { demanderReleveCompteur } from './releveCompteur';
 import { PageHistorique } from './pages/Historique';
@@ -735,7 +740,7 @@ export function App() {
       case 'achat': return <PageAchat vehiculeId={vehiculeId} choisir={setVehiculeId} importer={choisirFichiers} />;
       case 'demarches': return <PageDemarches vehiculeId={vehiculeId} />;
       case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} importerDossier={choisirDossier} />;
-      default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} vehicule={vehicule} plusieurs={(vehicules ?? []).filter((v) => v.usage === 'possede').length > 1} />;
+      default: return <AccueilVoiture vehiculeId={vehiculeId} aller={aller} vehicule={vehicule} plusieurs={(vehicules ?? []).filter((v) => v.usage === 'possede').length > 1} />;
     }
   };
 
