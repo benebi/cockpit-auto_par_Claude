@@ -28,7 +28,8 @@
 .echeance > :first-child { flex: 1 1 9em; min-width: 0; }
 .echeance > :nth-child(3) { flex-basis: 100%; }
 /* Titre de l'action principale : sur un écran étroit, il ne grandit plus au point de couper « recommandations ». */
-@media (max-width: 380px) { .action-principale h2.titre-action { font-size: min(1.3125rem, 6.4vw); } }
+/* Petit écran : le titre rétrécit pour ne pas couper « kilométrage », mais jamais sous le corps du texte (texte agrandi). */
+@media (max-width: 380px) { .action-principale h2.titre-action { font-size: max(1rem, min(1.3125rem, 6.4vw)); } }
 .sans-coupure { white-space: nowrap; }
 /* Accueil (premier lancement) : l'illustration commence sous l'heure et l'encoche ; les deux grandes tuiles s'empilent
    quand le texte agrandi ne tient plus sur deux colonnes. */
@@ -125,3 +126,6 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
 .validation-groupe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 4px; border-top: 1px solid var(--bord); }
 .validation-groupe:first-child { border-top: 0; padding-top: 4px; }
 .validation-groupe h3 { margin: 0; flex: 1 1 10em; font-weight: 700; }
+/* Une confirmation ne prend jamais la moitié de l'écran (texte à 200 %) : deux lignes d'explication au plus, le reste est
+   déjà sur la ligne qu'elle confirme ; le lecteur d'écran lit tout. Les erreurs et avertissements restent entiers. */
+.toast:not(.danger):not(.attention) .second { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
