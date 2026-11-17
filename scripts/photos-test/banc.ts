@@ -24,7 +24,8 @@ const FAMILLES: [string, { test(l: string): boolean }][] = [
 function motsParPage(mots: number[][] | number[][][] | undefined) {
   if (!mots?.length) return undefined;
   const pages = (Array.isArray(mots[0]![0]) ? mots : [mots]) as number[][][];
-  return pages.map((p) => p.map(([debut, fin, score]) => ({ debut: debut!, fin: fin!, score: score!, x0: 0, y0: 0, x1: 0, y1: 0 })));
+  // Quatrième élément, depuis le 17/11 : les positions des caractères douteux.
+  return pages.map((p) => p.map(([debut, fin, score, doutes]) => ({ debut: debut!, fin: fin!, score: score!, ...(Array.isArray(doutes) ? { doutes: doutes as number[] } : {}), x0: 0, y0: 0, x1: 0, y1: 0 })));
 }
 
 async function champs(texteLu: string, confianceOcr = 1, mots?: import('../../src/core/types.js').MotOcr[][]) {
@@ -37,7 +38,7 @@ async function champs(texteLu: string, confianceOcr = 1, mots?: import('../../sr
   let faits = extraire(type, pages);
   if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule(pages)];
   // Comme l'application : une valeur lue dans un morceau de ligne peu sûr n'est que proposée.
-  if (mots) faits = (await import('../../src/extraction/extracteurs.js')).selonLesMots(faits, mots);
+  if (mots) faits = (await import('../../src/extraction/extracteurs.js')).selonLesMots(faits, mots, undefined, [texteLu]);
   const v = (p: string) => faits.find((f) => f.predicat === p);
   // Comme l'application (src/core/cockpit.ts) : une valeur lue est appliquée d'office si sa confiance, pondérée par celle
   // de la lecture optique, atteint le seuil de son prédicat ; sinon elle est proposée, à confirmer.
@@ -88,7 +89,7 @@ async function lire(fichier: string) {
   const t0 = Date.now();
   const page = await ocr(new Uint8Array(readFileSync(fichier)), path.join(tmpdir(), `cockpit-ocr-banc-${process.env.COCKPIT_MODELE_OCR ?? 'defaut'}`));
   const ms = Date.now() - t0;
-  return { fichier: path.basename(fichier), ms, confiance: page.confiance, lu: await champs(page.texte, page.confiance, [page.mots]), texte: page.texte, mots: page.mots.map((m) => [m.debut, m.fin, m.score ?? 1]) };
+  return { fichier: path.basename(fichier), ms, confiance: page.confiance, lu: await champs(page.texte, page.confiance, [page.mots]), texte: page.texte, mots: page.mots.map((m) => (m.doutes ? [m.debut, m.fin, m.score ?? 1, m.doutes] : [m.debut, m.fin, m.score ?? 1])) };
 }
 
 if (process.argv[2] === '--travailleur') {

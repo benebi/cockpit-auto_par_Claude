@@ -84,6 +84,21 @@ describe('assurance du moteur sur chaque morceau de ligne', () => {
     expect(sur(selonLesMots(faits, [mot(0.7)]), 'ct.date')).toBe(true);
   });
 
+  it('un seul chiffre douteux dans un morceau sûr (« 3 410 » pour « 8 410 ») : la valeur n’est que proposée', async () => {
+    const { selonLesMots } = await import('../src/extraction/extracteurs.js');
+    const page = 'FACTURE N° 62-26-04418 du 02/10/2026\nImmatriculation HC-207-PB - Kilométrage 3 410\nTotal TTC à payer  226,80 €';
+    const faits = extraire('facture', [page]);
+    const ligne = page.indexOf('Immatriculation'), fin = page.indexOf('\n', ligne);
+    const chiffre = page.indexOf('3 410') - ligne;
+    const morceau = (doutes?: number[]) => [[{ debut: ligne, fin, x0: 0, y0: 0, x1: 1, y1: 1, score: 0.97, ...(doutes ? { doutes } : {}) }]];
+    expect(sur(selonLesMots(faits, morceau([chiffre]), undefined, [page]), 'odometre.releve')).toBe(false);
+    // Sans doute, ou un doute sur une lettre ou sur un autre nombre de la ligne (la plaque) : le kilométrage reste appliqué.
+    expect(sur(selonLesMots(faits, morceau(), undefined, [page]), 'odometre.releve')).toBe(true);
+    expect(sur(selonLesMots(faits, morceau([1, page.indexOf('207') - ligne]), undefined, [page]), 'odometre.releve')).toBe(true);
+    // Sans le texte de la page, rien ne change.
+    expect(sur(selonLesMots(faits, morceau([chiffre])), 'odometre.releve')).toBe(true);
+  });
+
   it('libellés abîmés (« Imatriculation », « Date de contile ») et case « Résultat » perdue : plaque et date du contrôle lues', () => {
     const b = extraire('pv_ct', [COLLECTION_BASSE_DEF]);
     expect(val(b, 'vehicule.plaque')).toBe('4512 RT 29');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boitesDepuisCarte, decoder, dictionnairePaddle, lirePagePaddle, redresserLigne, resserrer, type MoteurPaddle } from '../src/extraction/paddle.js';
+import { boitesDepuisCarte, decoder, doutesDe, dictionnairePaddle, lirePagePaddle, redresserLigne, resserrer, type MoteurPaddle } from '../src/extraction/paddle.js';
 import type { Gris } from '../src/extraction/pretraitement.js';
 import { photoIllisible } from '../src/extraction/ocrCommun.js';
 import { confianceSelonLisibilite } from '../src/extraction/lectureOptique.js';
@@ -16,7 +16,18 @@ describe('moteur PP-OCR : calculs autour des réseaux', () => {
     const classes = [1, 1, 0, 2, 0, 2, 3, 1];
     const donnees = new Float32Array(classes.length * 4);
     classes.forEach((c, i) => { donnees[i * 4 + c] = 0.9; });
-    expect(decoder(donnees, classes.length, 4, dico)).toEqual({ texte: 'ALL A', score: expect.closeTo(0.9, 5) });
+    expect(decoder(donnees, classes.length, 4, dico)).toEqual({ texte: 'ALL A', score: expect.closeTo(0.9, 5), probas: [0.9, 0.9, 0.9, 0.9, 0.9].map((x) => expect.closeTo(x, 5)) });
+  });
+
+  it('garde l’assurance de chaque caractère ; seuls les caractères peu sûrs sont notés comme douteux', () => {
+    const dico = ['', '3', '4', ' '];
+    const classes = [1, 3, 2], assurance = [0.96, 1, 0.999];
+    const donnees = new Float32Array(classes.length * 4);
+    classes.forEach((c, i) => { donnees[i * 4 + c] = assurance[i]!; });
+    const r = decoder(donnees, classes.length, 4, dico);
+    expect(r.texte).toBe('3 4');
+    expect(doutesDe(r.probas)).toEqual({ doutes: [0] });
+    expect(doutesDe([1, 0.99, 0.98])).toEqual({});
   });
 
   it('trouve une boîte par ligne de texte dans la carte de détection, élargie de sa marge', () => {
