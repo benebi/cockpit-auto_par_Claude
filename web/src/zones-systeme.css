@@ -96,3 +96,10 @@ main .ligne-liste-valeur { margin-left: auto; }
   .essentiel-icone, .essentiel-fleche { grid-row: 1 / span 2; }
   .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; margin-top: 4px; text-align: left; }
 }
+
+/* Texte très agrandi (200 %) : la confirmation d'une réponse de l'essentiel prenait la moitié de l'écran et recouvrait le
+   bouton Fermer de la question suivante (titre écrasé sur trois lignes à côté de « Annuler »). Feuille ouverte : le titre
+   prend la largeur et « Annuler » passe dessous s'il le faut, le détail tient en une ligne. */
+body:has(.voile-feuille) .toast-ligne { flex-wrap: wrap; }
+body:has(.voile-feuille) .toast-titre { flex: 1 1 8em; }
+body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
