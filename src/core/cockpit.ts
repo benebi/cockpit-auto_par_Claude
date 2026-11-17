@@ -268,7 +268,8 @@ export class Cockpit {
       }
     }
 
-    for (const f of kmDouteux) {
+    // Un kilométrage déjà signalé comme incohérent (document mis en attente) n'a pas besoin d'une seconde phrase.
+    if (!contradictions.some((c) => c.startsWith('Kilométrage incohérent'))) for (const f of kmDouteux) {
       if (f.valeur.type === 'nombre') explication = `${explication} Le kilométrage lu (${f.valeur.nombre.toLocaleString('fr-FR')} km) est très loin de vos derniers relevés : vérifiez-le avant de le garder.`.trim();
     }
     if (document.type === 'inconnu') {
