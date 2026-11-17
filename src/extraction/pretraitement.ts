@@ -551,8 +551,11 @@ export function eclaircir(g: Gris): Gris {
   const compte = new Uint32Array(256);
   for (let i = 0; i < g.px.length; i += 7) compte[g.px[i]!]!++;
   // Les coins ajoutés en blanc pur par le redressement (photo tournée de quelques degrés) ne sont pas du papier : comptés,
-  // ils faisaient passer une page prise dans le noir pour une page claire, qui n'était alors pas éclaircie.
-  compte[255] = 0;
+  // ils faisaient passer une page prise dans le noir pour une page claire, qui n'était alors pas éclaircie. Ils restent une
+  // petite part de l'image : quand le blanc pur en couvre la moitié, c'est le fond d'une capture d'écran ou d'un scan net,
+  // et il compte.
+  const total = compte.reduce((a, b) => a + b, 0);
+  if (compte[255]! * 2 < total) compte[255] = 0;
   const n = compte.reduce((a, b) => a + b, 0);
   const centile = (q: number) => { let vus = 0; for (let v = 0; v < 256; v++) { vus += compte[v]!; if (vus >= n * q) return v; } return 255; };
   const haut = centile(0.9);

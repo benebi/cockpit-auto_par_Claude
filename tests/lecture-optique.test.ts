@@ -84,6 +84,14 @@ describe('photo prise dans le noir', () => {
     expect(e.px[20 * l + 30]!).toBeGreaterThan(150);
   });
 
+  it('une capture d’écran sur fond blanc pur, au texte net, reste telle quelle', async () => {
+    const { eclaircir } = await import('../src/extraction/lectureOptique.js');
+    const l = 60, h = 40;
+    // Fond blanc pur, texte noir bordé d'un gris à 40 : sans le blanc, tout tiendrait sous 50.
+    const capture = { largeur: l, hauteur: h, px: Uint8Array.from({ length: l * h }, (_, i) => ((i % l) % 12 < 2 ? 0 : (i % l) % 12 === 2 ? 40 : 255)) };
+    expect(eclaircir(capture)).toBe(capture);
+  });
+
   it('une page noire et bruitée, droite, n’est pas tournée de travers en la redressant', async () => {
     const { redresserPhoto } = await import('../src/extraction/pretraitement.js');
     const l = 600, h = 800;
