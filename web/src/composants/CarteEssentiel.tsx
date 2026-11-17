@@ -562,7 +562,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours} onClick={(e) => { if (etape && etape.n > 1 && Date.now() - ouverteLe.current < 500) e.preventDefault(); }}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'Enregistrer'}
         </button>
-        {ligne.statut === 'inconnu' && ligne.cle === 'ct' && (
+        {/* Premier contrôle dont la date est passée (« déjà passé ? ») : la ligne est orange, mais la question reste ouverte. */}
+        {(ligne.statut === 'inconnu' || ligne.restant === 'déjà passé ?') && ligne.cle === 'ct' && (
           <>
             {essentiel.voiture && !essentiel.voiture.miseEnCirculation && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => setVersVoiture((n) => n + 1)}>Jamais passé : voiture de moins de 4 ans</button>}
             {/^Dû au plus tard/.test(ligne.quand) && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas('ct-jamais')}>Pas encore passé</button>}

@@ -202,8 +202,8 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(km.pourquoi.replace(/[\u202f\u00a0]/g, ' ')).toMatch(/Dernier relevé : 40 000 km il y a 92 jours \(estimation actuelle ≈ 42 0\d\d km, non enregistrée\)/);
     expect(v.app.tableauDeBord(v.id).essentiel).toMatchObject({ kmSur: false });
     expect(v.app.tableauDeBord(v.id).kilometrage.dernier!.km).toBe(40000);
-    // Les rappels du garage : la Clio d’abord, son contrôle est dans 23 jours.
-    expect(v.app.rappels().map((r) => [r.vehicule.split(' ')[0], r.joursRestants])[0]).toEqual(['RENAULT', 23]);
+    // Les rappels : le premier contrôle de la 208, peut-être en retard, d'abord ; puis la Clio, son contrôle est dans 23 jours.
+    expect(v.app.rappels().map((r) => [r.vehicule.split(' ')[0], r.libelle, r.joursRestants]).slice(0, 2)).toEqual([['PEUGEOT', 'Premier contrôle technique : fait ? sinon, à passer', 0], ['RENAULT', expect.anything(), 23]]);
 
     // Six mois : le contrôle de la Clio est dépassé, celui de la 208 attend toujours une réponse.
     v.horloge.jour = '2027-05-15';

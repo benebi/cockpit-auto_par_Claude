@@ -854,7 +854,7 @@ export class ApplicationCommune {
       }
     }
     // « contre visite ok ce matin » : une contre-visite passée, pas un rendez-vous pour aujourd'hui.
-    const rdv = !lue && cible && texte.trim().length <= 140 && !contreVisiteDite(texte, aujourdhui) ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
+    const rdv = !lue && cible && (texte.trim().length <= 140 || /\battendue?s? le\b/.test(plat(texte))) && !contreVisiteDite(texte, aujourdhui) ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
     if (rdv && cible) {
       const lotId = this.noterPenseBete(cible, texte, rdv.date, '');
       const jour = rdv.date === aujourdhui ? 'aujourd’hui' : `pour ${jourSemaine(rdv.date)}`;
@@ -1604,6 +1604,16 @@ export class ApplicationCommune {
       default:
         throw new ErreurUtilisateur('Entretien inconnu.');
     }
+    // Facture retrouvée (« vidange le 3/10/2025 à 86 950 km ») après une réponse à peu près (« il y a 1 an ») : la date exacte la remplace,
+    // d'où qu'elle vienne (fiche ou note). Seule la réponse à peu près est concernée : une date exacte plus récente reste.
+    if (corps.remplace !== true && corps.approx !== true && ['vidange', 'plaquettes', 'pneus'].includes(String(corps.type)) && date < aujourdhui) {
+      const etat = this.cockpit.etat();
+      const approxes = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && a.predicat === 'operation.realisee' && !!a.dateEffet
+        && estApprox(etat, a.lotId) && date <= a.enregistreeLe.slice(0, 10) && Math.abs(Date.parse(a.dateEffet) - Date.parse(date)) <= 200 * 86_400_000
+        && faits.some((f) => f.valeur.type === 'operation' && a.valeur.type === 'operation' && f.valeur.libelle === a.valeur.libelle)
+        && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous'));
+      for (const lot of new Set(approxes.map((a) => a.lotId))) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
+    }
     if (corps.remplace === true) {
       // Sur la fiche « L'essentiel », on répond à « c'était quand, la dernière fois ? » : une date plus ancienne que la réponse
       // précédente est une correction (« pas aujourd'hui : en avril »). La réponse qu'elle remplace est retirée, sinon l'erreur resterait affichée.
@@ -1750,7 +1760,7 @@ export class ApplicationCommune {
       }
     }
     // « 208 électrique », « Megane E-Tech electric » écrits dans le modèle : l'énergie est dite, pas de question sur la vidange.
-    const energie = propre(corps.energie).toUpperCase() || (/\b(electrique|electric|elec|100 ?% ?elec\w*|ev|zoe|tesla|model [3sxy]|e-?2008?|leaf|id\.? ?[34]|ioniq 5|enyaq|spring)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EL' : '');
+    const energie = propre(corps.energie).toUpperCase() || (/\b(electrique|electric|elec|100 ?% ?elec\w*|ev|zoe|tesla|model [3sxy]|e-?2008?|leaf|id\.? ?[34]|ioniq 5|enyaq|spring)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EL' : /\b(phev|hybride?|hybrid|hev|e-?tense|plug-?in|rechargeable|full hybrid)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EH' : '');
     if (energie && !['ES', 'GO', 'EH', 'EE', 'EL', 'GP'].includes(energie)) throw new ErreurUtilisateur('Énergie inconnue.');
     const aujourdhui = this.cockpit.aujourdhui();
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -2558,7 +2568,9 @@ function aControlerSansDate(vue: { essentiel?: { lignes: LigneEssentiel[] } | nu
   // Contrôle technique « pas encore passé », en retard sans échéance datée (premier contrôle jamais fait) : l'obligation la plus urgente
   // ne doit pas manquer au calendrier.
   const ctSansEcheance = (vue.essentiel?.lignes ?? []).some((l) => l.cle === 'ct' && l.statut === 'depasse') && !vue.echeances.some((e) => /contr[ôo]le technique|contre-visite/i.test(e.libelle));
-  return [...(ctSansEcheance ? ['Passer le contrôle technique (en retard)'] : []), ...(pollution ? ['Contrôle pollution complémentaire : fait ? sinon, à passer'] : []), ...(vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
+  // Premier contrôle dont la date limite est passée, sans réponse (« déjà passé ? ») : peut-être en retard, il ne manque pas au calendrier non plus.
+  const ctPeutEtre = !ctSansEcheance && (vue.essentiel?.lignes ?? []).some((l) => l.cle === 'ct' && l.restant === 'déjà passé ?') && !vue.echeances.some((e) => /contr[ôo]le technique|contre-visite/i.test(e.libelle));
+  return [...(ctSansEcheance ? ['Passer le contrôle technique (en retard)'] : []), ...(ctPeutEtre ? ['Premier contrôle technique : fait ? sinon, à passer'] : []), ...(pollution ? ['Contrôle pollution complémentaire : fait ? sinon, à passer'] : []), ...(vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
     .map((l) => `${l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'}${/prochaine révision/.test(l.restant ?? '') ? ' à la prochaine révision' : ''}`)]
     .filter((libelle) => !vue.echeances.some((e) => e.libelle === libelle));
 }
