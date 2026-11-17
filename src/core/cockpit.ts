@@ -514,7 +514,9 @@ export class Cockpit {
     const lot = etat.lots.get(lotId);
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
     if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
-    this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'applique', vehiculeId, motif: "Rattaché par l’utilisateur." });
+    // Rangé avec une autre voiture que celle de la saisie : ses faits (compteur, vidange…) la suivent, celle d'origine ne change pas.
+    const deplacer = !!lot.vehiculeId && lot.vehiculeId !== vehiculeId;
+    this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'applique', vehiculeId, ...(deplacer ? { deplacer: true } : {}), motif: "Rattaché par l’utilisateur." });
   }
 
   /**

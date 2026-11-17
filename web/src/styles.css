@@ -417,6 +417,7 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .icone-vehicule { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-doux); color: var(--accent-texte); flex-shrink: 0; }
 .plaque { display: inline-block; margin-top: 4px; padding: 1px 8px; border: 1.5px solid var(--bord-fort); border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; }
 .prioritaire-garage { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--surface-2); }
+.garage-retard { display: flex; align-items: center; gap: 6px; color: var(--danger); font-weight: 600; text-align: left; }
 .faits-garage { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; color: var(--texte-2); }
 .faits-garage span { display: flex; align-items: center; gap: 6px; min-width: 0; }
 @media (max-width: 720px) { .grille-garage { grid-template-columns: 1fr; } .faits-garage { grid-template-columns: 1fr; } }

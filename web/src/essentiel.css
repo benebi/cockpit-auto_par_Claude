@@ -10,6 +10,7 @@
 .essentiel-ligne.inconnu .essentiel-icone { background: var(--neutre-doux); color: var(--texte-2); }
 .essentiel-texte { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .essentiel-nom { font-size: 13px; color: var(--texte-2); }
+.essentiel-obligatoire { font-size: 13px; color: var(--texte-2); }
 .essentiel-quand { font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .essentiel-ligne.inconnu .essentiel-quand { font-weight: 500; color: var(--texte-2); }
 .essentiel-ligne .badge { grid-column: 3; max-width: 9.5em; white-space: normal; text-align: center; }

@@ -130,7 +130,8 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
             <button className={`essentiel-ligne ${l.statut}`} onClick={() => setOuverte(l.cle)}>
               <span className="essentiel-icone" aria-hidden="true">{l.statut === 'inconnu' ? <CircleDashed size={20} /> : ICONES[l.cle]}</span>
               <span className="essentiel-texte">
-                <span className="essentiel-nom">{l.libelle}</span>
+                {/* La seule obligation des quatre est dite comme telle, dès le premier regard, pas seulement une fois dépassée. */}
+                <span className="essentiel-titre"><span className="essentiel-nom">{l.libelle}</span>{l.cle === 'ct' && <span className="essentiel-obligatoire"> · obligatoire</span>}</span>
                 <span className="essentiel-quand">{l.quand}</span>
               </span>
               {/* Premier contrôle dont la date limite est passée, sans savoir s'il a été fait : une obligation à vérifier, en orange, pas en gris. */}

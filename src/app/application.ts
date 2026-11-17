@@ -523,6 +523,25 @@ export class ApplicationCommune {
    * « L'essentiel ». Sans date, rien n'est deviné : la phrase reste une note, et on dit comment la compléter.
    */
   noter(texteDit: string, vehiculeId?: string): ResultatImport {
+    const r = this.noterSurPlace(texteDit, vehiculeId);
+    // Un compteur « incohérent » qui va bien à une autre de vos voitures : c'est sans doute elle, on le dit (le choix de la voiture est dans « À vérifier »).
+    if (r.etat === 'en_attente' && r.vehiculeId && r.contradictions.some((c) => /^Kilométrage incohérent/.test(c)) && !/peut-être le compteur de la/.test(r.explication)) {
+      const km = [...this.cockpit.etat().assertions.values()].find((a) => a.lotId === r.lotId && a.predicat === 'odometre.releve')?.valeur;
+      const aujourdhui = this.cockpit.aujourdhui();
+      const autre = km?.type === 'nombre' ? this.vehicules().find((v) => {
+        if (v.id === r.vehiculeId) return false;
+        const dernier = vueKilometrage(this.cockpit.etat(), v.id, aujourdhui).dernier;
+        return !!dernier && km.nombre >= dernier.km && km.nombre - dernier.km <= 3000 + 100 * dernier.ageJours;
+      }) : undefined;
+      if (autre) {
+        const nom = [autre.marque, autre.modele].filter(Boolean).join(' ') || 'votre autre voiture';
+        return { ...r, explication: `${r.explication} C’est peut-être le compteur de la ${nom} : dans « À vérifier », vous pouvez le ranger avec elle.` };
+      }
+    }
+    return r;
+  }
+
+  private noterSurPlace(texteDit: string, vehiculeId?: string): ResultatImport {
     // Dictée : « à cent quatre vingt dix mille », « le dix janvier » sont lus (et gardés) en chiffres, comme s'ils avaient été tapés.
     const texte = chiffresDits(texteDit);
     const etat = this.cockpit.etat();
@@ -893,7 +912,8 @@ export class ApplicationCommune {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       // « en octobre », « juillet 2023 » : un mois nommé sans jour. La date est gardée et redite au mois, jamais comme un jour précis.
       const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
-      const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct-validite' && MOIS_DIT.test(plat(texte)) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
+      // « il y a un an et demi » ne dit pas le jour non plus : redit et gardé au mois.
+      const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct-validite' && (MOIS_DIT.test(plat(texte)) || /\b(?:il y a|y a|ya|ca fait|voila) (?:environ |a peu pres )?(?:\d{1,3}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|dix-huit) (?:mois|ans?|annees?)\b/.test(plat(texte))) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
       const dire = (e: PhraseEntretien) => {
         // Une date dite au mois (« en octobre ») est redite au mois : le 15 n'a jamais été dit.
         const quand = e.date ? (auMoisDit(e) ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}` : `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}`) : 'aujourd’hui';
@@ -1038,7 +1058,9 @@ export class ApplicationCommune {
         const etat = this.cockpit.etat();
         const memeJour = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.predicat === 'ct.date' && a.dateEffet === date && estActive(etat, a) && a.nature === 'declaration_utilisateur' && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous')).map((a) => a.lotId);
         for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
-        return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique du ${jourFr(date)}, contre-visite à passer`, date, null, [
+        // Donné au mois (« octobre 2026 ») : dit « vers octobre 2026 », pour que ni l'écran ni le calendrier ne l'affirment au 1er.
+        const auMoisCv = corps.approx === true && date.endsWith('-01') ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : null;
+        return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique ${auMoisCv ?? `du ${jourFr(date)}`}, contre-visite à passer`, date, null, [
           { predicat: 'ct.date', valeur: { type: 'date', date } },
           { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'defavorable_majeure' } },
         ]);
@@ -1161,7 +1183,7 @@ export class ApplicationCommune {
     };
     const op = (libelle: string) => ({ predicat: 'operation.realisee', valeur: { type: 'operation' as const, libelle } });
     // « Il y a 6 mois » touché d'un doigt : la réponse est gardée comme elle a été donnée, au mois près, jamais comme un jour précis.
-    const approx = (corps.approx === true || parKm !== null) && date < aujourdhui && ['vidange', 'plaquettes', 'pneus', 'ct'].includes(String(corps.type));
+    const approx = (corps.approx === true || parKm !== null) && date < aujourdhui && ['vidange', 'plaquettes', 'pneus', 'ct', 'ct-defavorable'].includes(String(corps.type));
     const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     const quand = `${approx ? `vers ${MOIS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : `le ${date.split('-').reverse().join('/')}`}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
     const lieu = ou === 'tous' ? '' : ` ${nom(ou)}`;
@@ -1538,6 +1560,9 @@ export class ApplicationCommune {
         alertes: d.alertes.length,
         critair: d.critair && { classe: d.critair.classe, nonClasse: d.critair.nonClasse },
         budget12Mois: v.usage === 'possede' ? this.budget(v.id).totalCentimes : null,
+        // Ce qui est en retard parmi les quatre essentiels, et un rang d'urgence pour trier le garage comme l'écran de chaque voiture le dirait.
+        enRetard: (d.essentiel?.lignes ?? []).filter((l) => l.statut === 'depasse').map((l) => l.libelle),
+        urgence: urgenceDe(d),
       };
     });
   }
@@ -2058,6 +2083,22 @@ export function lireDateSaisie(saisie: string): string | null | false {
 }
 
 /** Kilométrage tapé : « 85000 », « 85 000 », « 85.000 km », « 85k ». Vide → null ; illisible → false. */
+/**
+ * Rang d'urgence d'une voiture (plus petit = plus urgent) : un essentiel en retard ou une obligation dépassée d'abord,
+ * puis ce qui arrive bientôt (sécurité, obligation), puis le reste ; un simple papier à ajouter en dernier.
+ * À rang égal, le plus en retard (ou le plus proche) passe devant.
+ */
+function urgenceDe(d: { essentiel?: { lignes: LigneEssentiel[] } | null; prioritaire?: { gravite: string; joursRestants?: number | null } | null; suivantes?: { gravite: string; joursRestants?: number | null }[] }): number {
+  const actions = [d.prioritaire, ...(d.suivantes ?? [])].filter((a): a is { gravite: string; joursRestants?: number | null } => !!a);
+  const graves = actions.filter((a) => a.gravite === 'securite' || a.gravite === 'legal');
+  const jours = Math.min(...graves.map((a) => a.joursRestants ?? 9999), 9999);
+  const lignes = d.essentiel?.lignes ?? [];
+  const rang = lignes.some((l) => l.statut === 'depasse') || jours < 0 ? 0
+    : jours <= 30 || lignes.some((l) => l.statut === 'bientot' && !l.sansReponse) ? 1
+    : actions.some((a) => a.gravite !== 'donnees' && a.gravite !== 'confort') ? 2 : 3;
+  return rang * 100_000 + Math.max(-99_999, Math.min(99_999, jours));
+}
+
 /**
  * Plaquettes ou pneus « à faire contrôler » (repère passé, mesure proche du minimum) sans date : sans rien au calendrier ni dans l'agenda,
  * le rappel promis disparaîtrait. « Je ne sais pas » n'en crée pas.

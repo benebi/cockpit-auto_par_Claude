@@ -470,7 +470,7 @@ function jamaisServi(): boolean {
 }
 
 export function App() {
-  const { version, rafraichir, notifier } = useApp();
+  const { version, rafraichir, notifier, oublierAnnuler } = useApp();
   const { actif, profil } = useModules();
   // Toute première ouverture sur ce téléphone : rien n'y a jamais été enregistré, l'accueil s'affiche sans attendre
   // le moteur de données (encore en téléchargement sur un réseau lent). Sinon, on attend de savoir quelles voitures montrer.
@@ -478,6 +478,12 @@ export function App() {
   const [vehiculeId, setVehiculeId] = useState<string | undefined>(() => {
     try { return localStorage.getItem('vehicule') ?? undefined; } catch { return undefined; }
   });
+  // Changer de voiture retire les « Annuler » restés à l'écran : ils déferaient la saisie de la voiture d'avant.
+  const voiturePrecedente = useRef(vehiculeId);
+  useEffect(() => {
+    if (voiturePrecedente.current && vehiculeId !== voiturePrecedente.current) oublierAnnuler();
+    voiturePrecedente.current = vehiculeId;
+  }, [vehiculeId, oublierAnnuler]);
   const [page, setPage] = useState(lireHash()[0] ?? 'cockpit');
   const [attente, setAttente] = useState(0);
   const [suivis, setSuivis] = useState<SuiviImport[] | null>(null);
