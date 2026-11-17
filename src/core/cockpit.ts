@@ -885,6 +885,14 @@ export class Cockpit {
     ]);
   }
 
+  /** Changement de saison des pneus (« Remettre les pneus été » coché fait) : un montage, sans mesure. */
+  declarerMontageSaison(vehiculeId: string, saison: 'ete' | 'hiver'): string {
+    const libelle = saison === 'ete' ? 'Pneus été montés' : 'Pneus hiver montés';
+    return this.declarer(vehiculeId, 'pneus', libelle, `${libelle} : indiqué par vous.`, [
+      { predicat: 'pneu.montage', valeur: { type: 'pneu', mesure: 'montage', position: 'tous', valeur: null, unite: null, saison }, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
+    ]);
+  }
+
   /** Suite donnée par l'utilisateur à un avis de contravention : un lot séparé, donc annulable. */
   /**
    * Un avis porte plusieurs montants (minoré, forfaitaire, majoré) : on ne suppose jamais celui qui a été payé.

@@ -298,7 +298,9 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     // Pneus d'origine : leur âge compte (caoutchouc durci), le contrôle reste à faire, pas renvoyé à une révision.
     restant: atteint && depart.origine && base.cle === 'pneus' && !!depart.date && ajouterMois(depart.date, 72) < aujourdhui ? 'jamais changés : à faire vérifier' : atteint && depart.origine ? 'à faire regarder à la prochaine révision'
       // Plaquettes d'un petit rouleur : la date du repère est passée, pas ses kilomètres. Elles s'usent en roulant : à regarder à la prochaine révision, sans alarme.
-      : atteint && base.cle === 'plaquettes' && r.controleKm === R.plaquettes.controleKm && r.controleMois === R.plaquettes.controleMois && (kmDepart !== null && kmActuel !== null ? kmActuel - kmDepart : rythme && rythme > 0 && depart.date ? rythme * joursEntre(depart.date, aujourdhui) : Infinity) < r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
+      : atteint && base.cle === 'plaquettes' && r.controleKm === R.plaquettes.controleKm && r.controleMois === R.plaquettes.controleMois && (kmDepart !== null && kmActuel !== null ? kmActuel - kmDepart : rythme && rythme > 0 && depart.date ? rythme * joursEntre(depart.date, aujourdhui) : Infinity) < r.controleKm ? 'à faire regarder à la prochaine révision'
+      // Compteur du départ estimé (aucun relevé d'alors) : « repère dépassé d’environ 18 000 km » grossirait d'une estimation. Sans alarme.
+      : atteint && departEstime !== null && base.cle === 'plaquettes' ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
     ...(!atteint && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
@@ -672,11 +674,19 @@ export function vueEssentiel(
       // L'avis et son sujet dans le même morceau de phrase : « pneus avant neufs, et les disques sont limite » ne dit rien des pneus.
       .flatMap((a) => { const tout = texteValeur(a).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return /\d ?mm\b/.test(tout) ? [] : tout.split(/[,;:.!]|\bet\b|\bmais\b/).map((t) => ({ date: a.dateEffet!, t })); })
       // Une mesure dite dans la note (« 3mm jcrois ») passe par sa propre question : l'avis seul ne décide pas à sa place.
-      .filter(({ t }) => sujet.test(t) && !/\d ?mm\b/.test(t) && !/\b(?:disques?|tambours?|etriers?)\b/.test(t) && /\b(?:a|sont a|faut|faudra|faudrait|doivent etre|seront a) ?(?:changer|remplacer|prevoir)\b|\b(?:usee?s?|limite|naze|mortes?)\b/.test(t) && !/\b(?:pas|rien|aucun\w*) (?:besoin )?(?:de |a )?(?:les |le )?(?:changer|remplacer)\b|\bpas (?:encore )?usee?s?\b|\b(?:changee?s?|remplacee?s?|neu(?:f|ve)s?)\b/.test(t))
+      .filter(({ t }) => sujet.test(t) && !/\d ?mm\b/.test(t) && !/\b(?:disques?|tambours?|etriers?)\b/.test(t) && /\b(?:a|sont a|faut|faudra|faudrait|doivent etre|seront a) ?(?:changer|remplacer|prevoir)\b|\b(?:usee?s?|limite|naze|mortes?)\b|(?<!\d ?%? ?d )\busure(?! normale| inconnue| reguliere| faible)\b/.test(t) && !/\b(?:pas|rien|aucun\w*) (?:besoin )?(?:de |a )?(?:les |le )?(?:changer|remplacer)\b|\bpas (?:encore )?usee?s?\b|\b(?:changee?s?|remplacee?s?|neu(?:f|ve)s?)\b/.test(t))
       .sort((a, b) => a.date.localeCompare(b.date)).at(-1);
     if (!avis) continue;
     const essieu = /\b(?:av|avant|devant)\b/.test(avis.t) ? 'avant' : /\b(?:ar|arr|arriere|derriere)\b/.test(avis.t) ? 'arrière' : '';
     const fem = cle === 'plaquettes';
+    // « usure pneus avant » (défaillance mineure d'un CT) : une usure signalée, pas « à changer ». À faire mesurer, sans alarme.
+    if (!/\b(?:a|sont a|faut|faudra|faudrait|doivent etre|seront a) ?(?:changer|remplacer|prevoir)\b|\b(?:usee?s?|limite|naze|mortes?)\b/.test(avis.t)) {
+      Object.assign(l, {
+        statut: 'bientot', quand: 'À faire contrôler', restant: `usure signalée${essieu ? ` à l’${essieu === 'avant' ? 'avant' : 'arrière'}` : ''}`, sansReponse: undefined, dateControle: undefined, joursEstimes: undefined, dateChangement: undefined,
+        detail: `Usure signalée${essieu ? ` à l’${essieu === 'avant' ? 'avant' : 'arrière'}` : ''} dans votre note du ${jourFr(avis.date)}. Faites-les mesurer, puis indiquez la mesure ici.`,
+      });
+      continue;
+    }
     Object.assign(l, {
       // Un mois après la note, le rappel est passé : « à changer maintenant », comme au calendrier et dans les échéances (pas trois états différents).
       ...(ajouterMois(avis.date, 1) < aujourdhui ? { statut: 'depasse', quand: 'À changer maintenant' } : { statut: 'bientot', quand: 'À changer bientôt' }), restant: null, sansReponse: undefined, dateControle: undefined, joursEstimes: undefined,
@@ -689,6 +699,11 @@ export function vueEssentiel(
   // Un contrôle conseillé passé, sans mesure, attend donc la révision au lieu d'un « dès que possible » qui sonne pour rien.
   const vid = lignes.find((l) => l.cle === 'vidange');
   const carnet = !!vid?.repere?.personnel && vid.statut !== 'inconnu' && ((vid.repere.km ?? 0) >= 20_000 || (vid.repere.mois ?? 0) >= 24);
+  // « Je ne sais pas » pour plaquettes ou pneus, vidange connue : le rappel de les faire vérifier tombe à la vidange (comme au calendrier). L'écran le dit.
+  const vidangeConnue = !!vid && vid.statut !== 'inconnu' && !vid.sansReponse;
+  if (vidangeConnue) for (const l of lignes) {
+    if ((l.cle === 'plaquettes' || l.cle === 'pneus') && l.sansReponse && l.quand === 'À faire contrôler' && l.restant === null) l.restant = 'à votre prochaine vidange';
+  }
   if (carnet) for (const l of lignes) {
     if ((l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && /^repère dépassé/.test(l.restant ?? '') && !/\bmm\b/.test(l.detail)) l.restant = 'à faire regarder à la prochaine révision';
   }

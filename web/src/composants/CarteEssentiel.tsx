@@ -495,7 +495,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           // Avant les puces : une puce enregistre d'un toucher, la contre-visite doit déjà être dite.
           <label className="essentiel-case">
             <input type="checkbox" checked={cvDemandee} disabled={enCours} onChange={(e) => { setCvDemandee(e.target.checked); setErreur(''); setQuestionCv(''); setQuestionCvPassee(''); }} />
-            <span>Une contre-visite a été demandée <span className="muet">(le centre vous a demandé de revenir après réparation)</span></span>
+            <span>Une contre-visite a été demandée <span className="muet">(le centre vous a demandé de revenir après réparation ; « favorable avec défaillances mineures » n’en est pas une : ne cochez pas)</span></span>
           </label>
         )}
         {ligne.cle === 'ct' && !limite && (

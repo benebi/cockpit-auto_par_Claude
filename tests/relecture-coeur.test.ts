@@ -53,6 +53,7 @@ import { join } from 'node:path';
 import { Application } from '../src/serveur/application.js';
 import { lireKmSaisi as lireKm } from '../src/app/application.js';
 import { titreEcheance } from '../src/core/alertes.js';
+import { extraireLangageNaturel } from '../src/extraction/langage.js';
 
 describe('saisies répétées et notes : relecture', () => {
   const nouvelle = (km = '95 000') => {
@@ -3681,5 +3682,53 @@ describe('cinquante-neuvième essai : mesures suivies de près', () => {
     app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', km: '196000', ou: 'avant', mm: '3,2', remplace: true } as never);
     le('2027-01-16');
     expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2027-01-16', km: '198600', ou: 'avant', mm: '9,3', remplace: true } as never)).toThrow(/une usure ne remonte pas/);
+  });
+});
+
+describe('soixantième essai : occasion achetée avec un CT à défaillances mineures', () => {
+  it('« usure pneus avant » notée : à faire contrôler à l’avant, sans « à changer maintenant » ; « Je ne sais pas » dit « à votre prochaine vidange »', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid60-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '92300' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-11-09', km: '92250' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-inconnu' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-inconnu' } as never);
+    app.noter('CT du 25/09/2026 favorable avec défaillances mineures : usure pneus avant, jeu rotule', vehiculeId);
+    const lignes = app.tableauDeBord(vehiculeId).essentiel!.lignes;
+    expect(lignes.find((l) => l.cle === 'pneus')).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler', restant: 'usure signalée à l’avant' });
+    expect(lignes.find((l) => l.cle === 'plaquettes')!.restant).toBe('à votre prochaine vidange');
+  });
+});
+
+describe('soixantième essai : pneus hiver et été en montagne', () => {
+  const octavia = () => {
+    let m = new Date('2026-11-17T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid60b-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Skoda', modele: 'Octavia', energie: 'GO', km: '' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, rappels: () => app.penseBetes(vehiculeId).filter((p) => !p.fait).map((p) => [p.texte, p.date]) };
+  };
+  it('« montés le 2 novembre, 6 mm ; été rangés 5,5 mm ; on remet les été mi-avril » : 6 mm seulement, rappel le 15 avril', () => {
+    const { app, vehiculeId, rappels } = octavia();
+    const faits = extraireLangageNaturel('Pneus hiver montés le 2 novembre au garage, 6 mm. Les pneus été sont rangés, 5,5 mm au démontage. On remet les été mi-avril.', '2026-11-17');
+    expect(faits.filter((f) => f.predicat === 'pneu.mesure').map((f) => (f.valeur as { valeur: number }).valeur)).toEqual([6]);
+    expect(app.noter('Pneus hiver montés le 2 novembre au garage, 6 mm. Les pneus été sont rangés, 5,5 mm au démontage. On remet les été mi-avril.', vehiculeId).explication).toMatch(/le 15\/04\/2027/);
+    expect(rappels()).toEqual([['Remettre les pneus été', '2027-04-15']]);
+  });
+  it('« 4,5 mm sur les pneus été qu’on vient de démonter » : pas une mesure des pneus hiver remontés', () => {
+    const faits = extraireLangageNaturel('Pneus hiver remontés ce matin. Le garage dit 4,5 mm sur les pneus été qu\'on vient de démonter.', '2027-11-02');
+    expect(faits.map((f) => f.predicat)).toEqual(['pneu.montage']);
+  });
+  it('« Remettre les pneus été » fait : montage enregistré, rappel du 1er novembre ; « pneus hiver démontés » compris', () => {
+    const { app, vehiculeId, le, rappels } = octavia();
+    app.noter('Pneus hiver montés le 2 novembre au garage, 6 mm.', vehiculeId);
+    le('2027-04-15');
+    app.penseBeteFait(vehiculeId, app.penseBetes(vehiculeId).find((p) => p.texte === 'Remettre les pneus été')!.id);
+    expect(rappels()).toEqual([['Remonter les pneus hiver', '2027-11-01']]);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.detail).not.toMatch(/6 mm/);
+    le('2027-11-02');
+    app.noter('Pneus hiver remontés ce matin.', vehiculeId);
+    expect(rappels()).toEqual([['Remettre les pneus été', '2028-04-01']]);
+    le('2028-04-15');
+    expect(app.noter('Pneus hiver démontés aujourd hui, il leur reste 5 mm', vehiculeId).explication).toMatch(/Remonter les pneus hiver » le 01\/11\/2028/);
+    expect(rappels()).toEqual([['Remonter les pneus hiver', '2028-11-01']]);
   });
 });

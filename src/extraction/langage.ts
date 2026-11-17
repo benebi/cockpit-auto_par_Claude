@@ -116,7 +116,7 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
   if (!/pneu|sculpture|profondeur|pression|gonfl/.test(texte)) return [];
   // Dates et kilométrages ne sont pas des mesures de pneu : on les efface avant de lire les nombres.
   // « le 2/11 », « achetés en 2023 » non plus : sans quoi « 2/11 » donnerait 2 mm.
-  const t = texte.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b|\b\d{1,2}\/\d{1,2}\b|\b(?:19|20)\d{2}\b/g, (m) => ' '.repeat(m.length));
+  const t = texte.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b|\b\d{1,2}\/\d{1,2}\b|\b(?:19|20)\d{2}\b|\b(?:\d{1,2}|1er) (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/g, (m) => ' '.repeat(m.length));
   const faits: FaitExtrait[] = [];
   // Le jeu démonté (rangé jusqu'à la saison suivante) n'est pas celui qui roule : ni sa saison ni sa mesure ne comptent.
   const sansDemonte = t.replace(/[^,.;]*\bdemont\w*[^,.;]*/g, ' ');
@@ -125,7 +125,9 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
   // qui dit le montage, pas la première nommée dans la note (l'hiver, ici, est le jeu rangé).
   const phraseMontage = sansDemonte.split(/[.;\n]/).find((x) => saisonDe(x) && /mont|pose|chang|passe|install|remis/.test(x)) ?? null;
   const saisonMontage = phraseMontage ? saisonDe(phraseMontage.replace(/\bavant l\W?\s?(hiver|ete)\b/g, '')) ?? saisonDe(phraseMontage) : null;
-  const saison = saisonMontage ?? saisonDe(sansDemonte);
+  // « pneus hiver démontés » seul : ce sont les pneus été qui roulent désormais.
+  const demonteSeul = !saisonMontage && !saisonDe(sansDemonte) ? /\bpneus? (?:d |de |)(hiver|neige|ete)\b[^,.;]*\bdemont\w*|\bdemont\w* (?:les |des |mes )?pneus? (?:d |de |)(hiver|neige|ete)\b/.exec(t) : null;
+  const saison = saisonMontage ?? saisonDe(sansDemonte) ?? (demonteSeul ? ((demonteSeul[1] ?? demonteSeul[2]) === 'ete' ? 'hiver' : 'ete') : null);
   // « pneus à changer avant l'hiver », « penser à monter les pneus neige » : un projet, pas un montage fait. La phrase reste une note.
   const projet = /\b(a|à) (chang|mont|mettre|pos|install|pass)\w*|\b(prevoir|prévoir|penser|faut|faudra|faudrait|bientot|bientôt|avant l|pour l|rdv|rendez|prevue?s?|prévue?s?|dois|doit|vais|va)\b|\?/.test(t);
   if (saison && !projet && /mont|pose|chang|passe|install/.test(t)) {
@@ -159,6 +161,11 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
       if (!surPneus) continue;
       // « les pneus été démontés étaient à 3,5 mm » : la mesure du jeu rangé.
       if (/\bdemont\w*|\brange\w*|\bstocke\w*/.test(segment.slice(Math.max(0, pneu)))) continue;
+      // « 4,5 mm sur les pneus été qu'on vient de démonter » : le jeu est dit après la valeur.
+      const apres = t.slice(fin).split(/[.;\n]|\d/)[0] ?? '';
+      if (/\bdemont\w*|\brange\w*|\bstocke\w*/.test(apres)) continue;
+      const saisonApres = /^\s*(?:sur |pour )?(?:les |des |mes )?pneus? (?:d |de |)(hiver|neige|ete)\b/.exec(apres);
+      if (saisonMontage && saisonApres && saisonDe(saisonApres[1]!) !== saisonMontage && saisonMontage !== 'toutes_saisons') continue;
       if (essieuApres) {
         const suite = t.slice(fin).split(/[,;/]|\d/)[0] ?? '';
         derniere = POSITIONS.find(([r]) => r.test(suite))?.[1] ?? 'tous';

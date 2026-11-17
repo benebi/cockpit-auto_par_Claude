@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
  * suppression) touche la bonne voiture, et seulement elle.
  */
 const choix = (page: Page) => page.getByRole('combobox', { name: 'Véhicule' });
-const ligne = (page: Page, nom: string) => page.locator('.essentiel-ligne', { hasText: nom });
+const ligne = (page: Page, nom: string) => page.locator('.essentiel-ligne', { hasText: new RegExp(`^\\s*${nom}`) });
 const essentiel = async (page: Page) => (await page.locator('.carte-essentiel').innerText()).replace(/\s+/g, ' ').trim();
 
 async function decrire(page: Page, marque: string, modele: string, plaque?: string) {
