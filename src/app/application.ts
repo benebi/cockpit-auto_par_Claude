@@ -1028,7 +1028,7 @@ export class ApplicationCommune {
           if (!de.length && pr !== mesure.predicat) return [];
           const ligne = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === (pr === 'pneu.mesure' ? 'pneus' : 'plaquettes'));
           const quand = de[0]?.dateEffet ?? mesure.dateEffet;
-          return [`${pr === 'pneu.mesure' ? 'Pneus' : 'Plaquettes de frein'} : ${de.length ? ditesMm(de) : 'mesure'} noté${quand ? ` au ${jourFr(quand)}` : ''}.${ligne ? ` ${ligne.quand}.` : ''}`];
+          return [`${pr === 'pneu.mesure' ? 'Pneus' : 'Plaquettes de frein'} : ${de.length ? ditesMm(de) : 'mesure'} noté${de.length ? '' : 'e'}${quand ? ` au ${jourFr(quand)}` : ''}.${ligne ? ` ${ligne.quand}.` : ''}`];
         });
         const bons = this.noterControlesBons(cible, texte, [...this.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId), aujourdhui);
         // « le garagiste dit… » : la phrase entière reste lisible dans vos notes, pas seulement les mesures qu'on en a tirées.
@@ -1979,7 +1979,21 @@ export class ApplicationCommune {
         `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k.replace(/ \(.*\)$/, '')} · ${resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, ...annules, ...cvAnnules, 'END:VCALENDAR', ''].join('\r\n');
+    // Un rendez-vous noté puis supprimé, marqué fait ou retapé pour un autre jour : l'ancien événement est annulé sous son identifiant,
+    // sinon l'agenda du téléphone garde le rendez-vous de jeudi en plus de celui de lundi. Seuls les rendez-vous encore à venir.
+    const notesAnnulees = ids.flatMap((id) => {
+      const textes = new Set([...this.cockpit.etat().assertions.values()]
+        .filter((a) => a.vehiculeId === id && a.predicat === 'pense_bete.note' && a.valeur.type === 'pense_bete' && !!a.valeur.date && a.valeur.date >= aujourdhui)
+        .map((a) => `Note : ${(a.valeur as { texte: string }).texte}`)
+        .filter((k) => !emis.has(`${id}|${k}`)));
+      if (!textes.size) return [];
+      const resume = this.tableauDeBord(id).resume;
+      return [...textes].map((k) => [
+        'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`,
+        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rendez-vous retiré : ${k.slice(7)} · ${resume}`)}`, 'END:VEVENT',
+      ].map(plier).join('\r\n'));
+    });
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, ...annules, ...cvAnnules, ...notesAnnulees, 'END:VCALENDAR', ''].join('\r\n');
   }
 
   private verifierVehicule(vehiculeId: string) {

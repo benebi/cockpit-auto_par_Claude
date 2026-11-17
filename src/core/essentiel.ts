@@ -448,6 +448,11 @@ export function vueEssentiel(
     const conseil = d.freins?.regles.plaquettesConseilMm ?? 3;
     const change = remplacementParEssieu(etat, vehiculeId, (t) => /plaquette/i.test(t) && !controleSeul(t), true);
     const controlees = dernierRemplacement(etat, vehiculeId, (t) => /plaquette/i.test(t) && controleSeul(t) && !/mesur/i.test(t));
+    // « Vues, bonnes » des deux côtés après une mesure bonne : le contrôle du jour repousse le rappel, la vieille mesure ne le fixe plus.
+    // Une mesure proche du repère garde la main (plus précise qu'un coup d'œil), comme une mesure « à changer ».
+    const vuesTous = dernierRemplacement(etat, vehiculeId, (t) => /plaquette/i.test(t) && controleSeul(t) && !/mesur|avant|arri[èe]re/i.test(t));
+    const sP = R.plaquettes.surveillance;
+    const vuesApresMesure = !!pire && !!vuesTous?.date && !!pire.date && vuesTous.date > pire.date && pire.valeur >= conseil + (R.plaquettes.margeMm ?? 0) && !(sP && pire.valeur < sP.mm);
     // Les guides d’entretien français disent tous : à 3 mm, on change. La mesure égale au repère compte donc comme atteinte.
     if (pire && pire.valeur <= conseil) {
       // Mesurée « à changer » il y a plus d'un mois : le délai conseillé est passé, c'est maintenant (l'écran et le calendrier disent la même chose).
@@ -475,7 +480,7 @@ export function vueEssentiel(
         ...(remesurer ? { dateControle: remesurer } : {}),
         detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}${autre ? ` (${mmFr(autre.valeur)} ${position(autre.essieu)})` : ''} : proche du repère de ${mmFr(conseil)}. ${remesurer ? 'Faites-les remesurer dans deux mois, ou plus tôt si vous roulez beaucoup.' : 'Faites mesurer au prochain passage au garage.'}`.replace(/ ,/, ','),
       });
-    } else if (pire) {
+    } else if (pire && !vuesApresMesure) {
       // Un seul essieu mesuré : l'autre n'est pas déclaré bon pour autant.
       const essieuxMesures = new Set(mesures.map((m) => m.essieu.split('_')[0]));
       const autre = !(R.plaquettes.surveillance && pire.valeur < R.plaquettes.surveillance.mm) && essieuxMesures.size === 1 && !essieuxMesures.has('tous') ? (essieuxMesures.has('avant') ? ' (arrière non mesuré)' : ' (avant non mesuré)') : '';
@@ -537,6 +542,9 @@ export function vueEssentiel(
     const pire = [...roues].sort((a, b) => a.profondeur!.mm - b.profondeur!.mm)[0];
     const change = remplacementParEssieu(etat, vehiculeId, estRemplacementPneus, false);
     const pneusControles = dernierRemplacement(etat, vehiculeId, (t) => /pneu/i.test(t) && controleSeul(t) && !/mesur|pression|gonfl/i.test(t));
+    // « Vus, bons » après une mesure bonne : le rappel repart du contrôle ; une mesure à surveiller (proche du repère) garde la main.
+    const sPn = R.pneus.surveillance;
+    const vusApresMesure = !!pire?.profondeur?.date && !!pneusControles?.date && pneusControles.date > pire.profondeur.date && !!d.pneus?.regles && pire.profondeur.mm > d.pneus.regles.conseilMm && !(sPn && pire.profondeur.mm < sPn.mm);
     const R2 = d.pneus?.regles;
     if (pire && R2 && pire.profondeur!.mm <= R2.conseilMm) {
       // Sous le minimum légal, ou mesurés « à changer » il y a plus d'un mois : c'est maintenant, comme au calendrier.
@@ -573,7 +581,7 @@ export function vueEssentiel(
         aChangerDit: `${tous ? '' : nomEssieu(ou)}${mmFr(pire.profondeur!.mm)} mesurés`,
         detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${autreEssieuDit}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sousLegal ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
       });
-    } else if (pire) {
+    } else if (pire && !vusApresMesure) {
       const a = etat.assertions.get(pire.profondeur!.assertionId);
       const s = R.pneus.surveillance;
       const proche = !!s && pire.profondeur!.mm < s.mm;
