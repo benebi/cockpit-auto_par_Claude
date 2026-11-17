@@ -33,6 +33,9 @@ export interface Action {
 import type { ReglesCritair } from '../core/critair.js';
 import { vueAssurance, type ReglesAssurance } from '../core/assurance.js';
 import { vueContraventions, type ReglesContravention } from '../core/contraventions.js';
+
+/** Les contraventions ne sont plus suivies (simplification du 17/11/2026) ; le code reste, éteint, pour plus tard. */
+const SUIVRE_CONTRAVENTIONS = false;
 import { vueStationnement, type ReglesStationnement } from '../core/stationnement.js';
 import { usageDe } from '../core/achat.js';
 import PACK_FR from '../../packs/fr/pack.json' with { type: 'json' };
@@ -365,7 +368,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   }
 
   // Avis de contravention : délais de paiement et de contestation, comptés depuis l'envoi de l'avis.
-  if (R.contravention) {
+  // Plus suivis depuis le 17/11/2026 (demande de Ben) : un ancien avis enregistré ne donne ni action, ni échéance, ni notification.
+  if (R.contravention && SUIVRE_CONTRAVENTIONS) {
     const RC = R.contravention;
     const eur = (c: number | null) => (c === null ? null : `${(c / 100).toLocaleString('fr-FR', { minimumFractionDigits: c % 100 ? 2 : 0 })} €`);
     for (const c of vueContraventions(etat, vehiculeId, aujourdhui, RC)) {

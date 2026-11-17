@@ -3773,3 +3773,18 @@ describe('soixante et unième essai : SMS du concessionnaire', () => {
     expect(r.explication).toMatch(/rappel pour jeudi 03\/12\/2026 à 8 h 30|rappel .*03\/12/);
   });
 });
+
+describe('parcours simplifié (17/11, planche validée par Ben)', () => {
+  it('un avis de contravention n’est plus suivi : document non reconnu', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    expect(classer(['AVIS DE CONTRAVENTION\nANTAI\nImmatriculation : GH-482-KT\nMontant de l\'amende forfaitaire : 135,00 €']).type).toBe('inconnu');
+  });
+  it('alertes : un mois, puis une semaine avant ; le jour même en option', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-simple-')), () => new Date('2026-11-17T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '80000' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-03-09' } as never);
+    const ct = (o = {}) => app.alertes(vehiculeId, o).filter((a) => a.echeance === '2027-03-09').map((a) => [a.date, a.texte]);
+    expect(ct()).toEqual([['2027-02-07', 'Prochain contrôle technique : dans un mois'], ['2027-03-02', 'Prochain contrôle technique : dans une semaine']]);
+    expect(ct({ jourMeme: true }).at(-1)).toEqual(['2027-03-09', 'Prochain contrôle technique : aujourd’hui']);
+  });
+});

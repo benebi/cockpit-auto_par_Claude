@@ -59,52 +59,6 @@ describe('dates : fin de mois et veille de l’anniversaire', () => {
   });
 });
 
-describe('amendes : délais du paiement en ligne (T1 à T3)', () => {
-  const AVIS = "AVIS DE CONTRAVENTION\nANTAI\nImmatriculation : GH-482-KT\nDate d'envoi de l'avis : 02/11/2026\nMontant de l'amende forfaitaire minorée : 90,00 €\nMontant de l'amende forfaitaire : 135,00 €\nMontant de l'amende forfaitaire majorée : 375,00 €";
-  const action = (k: VueCockpit) => actions(k).find((a) => a.id.startsWith('contravention'))!;
-
-  it('du 16e au 30e jour, la minorée reste payable en ligne', () => {
-    const d = dossier([CG('B. 10/01/2015\nP.3 GO'), AVIS], '2026-11-22');
-    const avis = vueContraventions(d.e, d.v, '2026-11-22', pack.regles.contravention!)[0]!;
-    expect(avis.etape).toBe('minoree_en_ligne');
-    expect(avis.prochaineLimite?.date).toBe('2026-12-02');
-    const a = action(d.cockpit());
-    expect(a.titre).toContain('90 €');
-    expect(a.titre).not.toContain('135');
-    expect(a.pourquoi).toContain('90 € si vous payez en ligne avant le 02/12/2026');
-    expect(a.echeance).toBe('2026-12-02');
-  });
-
-  it('du 46e au 60e jour, la forfaitaire reste payable en ligne, sans titre « dépassé »', () => {
-    const d = dossier([CG('B. 10/01/2015\nP.3 GO'), AVIS], '2026-12-27');
-    const avis = vueContraventions(d.e, d.v, '2026-12-27', pack.regles.contravention!)[0]!;
-    expect(avis.etape).toBe('forfaitaire_en_ligne');
-    expect(avis.prochaineLimite?.date).toBe('2027-01-01');
-    const a = action(d.cockpit());
-    expect(a.titre).toContain('135 €');
-    expect(a.titre).not.toMatch(/dépassé/);
-    expect(a.pourquoi).toContain('135 € si vous payez en ligne avant le 01/01/2027');
-    expect(a.pourquoi).toContain('reconnaissance de l');
-  });
-
-  it('au-delà du 60e jour, la majoration est possible', () => {
-    const d = dossier([CG('B. 10/01/2015\nP.3 GO'), AVIS], '2027-01-02');
-    expect(vueContraventions(d.e, d.v, '2027-01-02', pack.regles.contravention!)[0]!.etape).toBe('majoree_possible');
-    expect(action(d.cockpit()).titre).toContain('délai de paiement dépassé');
-  });
-
-  it('sans minorée : forfaitaire et contestation au 45e jour, 60e en ligne', () => {
-    const sans = "AVIS DE CONTRAVENTION\nANTAI\nImmatriculation : GH-482-KT\nDate d'envoi de l'avis : 02/11/2026\nMontant de l'amende forfaitaire : 35,00 €\nMontant de l'amende forfaitaire majorée : 75,00 €";
-    const d = dossier([CG('B. 10/01/2015\nP.3 GO'), sans], '2026-11-12');
-    expect(vueContraventions(d.e, d.v, '2026-11-12', pack.regles.contravention!)[0]!.limites).toMatchObject({
-      minoree: null, forfaitaire: '2026-12-17', forfaitaireTelepaiement: '2027-01-01', contestation: '2026-12-17',
-    });
-  });
-
-  it('renvoie vers le site de l’ANTAI pour contester', () => {
-    expect(pack.regles.contravention!.contestation).toBe('antai.gouv.fr');
-  });
-});
 
 describe('contrôle technique : contre-visite et validité (T4 à T10, T27)', () => {
   const contreVisite = (k: VueCockpit) => k.echeances.find((e) => e.libelle === 'Contre-visite')?.date;

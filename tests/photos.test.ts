@@ -12,8 +12,8 @@ import { conseilsPhoto, detecterFeuille, nettete, qualitePhoto, redresserPhoto, 
  * à l'ombre, en paysage, avec un tampon rouge sur la plaque. Lecture optique locale complète.
  */
 const PHOTOS = [
-  { fichier: 'contravention--biais.jpg', type: 'avis_contravention', plaque: 'FG-417-RM' },
-  { fichier: 'contravention--paysage.jpg', type: 'avis_contravention', plaque: 'FG-417-RM' },
+  { fichier: 'contravention--biais.jpg', type: 'inconnu', plaque: null },
+  { fichier: 'contravention--paysage.jpg', type: 'inconnu', plaque: null },
   { fichier: 'facture--sombre.jpg', type: 'facture', plaque: 'EK-209-PD', vin: 'VF7SXHMZ6KT512344' },
   { fichier: 'carte-grise--flou.jpg', type: 'carte_grise', plaque: 'GH-482-KT', vin: 'VF1RJA00268123457' },
   { fichier: 'controle-technique--net.jpg', type: 'pv_ct', plaque: 'DX-731-LB', vin: 'VF3LCYHZPHS024681' },
@@ -176,7 +176,7 @@ describe('lecture de vraies photos de documents', () => {
       expect(type).toBe(p.type);
       const faits = extraire(type, [page.texte]);
       const valeur = (pr: string) => { const v = faits.find((f) => f.predicat === pr)?.valeur; return v?.type === 'texte' ? v.texte : null; };
-      expect(valeur('vehicule.plaque')).toBe(p.plaque);
+      if (p.plaque) expect(valeur('vehicule.plaque')).toBe(p.plaque);
       if (p.vin) expect(valeur('vehicule.vin')).toBe(p.vin);
       // Les cadres des mots restent dans la photo d'origine (preuves surlignées au bon endroit).
       const photo = decoderImage(lire(p.fichier))!;

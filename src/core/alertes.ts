@@ -20,8 +20,8 @@ export interface Alerte {
   texte: string;
 }
 
-/** Avances des alertes, en jours : quatre semaines, puis deux. */
-export const AVANCES_ALERTES = [28, 14] as const;
+/** Avances des alertes, en jours : un mois, puis une semaine (planche validée par Ben le 17/11/2026). */
+export const AVANCES_ALERTES = [30, 7] as const;
 /** Contre-visite : le délai est court (deux mois au plus), on prévient deux semaines, une semaine et la veille. */
 export const AVANCES_CONTRE_VISITE = [14, 7, 1] as const;
 /** Papiers et paiements (assurance, amende, stationnement, démarches) : 30 jours, 7 jours et la veille. */
@@ -35,7 +35,7 @@ export const AVANCES_PAPIERS = [30, 7, 1] as const;
 export const RELANCES_RETARD = { apresJours: 7, puisTousLesJours: 30, nombre: 3 } as const;
 export type ReglageRelances = { apresJours: number; puisTousLesJours: number; nombre: number } | false;
 
-/** Avances adaptées à l'échéance : contrôle technique et entretien à 4 puis 2 semaines, sauf contre-visite et papiers. */
+/** Avances adaptées à l'échéance : contrôle technique et entretien un mois puis une semaine avant, sauf contre-visite et papiers. */
 export function avancesPour(libelle: string): readonly number[] {
   if (/^contre-visite/i.test(libelle)) return AVANCES_CONTRE_VISITE;
   if (/contr[ôo]le|vidange|^note|^faire |\((?:conseil habituel|votre rappel)\)$/i.test(libelle)) return AVANCES_ALERTES;
@@ -69,7 +69,7 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
 }
 
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-const delai = (jours: number) => (jours < 0 ? `en retard de ${-jours % 7 === 0 && -jours >= 14 ? `${-jours / 7} semaines` : `${-jours} jour${jours < -1 ? 's' : ''}`}` : jours % 7 === 0 && jours >= 14 ? `dans ${jours / 7} semaines` : jours === 0 ? 'aujourd’hui' : jours === 1 ? 'demain' : `dans ${jours} jours`);
+const delai = (jours: number) => (jours < 0 ? `en retard de ${-jours % 7 === 0 && -jours >= 14 ? `${-jours / 7} semaines` : `${-jours} jour${jours < -1 ? 's' : ''}`}` : jours === 30 ? 'dans un mois' : jours === 7 ? 'dans une semaine' : jours % 7 === 0 && jours >= 14 ? `dans ${jours / 7} semaines` : jours === 0 ? 'aujourd’hui' : jours === 1 ? 'demain' : `dans ${jours} jours`);
 
 /**
  * Alertes à programmer pour une voiture, dans l'ordre des dates.

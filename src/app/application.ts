@@ -20,8 +20,14 @@ import { estApprox, estOrigine, estProvisoire, type LigneEssentiel } from '../co
 import { ajouterMois, profilCt, regimeCt } from '../core/reglesCt.js';
 import type { Assertion, DocumentRecu, TypeDocument, Valeur } from '../core/types.js';
 
+/** Jour du téléphone d'un instant enregistré (ISO, en UTC) : à minuit et demi en France, une réponse « de tout à l'heure » est déjà d'aujourd'hui. */
+const jourLocal = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 /** Types qu'on peut choisir pour un document non reconnu. */
-export const TYPES_RECLASSABLES = ['carte_grise', 'facture', 'devis', 'pv_ct', 'attestation_assurance', 'avis_contravention', 'avis_fps', 'ticket_energie', 'inconnu'] as const;
+export const TYPES_RECLASSABLES = ['carte_grise', 'facture', 'devis', 'pv_ct', 'attestation_assurance', 'ticket_energie', 'inconnu'] as const;
 import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
 import { caviarderDocument, imageCaviardee, imagesDuDocument, masquer, plagesSensibles, texteCaviarde, valeursIdentite } from '../caviardage.js';
 import { ecrirePng, type ImageRgba } from '../plateforme/png.js';
@@ -1587,7 +1593,7 @@ export class ApplicationCommune {
           for (const l of etat.lots.values()) {
             // Seulement une réponse donnée tout à l'heure : une estimation ancienne reste, elle dit au moins que l'entretien a plus de tant de mois
             // (« je ne sais pas » ne fait pas disparaître un retard connu).
-            const donneeAujourdhui = [...etat.assertions.values()].some((a) => a.lotId === l.id && a.enregistreeLe.slice(0, 10) === aujourdhui);
+            const donneeAujourdhui = [...etat.assertions.values()].some((a) => a.lotId === l.id && jourLocal(a.enregistreeLe) === aujourdhui);
             if (!(l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication) && donneeAujourdhui)) continue;
             // La réponse de l'autre essieu n'est pas touchée.
             if (autreEssieu && AXE[autreEssieu].test(l.explication) && !AXE[essieu!].test(l.explication)) continue;
@@ -1609,7 +1615,7 @@ export class ApplicationCommune {
     if (corps.remplace !== true && corps.approx !== true && ['vidange', 'plaquettes', 'pneus'].includes(String(corps.type)) && date < aujourdhui) {
       const etat = this.cockpit.etat();
       const approxes = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && a.predicat === 'operation.realisee' && !!a.dateEffet
-        && estApprox(etat, a.lotId) && date <= a.enregistreeLe.slice(0, 10) && Math.abs(Date.parse(a.dateEffet) - Date.parse(date)) <= 200 * 86_400_000
+        && estApprox(etat, a.lotId) && date <= jourLocal(a.enregistreeLe) && Math.abs(Date.parse(a.dateEffet) - Date.parse(date)) <= 200 * 86_400_000
         && faits.some((f) => f.valeur.type === 'operation' && a.valeur.type === 'operation' && f.valeur.libelle === a.valeur.libelle)
         && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous'));
       for (const lot of new Set(approxes.map((a) => a.lotId))) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
@@ -1628,7 +1634,7 @@ export class ApplicationCommune {
       const proche = (d: string) => d <= date && Date.parse(date) - Date.parse(d) <= fenetre * 86_400_000;
       // Une réponse « à peu près » (« il y a 6 mois ») n'est corrigée que par une date d'avant le jour où elle a été donnée :
       // une vidange faite depuis est une nouvelle vidange, et l'ancienne reste dans l'historique.
-      const corrigeProvisoire = (a: { lotId: string; enregistreeLe: string }) => estOrigine(etat, a.lotId) || (estApprox(etat, a.lotId) && date <= a.enregistreeLe.slice(0, 10));
+      const corrigeProvisoire = (a: { lotId: string; enregistreeLe: string }) => estOrigine(etat, a.lotId) || (estApprox(etat, a.lotId) && date <= jourLocal(a.enregistreeLe));
       // Deux compteurs connus et bien différents (171 000 puis 188 600 km) : deux interventions, pas une correction. La plus récente reste.
       const kmDistincts = (lotId: string) => { const k = kmDuLotApp(etat, vehiculeId, lotId); return typeof km === 'number' && k !== null && Math.abs(k - km) > 2000; };
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
@@ -2000,13 +2006,18 @@ export class ApplicationCommune {
   }
 
   /**
-   * Alertes à venir (quatre puis deux semaines avant chaque échéance datée), pour une voiture ou tout le garage.
+   * Alertes à venir (un mois puis une semaine avant chaque échéance datée, et le jour même si demandé), pour une voiture ou tout le garage.
    * Rien n'est envoyé : c'est la liste qu'une application installée programme en notifications locales du téléphone.
    */
-  alertes(vehiculeId?: string): Alerte[] {
+  alertes(vehiculeId?: string, options: { jourMeme?: boolean } = {}): Alerte[] {
     const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
     const aujourdhui = this.cockpit.aujourdhui();
-    return ids.flatMap((id) => { const vue = this.tableauDeBord(id); return alertesEcheances(id, vue.resume, vue.echeances, aujourdhui); }).sort((a, b) => a.date.localeCompare(b.date));
+    // Réglage « Me prévenir le jour même » : une alerte de plus, à la date de l'échéance, en plus du mois et de la semaine avant.
+    return ids.flatMap((id) => {
+      const vue = this.tableauDeBord(id);
+      return alertesEcheances(id, vue.resume, vue.echeances, aujourdhui, )
+        .concat(options.jourMeme ? alertesEcheances(id, vue.resume, vue.echeances, aujourdhui, [0]).filter((a) => a.joursAvant === 0 && a.date === a.echeance) : []);
+    }).filter((a, i, toutes) => toutes.findIndex((b) => b.id === a.id) === i).sort((a, b) => a.date.localeCompare(b.date));
   }
 
   /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. Sans véhicule, tout le garage. */
@@ -2103,7 +2114,7 @@ export class ApplicationCommune {
       const deja = inconnues.map((a) => texteValeur(a));
       if (!deja.length) return [];
       // Un rappel « à vérifier » n'a pu être importé que si la réponse est d'un autre jour que ce qui l'a rendu inutile ; annoncé deux mois au plus.
-      const jourDe = (a: { enregistreeLe: string }) => a.enregistreeLe.slice(0, 10);
+      const jourDe = (a: { enregistreeLe: string }) => jourLocal(a.enregistreeLe);
       const dernierJour = [...etat.assertions.values()].filter((a) => a.vehiculeId === id).map(jourDe).sort().at(-1) ?? aujourdhui;
       if (!inconnues.some((a) => jourDe(a) < dernierJour) || dernierJour < ajouterMois(aujourdhui, -2)) return [];
       const vue = this.tableauDeBord(id);
@@ -2151,10 +2162,10 @@ export class ApplicationCommune {
       // Un ancien rappel n'a pu être importé que si l'organe a changé un autre jour que la création de la voiture,
       // et l'annulation ne se renvoie que deux mois : au-delà, elle reviendrait dans chaque fichier, datée du jour.
       const toutes = [...this.cockpit.etat().assertions.values()].filter((a) => a.vehiculeId === id);
-      const premierJour = toutes.map((a) => a.enregistreeLe.slice(0, 10)).sort()[0] ?? aujourdhui;
+      const premierJour = toutes.map((a) => jourLocal(a.enregistreeLe)).sort()[0] ?? aujourdhui;
       const changementPlausible = (organe: string) => {
         const rx = organe === 'pneus' ? /pneu/i : /plaquette|frein/i;
-        const dernier = toutes.filter((a) => rx.test(a.predicat) || rx.test(texteValeur(a))).map((a) => a.enregistreeLe.slice(0, 10)).sort().at(-1);
+        const dernier = toutes.filter((a) => rx.test(a.predicat) || rx.test(texteValeur(a))).map((a) => jourLocal(a.enregistreeLe)).sort().at(-1);
         return !!dernier && dernier > premierJour && dernier >= ajouterMois(aujourdhui, -2);
       };
       return [['pneus', 'Faire contrôler les pneus', 'Faire contrôler les pneus à la prochaine révision', 'Changer les pneus'], ['plaquettes', 'Faire contrôler les plaquettes de frein', 'Faire contrôler les plaquettes de frein à la prochaine révision', 'Changer les plaquettes de frein']]

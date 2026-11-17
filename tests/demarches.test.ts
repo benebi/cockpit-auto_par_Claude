@@ -61,8 +61,8 @@ describe('agenda', () => {
     const ics = app.agenda(v);
     expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
     expect(ics).toContain('DTSTART;VALUE=DATE:20261127');
-    // Les alertes sonnent à 9 h : deux semaines avant pour l'échéance proche.
-    expect(ics).toContain('TRIGGER:-P13DT15H');
+    // Les alertes sonnent à 9 h : une semaine avant pour l'échéance proche.
+    expect(ics).toContain('TRIGGER:-P6DT15H');
     // Aucune ligne ne dépasse 75 octets (les longues sont repliées) ; dépliée, le titre dit quoi faire et avant quand.
     expect(ics.split('\r\n').every((l) => Buffer.byteLength(l, 'utf8') <= 75)).toBe(true);
     expect(ics.replace(/\r\n /g, '')).toMatch(/SUMMARY:[^\r\n]+ · (avant le|au plus tard le|jusqu’au|le) 27 novembre 2026\r\n/);
