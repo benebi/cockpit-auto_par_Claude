@@ -57,4 +57,12 @@ describe('page de carnet d’entretien : la dernière révision ou vidange lisib
     const r = lire(`CARNET DE GARANTIE ET D'ENTRETIEN\nVéhicule : Immatriculation EK-702-SV - Mise en circulation 14/03/2017\nRévision des 120 000 km\nEffectuée le ... à ... km`);
     expect(r.op).toBeUndefined();
   });
+
+  it('« Visite » ou « inspection » seule : « Visite (carnet) », qui ne remet pas le rappel de vidange à zéro ; la révision d’avant reste la dernière révision', () => {
+    const seule = lire(`CARNET D'ENTRETIEN\nVisite de contrôle  Km : 74 205  Date : 18/09/2025`);
+    expect(seule.op?.valeur).toEqual({ type: 'operation', libelle: 'Visite (carnet)' });
+    const r = lire(`CARNET D'ENTRETIEN\nRévision  58 912  02/04/2024\nInspection  64 100  10/01/2025`);
+    expect(r.op?.valeur).toEqual({ type: 'operation', libelle: 'Révision (carnet)' });
+    expect(r.op?.dateEffet).toBe('2024-04-02');
+  });
 });

@@ -1361,7 +1361,7 @@ const OPERATION_CARNET = /\bv[il]d[a-z]{1,3}ge\b|\br[ée]v[a-zé]{2,5}on\b|\boil
 const A_VENIR_CARNET = /prochaine?s?\b|\bnext\b|pr[ée]conis|[àa]\s+(?:faire|pr[ée]voir)|\bdue\b|mise\s+en\s+circulation|immatricul|garantie\s+jusqu/i;
 function extraireCarnetEntretien(pages: string[]): FaitExtrait[] {
   const lignes = chercherTout(pages, /(?:^|\n)([^\n]+)/);
-  type Entree = { date: string; km: number | null; vidange: boolean; t: Trouvaille };
+  type Entree = { date: string; km: number | null; sorte: 'vidange' | 'revision' | 'visite'; t: Trouvaille };
   const entrees: Entree[] = [];
   let debutBloc = 0;
   lignes.forEach((t, i) => {
@@ -1384,14 +1384,19 @@ function extraireCarnetEntretien(pages: string[]): FaitExtrait[] {
     const surLaLigne = kmsDe(ligne), avantDate = surLaLigne.filter((k) => k.i < d!.index!);
     const choisi = avantDate.at(-1) ?? surLaLigne[0] ?? bloc.slice(0, -1).reverse().map((l) => kmsDe(l).at(-1)).find((k) => k);
     const kms = choisi ? [choisi.n] : [];
-    entrees.push({ date, km: kms[0] ?? null, vidange: /vidange|oil/i.test(operation), t });
+    // « Visite » ou « inspection » seule : un contrôle, pas une révision (qui vaut vidange pour le rappel).
+    const mots = bloc.join(' ');
+    const sorte = /v[il]d[a-z]{1,3}ge|\bhuile\b|\boil\b/i.test(mots) ? 'vidange' : /r[ée]v[a-zé]{2,5}on|(?<!d['’ ]\s?)\bentretien\b|\bservice\b/i.test(mots.replace(/carnet\s+d.?\s?entretien/gi, '')) ? 'revision' : 'visite';
+    entrees.push({ date, km: kms[0] ?? null, sorte, t });
   });
   if (!entrees.length) return detecterVehicule(pages);
-  const derniere = [...entrees].sort((a, b) => b.date.localeCompare(a.date))[0]!;
+  // La dernière révision ou vidange ; une simple visite seulement s'il n'y a rien d'autre.
+  const parDate = [...entrees].sort((a, b) => b.date.localeCompare(a.date));
+  const derniere = parDate.find((e) => e.sorte !== 'visite') ?? parDate[0]!;
   // Une entrée plus ancienne à un kilométrage plus haut : une des lectures est fausse, le kilométrage n'est pas proposé.
   const dernierKm = derniere.km;
   const km = dernierKm !== null && entrees.every((e) => e.km === null || e.date >= derniere.date || e.km < dernierKm) ? dernierKm : null;
-  const faits = [fait('operation.realisee', { type: 'operation', libelle: derniere.vidange ? 'Vidange (carnet)' : 'Révision (carnet)' }, derniere.t, CONFIANCE_REPAREE, derniere.date)];
+  const faits = [fait('operation.realisee', { type: 'operation', libelle: derniere.sorte === 'vidange' ? 'Vidange (carnet)' : derniere.sorte === 'revision' ? 'Révision (carnet)' : 'Visite (carnet)' }, derniere.t, CONFIANCE_REPAREE, derniere.date)];
   if (km !== null) faits.push(fait('odometre.releve', { type: 'nombre', nombre: km, unite: 'km' }, derniere.t, CONFIANCE_REPAREE, derniere.date));
   return [...faits, ...detecterVehicule(pages)];
 }
