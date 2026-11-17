@@ -512,7 +512,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             <button type="button" className="bouton discret" disabled={enCours} onClick={() => void enregistrer(null, undefined, true)}>Non, il est périmé depuis</button>
           </div>
         )}
-        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours} onClick={(e) => { if (Date.now() - ouverteLe.current < 700) e.preventDefault(); }}>
+        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours} onClick={(e) => { if (etape && etape.n > 1 && Date.now() - ouverteLe.current < 500) e.preventDefault(); }}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'Enregistrer'}
         </button>
         {ligne.statut === 'inconnu' && ligne.cle === 'ct' && (
