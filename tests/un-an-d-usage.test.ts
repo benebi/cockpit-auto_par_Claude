@@ -29,7 +29,12 @@ describe('un an d’usage, deux voitures', () => {
     for (const id of [a, b]) {
       const ics = app.agenda(id);
       for (const m of ics.matchAll(/DTSTART;VALUE=DATE:(\d{4})(\d{2})(\d{2})/g)) expect(`${m[1]}-${m[2]}-${m[3]}` >= h.jour, `${h.jour} : événement passé dans le calendrier`).toBe(true);
-      for (const l of app.tableauDeBord(id).essentiel!.lignes) if (l.dateControle) expect(ics, `${h.jour} : ${l.cle} absent du calendrier`).toContain(`DTSTART;VALUE=DATE:${l.dateControle.replaceAll('-', '')}`);
+      // Les kilomètres arrivent avant la date : le rappel part à la date estimée d'après le rythme (comme l'échéance de l'écran).
+      const vue = app.tableauDeBord(id);
+      for (const l of vue.essentiel!.lignes) if (l.dateControle) {
+        const e = vue.echeances.find((x) => x.libelle === (l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'));
+        expect(ics, `${h.jour} : ${l.cle} absent du calendrier`).toContain(`DTSTART;VALUE=DATE:${(e?.date ?? l.dateControle).replaceAll('-', '')}`);
+      }
     }
   };
 
@@ -115,7 +120,8 @@ describe('un an d’usage, deux voitures', () => {
     coherent();
     // Mesure refaite : le rappel repart d’aujourd’hui.
     app.declarerEntretien(a, { type: 'pneus-mesure', date: '2026-12-10', mm: '4', ou: 'tous' });
-    expect(ligne(a, 'pneus')).toMatchObject({ statut: 'ok', quand: 'Contrôle en décembre 2027' });
+    // 4 mm : contrôle rapproché (5 000 km ou 6 mois), plus un an de tranquillité.
+    expect(ligne(a, 'pneus')).toMatchObject({ statut: 'ok', quand: 'Contrôle vers 81 000 km' });
     expect(alertes().some((x) => /pneus .* 10 janvier 2027/.test(x))).toBe(false);
     coherent();
   });

@@ -49,17 +49,17 @@ export function vueBudget(etat: Etat, vehiculeId: string, aujourdhui: string, re
   if (a && a.cotisationCentimes !== null && a.fin <= fin) {
     const echeance = a.fin < aujourdhui ? aujourdhui : decaler(a.fin, 1);
     lignes.push({
-      id: 'assurance', categorie: 'assurance', libelle: "Renouvellement de l'assurance", centimes: a.cotisationCentimes, mois: echeance.slice(0, 7), base: 'document', documentId: a.documentId,
+      id: 'assurance', categorie: 'assurance', libelle: "Renouvellement de l’assurance", centimes: a.cotisationCentimes, mois: echeance.slice(0, 7), base: 'document', documentId: a.documentId,
       explication: `Cotisation indiquée sur l'attestation valable jusqu'au ${dateFr(a.fin)}. Le montant du renouvellement peut changer.`,
     });
   } else if (depensesAssurance.length) {
     const total = depensesAssurance.reduce((s, d) => s + (d.valeur.type === 'montant' ? d.valeur.centimes : 0), 0);
     lignes.push({ id: 'assurance', categorie: 'assurance', libelle: 'Assurance', centimes: total, mois: null, base: 'historique', documentId: null, explication: `Vos dépenses d'assurance des 12 derniers mois (${euros(total)}), reconduites à l'identique.` });
   } else if (!a) {
-    lignes.push({ id: 'assurance', categorie: 'assurance', libelle: 'Assurance', centimes: null, mois: null, base: 'non_chiffre', documentId: null, explication: "Aucune attestation ni dépense d'assurance connue." });
+    lignes.push({ id: 'assurance', categorie: 'assurance', libelle: 'Assurance', centimes: null, mois: null, base: 'non_chiffre', documentId: null, explication: "Aucune attestation ni dépense d’assurance connue." });
   } else if (a.fin <= fin) {
     const echeance = a.fin < aujourdhui ? aujourdhui : decaler(a.fin, 1);
-    lignes.push({ id: 'assurance', categorie: 'assurance', libelle: "Renouvellement de l'assurance", centimes: null, mois: echeance.slice(0, 7), base: 'non_chiffre', documentId: a.documentId, explication: `L'attestation (valable jusqu'au ${dateFr(a.fin)}) n'indique pas de cotisation, et aucune dépense d'assurance n'est connue.` });
+    lignes.push({ id: 'assurance', categorie: 'assurance', libelle: "Renouvellement de l’assurance", centimes: null, mois: echeance.slice(0, 7), base: 'non_chiffre', documentId: a.documentId, explication: `L'attestation (valable jusqu'au ${dateFr(a.fin)}) n'indique pas de cotisation, et aucune dépense d'assurance n'est connue.` });
   }
 
   // Contrôle technique : seulement si l'échéance tombe dans les 12 mois. Prix connu seulement s'il figure sur un procès-verbal.
@@ -125,6 +125,6 @@ export function vueBudget(etat: Etat, vehiculeId: string, aujourdhui: string, re
     totalCentimes: chiffrees.reduce((s, l) => s + l.centimes!, 0),
     nbNonChiffres: lignes.length - chiffrees.length,
     parCategorie,
-    avertissement: "Prévision fondée sur vos documents et votre historique. Elle n'anticipe aucune panne et n'inclut pas les dépenses imprévisibles.",
+    avertissement: "Prévision fondée sur vos documents et votre historique. Elle n’anticipe aucune panne et n’inclut pas les dépenses imprévisibles.",
   };
 }

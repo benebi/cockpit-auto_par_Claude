@@ -16,7 +16,7 @@ test.describe('Documents PDF', () => {
   test('facture en PDF de texte : la vidange, sa date et son kilométrage sont lus', async ({ page }) => {
     await ouvrir(page);
     await chargerDepuisAccueil(page, texte('carte-grise.txt'));
-    await dialogue(page).getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await dialogue(page).getByRole('button', { name: 'Créer ma voiture' }).click({ timeout: 60_000 });
     await dialogue(page).getByRole('button', { name: /Ajouter un autre document/ }).click();
     const feuille = page.getByRole('dialog', { name: 'Ajouter' });
     await choisirFichier(page, feuille.getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), pdf('facture-vidange.pdf'));

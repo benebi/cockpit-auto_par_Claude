@@ -64,7 +64,7 @@ describe('contrôle du dossier', () => {
     const c = app.controle(peugeot);
     const parId = Object.fromEntries(c.points.map((p) => [p.id, p.niveau]));
     expect(parId).toMatchObject({ identite: 'ok', contradictions: 'ok', kilometrage: 'ok', ct: 'ok' });
-    expect(c.avertissement).toMatch(/pas sur l'état du véhicule/);
+    expect(c.avertissement).toMatch(/pas sur l’état du véhicule/);
     expect(JSON.stringify(c)).not.toMatch(/\bsain\b/);
     expect(c.couverture?.premiereAnnee).toBe(2019);
   });

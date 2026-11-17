@@ -34,7 +34,8 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
     && v.prochaine.joursRestants === v.prioritaire.joursRestants;
 
   const ordre = { securite: 0, legal: 1, financier: 2, donnees: 3, confort: 4 } as const;
-  const tries = [...liste].sort((a, b) => (a.prioritaire ? ordre[a.prioritaire.gravite] : 9) - (b.prioritaire ? ordre[b.prioritaire.gravite] : 9));
+  // Les voitures vendues en dernier : leur historique reste, elles n'ont plus rien d'urgent.
+  const tries = [...liste].sort((a, b) => Number(a.usage === 'vendue') - Number(b.usage === 'vendue') || (a.prioritaire ? ordre[a.prioritaire.gravite] : 9) - (b.prioritaire ? ordre[b.prioritaire.gravite] : 9));
   const total = liste.filter((v) => v.usage !== 'etude').reduce((s, v) => s + v.depenses12Mois, 0);
 
   return (
@@ -55,6 +56,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
                 </div>
               </div>
               {v.usage === 'etude' && <span className="badge accent">À l’étude</span>}
+              {v.usage === 'vendue' && <span className="badge">Vendue</span>}
               {!v.confirme && <span className="badge attention">À confirmer</span>}
               {v.enAttente > 0 && v.confirme && <span className="badge" title="À valider, quand vous voulez"><Inbox size={12} aria-hidden="true" /> {v.enAttente} à valider</span>}
             </div>

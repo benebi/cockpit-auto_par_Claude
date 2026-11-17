@@ -13,7 +13,7 @@ test.describe('Historique : chaque ligne se lit sans l’ouvrir', () => {
       const morceaux = s.split(' · ').slice(1);
       for (const morceau of morceaux) expect(morceau, s).not.toMatch(/^\d{2}\/\d{2}\/\d{4}$/u);
     }
-    await expect(lignes.filter({ hasText: 'Attestation d\'assurance' }).first()).toContainText(/valable jusqu’au \d{2}\/\d{2}\/\d{4}/);
+    await expect(lignes.filter({ hasText: /Attestation d['’]assurance/ }).first()).toContainText(/valable jusqu’au \d{2}\/\d{2}\/\d{4}/);
     const amende = lignes.filter({ hasText: 'Avis de contravention' }).first();
     await expect(amende).toContainText('amende indiquée de 135,00 €');
     await expect(amende).not.toContainText(/payée/i);

@@ -15,6 +15,9 @@ export const test = base.extend<{ erreurs: string[] }>({
     // DIRECTION=a, b ou c : toute la suite tourne dans cette direction de thème (aperçu), pour vérifier qu'elle tient partout.
     const direction = process.env.DIRECTION;
     if (direction) await page.addInitScript((d) => { try { localStorage.setItem('cockpit.direction', d); } catch { /* stockage indisponible */ } }, direction);
+    // Les tests touchent vite, et parfois au même endroit sur un bouton à peine apparu : ce n'est pas une double touche humaine.
+    // Le filtre des doubles touches est vérifié à part (accessibilite.e2e.ts), où il est remis en marche.
+    await page.addInitScript(() => { (window as unknown as { __sansGardeDoubleTouche?: boolean }).__sansGardeDoubleTouche = true; });
     page.on('pageerror', (e) => erreurs.push(`exception : ${e.message}`));
     page.on('console', (m) => {
       if (m.type() !== 'error') return;

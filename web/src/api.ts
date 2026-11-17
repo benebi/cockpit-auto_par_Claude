@@ -10,7 +10,7 @@ export interface Vehicule {
   vin: string | null;
   energie: string | null;
   premiereImmatriculation: string | null;
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
   /** Véhicule créé par la démonstration. */
   demo?: boolean;
 }
@@ -48,6 +48,8 @@ export interface LigneEssentiel {
   quand: string;
   restant: string | null;
   aCeRythme?: string;
+  /** Jours avant l’échéance, kilomètres convertis d’après le rythme : dit ce qui vient en premier. */
+  joursEstimes?: number | null;
   detail: string;
   repere?: { mois: number | null; km: number | null; personnel: boolean };
   /** Réponse « Je ne sais pas » : la ligne ne réclame plus, sans date inventée. */
@@ -81,14 +83,14 @@ export interface TableauDeBord {
   couts: { factureCentimes: number; nbFactures: number; paiementsConfirmesCentimes: number; mentionsAcquittees: number; devisCentimes: number };
   depenses: { totalCentimes: number; coutParKm: number | null; parCategorie: { categorie: string; centimes: number; libelle: string }[] };
   energie: { consommation: { unite: string; parCent: number; kmMesures: number; methode: string }[]; coutParCentKm: number | null; nbPleins: number };
-  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
-  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie?: boolean }[];
+  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; /** Le dernier passage est une contre-visite : date du contrôle qu'elle suit. */ contreVisite?: boolean; dateControle?: string; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
+  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie?: boolean; document?: boolean }[];
   manques: string[];
   alertes: string[];
   enAttente: number;
   critair: Critair | null;
   assurance: Assurance | null;
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
 }
 
 export interface Assurance {
@@ -147,7 +149,7 @@ export interface Contravention {
 }
 
 export interface LigneBudget { id: string; categorie: 'entretien' | 'energie' | 'assurance'; libelle: string; centimes: number | null; mois: string | null; base: 'document' | 'historique' | 'non_chiffre'; explication: string; documentId: string | null }
-export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' }
+export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' | 'vendue' }
 
 export interface Possession {
   achat: { centimes: number; date: string | null; km: number | null; source: 'declaration' | 'depense' } | null;
@@ -415,7 +417,7 @@ export interface VehiculeGarage extends Vehicule {
 }
 
 export interface LigneComparaison {
-  id: string; marque: string | null; modele: string | null; plaque: string | null; energie: string | null; usage: 'possede' | 'etude';
+  id: string; marque: string | null; modele: string | null; plaque: string | null; energie: string | null; usage: 'possede' | 'etude' | 'vendue';
   critair: { classe: number | null; nonClasse: boolean } | null;
   ageAnnees: number | null;
   kilometrage: { km: number; date: string } | null;
@@ -506,7 +508,7 @@ export interface AnalyseEnergie {
 }
 
 export interface Achat {
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
   annonce: { centimes: number | null; km: number | null; date: string | null } | null;
   alertes: string[];
   points: { id: string; niveau: 'ok' | 'attention' | 'info'; titre: string; detail: string }[];
@@ -589,7 +591,7 @@ export const api = {
   dossier: (id: string) => requete<DocumentResume[]>(`/vehicules/${id}/dossier`),
   achat: (id: string) => requete<Achat>(`/vehicules/${id}/achat`),
   achats: () => requete<Candidat[]>('/achats'),
-  definirUsage: (id: string, usage: 'possede' | 'etude') => post(`/vehicules/${id}/usage`, { usage }),
+  definirUsage: (id: string, usage: 'possede' | 'etude' | 'vendue') => post(`/vehicules/${id}/usage`, { usage }),
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   comparer: (ids: string[]) => requete<LigneComparaison[]>(`/comparaison?ids=${ids.map(encodeURIComponent).join(',')}`),

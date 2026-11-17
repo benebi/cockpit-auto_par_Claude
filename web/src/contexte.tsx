@@ -69,8 +69,9 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     // Deux notifications au plus : sur téléphone, une pile plus haute recouvre le haut des feuilles (bouton Fermer).
     // Réponses à la suite (les questions de l'essentiel) : une seule confirmation de la série reste à l'écran.
     // Une simple confirmation remplace la précédente : elles ne s'empilent plus au-dessus de la ligne modifiée (essais à froid).
+    // Un seul « Annuler » à l'écran : celui de la dernière action. L'ancien, resté visible, ferait défaire autre chose que ce qu'on croit.
     const simple = (x: Omit<Toast, 'id'>) => !x.action && x.type !== 'danger';
-    setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie) && !(simple(t) && simple(x))).slice(-1), { ...t, id }]);
+    setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie) && !(simple(t) && simple(x)) && !(t.action && x.action)).slice(-1), { ...t, id }]);
   }, []);
   // Changer d'écran retire les simples confirmations de l'écran quitté ; « Rétablir », « Annuler » et les erreurs restent.
   useEffect(() => {

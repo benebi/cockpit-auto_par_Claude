@@ -75,6 +75,7 @@ export interface ResumeVehicule {
  * Point d'entrée du noyau : toutes les écritures passent par ici et deviennent
  * des entrées du journal. Chaque décision automatique est expliquée et annulable.
  */
+// Apostrophe droite gardée : ce motif est relu dans les journaux déjà enregistrés.
 const MOTIF_RECONNU = "Identité du véhicule confirmée par l'utilisateur (voiture décrite à la main).";
 const MOTIF_REMPLACE = 'Remplacée par ce que dit le document rattaché.';
 
@@ -319,7 +320,7 @@ export class Cockpit {
       if (contradictions.length) {
         explication = 'Mis en attente : ' + contradictions.join(' ');
       } else if (!v?.confirme) {
-        explication = "Rangé avec la voiture proposée, en attendant que vous confirmiez que c'est bien la vôtre.";
+        explication = "Rangé avec la voiture proposée, en attendant que vous confirmiez que c’est bien la vôtre.";
       } else {
         etatLot = 'applique';
         explication = vehiculeImpose
@@ -441,7 +442,7 @@ export class Cockpit {
         };
         this.journal.ajouter({ type: 'document', document });
         const lotId = nouvelId('lot');
-        this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: 'applique', explication: "Plaque saisie par l'utilisateur.", contradictions: [] } });
+        this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: 'applique', explication: "Plaque saisie par l’utilisateur.", contradictions: [] } });
         this.journal.ajouter({
           type: 'assertion',
           assertion: {
@@ -462,13 +463,13 @@ export class Cockpit {
     // Confirmer l'identité vaut confirmation des valeurs d'identité proposées (plaque, VIN, marque…).
     for (const a of etat.assertions.values()) {
       if (a.vehiculeId === vehiculeId && a.statut === 'proposee' && a.predicat.startsWith('vehicule.')) {
-        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'confirmee', motif: "Identité du véhicule confirmée par l'utilisateur." });
+        this.journal.ajouter({ type: 'assertion_statut', assertionId: a.id, statut: 'confirmee', motif: "Identité du véhicule confirmée par l’utilisateur." });
       }
     }
     const appliques: string[] = [];
     for (const lot of etat.lots.values()) {
       if (lot.vehiculeId === vehiculeId && lot.etat === 'en_attente' && lot.contradictions.length === 0) {
-        this.journal.ajouter({ type: 'lot_etat', lotId: lot.id, etat: 'applique', motif: "Appliqué après confirmation de l'identité du véhicule." });
+        this.journal.ajouter({ type: 'lot_etat', lotId: lot.id, etat: 'applique', motif: "Appliqué après confirmation de l’identité du véhicule." });
         appliques.push(lot.id);
       }
     }
@@ -550,7 +551,7 @@ export class Cockpit {
     const lot = etat.lots.get(lotId);
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
     if (!etat.vehicules.has(vehiculeId)) throw new Error(`Véhicule inconnu : ${vehiculeId}`);
-    this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'applique', vehiculeId, motif: "Rattaché par l'utilisateur." });
+    this.journal.ajouter({ type: 'lot_etat', lotId, etat: 'applique', vehiculeId, motif: "Rattaché par l’utilisateur." });
   }
 
   /**
@@ -630,7 +631,7 @@ export class Cockpit {
     const touches = new Set([...etat.lots.values()].filter((l) => lots.has(l.id) && l.vehiculeId).map((l) => l.vehiculeId!));
     for (const e of this.journal.toutes()) if (e.type === 'vehicule_cree' && lots.has(e.lotId)) touches.add(e.vehiculeId);
     const vehiculesRetires = [...touches].filter((v) => etat.vehicules.has(v) && ![...etat.lots.values()].some((l) => l.vehiculeId === v && !lots.has(l.id) && l.etat !== 'annule'));
-    const r = this.effacerDocuments([documentId], "Import abandonné par l'utilisateur.");
+    const r = this.effacerDocuments([documentId], "Import abandonné par l’utilisateur.");
     for (const v of vehiculesRetires) this.journal.ajouter({ type: 'vehicule_supprime', vehiculeId: v });
     return { ...r, vehiculesRetires };
   }
@@ -640,7 +641,7 @@ export class Cockpit {
    * Si ce document avait fait créer un véhicule qui ne repose sur rien d'autre, le véhicule part avec lui :
    * sinon il resterait un « Véhicule » vide, et le bouton Annuler semblerait ne rien faire.
    */
-  annulerLot(lotId: string, motif = "Annulé par l'utilisateur."): { vehiculesRetires: string[] } {
+  annulerLot(lotId: string, motif = "Annulé par l’utilisateur."): { vehiculesRetires: string[] } {
     const etat = this.etat();
     const lot = etat.lots.get(lotId);
     if (!lot) throw new Error(`Lot inconnu : ${lotId}`);
@@ -698,7 +699,7 @@ export class Cockpit {
   confirmerAssertion(assertionId: string): void {
     const a = this.etat().assertions.get(assertionId);
     if (!a) throw new Error(`Information inconnue : ${assertionId}`);
-    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'confirmee', motif: "Confirmé par l'utilisateur." });
+    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'confirmee', motif: "Confirmé par l’utilisateur." });
   }
 
   /** « Ignorer » : une information proposée est mise de côté, sans effet ; annulable par remettreAValider. */
@@ -706,14 +707,14 @@ export class Cockpit {
     const a = this.etat().assertions.get(assertionId);
     if (!a) throw new Error(`Information inconnue : ${assertionId}`);
     if (a.statut !== 'proposee') throw new Error('Seule une information en attente peut être ignorée.');
-    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'retiree', motif: "Ignoré par l'utilisateur." });
+    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'retiree', motif: "Ignoré par l’utilisateur." });
   }
 
   /** Annule un « Ignorer » : l'information revient parmi celles à valider. */
   remettreAValider(assertionId: string): void {
     const a = this.etat().assertions.get(assertionId);
     if (!a) throw new Error(`Information inconnue : ${assertionId}`);
-    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'proposee', motif: "Remis à valider par l'utilisateur." });
+    this.journal.ajouter({ type: 'assertion_statut', assertionId, statut: 'proposee', motif: "Remis à valider par l’utilisateur." });
   }
 
   /** Correction humaine : une nouvelle assertion remplace l'ancienne, qui reste dans l'historique. */
@@ -758,7 +759,7 @@ export class Cockpit {
     };
     this.journal.ajouter({ type: 'document', document });
     const lotId = nouvelId('lot');
-    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: 'applique', explication: "Paiement confirmé par l'utilisateur.", contradictions: [] } });
+    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: document.id, vehiculeId, etat: 'applique', explication: "Paiement confirmé par l’utilisateur.", contradictions: [] } });
     const id = nouvelId('as');
     this.journal.ajouter({
       type: 'assertion',
@@ -822,7 +823,7 @@ export class Cockpit {
     };
     this.journal.ajouter({ type: 'document', document: note });
     const lotId = nouvelId('lot');
-    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: note.id, vehiculeId, etat: 'applique', explication: "Informations de l'annonce, déclarées par le vendeur.", contradictions: [] } });
+    this.journal.ajouter({ type: 'lot', lot: { id: lotId, documentId: note.id, vehiculeId, etat: 'applique', explication: "Informations de l’annonce, déclarées par le vendeur.", contradictions: [] } });
     const ajouter = (predicat: string, valeur: Valeur, sensibilite: 'financier' | 'technique') =>
       this.journal.ajouter({
         type: 'assertion',
@@ -877,7 +878,7 @@ export class Cockpit {
   declarerIntervalle(vehiculeId: string, composant: string, libelle: string, mois: number | null, km: number | null): string {
     const parts = [mois ? `${mois} mois` : '', km ? `${km.toLocaleString('fr-FR')} km` : ''].filter(Boolean);
     const texte = parts.length ? `${libelle} : rappel tous les ${parts.join(' ou ')}` : `${libelle} : repère général rétabli`;
-    return this.declarer(vehiculeId, 'rappel', texte, "Rappel d'entretien réglé par vous.", [
+    return this.declarer(vehiculeId, 'rappel', texte, "Rappel d’entretien réglé par vous.", [
       { predicat: 'entretien.intervalle', valeur: { type: 'intervalle', composant, libelle, mois, km }, nature: 'declaration_utilisateur', dateEffet: this.aujourdhui() },
     ]);
   }
@@ -953,7 +954,7 @@ export class Cockpit {
   /** Achat déclaré : prix, date et, si connu, kilométrage au compteur ce jour-là. */
   declarerAchat(vehiculeId: string, centimes: number, date: string, km: number | null): string {
     const texte = `Achat : ${(centimes / 100).toLocaleString('fr-FR')} € le ${date.split('-').reverse().join('/')}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
-    return this.declarer(vehiculeId, 'achat', texte, "Prix d'achat déclaré par vous.", [
+    return this.declarer(vehiculeId, 'achat', texte, "Prix d’achat déclaré par vous.", [
       { predicat: 'achat.prix', valeur: { type: 'montant', centimes, devise: 'EUR', categorie: 'achat' }, nature: 'declaration_utilisateur', dateEffet: date },
       { predicat: 'achat.date', valeur: { type: 'date', date }, nature: 'declaration_utilisateur', dateEffet: date },
       ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' }, nature: 'declaration_utilisateur' as const, dateEffet: date }] : []),

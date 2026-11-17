@@ -65,7 +65,7 @@ describe("suivi de l'assurance", () => {
     const action = [vue.prioritaire, ...vue.suivantes, ...vue.autres].find((x) => x?.id === 'assurance-expiree')!;
     expect(action.gravite).toBe('legal');
     expect(action.pourquoi).toMatch(/Si le contrat a été reconduit/);
-    expect(vue.echeances.some((e) => e.libelle === "Fin de l'attestation d'assurance" && e.joursRestants === -12)).toBe(true);
+    expect(vue.echeances.some((e) => e.libelle === 'Fin de l’attestation d’assurance' && e.joursRestants === -12)).toBe(true);
     // La nouvelle attestation ferme l'action d'elle-même.
     ajouter(attestation('01/11/2026', '31/10/2027'));
     const apres = calculerCockpit(c.etat(), v, date, pack);

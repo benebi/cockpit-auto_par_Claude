@@ -66,8 +66,9 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
             <li key={`${r.vehiculeId}-${r.libelle}-${r.date}`}>
               <button className="rappel bouton-nu" onClick={() => choisir(r.vehiculeId)}>
                 <span style={{ minWidth: 0, textAlign: 'left' }}>{nomEcheance(r.libelle)}<div className="vehicule-rappel">{r.vehicule}</div></span>
-                <Delai jours={r.joursRestants} estimee={r.estimee} auMois={r.auMois} retardKm={r.retardKm} environ={r.retardKmEnviron} />
-                <span className="muet petit">{dateEcheance(r)}</span>
+                {/* Repère passé, sans date : « dès que possible », pas « aujourd’hui » chaque jour pendant des semaines. */}
+                {r.desQuePossible ? <span className="badge attention">dès que possible</span> : <Delai jours={r.joursRestants} estimee={r.estimee} auMois={r.auMois} retardKm={r.retardKm} environ={r.retardKmEnviron} />}
+                {!r.desQuePossible && <span className="muet petit">{dateEcheance(r)}</span>}
               </button>
             </li>
           ))}

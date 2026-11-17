@@ -55,7 +55,12 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => rang(a.cle) - rang(b.cle))[0] : undefined;
   // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
   // Une usure mesurée « à changer » passe aussi avant une échéance datée lointaine : c'est elle, l'urgence.
-  const bientotKm = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand))) : undefined;
+  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand))) : undefined;
+  // Une autre ligne « bientôt » qui arrive avant (vidange due ce mois-ci, pneus dans 30 jours) : c'est elle que la tuile met en avant.
+  const avant = bientotKmSeul && typeof bientotKmSeul.joursEstimes === 'number'
+    ? d.essentiel!.lignes.filter((l) => l !== bientotKmSeul && l.statut === 'bientot' && !l.sansReponse && typeof l.joursEstimes === 'number' && l.joursEstimes < bientotKmSeul.joursEstimes!).sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]
+    : undefined;
+  const bientotKm = avant ?? bientotKmSeul;
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
@@ -96,6 +101,14 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
               : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
+        </div>
+      )}
+      {d.usage === 'vendue' && (
+        // Vendue : l'historique reste là, rien ne sonne plus. Une erreur se défait d'un toucher.
+        <div className="carte">
+          <strong>Voiture vendue</strong>
+          <p className="second" style={{ margin: '4px 0 10px' }}>Son historique reste ici. Plus aucun rappel : ni à l’écran, ni au calendrier, ni en notification.</p>
+          <button type="button" className="bouton" onClick={async () => { await api.definirUsage(vehiculeId, 'possede'); notifier({ type: 'ok', titre: 'Remise dans votre garage', texte: 'Ses rappels reprennent.' }); rafraichir(); }}><Undo2 size={14} /> Je ne l’ai pas vendue</button>
         </div>
       )}
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} {...(plusieurs && nom ? { voiture: nom } : {})} />}
@@ -196,8 +209,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
             ))}
             {ctAMontrer && (
               <li>
-                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Fait' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
-                <div className="muet petit">{dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
+                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.contreVisite && ctAMontrer.resultat?.startsWith('favorable') ? 'Contre-visite passée' : ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Fait' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
+                <div className="muet petit">{ctAMontrer.contreVisite && ctAMontrer.dateControle ? `Contrôle du ${dateFr(ctAMontrer.dateControle)}, contre-visite le ${dateFr(ctAMontrer.date)}` : dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
             {echeances.length > 4 && <li><button className="bouton discret petit" onClick={() => aller('agenda')}>Voir les {d.echeances.length} échéances dans l’agenda</button></li>}
@@ -209,15 +222,25 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
       </div>
 
       {d.usage !== 'etude' && <CartePenseBetes vehiculeId={vehiculeId} kmEstime={kmEstime} />}
+      {d.confirme && d.usage === 'possede' && (
+        // Vendue : un toucher, et ses rappels s'arrêtent (l'historique reste). Annuler la remet.
+        <div style={{ textAlign: 'center' }}>
+          <button type="button" className="bouton discret petit" onClick={async () => {
+            const r = await api.definirUsage(vehiculeId, 'vendue') as { lotId?: string };
+            notifier({ type: 'ok', titre: 'Voiture vendue', texte: 'Son historique reste ; ses rappels s’arrêtent.', ...(r?.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
+            rafraichir();
+          }}>J’ai vendu cette voiture</button>
+        </div>
+      )}
 
       <div className="grille g2">
         {/* Sur téléphone, replié : l'essentiel d'abord ; un toucher montre les derniers ajouts et permet de les retirer. */}
         <details className="carte repli derniers-ajouts" open={!LOCAL}>
-          <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{d.dernieres.slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant'}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
+          <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{ajoutsUtiles(d.dernieres).slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant'}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           {d.enAttente > 0 && actif('validation') && <button className="lien petit montre-barre" style={{ marginBottom: 10, textAlign: 'left' }} onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} lecture{d.enAttente > 1 ? 's' : ''} à vérifier, quand vous voulez</button>}
           <div style={{ textAlign: 'right', marginTop: 8 }}><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l’historique</button></div>
           <ul className="liste">
-            {d.dernieres.slice(0, 5).map((x) => (
+            {ajoutsUtiles(d.dernieres).slice(0, 5).map((x) => (
               <li key={x.lotId}>
                 <div className="ligne-espacee">
                   <strong>{x.titre}{x.date ? ` · ${dateFr(x.date)}` : ''}</strong>
@@ -227,7 +250,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
                       try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
                       const retablissable = !r?.vehiculesRetires?.length;
-                      notifier({ type: 'ok', titre: 'Retiré', texte: x.saisie ? 'Cette note n’est plus prise en compte.' : `Ce que cet ajout avait apporté n’est plus pris en compte.${/^(Kilométrage|Entretien fait|Voiture décrite|Note|Observation|Rappel|Contrôle technique$|Validité du contrôle|Pneus$|Freins$|Réponse|Je ne sais pas|Dépense$|Plein)/.test(x.titre) ? '' : ' Le document reste gardé.'}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
+                      notifier({ type: 'ok', titre: `Retiré : ${x.titre}${x.date ? ` du ${dateFr(x.date)}` : ''}`, texte: x.saisie ? 'Cette note n’est plus prise en compte.' : `Ce qu’il avait apporté n’est plus pris en compte.${x.document ? ' Le document reste gardé.' : ''}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
                       rafraichir();
                     }}><Undo2 size={13} /> Retirer</button>
                   )}
@@ -250,4 +273,10 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
       </div>
     </div>
   );
+}
+
+/** Relevés du compteur notés chaque semaine : seul le plus récent reste dans « Derniers ajouts », pour que la vidange ou le contrôle ne disparaissent pas en une semaine (les autres sont dans l’historique). */
+function ajoutsUtiles<T extends { titre: string }>(liste: T[]): T[] {
+  const premier = liste.findIndex((x) => /^Kilométrage/.test(x.titre));
+  return liste.filter((x, i) => !/^Kilométrage/.test(x.titre) || i === premier);
 }

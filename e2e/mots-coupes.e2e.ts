@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect, entrerDemo, ouvrir, choisirFichier, texte, selecteurOuChoix } from './outils.js';
 
 /**
- * Petit écran et texte agrandi : aucun mot ne se coupe en plein milieu (« Essenti / el »), sur aucune page du mode simple.
+ * Petit écran et texte agrandi (jusqu'à 200 %, le maximum d'Android) : aucun mot ne se coupe en plein milieu (« Essenti / el »), sur aucune page du mode simple.
  * Un mot coupé vient d'une colonne trop étroite pour la taille du texte : la mise en page doit passer sur une colonne.
  */
 const motsCoupes = (page: Page, racine: string) => page.evaluate((sel) => {
@@ -26,7 +26,7 @@ const motsCoupes = (page: Page, racine: string) => page.evaluate((sel) => {
 
 // L'agenda compte aussi le calendrier (masqué aux lecteurs d'écran, mais vu) : « LU / N. » ou « 1 / 6 » y étaient coupés.
 const PAGES = ['cockpit', 'garage', 'agenda', 'historique', 'personnaliser', 'validation'];
-for (const [largeur, taille] of [[320, 130], [320, 150], [375, 150]] as const) {
+for (const [largeur, taille] of [[320, 130], [320, 150], [375, 150], [360, 200], [412, 200]] as const) {
 test(`${largeur} px, texte à ${taille} % : aucun mot coupé en deux`, async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: largeur, height: 640 });
@@ -61,7 +61,7 @@ test(`${largeur} px, texte à ${taille} % : aucun mot coupé en deux`, async ({ 
  * les quatre questions de l'essentiel et la confirmation d'une facture. Sur chaque feuille : aucun mot coupé,
  * rien qui dépasse sur le côté, aucun bouton sous une notification restée d'avant.
  */
-for (const [largeur, taille] of [[320, 150], [360, 130]] as const) {
+for (const [largeur, taille] of [[320, 150], [360, 130], [360, 200]] as const) {
 test(`premier lancement, ${largeur} px, texte à ${taille} %, thème sombre : aucun mot coupé, rien ne dépasse`, async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: largeur, height: 568 });
@@ -94,9 +94,9 @@ test(`premier lancement, ${largeur} px, texte à ${taille} %, thème sombre : au
   const selecteur = await selecteurOuChoix(page, page.getByRole('button', { name: /Charger un document/ }));
   if (selecteur) await selecteur.setFiles(texte('carte-grise.txt'));
   else await choisirFichier(page, fenetre.getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
-  await expect(fenetre.getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+  await expect(fenetre.getByRole('heading', { name: /Votre (véhicule est trouvé|voiture est trouvée)/ })).toBeVisible({ timeout: 60_000 });
   await controle('véhicule trouvé');
-  await fenetre.getByRole('button', { name: 'Créer mon véhicule' }).click();
+  await fenetre.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click();
   await expect(fenetre.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
   await controle('c’est prêt');
   await fenetre.getByRole('button', { name: 'Régler mes rappels' }).click();

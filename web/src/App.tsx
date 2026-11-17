@@ -1,4 +1,5 @@
 import { insecable } from './delai';
+import { choisirTailleTexte, lireTailleTexte, type TailleTexte } from './tailleTexte';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { noterAvecRetour } from './noter';
 import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
@@ -139,6 +140,9 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
     setEnCours(true);
     try {
       await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
+      // Le brouillon s'efface ici, pas seulement dans setTexte : la fiche peut déjà être fermée (composant démonté),
+      // et le texte enregistré reviendrait alors dans le champ la fois suivante, collé devant la note suivante.
+      try { localStorage.removeItem(cleBrouillon(vehiculeId)); } catch { /* stockage indisponible */ }
       setTexte('');
       rafraichir();
       apres?.();
@@ -379,6 +383,21 @@ function BasculeTheme() {
   );
 }
 
+/** Taille du texte : comme le téléphone, ou plus grande. Écrite en toutes lettres, comme le thème. */
+function BasculeTexte() {
+  const [taille, setTaille] = useState<TailleTexte>(lireTailleTexte);
+  const options: [TailleTexte, string, string][] = [['normal', 'Texte normal, comme le téléphone', 'Normal'], ['grand', 'Texte grand', 'Grand'], ['tres-grand', 'Texte très grand', 'Très grand']];
+  return (
+    <div className="bascule-theme bascule-texte" role="radiogroup" aria-label="Taille du texte">
+      {options.map(([t, libelle, court], i) => (
+        <button key={t} role="radio" aria-checked={taille === t} title={libelle} aria-label={libelle} className={taille === t ? 'actif' : ''} onClick={() => { setTaille(t); choisirTailleTexte(t); }}>
+          <span aria-hidden="true" className={`bascule-texte-a a${i}`}>A</span><span className="bascule-libelle">{court}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { photographier: () => void; importer: () => void; importerDossier: () => void; appareilPhoto: boolean }) {
   const { rafraichir, notifier } = useApp();
   const [demo, setDemo] = useState(false);
@@ -535,7 +554,7 @@ export function App() {
     api.vehicules().then((r) => {
       setVehicules(r.vehicules);
       setDemo(r.demo ?? null);
-      if (r.vehicules.length && !r.vehicules.some((v) => v.id === vehiculeId)) setVehiculeId(r.vehicules[0]!.id);
+      if (r.vehicules.length && !r.vehicules.some((v) => v.id === vehiculeId)) setVehiculeId((r.vehicules.find((v) => v.usage !== 'vendue') ?? r.vehicules[0]!).id);
     }).catch((e) => {
       if (e instanceof ErreurApi && e.code === 'corrompu') {
         void api.sante().then((s) => setSecours({ raison: s.raison ?? null })).catch(() => setSecours({ raison: null }));
@@ -752,6 +771,7 @@ export function App() {
             <div style={{ flex: 1 }} />
             <BoutonInstaller />
             <BasculeTheme />
+            <BasculeTexte />
             <div className="muet petit" style={{ padding: '8px 10px' }}>{LOCAL ? 'Données sur cet appareil, nulle part ailleurs' : 'Prototype local · données sur cet ordinateur'}</div>
           </nav>
           <main className="principal" id="contenu-principal" tabIndex={-1}>

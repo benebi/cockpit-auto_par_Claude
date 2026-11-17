@@ -90,9 +90,9 @@ for (const format of FORMATS) {
 
       // Premier document : carte grise, véhicule trouvé, « C'est prêt ! ».
       await charger(texte('carte-grise.txt'));
-      await expect(fenetre.getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+      await expect(fenetre.getByRole('heading', { name: /Votre (véhicule est trouvé|voiture est trouvée)/ })).toBeVisible({ timeout: 60_000 });
       await controle('véhicule trouvé');
-      await fenetre.getByRole('button', { name: 'Créer mon véhicule' }).click();
+      await fenetre.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click();
       await expect(fenetre.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
       await controle('c’est prêt');
       await fenetre.getByRole('button', { name: 'Aller à l’accueil' }).click();

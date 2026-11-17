@@ -224,3 +224,63 @@ test('accueil vierge : axe sans violation grave, en clair et en sombre', async (
     expect.soft(await violationsGraves(page), `accueil (${schema})`).toEqual([]);
   }
 });
+
+test('feuille « Noter » : une note enregistrée ne revient pas dans le champ la fois suivante', async ({ page }) => {
+  // Essai à froid du 17/11 : le texte enregistré revenait, invisible dans le champ étroit, et se collait devant la note suivante.
+  await entrerDemo(page);
+  const ouvrir = async () => {
+    await barre(page).getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    return page.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
+  };
+  let dlg = await ouvrir();
+  await dlg.getByRole('textbox').fill('bruit à l’avant en freinant');
+  await dlg.getByRole('button', { name: 'Noter', exact: true }).click();
+  // Enregistrée : la feuille se ferme d'elle-même.
+  await expect(dlg).toBeHidden({ timeout: 15_000 });
+  // La page peut encore naviguer après l'enregistrement (retour au cockpit) : on attend qu'elle se pose avant de recharger.
+  await page.waitForLoadState('networkidle');
+  await page.reload().catch(() => page.reload());
+  dlg = await ouvrir();
+  await expect(dlg.getByRole('textbox')).toHaveValue('');
+});
+
+test('double touche : la seconde touche ne déclenche pas le bouton apparu sous le doigt', async ({ page }) => {
+  // Essai à froid du 17/11 : une ligne retirée laissait remonter la suivante, un « Enregistrer » laissait place au « + » ;
+  // la seconde touche les déclenchait. Ici, le premier bouton se remplace par un autre au même endroit.
+  await entrerDemo(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { __b: number; __sansGardeDoubleTouche?: boolean };
+    delete w.__sansGardeDoubleTouche;
+    w.__b = 0;
+    const a = document.createElement('button');
+    a.textContent = 'A';
+    a.style.cssText = 'position:fixed;left:100px;top:200px;width:120px;height:48px;z-index:99999';
+    a.addEventListener('click', () => {
+      const b = document.createElement('button');
+      b.textContent = 'B';
+      b.style.cssText = a.style.cssText;
+      b.addEventListener('click', () => { w.__b += 1; });
+      a.replaceWith(b);
+    });
+    document.body.append(a);
+  });
+  await page.mouse.click(160, 224);
+  await page.waitForTimeout(100);
+  await page.mouse.click(160, 224);
+  expect(await page.evaluate(() => (window as unknown as { __b: number }).__b)).toBe(0);
+  // Une vraie touche, un peu plus tard, passe.
+  await page.waitForTimeout(500);
+  await page.mouse.click(160, 224);
+  expect(await page.evaluate(() => (window as unknown as { __b: number }).__b)).toBe(1);
+});
+
+test('retirer un ajout : le message nomme ce qui est retiré', async ({ page }) => {
+  await entrerDemo(page);
+  const ajouts = page.locator('details.derniers-ajouts');
+  if (!(await ajouts.evaluate((d) => (d as HTMLDetailsElement).open))) await ajouts.locator('summary').click();
+  const premier = ajouts.getByRole('button', { name: /^Retirer : Note/ }).first();
+  await premier.click();
+  await expect(page.locator('.toasts').getByText(/^Retiré : Note/)).toHaveCount(1);
+  await expect(page.locator('.toasts')).not.toContainText('Le document reste gardé');
+});

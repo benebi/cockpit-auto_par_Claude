@@ -57,6 +57,6 @@ test('stockage plein pendant l’ajout d’un document : rien de rangé à moiti
   await pleinActive(page, false);
   await ajouter();
   // La facture nomme une voiture absente de la démo : elle est proposée, preuve que le document est bien rangé.
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Votre véhicule est trouvé' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('dialog').getByRole('heading', { name: /Votre (véhicule est trouvé|voiture est trouvée)/ })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('dialog')).not.toContainText('stockage est plein');
 });

@@ -33,6 +33,9 @@ function texteParLignes(items: Fragment[]): string {
     ligne.frag.sort((a, b) => (/^[\u0300-\u036f]/.test(a.str) || /^[\u0300-\u036f]/.test(b.str) ? a.rang - b.rang : a.x - b.x || a.rang - b.rang));
     let fin: number | null = null;
     for (const f of ligne.frag) {
+      // Blanc seul (Chromium en pose un, très large, entre deux cases d'un tableau) : l'écart entre les mots dit déjà s'il
+      // faut un espace ou un blanc de colonne ; compté comme un mot, il collait « Date 27/01/2026 » d'une seule espace.
+      if (!f.str.trim()) continue;
       const combinant = /^[\u0300-\u036f]+$/.test(f.str);
       if (fin !== null && !combinant) {
         const blanc = f.x - fin;

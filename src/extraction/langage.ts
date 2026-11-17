@@ -50,7 +50,9 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
   const litres = t.match(/(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/);
   const kwh = t.match(/(\d+(?:[.,]\d+)?)\s*kwh\b/);
   // Un nombre trop long n'est pas mordu par le milieu ; « 12 km » seul est le compteur d'une voiture neuve.
-  const km = t.match(/(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b(?!\s*\/\s*h)/) ?? t.match(/^(\d{1,2})\s*km$/);
+  const km = t.match(/(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b(?!\s*\/\s*h)/) ?? t.match(/^(\d{1,2})\s*km$/)
+    // « pneus AV 3.5mm AR 5.5mm à 190900 » : le compteur du jour de la mesure, écrit sans « km ».
+    ?? (/pneu|plaquette/.test(t) ? t.match(/(?:^|\s)(?:a|à) (\d{2,3} \d{3}|\d{5,6})(?![\d.,]|\s*(?:mm|€|eur|h\b))/) : null);
   const kmVal = lireEntier(km?.[1]);
 
   // Pneus : mesures et montage saisonnier, avant tout le reste (« pneus avant 3 mm » n'est pas un kilométrage).
