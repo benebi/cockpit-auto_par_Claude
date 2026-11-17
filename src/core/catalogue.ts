@@ -89,6 +89,8 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'pneu.mesure': { libelle: 'Mesure de pneu', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
   'pneu.montage': { libelle: 'Montage de pneus', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
   'frein.mesure': { libelle: 'Mesure de freinage', sensibilite: 'technique', seuilAuto: 0.8, cardinalite: 'multiple' },
+  // Lu sur une étiquette d'atelier : toujours proposé, jamais appliqué d'office.
+  'entretien.prochain_annonce': { libelle: "Prochain entretien annoncé par l'atelier", sensibilite: 'technique', seuilAuto: 1, jamaisAuto: true, cardinalite: 'multiple' },
   'entretien.intervalle': { libelle: "Rappel d'entretien personnalisé", sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
   'entretien.historique_inconnu': { libelle: 'Historique inconnu', sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },
   'pense_bete.note': { libelle: 'Note', sensibilite: 'technique', seuilAuto: 1, cardinalite: 'multiple' },

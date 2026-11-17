@@ -164,6 +164,12 @@ export const texteValeur = (a: Assertion): string => {
       const parts = [v.mois ? `${v.mois} mois` : '', v.km ? `${v.km.toLocaleString('fr-FR')} km` : ''].filter(Boolean);
       return parts.length ? `${v.libelle} : rappel tous les ${parts.join(' ou ')}` : `${v.libelle} : repère général rétabli`;
     }
+    case 'echeance_entretien': {
+      const mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+      const quand = !v.date ? '' : v.precision === 'annee' ? `en ${v.date.slice(0, 4)}` : v.precision === 'mois' ? `en ${mois[Number(v.date.slice(5, 7)) - 1]} ${v.date.slice(0, 4)}` : `le ${v.date.split('-').reverse().join('/')}`;
+      const parts = [v.km ? `à ${v.km.toLocaleString('fr-FR')} km` : '', quand].filter(Boolean);
+      return `${v.libelle}${parts.length ? ` ${parts.join(' ou ')}` : ''}`;
+    }
     case 'pense_bete': {
       if (v.ref) return `Fait : ${v.texte}`;
       const quand = [v.date ? `le ${v.date.split('-').reverse().join('/')}` : '', v.km ? `à ${v.km.toLocaleString('fr-FR')} km` : ''].filter(Boolean);

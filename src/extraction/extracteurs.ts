@@ -1280,6 +1280,56 @@ export function extraire(type: TypeDocument, pagesLues: string[], aujourdhui?: s
     .map((f) => (f.dateEffet && fausses.has(f.dateEffet) ? { ...f, dateEffet: null } : f));
 }
 
+/**
+ * Étiquette d'atelier collée dans la voiture : « PROCHAINE VIDANGE  Date : 03/2027  ou à : 113 450 km », souvent avec ce qui
+ * vient d'être fait (« Vidange faite à 98 450 km le 14/03/2026 »). Une petite photo, une écriture parfois à la main : tout est
+ * proposé (CONFIANCE_REPAREE), rien n'est appliqué d'office. Chaque ligne range ses valeurs du côté « à venir » ou « fait » :
+ * selon ses propres mots, sinon selon la dernière ligne qui en disait.
+ */
+const A_VENIR_ETIQUETTE = /prochaine?s?\b|\bnext\b|suivante?\b|[àa]\s+faire|[àa]\s+pr[ée]voir|\bavant\b/i;
+const FAIT_ETIQUETTE = /\bfaite?s?\b|effectu[ée]e?s?|r[ée]alis[ée]e?s?|remplac[ée]e?s?(?![a-z])|chang[ée]e?s?(?![a-z])|\bdone\b/i;
+const KM_ETIQUETTE = /(?:\bkm\s*[:.]?\s*(\d{1,3}(?:[   .]\d{3})+|\d{4,6})(?![\d,.]))|(?<![\d,.])(\d{1,3}(?:[   .]\d{3})+|\d{4,6})\s*kms?\b/i;
+const DATE_ETIQUETTE = /(?<![\d/.-])(?:(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*((?:19|20)\d{2})|(\d{1,2})\s*[/.|Il-]\s*((?:19|20)\d{2})|(?:\bou\s+(?:en\s+)?|\ben\s+)((?:19|20)\d{2}))(?![\d/])/i;
+
+function extraireEtiquetteEntretien(pages: string[]): FaitExtrait[] {
+  const texte = pages.join('\n');
+  const composant = /distribution|courroie/i.test(texte) ? { id: 'distribution', libelle: 'Prochain remplacement de la distribution' }
+    : /vidange|huile|oil/i.test(texte) ? { id: 'vidange', libelle: 'Prochaine vidange' }
+    : { id: 'vidange', libelle: 'Prochain entretien' };
+  type Releve = { km: number | null; date: string | null; precision: 'jour' | 'mois' | 'annee'; t: Trouvaille | null };
+  const prochain: Releve = { km: null, date: null, precision: 'jour', t: null };
+  const faitLe: Releve = { km: null, date: null, precision: 'jour', t: null };
+  // Le titre dit de quel côté sont les lignes sans mot : « PROCHAINE VIDANGE » ou « KIT DE DISTRIBUTION REMPLACÉ ».
+  let cote: Releve | null = null;
+  for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
+    const ligne = t.groupes[0] ?? '';
+    if (A_VENIR_ETIQUETTE.test(ligne)) cote = prochain;
+    else if (FAIT_ETIQUETTE.test(ligne)) cote = faitLe;
+    if (!cote) continue;
+    const km = ligne.match(KM_ETIQUETTE);
+    const n = km ? Number((km[1] ?? km[2])!.replace(/\D/g, '')) : null;
+    if (n !== null && n >= 1000 && n <= 999_999 && cote.km === null) { cote.km = n; cote.t ??= t; }
+    const d = ligne.match(DATE_ETIQUETTE);
+    if (d && cote.date === null) {
+      const [, j, m, a, m2, a2, a3] = d;
+      const date = a ? lireDate(`${j}/${m}/${a}`) : a2 && Number(m2) >= 1 && Number(m2) <= 12 ? `${a2}-${m2!.padStart(2, '0')}-01` : a3 ? `${a3}-01-01` : null;
+      if (date) { cote.date = date; cote.precision = a ? 'jour' : a2 ? 'mois' : 'annee'; cote.t ??= t; }
+    }
+  }
+  const faits: FaitExtrait[] = [];
+  // Ce qui est annoncé vient après ce qui a été fait : sinon une des deux lectures est fausse, on s'abstient.
+  const coherent = (faitLe.km === null || prochain.km === null || prochain.km > faitLe.km) && (faitLe.date === null || prochain.date === null || prochain.date > faitLe.date);
+  if (!coherent) return detecterVehicule(pages);
+  if (prochain.t && (prochain.km !== null || prochain.date !== null)) {
+    faits.push(fait('entretien.prochain_annonce', { type: 'echeance_entretien', composant: composant.id, libelle: composant.libelle, km: prochain.km, date: prochain.date, precision: prochain.precision }, prochain.t, CONFIANCE_REPAREE, faitLe.precision === 'jour' ? faitLe.date : null));
+  }
+  if (faitLe.t && faitLe.date && faitLe.precision === 'jour') {
+    faits.push(fait('operation.realisee', { type: 'operation', libelle: composant.id === 'distribution' ? 'Distribution remplacée (étiquette)' : 'Vidange (étiquette)' }, faitLe.t, CONFIANCE_REPAREE, faitLe.date));
+    if (faitLe.km !== null) faits.push(fait('odometre.releve', { type: 'nombre', nombre: faitLe.km, unite: 'km' }, faitLe.t, CONFIANCE_REPAREE, faitLe.date));
+  }
+  return [...faits, ...detecterVehicule(pages)];
+}
+
 function extraireSelonType(type: TypeDocument, pages: string[]): FaitExtrait[] {
   switch (type) {
     case 'carte_grise':
@@ -1300,6 +1350,8 @@ function extraireSelonType(type: TypeDocument, pages: string[]): FaitExtrait[] {
       return extraireTicketEnergie(pages);
     case 'releve_csv':
       return extraireCsvEnergie(pages.join('\n'));
+    case 'etiquette_entretien':
+      return extraireEtiquetteEntretien(pages);
     default:
       return [];
   }

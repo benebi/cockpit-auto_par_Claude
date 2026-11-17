@@ -64,11 +64,13 @@ async function champs(texteLu: string, confianceOcr = 1, mots?: import('../../sr
       return FAMILLES.filter(([, m]) => libelles.some((l) => m.test(l))).map(([n]) => n).sort().join('+');
     })(),
     prochain_km: (() => {
+      const annonce = v('entretien.prochain_annonce')?.valeur;
+      if (annonce?.type === 'echeance_entretien' && annonce.km !== null) return annonce.km;
       for (const f of faits) if (f.predicat === 'recommandation.atelier' && f.valeur.type === 'operation' && /prochain/i.test(f.valeur.libelle)) { const m = f.valeur.libelle.match(/(\d{1,3}(?:[\s\u00a0\u202f.]\d{3})+|\d{4,7})\s*km/i); if (m) return Number(m[1]!.replace(/\D/g, '')); }
       return null;
     })(),
     resultat: texte('ct.resultat'),
-    echeance: texte('ct.date_validite') ?? texte('ct.date_limite_contre_visite'),
+    echeance: texte('ct.date_validite') ?? texte('ct.date_limite_contre_visite') ?? (() => { const a = v('entretien.prochain_annonce')?.valeur; return a?.type === 'echeance_entretien' ? a.date : null; })(),
     km: (() => { const x = v('odometre.releve')?.valeur; return x?.type === 'nombre' ? x.nombre : null; })(),
     /** Champs dont la valeur serait appliquée d'office (les autres sont proposés, à confirmer). */
     affirmes: [
