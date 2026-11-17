@@ -186,3 +186,13 @@ describe('photo du soir : carte grise et procès-verbal', () => {
     expect(r!.confiance).toBeLessThan(0.7);
   });
 });
+
+describe('mots d\'atelier réparés : un vrai mot voisin reste tel quel', () => {
+  it('« Vidage réservoir lave-glace » n\'est pas une vidange, « Feutre isolant » n\'est pas un filtre', () => {
+    for (const ligne of ['Vidage réservoir lave-glace  12,00', 'Feutre isolant capot  45,00']) {
+      const libelles = extraire('facture', [`GARAGE\nFacture du 12/03/2026\n${ligne}\nTotal TTC 57,00 €`], '2026-11-17')
+        .filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
+      expect(libelles.some((l) => /vidange|filtre/i.test(l)), ligne).toBe(false);
+    }
+  });
+});

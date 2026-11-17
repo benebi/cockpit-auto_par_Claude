@@ -318,6 +318,8 @@ const avantColonne = (s: string) => s.trim().split(/\s{2,}|\t/)[0]!.trim();
  */
 const MOTS_ATELIER = ['filtre', 'huile', 'vidange', 'habitacle', 'plaquettes', 'disques', 'révision', 'entretien', 'contrôle', 'courroie', 'distribution', 'batterie', 'amortisseurs', 'géométrie'];
 const sansAccent = (m: string) => m.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Vrais mots voisins d'un mot du métier, jamais « réparés » : « Vidage réservoir lave-glace » n'est pas une vidange. */
+const MOTS_VRAIS = new Set(['vidage', 'vidages', 'feutre', 'feutres', 'console', 'consoles', 'houle', 'disque', 'dosses']);
 function distance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
   let prec = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -334,7 +336,7 @@ function motsAtelierRepares(ligne: string): string {
     const m = sansAccent(mot);
     for (const cible of MOTS_ATELIER) {
       const c = sansAccent(cible);
-      if (m === c) return mot;
+      if (m === c || MOTS_VRAIS.has(m)) return mot;
       if (m[0] !== c[0] || m[m.length - 1] !== c[c.length - 1]) continue;
       if (distance(m, c, c.length >= 6 ? 2 : 1) > (c.length >= 6 ? 2 : 1)) continue;
       if (mot === mot.toUpperCase()) return cible.toUpperCase();
