@@ -54,7 +54,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => rang(a.cle) - rang(b.cle))[0] : undefined;
   // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
   // Une usure mesurée « à changer », un contrôle conseillé déjà passé ou ce qui tombe dans le mois passent aussi avant une échéance datée lointaine : c'est l'urgence.
-  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand) || /^contrôle conseillé il y a/.test(l.restant ?? '') || (typeof l.joursEstimes === 'number' && l.joursEstimes <= 31))) : undefined;
+  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand) || /^repère dépassé de/.test(l.restant ?? '') || (typeof l.joursEstimes === 'number' && l.joursEstimes <= 31))) : undefined;
   // Une autre ligne « bientôt » qui arrive avant (vidange due ce mois-ci, pneus dans 30 jours) : c'est elle que la tuile met en avant.
   const avant = bientotKmSeul && typeof bientotKmSeul.joursEstimes === 'number'
     ? d.essentiel!.lignes.filter((l) => l !== bientotKmSeul && l.statut === 'bientot' && !l.sansReponse && typeof l.joursEstimes === 'number' && l.joursEstimes < bientotKmSeul.joursEstimes!).sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]
@@ -104,7 +104,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : bientotKm
-              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">{/^contrôle conseillé il y a/.test(bientotKm.restant ?? '') ? 'À contrôler' : 'Bientôt'}</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
+              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">{/^repère dépassé de/.test(bientotKm.restant ?? '') ? 'À contrôler' : 'Bientôt'}</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
               : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>

@@ -46,8 +46,8 @@ describe('note sur une intervention passée : ce que l’application en fait', (
 
   it('date approximative : la note est gardée, la date est proposée « vers le », rien n’est appliqué sans un oui', () => {
     const r = app.noter('vidange faite en 2023', id);
-    expect(r.explication).toBe('Ajouté à vos notes. Mettre à jour vos rappels : vidange faite vers le 01/07/2023 ?');
-    expect(r.proposition?.entretiens).toEqual([{ type: 'vidange', date: '2023-07-01', km: '', ou: 'tous' }]);
+    expect(r.explication).toBe('Ajouté à vos notes. Mettre à jour vos rappels : vidange faite vers 2023 ?');
+    expect(r.proposition?.entretiens).toEqual([{ type: 'vidange', date: '2023-07-01', km: '', ou: 'tous', approx: true }]);
     expect(ligne('vidange').statut).toBe('inconnu');
   });
 
