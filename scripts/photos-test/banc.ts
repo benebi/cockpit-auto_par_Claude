@@ -9,12 +9,14 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { composantsDe } from '../../src/core/composants.js';
 
 type Champ = 'type' | 'plaque' | 'vin' | 'date' | 'montant' | 'km' | 'operations' | 'prochain_km' | 'resultat' | 'echeance';
 const CHAMPS: Champ[] = ['type', 'plaque', 'vin', 'date', 'montant', 'km', 'operations', 'prochain_km', 'resultat', 'echeance'];
 /** Familles d'opérations d'entretien comptées par le banc : celles qui alimentent les échéances. */
-const FAMILLES: [string, RegExp][] = [
-  ['vidange', /vidange|huile moteur|huile\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}/i], ['filtre_huile', /filtre\s*(?:[àa]\s*)?huile/i], ['filtre_air', /filtre\s*[àa]\s*air/i], ['filtre_habitacle', /habitacle|pollen/i],
+// La vidange est reconnue comme dans l'appli (« Huile de boîte 75W80 » n'en est pas une).
+const FAMILLES: [string, { test(l: string): boolean }][] = [
+  ['vidange', { test: (l) => composantsDe(l).some((c) => c.id === 'vidange') }], ['filtre_huile', /filtre\s*(?:[àa]\s*)?huile/i], ['filtre_air', /filtre\s*[àa]\s*air/i], ['filtre_habitacle', /habitacle|pollen/i],
   ['plaquettes', /plaquette/i], ['disques', /disque/i], ['liquide_frein', /liquide de frein|purge/i], ['pneus', /pneu/i], ['geometrie', /g[ée]om[ée]trie/i], ['balais', /balais|essuie/i],
 ];
 
@@ -114,11 +116,16 @@ if (process.argv[2] === '--travailleur') {
   const parScenario: Record<string, { ok: number; total: number }> = {};
   // Second défaut grave : une valeur fausse appliquée d'office (une valeur fausse seulement proposée se corrige d'un geste).
   let fauxAffirmes = 0;
+  let opsEnTrop = 0;
   const fauxParScenario: Record<string, number> = {};
   for (const r of resultats) {
     const id = r.fichier.split('--')[0]!;
     const scenario = r.fichier.split('--')[1]!.replace('.jpg', '');
     const attendu = verite[id]!;
+    // Opération lue qui n'a pas été faite : elle remettrait à zéro un rappel d'entretien, c'est une valeur fausse.
+    const luOps = String((r.lu as Record<string, unknown>).operations ?? '').split('+').filter(Boolean);
+    const vraiesOps = new Set(String(attendu.operations ?? '').split('+'));
+    if (attendu.operations !== undefined) for (const o of luOps) if (!vraiesOps.has(o)) { opsEnTrop++; erreurs.push(`${r.fichier.padEnd(36)} operations en trop : ${o}`); }
     for (const c of CHAMPS) {
       const a = attendu[c];
       if (a === undefined || a === null) continue;
@@ -144,6 +151,7 @@ if (process.argv[2] === '--travailleur') {
     `TOTAL    ${pct(Object.values(stats).reduce((a, b) => ({ ok: a.ok + b.ok, total: a.total + b.total }), { ok: 0, total: 0 }))}`,
     `faux type ${fauxType.length}/${resultats.length} · non reconnus ${nonReconnus}`,
     `valeurs fausses affirmées ${fauxAffirmes}${fauxAffirmes ? ` (${Object.entries(fauxParScenario).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`,
+    `opérations en trop ${opsEnTrop}`,
     '', ...Object.entries(parScenario).map(([s, v]) => `${s.padEnd(12)} ${pct(v)}`),
   ];
   console.log(lignes.join('\n'));

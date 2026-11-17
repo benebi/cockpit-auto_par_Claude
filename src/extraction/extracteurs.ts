@@ -227,6 +227,14 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
     const dateColle = colle ? lireDate(`${colle.groupes[0]}/${colle.groupes[1]}/${colle.groupes[2]}`) : null, dateI = lireDate(i?.groupes[0]);
     if (colle && dateColle && (!dateI || dateColle <= dateI)) { b = colle; dateB = dateColle; confianceB = CONFIANCE_REPAREE; }
   }
+  if (!dateB) {
+    // « DJ-905-MK  3009/2014  06/01/2026 », « Date de 1re immatriculation  1705/2004 » : code B perdu avec la première
+    // barre de la date (photo du soir). Une seule date ainsi collée sur la carte, antérieure au certificat : proposée.
+    const colles = chercherTout(pages, /(?<![\d/.,A-Za-z])(\d{2})(\d{2})\/((?:19|20)\d{2})(?![\d/])/);
+    const dates = colles.map((t) => lireDate(`${t.groupes[0]}/${t.groupes[1]}/${t.groupes[2]}`));
+    const dateI = lireDate(i?.groupes[0]);
+    if (colles.length === 1 && dates[0] && (!dateI || dates[0] < dateI)) { b = colles[0]!; dateB = dates[0]; confianceB = CONFIANCE_REPAREE; }
+  }
   const dateDoc = lireDate(i?.groupes[0]) ?? dateB;
   // Plaque SIV (AB-123-CD) ou ancienne plaque FNI (3456 RS 29), toujours dans le champ A. Une carte barrée
   // (« Vendu le 12/10/2026 à 14H30 ») porte un autre « A » : la plaque au format actuel l'emporte sur toute autre lecture.
@@ -275,7 +283,7 @@ const MOTS_OPERATIONS =
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
 const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|(?<!\b(?:sous|en) )garantie|r[èe]glement/i;
 /** Ce qui est constaté sans être fait : « à remplacer prochainement », « plaquettes AV à 40 %, à surveiller ». */
-const BIENTOT = '[àa] (?:surveiller|(?:remplacer|pr[ée]voir|changer|contr[ôo]ler)(?: (?:prochainement|rapidement|bient[ôo]t|sous peu|avant\\b|d.ici\\b|dans (?:les |un |\\d)|sous \\d|au plus (?:vite|t[ôo]t)|au prochain|lors d|d[èe]s que|en urgence|d.urgence|urgent)|(?=\\s*[.!]?\\s*(?:\\n|$))))';
+const BIENTOT = '[àa] (?:surve[a-z]{1,3}er|(?:r[ea][nm]pla[cç]er|pr[ée]voir|changer|contr[ôo]ler)(?: (?:prochainement|rapidement|bient[ôo]t|sous peu|avant\\b|d.ici\\b|dans (?:les |un |\\d)|sous \\d|au plus (?:vite|t[ôo]t)|au prochain|lors d|d[èe]s que|en urgence|d.urgence|urgent)|(?=\\s*[.!]?\\s*(?:\\n|$))))';
 const A_VENIR = new RegExp(`^\\W*(?:prochaine?s?|recommandation|[àa] pr[ée]voir|conseil|pr[ée]conisation|observations?|remarques?)\\b|(?:^|[\\s,;:(])${BIENTOT}`, 'i');
 
 const USURE_RELEVEE = /\b(?:pneus?|plaquettes?|disques?)\b[^\n]*\d\s*mm\b/i;
@@ -290,8 +298,8 @@ const USURE_RELEVEE = /\b(?:pneus?|plaquettes?|disques?)\b[^\n]*\d\s*mm\b/i;
 // La conclusion doit fermer la ligne (au plus un prix nul derrière) : « Contrôle freins OK, plaquettes AV  65,00 » ou
 // « Contrôle niveaux et vidange : OK  89,00 » restent comptés, comme toute ligne qui cite une vidange, une huile ou un filtre.
 const NON_FAIT = /\baucune?\s+(?:vidange|remplacement|changement|intervention)|\bpas\s+de\s+(?:vidange|remplacement|changement)|^(?![^\n]*(?:remplac|chang|mont|vidange|huile|filtre|plaquette|disque|courroie|batterie|balai|liquide|bougie|pneus?\s+neufs?|\d\s+pneus))\W*(?:contr[ôo]le|v[ée]rif\w*)\b[^\n]{0,30}\b(?:pression|niveaux?)\b|^\W*(?:contr[ôo]le|v[ée]rif\w*)\s+(?:(?:de\s+l.|des?\s+|du\s+)?(?:usure|[ée]paisseur|[ée]tat)\s+)?(?:des?\s+|du\s+)?(?:disques?|plaquettes?|pneus?|pneumatiques?|amortisseurs?|freins?|batterie|courroie)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|\bkit\b|plaquette|disque|batterie|courroie|pneu|amortisseur|\d\s*ah\b))|^\W*(?:contr[ôo]le|con\w{1,3}le|v[ée]rif\w*)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|vidange|huile|filtre|liquide|bougie|balai))[^\n]*(?:bon\s+[ée]?t?at\b|\bconformes?\b|\bok\b|\br\.?a\.?s\b|rien\s+[àa]\s+signaler)[\s.:;-]*(?:0+[,.]0{2}\s*€?\s*)?$|\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
-/** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
-const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|\bdevis\b/i;
+/** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Plaquettes avant à 40 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
+const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|(?:^|\s)[àa]\s*\d{1,3}\s?%|\bdevis\b/i;
 /** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */
 const CONSEILLE = '(?:conseillons|recommandons|pr[ée]conisons|n[ée]cessaires?|conseill[ée]e?s?|recommand[ée]e?s?|pr[ée]conis[ée]e?s?)(?![a-zà-ÿ])';
 const CONSEIL = new RegExp(`^\\W*(?:pr[ée]voir|penser\\s+[àa]|pensez\\s+[àa])(?![a-zà-ÿ])|${CONSEILLE}`, 'i');
@@ -302,6 +310,41 @@ const PRIX_EN_FIN = /\d[.,]\d{2}\s*(?:€|eur)?\s*$/i;
 /** Libellé d'une ligne de facture, débarrassé de la référence, des quantités, des prix et des traits de tableau. */
 /** Un nom s'arrête au grand blanc qui le sépare de la colonne voisine (« AUTO BILAN LYON  N° PV : 2510 »). */
 const avantColonne = (s: string) => s.trim().split(/\s{2,}|\t/)[0]!.trim();
+
+/**
+ * Mots d'atelier abîmés par une photo sombre ou floue (« Hule moteur (vadange) », « Fatre à air », « Fikre à huile ») :
+ * un mot proche d'un mot du métier, même première et dernière lettre, à une lettre près (deux pour un mot long), est
+ * remis d'aplomb. Seulement sur une ligne qui porte un prix non nul ; l'opération ainsi lue n'est que proposée.
+ */
+const MOTS_ATELIER = ['filtre', 'huile', 'vidange', 'habitacle', 'plaquettes', 'disques', 'révision', 'entretien', 'contrôle', 'courroie', 'distribution', 'batterie', 'amortisseurs', 'géométrie'];
+const sansAccent = (m: string) => m.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function distance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prec = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cour = [i];
+    for (let j = 1; j <= b.length; j++) cour[j] = Math.min(prec[j]! + 1, cour[j - 1]! + 1, prec[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...cour) > max) return max + 1;
+    prec = cour;
+  }
+  return prec[b.length]!;
+}
+function motsAtelierRepares(ligne: string): string {
+  const repare = ligne.replace(/\p{L}{4,}/gu, (mot) => {
+    const m = sansAccent(mot);
+    for (const cible of MOTS_ATELIER) {
+      const c = sansAccent(cible);
+      if (m === c) return mot;
+      if (m[0] !== c[0] || m[m.length - 1] !== c[c.length - 1]) continue;
+      if (distance(m, c, c.length >= 6 ? 2 : 1) > (c.length >= 6 ? 2 : 1)) continue;
+      if (mot === mot.toUpperCase()) return cible.toUpperCase();
+      return mot[0] === mot[0]!.toUpperCase() ? cible[0]!.toUpperCase() + cible.slice(1) : cible;
+    }
+    return mot;
+  });
+  // « Filtre à ait », « Filtre à aie » : l'air, une fois le mot filtre reconnu.
+  return repare.replace(/\b(filtre\s+[àa]\s+)a[il1][a-z]?\b/gi, '$1air');
+}
 
 function libelleOperation(ligne: string): string {
   let libelle = ligne
@@ -328,6 +371,7 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
   let sousObservations = 0;
   // « Historique de votre véhicule » sous la facture : les interventions des années passées, ni faites ce jour ni à prévoir.
   let historique = 0;
+  const sansVidange = /\b(?:aucune|sans|pas\s+de)\s+vidange\b/i.test(pages.join('\n'));
   for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
     if (historique && historique !== t.page) historique = 0;
     // Un titre seul, sans chiffre : « Historique : dernier passage le 14/06/2025 » ou « Dernier entretien : 14/06/2025 à
@@ -340,8 +384,12 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     if (dateKmEnTete && !(dateDoc && lireDate(dateKmEnTete[1]) === dateDoc)) continue;
     // Encadré d'observations à gauche du cadre des totaux : « Pneus avant 4 mm.  TOTAL TTC en euros  412,38 » est lu sur une
     // seule ligne. Le total n'est pas le prix de l'observation : la ligne s'arrête à la case du total.
-    const ligne = (t.groupes[0] ?? '').trim().replace(CASE_DE_TOTAL, '').trim();
-    if (!ligne) continue;
+    const lue = (t.groupes[0] ?? '').trim().replace(CASE_DE_TOTAL, '').trim();
+    if (!lue) continue;
+    // Une ligne à 0,00 est souvent un contrôle offert ou une opération non faite (« Géométrie (non effectuée) 0,00 ») :
+    // elle n'est pas réparée, une lettre perdue suffirait à la changer en opération.
+    const ligne = PRIX_EN_FIN.test(lue) && !/(?:^|[^\d.,])0+[.,]00\s*(?:€|eur)?\s*$/i.test(lue) ? motsAtelierRepares(lue) : lue;
+    const reparee = ligne !== lue;
     if (/^\W*(?:observations?|remarques?|(?:nos\s+)?conseils?|pr[ée]conisations?|[àa]\s+pr[ée]voir)\b/i.test(ligne)) sousObservations = 4;
     else if (PRIX_EN_FIN.test(ligne)) sousObservations = 0;
     else if (sousObservations > 0 && sousObservations-- > 0 && predicat === 'operation.realisee') continue;
@@ -354,10 +402,13 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     // « Plaquettes AV : 4 mm restants » : une usure relevée, sans prix, n'est pas un remplacement.
     if (predicat === 'operation.realisee' && (USURE_RELEVEE.test(ligne) || /\d\s*mm\b[^\n]*\(\s*mini/i.test(ligne)) && !PRIX_EN_FIN.test(ligne)) continue;
     if (predicat === 'operation.realisee' && (NON_FAIT.test(ligne) || (!PRIX_EN_FIN.test(ligne) && (CONSTAT.test(ligne) || CONSEIL.test(ligne))))) continue;
-    const libelle = libelleOperation(ligne);
+    let libelle = libelleOperation(ligne);
+    // « Révision constructeur … » sur la facture d'une voiture électrique qui précise « Aucune vidange » : la révision ne
+    // compte pas comme vidange, même si l'appli ne sait pas encore que la voiture est électrique.
+    if (sansVidange && /r[ée]vision|forfait\s+entretien|entretien\s+p[ée]riodique/i.test(libelle) && !/vidange|huile/i.test(libelle)) libelle = `${libelle} (sans vidange)`;
     if (libelle.length < 4 || vus.has(libelle.toLowerCase())) continue;
     vus.add(libelle.toLowerCase());
-    faits.push(fait(predicat, { type: 'operation', libelle }, t, 0.75, dateDoc));
+    faits.push(fait(predicat, { type: 'operation', libelle }, t, reparee ? 0.55 : 0.75, dateDoc));
   }
   return faits;
 }
@@ -857,15 +908,21 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   pages.forEach((texte, p) => {
     let gravite = null as GraviteCt | null;
     let position = 0;
-    for (const ligne of texte.split('\n')) {
-      const debut = position;
-      position += ligne.length + 1;
-      const titre = ligne.match(/d[ée]faillances?\s+(mineure|majeure|critique)s?/i);
+    for (const ligneEntiere of texte.split('\n')) {
+      let debut = position;
+      position += ligneEntiere.length + 1;
+      let ligne = ligneEntiere;
+      // « Défadiances majeures », « Défalances mineures » : le titre abîmé par une photo du soir reste un titre.
+      const titre = ligne.match(/d[ée]fa[a-z]{2,5}nces?\s+(mineure|majeure|critique)s?/i);
       if (titre?.[1]) {
         gravite = titre[1].toLowerCase() as GraviteCt;
-        continue;
+        // « Défaillances majeures : 1.4.1.a Frein de stationnement … » : la première défaillance suit son titre sur la ligne.
+        const suite = ligne.match(/d[ée]fa[a-z]{2,5}nces?\s+(?:mineure|majeure|critique)s?\s*:\s*(?=\d+\.\d)/i);
+        if (!suite) continue;
+        debut += (suite.index ?? 0) + suite[0].length;
+        ligne = ligne.slice((suite.index ?? 0) + suite[0].length);
       }
-      const m = ligne.match(/^\s*(\d+\.\d+(?:\.\d+)*(?:\.[a-z])?(?:\.\d+)?)\s+(.+?)\s*(?:\((mineure|majeure|critique)\))?\s*$/i);
+      const m = ligne.match(/^\s*(\d+\.\d+(?:\.\d+)*(?:\.?[a-z])?(?:\.\d+)?)\s+(.+?)\s*(?:\((mineure|majeure|critique)\))?\s*$/i);
       if (!m?.[1] || !m[2]) continue;
       const g = (m[3]?.toLowerCase() as GraviteCt | undefined) ?? gravite;
       if (!g) continue;
