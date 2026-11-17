@@ -16,6 +16,13 @@ describe('papiers courants : autres mises en page', () => {
     expect(remplace.some((o) => /plaquette/i.test(o))).toBe(true);
   });
 
+  it('libellés affichés à l’apostrophe typographique, texte lu inchangé', () => {
+    const t = "FACTURE N° 12 du 02/03/2026\nVéhicule GA-604-XT - 59 870 km\nFiltre d'habitacle  24,15\nTotal TTC  28,98 €\n";
+    const op = extraire('facture', [t]).find((f) => f.predicat === 'operation.realisee');
+    expect(op?.valeur).toEqual({ type: 'operation', libelle: 'Filtre d\u2019habitacle' });
+    expect(op?.preuve?.extrait ?? t).toContain("d'habitacle");
+  });
+
   it('attestation : « Période  01/01/2026 - 31/12/2026 »', () => {
     const t = "ATTESTATION D'ASSURANCE\nImmatriculation  HB-140-QE\nPériode  01/01/2026 - 31/12/2026\nFait à Besançon, le 18/12/2025.\n";
     expect(valeur('attestation_assurance', 'assurance.debut', [t])).toEqual({ type: 'date', date: '2026-01-01' });
@@ -25,5 +32,18 @@ describe('papiers courants : autres mises en page', () => {
   it('contrôle technique : « Kilométrage lu  118 205 »', () => {
     const t = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nImmatriculation  FH-552-DM  N° d'identification  VF7SXHMZ6HT512089\nDate du contrôle  09/04/2026  Kilométrage lu  118 205\nRésultat : A - FAVORABLE\nDate limite du prochain contrôle : 08/04/2028\n";
     expect(valeur('pv_ct', 'odometre.releve', [t])).toEqual({ type: 'nombre', nombre: 118205, unite: 'km' });
+  });
+
+  it('concession : la date de l’ordre de réparation n’est jamais celle de la facture, même au libellé abîmé', () => {
+    const t = "ÉTOILE DU RHIN AUTOMOBILES  FACTURE N° 2026-FA-031277\nDistributeur - 67000 STRASBOURG  Dale de facture: 12/03/2026\nOR n° 2026-OR-018845 du 11/03/2026\nImmatriculation  FS-739-KA\nFiltre à huile  1  28,40\nMontant total TTC  612,36€\n";
+    expect(valeur('facture', 'document.date', [t])).toEqual({ type: 'date', date: '2026-03-12' });
+    // Libellé de la facture illisible : la date de l'OR n'est pas prise pour autant.
+    const d = extraire('facture', [t.replace('Dale de facture: 12/03/2026', 'Dxxx xx xxxxxxx')]).find((f) => f.predicat === 'document.date');
+    expect(d?.valeur).not.toEqual({ type: 'date', date: '2026-03-11' });
+  });
+
+  it('contrôle technique : case « Date » nue sur la ligne de la plaque', () => {
+    const t = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE PÉRIODIQUE\nImmatriculation  EB-662-JR  Date  27/01/2026\nN° VIN  VF1BZ0A0645822190  Km au compteur  164 812\nRésultat : S (défaillance(s) majeure(s), contre-visite)\nVéhicule à présenter en contre-visite avant le 26/03/2026.\n";
+    expect(valeur('pv_ct', 'ct.date', [t])).toEqual({ type: 'date', date: '2026-01-27' });
   });
 });

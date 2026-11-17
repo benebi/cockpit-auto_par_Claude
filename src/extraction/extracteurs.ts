@@ -289,8 +289,11 @@ function libelleOperation(ligne: string): string {
   for (const [abrege, entier] of ABREVIATIONS) libelle = libelle.replace(abrege, entier);
   // Un pneu facturé par sa seule dimension (« PN MICHELIN PRIMACY 4 205/55 R16 91V ») : c'est un pneu neuf, dit en clair.
   if (DIMENSION_PNEU.test(libelle) && !/pneu/i.test(libelle)) libelle = `Pneus neufs ${libelle.replace(/^(?:pn|pneum?|env|enveloppe)\b\.?\s*/i, '').replace(/\s+\d\s*x$/i, '')}`;
-  return libelle;
+  return typographique(libelle);
 }
+
+/** Libellé montré à l'écran : apostrophe typographique, comme le reste de l'interface. Les textes lus, eux, ne sont pas touchés. */
+const typographique = (t: string) => t.replace(/'/g, '\u2019');
 
 function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'recommandation.atelier', dateDoc: string | null): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
@@ -332,7 +335,7 @@ const AUTRE_DATE = /mise\s+en\s+circ|\bmec\b|1\s*[èe]?re\s+immat|premi[èe]re\s
  * ou « Date » juste devant la désigne ; une date de mise en circulation, d'échéance ou de prochain entretien est écartée.
  */
 /** Sur une facture, ces dates-là sont celles d'autre chose : le devis accepté, l'acompte, le dépôt et la restitution de la voiture. */
-const AUTRE_DATE_DE_FACTURE = /\bdevis\b|\bacompte\b|\bd[ée]pos[ée]e?\b|\brestitu[ée]e?\b|\bentr[ée]e?\b|limite\s+de\s+paiement|\bre[çc]u\b|ordre\s+de\s+r[ée]paration/i;
+const AUTRE_DATE_DE_FACTURE = /\bdevis\b|\bacompte\b|\bd[ée]pos[ée]e?\b|\brestitu[ée]e?\b|\bentr[ée]e?\b|limite\s+de\s+paiement|\bre[çc]u\b|ordre\s+de\s+r[ée]paration|^\W*o\.?r\.?\s*(?:n\S{0,2}|num\S*)\s/i;
 
 function dateDocument(pages: string[], estDevis = false): { t: Trouvaille; note: number } | null {
   let meilleure: { t: Trouvaille; note: number } | null = null;
@@ -356,7 +359,7 @@ function dateDocument(pages: string[], estDevis = false): { t: Trouvaille; note:
       if (AUTRE_DATE.test(etiquette) || (!estDevis && AUTRE_DATE_DE_FACTURE.test(etiquette))) note = -5;
       // « Courroie remplacée à 180 000 km (facture du 12/03/2023) » : le rappel d'une autre facture, entre parenthèses.
       else if (/\(\s*(?:voir\s+|cf\.?\s+)?(?:notre\s+|votre\s+)?facture\s+(?:n\S*\s+\S+\s+)?du\s*$/i.test(etiquette)) note = 0;
-      else if (/(?:date\s+(?:de\s+(?:la\s+)?)?factur\w*|facture\s+du|date\s+d.[ée]mission|factur[ée]e?\s+le|[ée]mise\s+le|[ée]dit[ée]e?\s+le)\s*[:.]?\s*$/i.test(etiquette)) note = 5;
+      else if (/(?:da[a-z]{1,2}\s+(?:de\s+(?:la\s+)?)?factur\w*|facture\s+du|date\s+d.[ée]mission|factur[ée]e?\s+le|[ée]mise\s+le|[ée]dit[ée]e?\s+le)\s*[:.]?\s*$/i.test(etiquette)) note = 5;
       // « Cholet, le 18 décembre 2025 » : la ville puis la date, en tête de lettre, datent le document.
       else if (/\p{Lu}[\p{L}' -]{1,30},\s+le\s*$/u.test(etiquette)) note = 4;
       else if (/(?:\bdate|^\W*le|\bdu)\s*[:.]?\s*$/i.test(etiquette)) note = 3;
@@ -446,7 +449,7 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
       const compteur = faits.find((f) => f.predicat === 'odometre.releve')?.valeur;
       const kmAnnonce = /^prochain/i.test(libelle) ? libelle.match(/(\d{1,3}(?:[\s\u00a0\u202f.]\d{3})+|\d{4,7})\s*km/i)?.[1]?.replace(/\D/g, '') : undefined;
       if (kmAnnonce && compteur?.type === 'nombre' && Number(kmAnnonce) <= compteur.nombre) continue;
-      faits.push(fait('recommandation.atelier', { type: 'operation', libelle }, t, 0.75, dateDoc, 'declaration_tiers'));
+      faits.push(fait('recommandation.atelier', { type: 'operation', libelle: typographique(libelle) }, t, 0.75, dateDoc, 'declaration_tiers'));
     }
     // Usure relevée par le garage : « pneus arrière à 3 mm », « plaquettes AV : 4 mm restants ». Une ligne facturée
     // (elle finit par un prix) décrit une pièce vendue, pas une mesure ; une dimension de pneu n'en est pas une non plus.
@@ -632,9 +635,16 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       : null);
   // « Contre-visite du 20/06/2025 suite au contrôle du 05/05/2025 », « Visite technique périodique du 14/02/2017 ».
   d ??= chercher(pages, new RegExp(String.raw`(?:contre[- ]visite|visite\s+technique(?:\s+p[ée]riodique)?)\s+(?:effectu[ée]e\s+)?(?:du|le)\s+(${DATE_LONGUE})`, 'i'));
+  // Case « Date » nue, suivie de sa date sur la même ligne (« Immatriculation  EB-662-JR  Date  27/01/2026 ») : sur un
+  // procès-verbal, le jour du contrôle. Seulement si c'est la seule case ainsi nommée.
+  let caseNue = false;
+  if (!d) {
+    const nues = chercherTout(pages, new RegExp(String.raw`(?:^|\n|[ \t]{2,}|\t|\|)[ \t]*date[ \t]*[:.]?[ \t]+(${DATE_LONGUE})`, 'i'));
+    if (nues.length === 1) { d = nues[0]!; caseNue = true; }
+  }
   // « Date de la visite 17/62/2626 » : le libellé est là mais la date est impossible ; les autres pistes restent ouvertes.
-  if (d && !lireDate(d.groupes[0])) d = null;
-  let confianceDate = 0.95;
+  if (d && !lireDate(d.groupes[0])) { d = null; caseNue = false; }
+  let confianceDate = caseNue ? 0.88 : 0.95;
   // Procès-verbal en cases, autant de valeurs que d'en-têtes : la date est celle de la colonne « Date du contrôle ».
   // « Date do contrle » : l'en-tête de la case abîmé par la lecture (petits caractères), reconnu tant qu'il en reste la forme.
   d ??= dateDansLaColonne(pages, /^\s*date\s+(?:d[uo]|de(?:\s+la)?)\s+(?:contr[ôo]?l\w{0,2}|cont[a-zô]{2,5}|visite)\s*$/i);
@@ -798,7 +808,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       if (!g) continue;
       faits.push({
         predicat: 'ct.defaut',
-        valeur: { type: 'defaut_ct', code: m[1], libelle: m[2].trim(), gravite: g },
+        valeur: { type: 'defaut_ct', code: m[1], libelle: typographique(m[2].trim()), gravite: g },
         dateEffet: dateCt,
         nature: 'releve',
         confiance: 0.9,
