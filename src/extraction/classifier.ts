@@ -134,6 +134,10 @@ const PLUSIEURS_VEHICULES_PERMIS = /\bflotte\b|v[ée]hicules? assur[ée]s|liste 
 
 /** « Facture n° GA-26-1187 », « Fact. 7710-26-00091 », « TICKET FACTURE 0031-118204 » : le numéro, au moins quatre chiffres. */
 const NUMERO_FACTURE = /\bfact(?:ure)?(?![a-z])\.?[\s_]*(?:n\s?[°o]?\.?\s*:?\s*)?(?!\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b)((?=[a-z\d/-]*\d{4})[a-z]{0,3}-?\d[\d/-]{3,}\d)/g;
+/** « Suite à notre facture n° … », « avoir sur facture n° … », « annule et remplace la facture n° … » : une autre facture citée. */
+const AUTRE_FACTURE_CITEE = /(?:\bnotre|\bvotre|\bsur|suite\s+a|rappel\w*|remplac\w*|\bref\w*\.?|\bavoir|precedente?|ancienne|\bde\s+la|\bla)\s*$/;
+/** Les travaux d'un atelier, qu'un ticket de station ne porte pas. */
+const TRAVAUX_D_ATELIER = /main[- ]d.(?:oe|œ)uvre|vidange|filtre\s+a\s+(?:huile|air)|filtre\s+d.habitacle|plaquettes?|disques?\s+de\s+frein|courroie|revision|\bpneus?\b|amortisseur|parallelisme|geometrie/;
 /** Nombre de caractères à changer, ajouter ou ôter pour passer d'un numéro à l'autre (une lecture floue en change un). */
 function ecart(a: string, b: string): number {
   let ligne = [...Array(b.length + 1).keys()];
@@ -150,10 +154,12 @@ function ecart(a: string, b: string): number {
  * ces paires-là ne comptent pas, ou seulement au-delà de ce qu'un procès-verbal en porte.
  */
 const SECOND_PAPIER = 0.6;
-function deuxPapiers(a: { type: TypeDocument; confiance: number }, b: { type: TypeDocument; confiance: number }): boolean {
+function deuxPapiers(a: { type: TypeDocument; confiance: number }, b: { type: TypeDocument; confiance: number }, texte: string): boolean {
   if (b.confiance < SECOND_PAPIER) return false;
   const paire = [a.type, b.type].sort().join('+');
   if (paire === 'devis+facture') return false;
+  // Un ticket de station porte souvent « Ticket facture » et « Total TTC » : la facture d'un atelier se voit à ses travaux.
+  if (paire === 'facture+ticket_energie' && !TRAVAUX_D_ATELIER.test(texte)) return false;
   if (paire === 'carte_grise+pv_ct' && Math.min(a.confiance, b.confiance) <= SECOND_PAPIER) return false;
   return true;
 }
@@ -174,7 +180,9 @@ export function classer(pagesLues: string[]): { type: TypeDocument; confiance: n
   const totaux = new Set([...texte.matchAll(TOTAL_TTC)].map((m) => m[1]!.replace(/[\s.]/g, '').replace(',', '.')));
   if (totaux.size >= 2) return { type: 'inconnu', confiance: 0 };
   // Ou deux numéros de facture : deux tickets d'atelier posés côte à côte.
-  const numeros = [...new Set([...texte.matchAll(NUMERO_FACTURE)].map((m) => m[1]!.replace(/\D/g, '')))];
+  const numeros = [...new Set([...texte.matchAll(NUMERO_FACTURE)]
+    .filter((m) => !AUTRE_FACTURE_CITEE.test(texte.slice(texte.lastIndexOf('\n', m.index) + 1, m.index)))
+    .map((m) => m[1]!.replace(/\D/g, '')))];
   if (numeros.some((a, i) => numeros.slice(i + 1).some((b) => ecart(a, b) >= 2))) return { type: 'inconnu', confiance: 0 };
   const premiere = texte.split('\n')[0] ?? '';
   if (/^"?date"?[;,]/.test(premiere) && /(litre|kwh|km|montant)/.test(premiere)) return { type: 'releve_csv', confiance: 0.95 };
@@ -189,7 +197,7 @@ export function classer(pagesLues: string[]): { type: TypeDocument; confiance: n
     .map(([type, indices]) => ({ type: type as TypeDocument, confiance: exclu(type) ? 0 : scoreType(indices, texte, entete) }))
     .sort((a, b) => b.confiance - a.confiance);
   const [meilleur, second] = [scores[0]!, scores[1]!];
-  if (deuxPapiers(meilleur, second)) return { type: 'inconnu', confiance: 0 };
+  if (deuxPapiers(meilleur, second, texte)) return { type: 'inconnu', confiance: 0 };
   const net = meilleur.confiance >= 0.9 || meilleur.confiance - second.confiance >= ECART_MIN;
   if (meilleur.confiance >= SEUIL_CLASSEMENT && net) return meilleur;
   if (estCarnetEntretien(texte)) return { type: 'carnet_entretien', confiance: 0.7 };
