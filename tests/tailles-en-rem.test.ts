@@ -7,7 +7,7 @@ describe('tailles de texte', () => {
   const dossier = path.resolve(import.meta.dirname, '../web/src');
   const fichiers = [...fs.readdirSync(dossier).filter((f) => f.endsWith('.css')).map((f) => path.join(dossier, f))];
   it('aucune font-size en px dans les feuilles de style', () => {
-    for (const f of fichiers) expect(fs.readFileSync(f, 'utf8').match(/font-size:\s*[0-9.]+px/g) ?? [], f).toEqual([]);
+    for (const f of fichiers) expect(fs.readFileSync(f, 'utf8').match(/font-size:[^;}]*[0-9.]px/g) ?? [], f).toEqual([]);
   });
   it('aucun fontSize numérique (pixels) dans les composants', () => {
     const tsx: string[] = [];
