@@ -157,7 +157,7 @@ describe('quatrième essai à froid', () => {
 
   it('un retard ne s’arrondit pas vers le haut', async () => {
     const { retardFr } = await import('../src/core/essentiel.js');
-    expect(retardFr(77)).toBe('en retard de 2 mois');
+    expect(retardFr(77)).toBe('en retard de plus de 2 mois');
     expect(retardFr(45)).toBe('en retard de 45 jours');
     expect(retardFr(800)).toBe('en retard de 2 ans');
   });
@@ -648,9 +648,9 @@ describe('sixième essai à froid : notes dictées', () => {
 
   it('un prix dans la phrase ne fait pas oublier l’entretien ; un devis n’est ni un entretien ni une dépense', () => {
     const { app, vehiculeId, ligne, t } = creer();
-    expect(app.noter('vidange faite le 2/10 facture 189€', vehiculeId).explication).toMatch(/^Vidange : c’est noté au 02\/10\/2026/);
+    expect(app.noter('vidange faite le 2/10 facture 189€', vehiculeId).explication).toMatch(/^Vidange : c’est noté, le 2 octobre/);
     expect(ligne('vidange').statut).toBe('ok');
-    expect(app.noter('plaquettes changées hier 240 euros', vehiculeId).explication).toMatch(/^Plaquettes de frein : c’est noté au 15\/11\/2026/);
+    expect(app.noter('plaquettes changées hier 240 euros', vehiculeId).explication).toMatch(/^Plaquettes de frein : c’est noté, hier/);
     expect(lirePhrasesEntretien('devis vidange 189 euros reçu hier', '2026-11-16')).toBeNull();
     app.noter('devis vidange 189 euros reçu hier', vehiculeId);
     expect(t().dernieres[0]!.titre).not.toBe('Dépense');
@@ -717,7 +717,7 @@ describe('sixième essai à froid : reste', () => {
   it('entretien dit avec son prix : le rappel est mis à jour et la dépense gardée, les deux annulables', () => {
     const { app, vehiculeId, t } = creer();
     const r = app.noter('vidange faite hier 189 euros', vehiculeId);
-    expect(r.explication).toMatch(/^Vidange : c’est noté au 15\/11\/2026/);
+    expect(r.explication).toMatch(/^Vidange : c’est noté, [^.]+/);
     expect(t().depenses.totalCentimes).toBe(18900);
     expect(t().kilometrage.releves.length).toBe(1);
     for (const l of r.lots ?? []) app.cockpit.annulerLot(l);
@@ -1046,7 +1046,7 @@ describe('huitième essai à froid', () => {
 
   it('une note de mesure dit ce qu’elle change, et « plaquettes changées » n’invente pas l’arrière', () => {
     const { app, vehiculeId } = creer('2026-11-20', { marque: 'Dacia', modele: 'Duster', energie: 'GO', km: '63500', miseEnCirculation: '2020-06-10' });
-    expect(app.noter('le garagiste dit plaquettes a 3mm faut changer', vehiculeId).explication).toBe('Plaquettes de frein : 3 mm noté au 20/11/2026. À changer.');
+    expect(app.noter('le garagiste dit plaquettes a 3mm faut changer', vehiculeId).explication).toBe('Plaquettes de frein : 3 mm noté au 20/11/2026. À changer. Votre texte est gardé dans vos notes.');
     app.noter('plaquettes changées vendredi', vehiculeId);
     const ops = app.historique(vehiculeId).flatMap((h: { faits?: string[]; titre?: string }) => JSON.stringify(h)).join(' ');
     expect(ops).not.toMatch(/plaquettes de frein arrière/i);
@@ -1821,7 +1821,7 @@ describe('dix-neuvième essai à froid : occasion sans historique', () => {
     const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-karim-')), () => new Date('2026-12-05T10:00:00'));
     const { vehiculeId } = app.creerVehicule({ marque: 'Volkswagen', modele: 'Golf', energie: 'GO', km: '148000', miseEnCirculation: '2016-03-01' } as never);
     const r = app.noter('revision complete au garage aujourd’hui a 149300 km : vidange faite, plaquettes avant changées, pneus avant mesurés a 3 mm', vehiculeId);
-    expect(r.explication).toMatch(/Vidange : c’est noté.*Plaquettes de frein : c’est noté.*Pneus : 3 mm mesurés/);
+    expect(r.explication).toMatch(/Vidange : c’est noté.*Plaquettes avant : c’est noté.*Pneus : 3 mm mesurés/);
     const l = app.tableauDeBord(vehiculeId).essentiel!.lignes;
     expect(l.find((x) => x.cle === 'vidange')!.quand).toMatch(/164\s300 km/);
     expect(l.find((x) => x.cle === 'pneus')!.quand).toBe('À changer bientôt');
@@ -3089,5 +3089,61 @@ describe('quarante-cinquième essai : voiture neuve, méfiance envers l’entret
     expect(r.explication ?? '').not.toMatch(/déjà à jour/);
     const r2 = app.noter('révision faite en mai', vehiculeId) as { explication?: string };
     expect(r2.explication ?? '').toMatch(/révision comprend presque toujours la vidange/);
+  });
+});
+
+describe('quarante-sixième essai : hybride sans carnet, petit rouleur sur petit écran', () => {
+  const yaris = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid46-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '82000', miseEnCirculation: '2019-03-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', mesure: '7', ou: 'avant', date: '2026-11-10' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  it('« garagiste dit plaquette ar a changer bientot » : la ligne n’est plus « à jour », la réponse le dit, un seul rappel', () => {
+    const { app, vehiculeId, le, ligne } = yaris();
+    le('2026-11-30');
+    const r = app.noter('garagiste dit plaquette ar a changer bientot', vehiculeId);
+    expect(r.explication).toMatch(/Plaquettes de frein : à changer bientôt, rappel vers le 30\/12\/2026/);
+    expect(ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
+    expect(ligne('plaquettes').detail).toMatch(/à l’arrière/);
+    const ics = app.agenda(vehiculeId).split('BEGIN:VEVENT').filter((x) => /SUMMARY:.*plaquettes/i.test(x.replace(/\r\n /g, '')));
+    expect(ics).toHaveLength(1);
+  });
+  it('« ct fait le 12 sept contre visite pr feu stop, repassé le 22 sept ok » sept mois plus tard : la contre-visite est comprise', () => {
+    const { app, vehiculeId, le, ligne } = yaris();
+    le('2028-04-28');
+    const r = app.noter('ct fait le 12 sept contre visite pr feu stop, repassé le 22 sept ok', vehiculeId);
+    expect(r.explication).toMatch(/Contre-visite du 22\/09\/2027 notée/);
+    expect(ligne('ct').quand).toBe('Jusqu’au 11 sept. 2029');
+  });
+  it('« pneus arriere a 5 mm, plaquettes arriere bonnes » : les deux sont pris, et la phrase reste dans les notes', () => {
+    const { app, vehiculeId, le, ligne } = yaris();
+    le('2026-11-25');
+    const r = app.noter('le garagiste dit pneus arriere a 5 mm, plaquettes arriere bonnes', vehiculeId);
+    expect(r.explication).toMatch(/Plaquettes arrière : contrôle noté/);
+    expect(r.explication).toMatch(/gardé dans vos notes/);
+    expect(ligne('plaquettes').detail).toMatch(/^Arrière contrôlées le 25 nov\. 2026/);
+  });
+  it('« Plaquettes avant changées hier » : l’essieu et « hier » sont redits, l’arrière qui reste à changer aussi', () => {
+    const { app, vehiculeId, le } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', mm: '2,8', ou: 'arriere', date: '2026-11-16' } as never);
+    le('2026-11-17');
+    const r = app.noter('Plaquettes avant changées au garage hier, 185 €', vehiculeId);
+    expect(r.explication).toMatch(/^Plaquettes avant : c’est noté, hier\. L’arrière reste à changer/);
+  });
+  it('un retard de 211 jours se dit « plus de 6 mois »', async () => {
+    const { retardFr } = await import('../src/core/essentiel.js');
+    expect(retardFr(-211)).toBe('en retard de plus de 6 mois');
+    expect(retardFr(-185)).toBe('en retard de 6 mois');
+  });
+  it('« Je ne sais pas » pour les plaquettes : le rappel à deux semaines n’est pas « dès que possible », et ne se répète pas', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid46b-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '82000', miseEnCirculation: '2019-03-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-inconnu' } as never);
+    const ev = app.agenda(vehiculeId).replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => /SUMMARY:Faire vérifier au garage/.test(x));
+    expect(ev).toMatch(/DTSTART;VALUE=DATE:20261130/);
+    expect(ev).not.toMatch(/dès que possible/);
+    expect(ev).not.toMatch(/RRULE/);
   });
 });

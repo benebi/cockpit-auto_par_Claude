@@ -119,7 +119,10 @@ function delaiApprox(moisEcart: number): string {
 export function retardFr(jours: number): string {
   // Un retard ne s'arrondit jamais vers le haut : 77 jours font « 2 mois », pas 3.
   const j = Math.abs(jours);
-  return `en retard de ${j < 60 ? `${j} jour${j > 1 ? 's' : ''}` : j < 730 ? `${Math.floor(j / 30.4)} mois` : `${Math.floor(j / 365)} ans`}`;
+  // Mais 211 jours ne font pas « 6 mois » tout court : au-delà d'une semaine de plus, c'est « plus de 6 mois » (sous un an).
+  const mois = j / 30.4;
+  const ans = j / 365;
+  return `en retard de ${j < 60 ? `${j} jour${j > 1 ? 's' : ''}` : j < 730 ? `${j < 365 && mois - Math.floor(mois) >= 0.25 ? 'plus de ' : ''}${Math.floor(mois)} mois` : `${Math.floor(ans)} ans`}`;
 }
 
 interface Repere { km: number | null; date: string | null; approx?: boolean; origine?: boolean }
@@ -606,6 +609,28 @@ export function vueEssentiel(
       if (ans >= 10 && l.statut === 'ok') Object.assign(l, { statut: 'bientot', quand: 'À changer (plus de 10 ans)' });
       if (ans >= 6 && !/caoutchouc/.test(l.detail)) l.detail = `${l.detail} Pneus de plus de ${Math.floor(ans)} ans : le caoutchouc durcit, faites-les vérifier.`;
     }
+  }
+
+  // « le garagiste dit plaquettes ar à changer bientôt » : un avis de changement noté depuis le dernier remplacement ne laisse pas la ligne « à jour ».
+  // Rien n'est daté au jour près : un mois après l'avis, comme pour une mesure « à changer ».
+  for (const [cle, sujet] of [['plaquettes', /\bplaquettes?\b|\bfreins?\b/], ['pneus', /\bpneus?\b/]] as const) {
+    const l = lignes.find((x) => x.cle === cle);
+    if (!l || l.statut === 'depasse' || /^À changer/.test(l.quand)) continue;
+    const dernierChange = dernierRemplacement(etat, vehiculeId, (t) => (cle === 'pneus' ? /pneu/i : /plaquette/i).test(t) && !controleSeul(t))?.date ?? '';
+    const avis = [...assertionsDe(etat, vehiculeId, 'observation.symptome'), ...assertionsDe(etat, vehiculeId, 'pense_bete.note')]
+      .filter((a) => a.dateEffet && a.dateEffet > dernierChange && a.dateEffet >= ajouterMois(aujourdhui, -3))
+      .map((a) => ({ date: a.dateEffet!, t: texteValeur(a).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') }))
+      // Une mesure dite dans la note (« 3mm jcrois ») passe par sa propre question : l'avis seul ne décide pas à sa place.
+      .filter(({ t }) => sujet.test(t) && !/\d ?mm\b/.test(t) && /\b(?:a|sont a|faut|faudra|faudrait|doivent etre|seront a) ?(?:changer|remplacer|prevoir)\b|\b(?:usee?s?|limite|naze|mortes?)\b/.test(t) && !/\b(?:pas|rien|aucun\w*) (?:besoin )?(?:de |a )?(?:changer|remplacer)\b|\bpas (?:encore )?usee?s?\b|\b(?:changee?s?|remplacee?s?|neu(?:f|ve)s?) (?:hier|aujourd|ce matin|le|la semaine)/.test(t))
+      .sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+    if (!avis) continue;
+    const essieu = /\b(?:av|avant)\b/.test(avis.t) ? 'avant' : /\b(?:ar|arr|arriere)\b/.test(avis.t) ? 'arrière' : '';
+    const fem = cle === 'plaquettes';
+    Object.assign(l, {
+      statut: 'bientot', quand: 'À changer bientôt', restant: null, sansReponse: undefined, dateControle: undefined, joursEstimes: undefined,
+      dateChangement: ajouterMois(avis.date, 1), aChangerDit: `${essieu ? `${essieu}, ` : ''}signalé${fem ? 'es' : 's'} le ${jourFr(avis.date)}`,
+      detail: `Signalé${fem ? 'es' : 's'} à changer${essieu ? ` à l’${essieu === 'avant' ? 'avant' : 'arrière'}` : ''} dans votre note du ${jourFr(avis.date)}. Prévoyez le changement ; une fois fait, indiquez-le ici.`,
+    });
   }
 
   // Ce qui vient en premier parmi les lignes à jour : seulement si l’échéance se compte (date, ou kilomètres avec un rythme connu).

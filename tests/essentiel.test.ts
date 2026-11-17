@@ -66,7 +66,7 @@ describe("l’essentiel de l’entretien", () => {
     // Avec date et kilométrage : le rappel repart de là (15 000 km ou 1 an).
     const r = app.noter('Vidange faite hier à 96 500 km', id);
     expect(r).toMatchObject({ etat: 'applique', vehiculeId: id });
-    expect(r.explication.replace(/[\u202f\u00a0]/g, ' ')).toMatch(/^Vidange : c’est noté au 11\/11\/2026\. Vers 111 500 km/);
+    expect(r.explication.replace(/[\u202f\u00a0]/g, ' ')).toMatch(/^Vidange : c’est noté, [^.]+\. Vers 111 500 km/);
     expect(ligne('vidange')!.detail).toMatch(/Dernière : le 11 nov\. 2026 à 96 500 km/);
     app.cockpit.annulerLot(r.lotId!);
     expect(ligne('vidange')!.quand).toBe(avant);

@@ -176,7 +176,7 @@ describe('notes en langage courant : ce que l’application en fait', () => {
     expect(r).toMatchObject({ etat: 'applique', nbAppliques: 2 });
     expect(r.lots).toHaveLength(2);
     expect(r.proposition).toBeUndefined();
-    expect(r.explication).toMatch(/Vidange : c’est noté au 11\/11\/2026\..*Plaquettes de frein : c’est noté au 11\/11\/2026\./);
+    expect(r.explication).toMatch(/Vidange : c’est noté, [^.]+\..*Plaquettes avant : c’est noté, [^.]+\./);
     expect(ligne('vidange').statut).toBe('ok');
     expect(ligne('plaquettes').statut).not.toBe('inconnu');
     for (const l of r.lots!) app.cockpit.annulerLot(l);
