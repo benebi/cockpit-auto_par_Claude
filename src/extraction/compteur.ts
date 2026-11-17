@@ -57,9 +57,9 @@ const NOMBRE = /(?<![\d.,:/\-])(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d{1,7})(?:[.
 /** Graduation de cadran : 20, 40… 260 km/h ; 1 à 8 (x1000 tr/min). */
 const graduation = (v: number) => v <= 320 && v % 10 === 0;
 
-const TOTAL = /\bodo(?!\s*[ab]\b)|odometre|\btotal\b|kilometrage|compteur\s+total/;
-const JOURNALIER = /\btrip\b|\btrip\s*[ab]?\b|journ|partiel|\btr\s*[ab12]\b|\bodo\s*[ab]\b|^\s*[ab]\s*$/;
-const AUTRE = /autonom|\brange\b|auton|\breste|restant|\bdte\b|⛽|->|→|port[ée]e|service|entretien|vidange|revision|inspection|maintenance|\bdans\b|\boil\b|\bhuile\b|°|\bmoy|conso|\/\s*100|l\/100|kwh|\bbar\b|\bpsi\b|\btr\/min|rpm/;
+const TOTAL = /\bodo(?!\s*[ab]\b)|odometre|\btotal\b|kilometrage|compteur\s+total|\bgesamt/;
+const JOURNALIER = /\btrip\b|\btrip\s*[ab]?\b|journ|partiel|depuis\s+(?:le\s+)?(?:depart|demarrage|remise|reset|plein)|\btr\s*[ab12]\b|\bodo\s*[ab]\b|^\s*[ab]\s*$/;
+const AUTRE = /autonom|\brange\b|reichweite|auton|\breste|restant|\bdte\b|⛽|->|→|port[ée]e|service|entretien|vidange|revision|inspection|maintenance|\bdans\b|\boil\b|\bhuile\b|°|\bmoy|conso|\/\s*100|l\/100|kwh|\bbar\b|\bpsi\b|\btr\/min|rpm/;
 
 /** Nombres d'une page lue, classés total ou journalier, avec leur confiance ; vitesse, autonomie, heure… sont écartées. */
 function candidatsDeLaPage(page: PageOcr): Candidat[] {
@@ -89,7 +89,20 @@ function candidatsDeLaPage(page: PageOcr): Candidat[] {
     // une autre valeur voisine (« TRIP 617.9 mi » au-dessus du total) ne dit rien de lui.
     // Le libellé de la même ligne l'emporte sur celui du dessus (« ODO » à gauche du total, « TRIP » sur la ligne au-dessus).
     const surLaLigne = tous.filter((v) => v !== m && !/\d/.test(v.texte) && memeLigne(v));
-    const libelles = surLaLigne.length ? surLaLigne : tous.filter((v) => v !== m && !/\d/.test(v.texte) && dessus(v));
+    // Menu en tableau (« Kilométrage total ……… 30 509 km ») : le libellé est loin à gauche, sur la même rangée, sans autre
+    // nombre entre les deux. La rangée tolère une photo penchée de 3°. Photo plus penchée, deux libellés possibles (celui de la
+    // rangée et celui d'à côté) : aucun n'est pris, et la valeur n'est que proposée (« 13 900 km » de l'entretien sinon affirmé).
+    const aGaucheSur = (marge: number) => {
+      const rangee = (v: Morceau) => Math.abs((v.y0 + v.y1) / 2 - (m.y0 + m.y1) / 2) < marge * h + 0.05 * Math.max(0, m.x0 - v.x1) && (v.y1 - v.y0) > 0.75 * h && (v.y1 - v.y0) < 1.6 * h;
+      return tous.filter((v) => v !== m && !/\d/.test(v.texte) && rangee(v) && v.x1 <= m.x0)
+        .filter((v) => !tous.some((w) => /\d/.test(w.texte) && w !== m && rangee(w) && w.x0 >= v.x1 && w.x1 <= m.x0));
+    };
+    const auDessus = tous.filter((v) => v !== m && !/\d/.test(v.texte) && dessus(v));
+    const sansVoisin = !surLaLigne.length && !auDessus.length;
+    const proches = sansVoisin ? aGaucheSur(0.25) : [], large = sansVoisin ? aGaucheSur(0.75) : [];
+    const aGauche = proches.length === 1 && large.length === 1 ? proches : [];
+    const rangeeDouteuse = large.length > 0 && !aGauche.length;
+    const libelles = surLaLigne.length ? surLaLigne : auDessus.length ? auDessus : aGauche;
     const contexteVoisins = libelles.map((v) => sansAccents(v.texte)).join(' | ');
     const uniteVoisine = tous.find((v) => v !== m && memeLigne(v) && v.x0 >= m.x1 - h && /^\s*(?:kms?|mi|miles?)\s*$/i.test(v.texte));
     for (const n of bas.matchAll(NOMBRE)) {
@@ -122,6 +135,10 @@ function candidatsDeLaPage(page: PageOcr): Candidat[] {
       // Une lettre collée devant les chiffres (« oDd73033 ») : un chiffre a pu être lu pour une lettre, le total est peut-être amputé.
       if (/[a-z]$/.test(avant) && !/odo\s*$/.test(avant)) base = Math.min(base, PROPOSE);
       if (valeur === 0) base = Math.min(base, 0.4);
+      if (rangeeDouteuse) base = Math.min(base, PROPOSE);
+      // Milliers séparés par un espace, l'unité dans un morceau à part (« 16 609 » puis « MILES ») et aucun libellé : sur des
+      // rouleaux, l'« espace » est un chiffre perdu (deux « 6 » de suite lus comme un seul dans un reflet).
+      if (/^\d{1,2} \d{3}$/.test(brut) && !/\s(?:kms?|mi|miles?|mls)\b/.test(apres.slice(0, 8)) && !/^\s*(?:kms?|mi|miles?|mls)\b/.test(apres) && unite && !total) base = Math.min(base, PROPOSE);
       // Sept chiffres lus ou plus, zéros de tête compris (« 000 1443 ») : des chiffres de tête ont été pris pour des zéros ou
       // des points d'un afficheur à matrice ; le total est peut-être amputé.
       if (brut.replace(/\D/g, '').length >= 7) base = Math.min(base, PROPOSE);
@@ -400,9 +417,10 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
   // reflet), elle n'est plus que proposée, avec la relecture. Rien de relu : elle reste sûre, sauf si l'écran porte la marque
   // des segments éteints (trois « 8 » ou plus dans la valeur, jamais affirmée à partir de quatre ; quatre ailleurs) ou si son chiffre de tête vient de la relecture (un « 1 » fantôme).
   if (l.km !== null && qualite !== 'floue') {
-    let autres = nombresProches(await lirePage(deuxTons(g), LECTURE_COMPTEUR), l.km);
+    const relues = [await lirePage(deuxTons(g), LECTURE_COMPTEUR)];
+    let autres = nombresProches(relues[0]!, l.km);
     // Rien d'approchant : le sens du texte a pu être mal choisi (reflet fort sur un LCD) ; l'autre sens est lu aussi.
-    if (!autres.length) autres = nombresProches(await lirePage(deuxTons(g, true), LECTURE_COMPTEUR), l.km);
+    if (!autres.length) { relues.push(await lirePage(deuxTons(g, true), LECTURE_COMPTEUR)); autres = nombresProches(relues[1]!, l.km); }
     // Chiffre de tête rendu par la relecture découpée, que la relecture en deux tons avale encore (« 73033 » pour 173033) : elle
     // ne confirme pas, car un segment éteint devant un total plus court donne la même chose (« 135389 » pour 35389).
     const confirme = autres.includes(l.km);
@@ -423,6 +441,9 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
       l = { ...l, km: null, confiance: Math.min(l.confiance, PROPOSE), candidats: [...new Set([...candidats, ...l.candidats])].slice(0, 3), raison: 'ambigu' };
     }
   }
+  // « 888 », « 88888 » : les segments éteints d'un afficheur lus en entier. Utiles à la relecture (qui retrouve le vrai total),
+  // jamais montrés comme proposition.
+  l = { ...l, candidats: l.candidats.filter((c) => !/^8{3,}$/.test(String(c))) };
   if (qualite === 'floue') return { ...l, km: null, confiance: Math.min(l.confiance, PROPOSE), raison: 'flou' };
   // Rien de lisible sur une photo à peine nette, ou des lignes vues mais presque toutes illisibles : c'est le flou, à reprendre.
   if (!l.candidats.length && l.raison !== 'journalier_seul' && (qualite === 'limite' || lues.every((p) => photoIllisible(p)))) return { ...l, raison: 'flou' };
