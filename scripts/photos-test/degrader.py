@@ -212,6 +212,13 @@ SCENARIOS.update({
     'ecran': dict(biais=0.03, rotation=2, eclairage=0.1, ombre=False, flou=0.7, bruit=5, cote=2400, ecran=0.10, reflet=60, marge=(1.12, 1.1)),
     'thermique': dict(biais=0.04, rotation=2, eclairage=0.25, ombre=False, flou=0.7, bruit=6, cote=2200, thermique=0.4),
 })
+# Conditions réelles cumulées : de travers avec l'ombre du téléphone et le pouce, reflet de plafonnier sur une feuille inclinée,
+# pénombre de voiture le soir avec un pli.
+SCENARIOS.update({
+    'travers-ombre-doigt': dict(biais=0.12, rotation=-5, eclairage=0.35, ombre=False, flou=0.8, bruit=6, cote=2200, ombre_nette=0.55, doigt=True, marge=(1.3, 1.25)),
+    'reflet-incline': dict(biais=0.12, rotation=4, eclairage=0.25, ombre=False, flou=0.7, bruit=5, cote=2200, reflet=220, marge=(1.3, 1.25)),
+    'habitacle-soir': dict(biais=0.06, rotation=3, eclairage=0.35, ombre=False, flou=1.1, bruit=12, cote=2000, penombre=0.35, pli=True),
+})
 DURS = {'froisse-fort', 'pli-doigt', 'ecran', 'thermique'}
 CONSEILS = {'loin', 'tres-loin', 'minuscule', 'reflet-fort', 'penombre', 'noir'}
 

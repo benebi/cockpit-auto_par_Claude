@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { interpreterCompteur, SEUIL_COMPTEUR } from '../src/extraction/compteur.js';
+import { fantomeDe, interpreterCompteur, lireCompteurImage, SEUIL_COMPTEUR } from '../src/extraction/compteur.js';
 import type { PageOcr } from '../src/extraction/ocrCommun.js';
 
 /** Page lue à partir de morceaux posés sur l'image : [texte, x, y, largeur, score?]. Hauteur de ligne 40 px. */
@@ -123,3 +123,67 @@ describe('relevé du compteur : le total, jamais autre chose', () => {
   });
 });
 
+
+describe('afficheur à matrice de points : « ODO » lu en zéros', () => {
+  it('« 000 144363 » est le total désigné ; « 000 1443 » n’est que proposé (chiffres de tête pris pour des zéros)', () => {
+    expect(interpreterCompteur(page([['TRIP 637.7', 100, 100, 300], ['km', 900, 100, 60], ['000 144363', 100, 300, 400]])).km).toBe(144363);
+    const ampute = interpreterCompteur(page([['TRIP 637', 100, 100, 300], ['000 1443 km', 100, 300, 400]]));
+    expect(ampute.km).toBeNull();
+  });
+
+  it('« 00035389 » collé : le libellé est décollé, la valeur proposée (un chiffre de tête a pu être avalé)', () => {
+    const r = interpreterCompteur(page([['TRIP1906.8', 100, 100, 300], ['00035389', 100, 300, 300], ['km', 500, 300, 60]]));
+    expect(r.km).toBeNull();
+    expect(r.candidats[0]).toBe(35389);
+  });
+});
+
+describe('afficheur à segments : les segments éteints ne font pas un faux kilométrage', () => {
+  it('reconnaît une lecture qui n’ajoute que des segments éteints', () => {
+    expect(fantomeDe(832988, 132941)).toBe(true);
+    expect(fantomeDe(832988, 133941)).toBe(false); // un 2 n'est pas un 3 avec des segments en plus
+    expect(fantomeDe(888941, 132941)).toBe(true);
+    expect(fantomeDe(289845, 279045)).toBe(true);
+    expect(fantomeDe(135389, 35389)).toBe(true);
+    expect(fantomeDe(80150, 80858)).toBe(false);
+    expect(fantomeDe(80858, 80150)).toBe(true);
+    expect(fantomeDe(279045, 279045)).toBe(false);
+    expect(fantomeDe(1443, 144363)).toBe(false);
+  });
+
+  it('une valeur sûre relue autrement en deux tons n’est plus que proposée, la relecture sans fantômes d’abord', async () => {
+    const photo = { largeur: 400, hauteur: 200, pixels: new Uint8Array(400 * 200 * 4) };
+    for (let i = 0; i < photo.pixels.length; i += 4) { const v = ((i / 4) % 7) * 36; photo.pixels.set([v, v, v, 255], i); }
+    const lues = [page([['ODO', 100, 400, 80], ['289845 km', 200, 400, 150]]), page([['ODO', 100, 400, 80], ['279045 km', 200, 400, 150]])];
+    let n = 0;
+    const r = await lireCompteurImage(photo, async () => lues[Math.min(n++, 1)]!);
+    expect(r.km).toBeNull();
+    expect(r.candidats.slice(0, 2)).toEqual([279045, 289845]);
+  });
+
+  it('rien de relu : une valeur à trois « 8 », ou un écran plein de « 8 » ailleurs, n’est que proposée', async () => {
+    const photo = { largeur: 400, hauteur: 200, pixels: new Uint8Array(400 * 200 * 4) };
+    for (let i = 0; i < photo.pixels.length; i += 4) { const v = ((i / 4) % 7) * 36; photo.pixels.set([v, v, v, 255], i); }
+    const vide = page([]);
+    let n = 0;
+    const a = await lireCompteurImage(photo, async () => (n++ === 0 ? page([['ODO', 100, 400, 80], ['188845 km', 200, 400, 150]]) : vide));
+    expect(a.km).toBeNull();
+    expect(a.candidats[0]).toBe(188845);
+    n = 0;
+    const b = await lireCompteurImage(photo, async () => (n++ === 0 ? page([['TRIP 8888 8808', 100, 300, 300], ['ODO', 100, 400, 80], ['290845 km', 200, 400, 150]]) : vide));
+    expect(b.km).toBeNull();
+    n = 0;
+    const c = await lireCompteurImage(photo, async () => (n++ === 0 ? page([['TRIP 193.1', 100, 300, 300], ['ODO', 100, 400, 80], ['290845 km', 200, 400, 150]]) : vide));
+    expect(c.km).toBe(290845);
+    // Relue pareil, « 888888 » reste suspecte : de loin, les deux lectures voient les segments éteints.
+    const d = await lireCompteurImage(photo, async () => page([['ODO', 100, 400, 80], ['888888 km', 200, 400, 150]]));
+    expect(d.km).toBeNull();
+  });
+
+  it('relue à l’identique, la valeur reste affirmée', async () => {
+    const photo = { largeur: 400, hauteur: 200, pixels: new Uint8Array(400 * 200 * 4) };
+    for (let i = 0; i < photo.pixels.length; i += 4) { const v = ((i / 4) % 7) * 36; photo.pixels.set([v, v, v, 255], i); }
+    const r = await lireCompteurImage(photo, async () => page([['ODO', 100, 400, 80], ['279045 km', 200, 400, 150]]));
+    expect(r.km).toBe(279045);
+  });
+});
