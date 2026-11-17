@@ -851,7 +851,9 @@ export class ApplicationCommune {
     const NOMS = { vidange: 'Vidange', ct: 'Contrôle technique', plaquettes: 'Plaquettes de frein', pneus: 'Pneus', 'ct-validite': 'Contrôle technique' } as const;
     // Ce que la note dit est déjà connu, aussi bien ou mieux (même jour, ou date exacte déjà donnée là où la note dit « il y a 4 mois ») :
     // rien n'est redemandé ni doublé, et une réponse précise n'est jamais remplacée par un à-peu-près.
-    const dejaNote = (e: PhraseEntretien): string | null => {
+    const dejaNote = (e0: PhraseEntretien): string | null => {
+      // Sans date dite, la proposition serait « aujourd'hui » : une vidange déjà notée aujourd'hui n'est pas redemandée (ni doublée d'un « oui »).
+      const e = !e0.date && e0.type === 'vidange' ? { ...e0, date: aujourdhui } : e0;
       if (!cible || !e.date || e.type === 'ct-validite') return null;
       const motif = { vidange: /vidange/i, plaquettes: /plaquette/i, pneus: /pneu/i, ct: /^$/ }[e.type];
       const lieu = (t: string) => e.ou === 'tous' || !/avant|arri[èe]re/i.test(t) || (e.ou === 'avant' ? /avant/i.test(t) : /arri[èe]re/i.test(t));
@@ -1046,7 +1048,14 @@ export class ApplicationCommune {
       const question = phrases.ecartCt && phrases.entretiens.length === 1
         ? `Un contrôle passé le ${jourFr(phrases.entretiens[0]!.date!)} est valable jusqu’au ${jourFr(phrases.ecartCt.attendue)}, pas le ${jourFr(phrases.ecartCt.dite)}. Vérifiez la vignette du pare-brise. Noter le contrôle du ${jourFr(phrases.entretiens[0]!.date!)} ?`
         : `${phrases.avantHier ? '« Avant hier » se lit de deux façons. Si c’était avant-hier, avant et arrière : ' : ''}${phrases.avantHier ? 'mettre' : 'Mettre'} à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
-      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.type === 'ct' && auMoisDit(e) ? `${e.date!.slice(0, 8)}01` : e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) || (e.approx && e.date && e.type !== 'ct-validite') ? { approx: true } : {}) })) } };
+      // Le kilométrage dit ne va pas à cette voiture (« 210 300 km » sur une Clio relevée à 148 500) : le même garde-fou que « Relever le compteur »,
+      // et l'autre voiture qu'il ferait penser est nommée. La question reste posée, rien n'est appliqué sans un oui.
+      const kmDitNote = Math.max(0, ...phrases.entretiens.map((e) => Number(e.km) || 0));
+      const releveCible = vueKilometrage(etat, cible, aujourdhui).dernier;
+      const horsRythme = kmDitNote > 0 && releveCible && kmDitNote - releveCible.km > 3000 + 100 * releveCible.ageJours;
+      const autreVoiture = horsRythme ? this.vehicules().find((v) => v.id !== cible && (() => { const der = vueKilometrage(etat, v.id, aujourdhui).dernier; return !!der && Math.abs(kmDitNote - der.km) <= 3000 + 100 * der.ageJours; })()) : undefined;
+      const avertir = horsRythme ? `${kmDitNote.toLocaleString('fr-FR')} km, c’est ${(kmDitNote - releveCible!.km).toLocaleString('fr-FR')} km de plus que le dernier relevé de cette voiture${autreVoiture ? ` : peut-être la ${[autreVoiture.marque, autreVoiture.modele].filter(Boolean).join(' ')} ?` : '.'} ` : '';
+      return { ...r, explication: `Ajouté à vos notes. ${avertir}${question}`, proposition: { question: `${avertir}${question}`, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.type === 'ct' && auMoisDit(e) ? `${e.date!.slice(0, 8)}01` : e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) || (e.approx && e.date && e.type !== 'ct-validite') ? { approx: true } : {}) })) } };
     }
     if (!phrases && cible && r.etat === 'applique' && r.lotId) {
       const p = plat(texte);
@@ -1869,7 +1878,9 @@ export class ApplicationCommune {
       const entretien = (e: (typeof vue.echeances)[number]) => !/^Note : /.test(e.libelle) && (e.km !== undefined || /vidange|contr[ôo]le technique|plaquettes|pneus|courroie|distribution|freins/i.test(e.libelle));
       // Plaquettes ou pneus « à faire contrôler » (repère passé, mesure proche du minimum) n'ont plus de date : sans rien au calendrier,
       // le rappel promis disparaîtrait. Il part demain matin, une fois, « dès que possible ». « Je ne sais pas » n'en crée pas.
-      const aControler = aControlerSansDate(vue).map((libelle) => ({ libelle, date: demain, joursRestants: 1, aControler: true as const }));
+      // « à la prochaine révision » : le jour de la révision prévue (la vidange), pas demain matin.
+      const revision = vue.echeances.filter((e) => /vidange|r[ée]vision/i.test(e.libelle) && e.date > demain).map((e) => e.date).sort()[0];
+      const aControler = aControlerSansDate(vue).map((libelle) => (revision && / à la prochaine révision$/.test(libelle) ? { libelle, date: revision, joursRestants: Math.round((Date.parse(revision) - Date.parse(aujourdhui)) / 86_400_000), aControler: true as const } : { libelle, date: demain, joursRestants: 1, aControler: true as const }));
       // « Je ne sais pas » (voiture sans carnet) : aucune date n'est inventée, mais un rappel dit de faire vérifier ce qui est inconnu.
       // Daté deux semaines après la réponse : c'est « au prochain passage au garage », une fois, pas « dès que possible » trois mois de suite.
       const aVerifier = this.inconnusAVerifier(id, vue, aujourdhui).map((r) => ({ ...r, date: r.date < demain ? demain : r.date, aControler: true as const, ...(r.date > demain ? { plusTard: true as const } : {}) }));

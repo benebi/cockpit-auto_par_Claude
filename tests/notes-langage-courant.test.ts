@@ -143,7 +143,7 @@ describe('notes en langage courant : ce qui n’est pas un « c’est fait » re
     'plaquettes à changer', 'plaquettes à changer hier', 'plaquettes usées', 'plaquettes avant 6 mm', 'plaquettes 3 mm hier', 'plaquettes', 'plaquettes hier', 'bruit de plaquettes hier',
     'plaquettes changer', 'faut changer les plaquettes', 'voyant plaquettes allumé',
     'pneus', 'pneus hier', 'pneus hiver montés le 02/11/2026', 'pneus été neufs hier', 'pneus usés', 'pneus à 2,3 bar', 'pneus à 4 mm', 'permutation des pneus faite hier', 'devis pneus neufs 420 €',
-    'disques et plaquettes changés hier', 'courroie changée hier', 'batterie neuve hier', 'filtre à air changé hier', 'vidange et filtres faits hier', 'liquide de frein fait hier',
+    'courroie changée hier', 'batterie neuve hier', 'filtre à air changé hier', 'liquide de frein fait hier',
     'vidange faite le 31/02/2026', 'vidange faite le 25/12/2026', 'vidange faite le 3 novembre, ct passé demain', 'vidange faite le 3 novembre et plaquettes changées le 5 novembre, pneus neufs',
     '91 200 km', 'plein 42 L 76,50 € à 88 500 km', 'bruit à l’avant en freinant', 'acheté le 3 mars', 'entretien', 'révision', 'révision à faire', 'freins', 'freins qui couinent',
     'tel garage 06.12.20.45.78', 'assurance payée hier', 'lavage fait hier', 'j’ai fait le plein hier', 'vidange faite et vidange faite hier',
