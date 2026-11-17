@@ -126,6 +126,3 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
 .validation-groupe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 4px; border-top: 1px solid var(--bord); }
 .validation-groupe:first-child { border-top: 0; padding-top: 4px; }
 .validation-groupe h3 { margin: 0; flex: 1 1 10em; font-weight: 700; }
-/* Une confirmation ne prend jamais la moitié de l'écran (texte à 200 %) : deux lignes d'explication au plus, le reste est
-   déjà sur la ligne qu'elle confirme ; le lecteur d'écran lit tout. Les erreurs et avertissements restent entiers. */
-.toast:not(.danger):not(.attention) .second { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
