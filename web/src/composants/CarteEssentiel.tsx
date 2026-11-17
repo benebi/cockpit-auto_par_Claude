@@ -324,6 +324,11 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     e?.preventDefault();
     // Une mesure sans date est une mesure du jour : on ne la refuse pas pour un champ laissé vide.
     const date = vite?.date ?? (dateSaisie || (usure && mode !== 'fait' ? aujourdhui : ''));
+    // « 032027 » tapé dans la date donne l'an 27 : une année impossible se dit telle quelle, avant toute autre question.
+    if (date && date < '1950-01-01') {
+      setErreur(`Année ${Number(date.slice(0, 4))} impossible : vérifiez l’année (quatre chiffres, par exemple ${aujourdhui.slice(0, 4)}).`);
+      return;
+    }
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
     // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.

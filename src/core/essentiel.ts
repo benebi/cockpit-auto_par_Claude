@@ -281,7 +281,8 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     // Repère passé : un conseil, pas une obligation (la ligne reste orange), mais depuis combien de temps se dit, sinon rien ne distingue un mois de deux ans.
     // D'origine et repère largement dépassé (« il y a 41 000 km ») : aucun danger affirmé, seulement à faire regarder à la prochaine révision.
-    restant: atteint && depart.origine && kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
+    // Pneus d'origine : leur âge compte (caoutchouc durci), le contrôle reste à faire, pas renvoyé à une révision.
+    restant: atteint && depart.origine && base.cle === 'pneus' && !!depart.date && ajouterMois(depart.date, 72) < aujourdhui ? 'jamais changés : à faire vérifier' : atteint && depart.origine && kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
     ...(!atteint && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
@@ -446,7 +447,9 @@ export function vueEssentiel(
       // 2 mm, c'est déjà le minimum : le métal n'est plus loin, à changer maintenant.
       const sousMinimum = pire.valeur <= R.plaquettes.minimumMm;
       const debut = (pire.date && premiereMesureAChanger(etat, vehiculeId, 'frein.mesure', conseil, change?.depart.date ?? null)) || pire.date;
-      const urgent = sousMinimum || (!!debut && ajouterMois(debut, 1) < aujourdhui);
+      // Bruit au freinage noté depuis (« ça grince quand je freine ») avec des plaquettes déjà au repère : le témoin d'usure frotte peut-être, c'est maintenant.
+      const bruitFrein = assertionsDe(etat, vehiculeId, 'observation.symptome').some((a) => (a.dateEffet ?? '') >= ajouterMois(aujourdhui, -2) && /\b(grinc|couin|siffl|frott|crisse|bruit|racl)/i.test(texteValeur(a)) && /frein|plaquette/i.test(texteValeur(a)));
+      const urgent = sousMinimum || bruitFrein || (!!debut && ajouterMois(debut, 1) < aujourdhui);
       lignes.push({
         ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer', restant: null,
         ...(pire.date ? { dateChangement: sousMinimum ? pire.date : ajouterMois(debut!, 1) } : {}),

@@ -2962,3 +2962,40 @@ describe('quarante-deuxième essai : occasion récente, gros rouleur', () => {
     expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.detail).toMatch(/^4 mm/);
   });
 });
+
+describe('quarante-troisième essai : étudiante qui dicte, plombier en utilitaire', () => {
+  const voiture = (c: Record<string, unknown>, jour = '2026-11-16') => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid43-')), () => new Date(`${jour}T10:00:00`));
+    const { vehiculeId } = app.creerVehicule(c as never);
+    const t = () => app.tableauDeBord(vehiculeId);
+    return { app, vehiculeId, t, ligne: (k: string) => t().essentiel!.lignes.find((x) => x.cle === k)! };
+  };
+  const twingo = { marque: 'Renault', modele: 'Twingo', energie: 'ES', km: '182000', miseEnCirculation: '2008-05-01' };
+  it('« contrôle technique 03/2027 » : la vignette, à refaire en mars 2027, jamais un contrôle passé aujourd’hui', () => {
+    const { app, vehiculeId } = voiture(twingo);
+    const r = app.noter('contrôle technique 03/2027', vehiculeId) as { proposition?: { entretiens: { type: string; date: string }[] } };
+    expect(r.proposition!.entretiens[0]).toMatchObject({ type: 'ct-validite', date: '2027-03-01' });
+  });
+  it('plaquettes à 3 mm puis « grincement au freinage » : à changer maintenant', () => {
+    const { app, vehiculeId, ligne } = voiture(twingo);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'avant', mm: 'trois millimètres', date: '2026-11-16' } as never);
+    expect(ligne('plaquettes').quand).toBe('À changer');
+    app.noter("j'entends un grincement au freinage, c'est urgent ?", vehiculeId);
+    expect(ligne('plaquettes').quand).toBe('À changer maintenant');
+  });
+  it('pneus avant changés, puis arrière « d’origine » : l’avant reste changé', () => {
+    const { app, vehiculeId, ligne } = voiture({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '165000', miseEnCirculation: '2017-06-15' });
+    app.declarerEntretien(vehiculeId, { type: 'pneus', ou: 'avant', date: '2026-01-10', remplace: true } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus', ou: 'arriere', origine: true, remplace: true } as never);
+    expect(ligne('pneus').detail).toMatch(/^Avant changés le 10 janv\. 2026, arrière d’origine/);
+    expect(ligne('pneus').restant).toBe('jamais changés : à faire vérifier');
+  });
+  it('utilitaire, seule la date limite connue (juin 2027) : le contrôle pollution de 2026 est demandé, et « fait » le retire', () => {
+    const { app, vehiculeId, t } = voiture({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '165000', miseEnCirculation: '2017-06-15', utilitaire: true });
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-06-01' } as never);
+    const titres = () => [t().prioritaire, ...t().suivantes, ...t().autres].filter((a) => a && /pollution/i.test(a.titre)).map((a) => a!.titre);
+    expect(titres()).toEqual(['Contrôle pollution complémentaire : était-il fait vers juin 2026 ?']);
+    app.noter('ctrl pollution fait 06/26 ok', vehiculeId);
+    expect(titres()).toEqual([]);
+  });
+});

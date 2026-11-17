@@ -118,7 +118,8 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
   if (courte) {
     const auPlus = (d: string) => environ(d > aujourdhui ? aujourdhui : d);
     // Facture ancienne dite à peu près : « 12/2025 », « en 2023 », « fin 2025 », « cet été », « au printemps ».
-    if ((m = t.match(/(?<![\d/.-])(0?[1-9]|1[0-2])\/(20\d{2})(?![\d/])/))) return auPlus(`${m[2]}-${m[1]!.padStart(2, '0')}-15`);
+    // « contrôle technique 03/2027 » : un mois à venir n'est pas la date d'un entretien fait (c'est celle de la vignette) ; jamais ramené à aujourd'hui.
+    if ((m = t.match(/(?<![\d/.-])(0?[1-9]|1[0-2])\/(20\d{2})(?![\d/])/))) return `${m[2]}-${m[1]!.padStart(2, '0')}` > aujourdhui.slice(0, 7) ? 'invalide' : auPlus(`${m[2]}-${m[1]!.padStart(2, '0')}-15`);
     if ((m = t.match(/\b(en|debut|mi|fin|courant|vers)[- ](20\d{2})\b/))) {
       if (m[2]! > aujourdhui.slice(0, 4)) return 'invalide';
       return auPlus(`${m[2]}-${m[1] === 'debut' ? '01-15' : m[1] === 'fin' ? '12-15' : '07-01'}`);
@@ -316,6 +317,11 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
   // « sans contre-visite », « pas de contre-visite » : un contrôle favorable, pas une négation.
   t = t.replace(/\b(sans|pas de|aucune?) (contre[- ]visite|defaillances?(?: majeures?| critiques?)?|defauts?)\b/g, 'favorable');
 
+  // « contrôle technique 03/2027 », « vignette ct 03 2027 » : un mois à venir sans verbe de visite, c'est la vignette, donc la date limite.
+  const vignette = /\bct\b/.test(t) && !/\b(passee?|faite?s?|effectuee?|refaite?|repasse\w*|contre[- ]visite|rdv|rendez|prevue?|\?)/.test(t) ? /(?<![\d/.-])(0?[1-9]|1[0-2])[/ ](20\d{2})(?![\d/])/.exec(t) : null;
+  if (vignette && `${vignette[2]}-${vignette[1]!.padStart(2, '0')}` > aujourdhui.slice(0, 7) && t.replace(vignette[0], '').replace(/\b(ct|vignette|le|la|du|mon|ma|sur|pare[- ]brise|valable|ok|en|de)\b/g, '').trim().length <= 3) {
+    return { entretiens: [{ type: 'ct-validite', date: `${vignette[2]}-${vignette[1]!.padStart(2, '0')}-01`, approx: true, km: '', ou: 'tous' }], doute: true };
+  }
   // Date limite du contrôle technique : « ct ok jusqu'au 12 mars 2027 », « prochain ct avant le 12/03/2027 », « ct valable jusqu'en mars ».
   if (/\bct\b/.test(t) && /\b(jusqu|valable|a refaire avant|a repasser avant|a passer avant|a faire avant|au plus tard|prochain ct|expire|limite)\b/.test(t)) {
     if (/\?|€|\b(devis|rdv|rendez|contre[- ]visite|defavorable|refuse?|peut[- ]etre|je crois|vidange|plaquettes|pneus)\b/.test(t) || AUTRES_ORGANES.test(t) || AILLEURS.test(t) || PAS_SUR.test(t.replace(/\bcontrole (de|des)\b|\ba (?:re)?(?:passer|faire) avant\b/g, ''))) return null;

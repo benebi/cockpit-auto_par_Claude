@@ -967,7 +967,9 @@ export class ApplicationCommune {
         // Une date dite au mois (« en octobre ») est redite au mois : le 15 n'a jamais été dit.
         // « en 2023 », « vers 2023 » : l'année seule est redite, jamais un « 1er juillet » que personne n'a dit.
         const anSeul = e.approx && e.date && /\b(?:en|vers|courant) 20\d{2}\b/.test(plat(texte)) && !MOIS_DIT.test(plat(texte)) ? `vers ${e.date.slice(0, 4)}` : null;
-        const quand = anSeul ?? (e.date ? (auMoisDit(e) ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}` : `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}`) : 'aujourd’hui');
+        // « 03/2026 » : un mois, redit « vers mars 2026 », pas « vers le 15/03/2026 ».
+        const moisChiffre = e.approx && e.date && /(?<![\d/])(?:0?[1-9]|1[0-2])\/20\d{2}\b/.test(plat(texte));
+        const quand = anSeul ?? (e.date ? (auMoisDit(e) || moisChiffre ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}` : `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}`) : 'aujourd’hui');
         // « jusqu’au 12/2027 » : le mois de la vignette, sans jour. Le rappel part dès le 1er.
         if (e.type === 'ct-validite') return e.approx ? `contrôle technique à refaire en ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(e.date!.slice(5, 7)) - 1]} ${e.date!.slice(0, 4)} au plus tard (rappel dès le 1er)` : `contrôle technique à refaire au plus tard le ${jourFr(e.date!)}`;
         const fait = { vidange: 'vidange faite', ct: 'contrôle technique passé', plaquettes: `plaquettes${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changées`, pneus: `pneus${e.ou === 'tous' ? '' : e.ou === 'avant' ? ' avant' : ' arrière'} changés` }[e.type];
@@ -1239,13 +1241,15 @@ export class ApplicationCommune {
         }
       }
     }
-    const ou = !origine && (corps.ou === 'avant' || corps.ou === 'arriere') ? corps.ou : 'tous';
+    // « Arrière d'origine » après « avant changés en janvier » : l'essieu choisi est gardé, l'avant n'est pas touché.
+    const ou = corps.ou === 'avant' || corps.ou === 'arriere' ? corps.ou : 'tous';
     const sansEssieu = corps.ou === 'inconnu';
     const essieux = ou === 'tous' ? (['avant', 'arriere'] as const) : ([ou] as const);
     const nom = (e: string) => (e === 'arriere' ? 'arrière' : e);
     const mm = (max: number) => {
       // « 4mm partout », « environ 4 », « 4 mm a peu pres » : le nombre seul compte, les mots autour ne changent rien à la mesure.
-      const brut = String(corps.mm ?? '').trim();
+      // Dicté : « trois millimètres », « deux virgule cinq » : en chiffres d'abord.
+      const brut = chiffresDits(String(corps.mm ?? '').trim()).replace(/\b(\d+) virgule (\d+)\b/i, '$1,$2');
       const seul = /^\D{0,20}?(\d+(?:[.,]\d+)?)\s*(?:mm|millim\w*)?\b[^\d]{0,30}$/i.exec(brut);
       const n = Number((seul ? seul[1]! : brut).replace(',', '.').replace(/\s|mm/gi, ''));
       // « 26 » aux plaquettes : c'est l'épaisseur d'un disque (20 à 30 mm), pas d'une plaquette. On le dit.
@@ -1295,7 +1299,7 @@ export class ApplicationCommune {
         faits = [op('Vidange')];
         break;
       case 'plaquettes':
-        texte = origine ? `Plaquettes de frein d’origine, jamais changées depuis le ${date.split('-').reverse().join('/')}` : `Plaquettes de frein${lieu} changées ${quand}`;
+        texte = origine ? `Plaquettes de frein${lieu} d’origine, jamais changées depuis le ${date.split('-').reverse().join('/')}` : `Plaquettes de frein${lieu} changées ${quand}`;
         faits = sansEssieu ? [op('Remplacement des plaquettes de frein')] : essieux.map((e) => op(`Remplacement des plaquettes de frein ${nom(e)}`));
         break;
       case 'plaquettes-mesure': {
@@ -1313,7 +1317,7 @@ export class ApplicationCommune {
         faits = [op('Contrôle des plaquettes de frein')];
         break;
       case 'pneus':
-        texte = origine ? `Pneus d’origine, jamais changés depuis le ${date.split('-').reverse().join('/')}` : `Pneus${lieu} changés ${quand}`;
+        texte = origine ? `Pneus${lieu} d’origine, jamais changés depuis le ${date.split('-').reverse().join('/')}` : `Pneus${lieu} changés ${quand}`;
         faits = sansEssieu ? [op('Remplacement des pneus')] : essieux.map((e) => op(`Remplacement des pneus ${nom(e)}`));
         break;
       case 'pneus-mesure': {
@@ -1395,7 +1399,8 @@ export class ApplicationCommune {
       // Deux compteurs connus et bien différents (171 000 puis 188 600 km) : deux interventions, pas une correction. La plus récente reste.
       const kmDistincts = (lotId: string) => { const k = kmDuLotApp(etat, vehiculeId, lotId); return typeof km === 'number' && k !== null && Math.abs(k - km) > 2000; };
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
-        && (a.dateEffet > date || corrigeProvisoire(a) || proche(a.dateEffet)) && !kmDistincts(a.lotId) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
+        // « Arrière d'origine » ne corrige pas le changement daté de l'avant : il dit seulement depuis quand cet essieu n'a pas bougé.
+        && (origine && ou !== 'tous' ? estOrigine(etat, a.lotId) : (a.dateEffet > date || corrigeProvisoire(a) || proche(a.dateEffet))) && !kmDistincts(a.lotId) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
       // « Il y a 1 an » touché alors qu'une réponse précise plus récente existe (le 15/03/2027 à 39 500 km) : c'est la question mal lue
       // (« quand était la dernière ? »), pas une correction. Une réponse à peu près n'efface pas une date exacte plus récente.
       if (corps.approx === true) {
