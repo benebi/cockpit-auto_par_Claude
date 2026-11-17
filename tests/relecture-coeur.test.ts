@@ -3475,3 +3475,29 @@ describe('cinquante-quatrième essai : utilitaire et conseils du garagiste, deux
     expect(app.tableauDeBord(c3).kilometrage.dernier?.km).toBe(172000);
   });
 });
+
+describe('cinquante-cinquième essai : jeune conducteur, langage SMS, budget serré', () => {
+  const p206 = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid55-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '206', energie: 'ES', km: '189000', miseEnCirculation: '2008-05-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); } };
+  };
+  it('les questions reçoivent une réponse : obligatoire (CT, pneus sous 1,6 mm) ou conseillé (vidange)', () => {
+    const { app, vehiculeId } = p206();
+    expect(app.noter('faut faire koi pour le ct ?', vehiculeId).explication).toMatch(/^Le contrôle technique est obligatoire/);
+    expect(app.noter('c grave si les pneus sont lisses ?', vehiculeId).explication).toMatch(/interdit.*1,6 mm/);
+    expect(app.noter('la vidange c koi ? c obligatoire ?', vehiculeId).explication).toMatch(/La loi ne l’impose pas/);
+  });
+  it('« plaquettes avant 3mm jcrois, arriere ok » : l’arrière vu bon est proposé avec la mesure', () => {
+    const { app, vehiculeId } = p206();
+    const r = app.noter('le garagiste a dit plaquettes avant 3mm jcrois, arriere ok', vehiculeId) as { proposition?: { entretiens: { type: string; ou: string }[] } };
+    expect(r.proposition?.entretiens.map((e) => `${e.type} ${e.ou}`)).toEqual(['plaquettes-mesure avant', 'plaquettes-ok arriere']);
+  });
+  it('« ct fait ajd, contre visite a cause des plaquettes avant » : contrôle avec contre-visite proposé ; « 120e » est une dépense', () => {
+    const { app, vehiculeId } = p206();
+    expect(app.noter('ct fait ajd, contre visite a cause des plaquettes avant, jdois y retourner', vehiculeId).explication).toMatch(/contre-visite à passer au plus tard le 16\/01\/2027 : l’enregistrer \?$/);
+    expect(app.noter('jai changer les 2 pneu avant ajd au garage 120e', vehiculeId).explication).toMatch(/Votre texte est gardé dans vos notes\.$/);
+    expect(app.depenses(vehiculeId).lignes?.some?.((l: { centimes: number | null }) => l.centimes === 12000) ?? JSON.stringify(app.depenses(vehiculeId)).includes('12000')).toBe(true);
+  });
+});

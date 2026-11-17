@@ -51,7 +51,8 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
   const base = { dateEffet: date, nature: 'declaration_utilisateur' as const, preuve };
   const faits: FaitExtrait[] = [];
 
-  const montantBrut = t.match(/(\d+(?:[ ]\d{3})*(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euros?\b)/);
+  // « 120e », « 80 e » (écrit au téléphone) : des euros, quand ce n'est ni un rang (« 2e ») ni un kilométrage.
+  const montantBrut = t.match(/(\d+(?:[ ]\d{3})*(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euros?\b)/) ?? t.match(/(?<![\d.,])(\d{2,4}(?:[.,]\d{1,2})?) ?e\b(?! ?(?:main|fois|etage|rang|place|annee))/);
   const centimes = montantBrut ? Math.round(nombre(montantBrut[1]) * 100) : null;
   const litres = t.match(/(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/);
   const kwh = t.match(/(\d+(?:[.,]\d+)?)\s*kwh\b/);
