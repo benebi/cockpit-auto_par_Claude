@@ -41,7 +41,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
   let anneeCourante = '';
   return (
     <div className="pile">
-      <input className="champ champ-recherche" type="search" placeholder="Rechercher : pneus, vidange, 2025…" aria-label="Rechercher dans l’historique" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+      <input className="champ champ-recherche" type="search" placeholder="Rechercher : pneus, contrôle, 2025…" aria-label="Rechercher dans l’historique" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
       <div className="puces" role="group" aria-label="Filtrer l’historique">
         {FILTRES.map((f) => <button key={f.cle} aria-pressed={filtre === f.cle} onClick={() => setFiltre(f.cle)}>{f.libelle}</button>)}
       </div>
@@ -52,7 +52,8 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
             const annee = (e.date ?? '').slice(0, 4) || 'Sans date';
             const entete = annee !== anneeCourante ? <h3 className="titre-mois">{annee}</h3> : null;
             anneeCourante = annee;
-            const visiblesFaits = e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
+            // « D’origine » et « Je ne sais pas » sont des réponses : pas de « Remplacement… 0 km » déplié dessous.
+            const visiblesFaits = /^(D’origine|Je ne sais pas)/.test(e.titre) ? [] : e.assertions.filter((a) => !a.predicat.startsWith('vehicule.') && !['document.date', 'ct.date', 'titulaire.nom'].includes(a.predicat));
             const resume = e.details.filter(Boolean).slice(0, 2).join(' · ') || (visiblesFaits.length ? `${visiblesFaits.length} information${visiblesFaits.length > 1 ? 's' : ''}` : e.type === 'carte_grise' ? 'Identité du véhicule' : '');
             const limite = ouverts.has(e.lotId) ? visiblesFaits.length : 12;
             return (

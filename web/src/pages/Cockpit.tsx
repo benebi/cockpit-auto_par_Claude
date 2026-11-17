@@ -16,7 +16,7 @@ import { CarteContraventions } from '../composants/CarteContraventions';
 import { demanderReleveCompteur } from '../releveCompteur';
 import { CarteStationnement } from '../composants/CarteStationnement';
 
-export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
+export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule; plusieurs?: boolean }) {
   const { version, rafraichir, notifier } = useApp();
   const { actif, profil } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
@@ -92,12 +92,12 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : bientotKm
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">{/^contrôle conseillé il y a/.test(bientotKm.restant ?? '') ? 'À contrôler' : 'Bientôt'}</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
-              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
+              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>
       )}
-      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} />}
+      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} {...(plusieurs && nom ? { voiture: nom } : {})} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
       {LOCAL && !enDemo() && d.confirme && <RappelSauvegarde aller={aller} />}

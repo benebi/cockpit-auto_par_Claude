@@ -99,7 +99,17 @@ function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
 /** Saisie en langage naturel, avec dictée si le navigateur la propose. */
 function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string; initial?: string }) {
   const { notifier, rafraichir } = useApp();
-  const [texte, setTexte] = useState(initial);
+  // Brouillon gardé sur le téléphone : un retour arrière ou une fermeture par mégarde ne fait pas perdre la note en cours (un jour au plus).
+  const cle = `cockpit:brouillon-note:${vehiculeId ?? ''}`;
+  const [texte, setTexteBrut] = useState(() => {
+    if (initial) return initial;
+    try { const b = JSON.parse(localStorage.getItem(cle) ?? 'null') as { t: string; quand: number } | null; return b && Date.now() - b.quand < 86_400_000 ? b.t : ''; } catch { return ''; }
+  });
+  const setTexte = (v: string | ((t: string) => string)) => setTexteBrut((t) => {
+    const n = typeof v === 'function' ? v(t) : v;
+    try { if (n.trim()) localStorage.setItem(cle, JSON.stringify({ t: n, quand: Date.now() })); else localStorage.removeItem(cle); } catch { /* stockage indisponible : rien n'est gardé */ }
+    return n;
+  });
   const [ecoute, setEcoute] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -673,7 +683,7 @@ export function App() {
       case 'achat': return <PageAchat vehiculeId={vehiculeId} choisir={setVehiculeId} importer={choisirFichiers} />;
       case 'demarches': return <PageDemarches vehiculeId={vehiculeId} />;
       case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} importerDossier={choisirDossier} />;
-      default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} vehicule={vehicule} />;
+      default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} vehicule={vehicule} plusieurs={(vehicules ?? []).filter((v) => v.usage === 'possede').length > 1} />;
     }
   };
 

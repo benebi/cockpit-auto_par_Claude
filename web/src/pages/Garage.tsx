@@ -56,7 +56,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
             ) : <div className="prioritaire-garage muet">Rien à faire d'après les documents connus.</div>}
             <div className="faits-garage petit">
               {v.kilometrage && <span><Gauge size={13} /> {kmFr(v.kilometrage.km)}</span>}
-              {v.prochaine && <span><CalendarClock size={13} /> {v.prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · {v.prochaine.joursRestants < 0 ? 'en retard' : dateFr(v.prochaine.date)}</span>}
+              {v.prochaine && <span><CalendarClock size={13} /> {v.prochaine.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '')} · {v.prochaine.joursRestants < 0 ? 'en retard' : dateFr(v.prochaine.date)}</span>}
               {v.depenses12Mois > 0 && <span><Wallet size={13} /> {euros(v.depenses12Mois, 0)} sur 12 mois</span>}
               {v.consommation && <span><Fuel size={13} /> {v.consommation.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} {v.consommation.unite}/100 km</span>}
             </div>

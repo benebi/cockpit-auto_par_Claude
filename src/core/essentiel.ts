@@ -81,7 +81,8 @@ const jourFr = (iso: string) => `${Number(iso.slice(8, 10)) === 1 ? '1er' : Numb
 const moisFr = (iso: string) => `${MOIS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const kmFr = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} km`;
 /** Une échéance en kilomètres est un ordre de grandeur : arrondie à la centaine. */
-const kmRond = (n: number) => kmFr(n >= 1000 ? Math.round(n / 100) * 100 : n);
+// Une estimation ne se dit pas au kilomètre près : « dans environ 400 km », pas 414.
+const kmRond = (n: number, estime = false) => kmFr(n >= 1000 || (estime && n >= 200) ? Math.round(n / 100) * 100 : n);
 const mmFr = (n: number) => `${n.toLocaleString('fr-FR')} mm`;
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
@@ -150,7 +151,7 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const kmDabord = km !== null && (jours === null || (km < 0 && !(estime && jours < 0)) || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
   const env = estime ? 'environ ' : '';
   // Échéance atteinte au kilomètre près : « maintenant », jamais « dans 0 km ».
-  const restant = kmSuppose ? 'maintenant, d’après votre rythme' : kmDabord ? (km! < 0 ? `en retard ${estime ? 'd’environ' : 'de'} ${kmRond(-km!)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(km!)}`) : jours !== null ? (approx ? delaiApprox(moisEcart) : jours < 0 ? retardFr(jours) : dureeFr(jours)) : null;
+  const restant = kmSuppose ? 'maintenant, d’après votre rythme' : kmDabord ? (km! < 0 ? `en retard ${estime ? 'd’environ' : 'de'} ${kmRond(-km!, estime)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(km!, !!env)}`) : jours !== null ? (approx ? delaiApprox(moisEcart) : jours < 0 ? retardFr(jours) : dureeFr(jours)) : null;
   const joursEstimes = kmEnJours !== null && (jours === null || kmEnJours < jours) ? Math.round(kmEnJours) : jours;
   // Les kilomètres viennent d'abord : on dit aussi vers quel mois, pour que l'écran et le calendrier parlent de la même date.
   const aCeRythme = kmDabord && km! > 0 && kmEnJours !== null && kmEnJours >= 45 ? `vers ${moisFr(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + Math.round(kmEnJours) * 86_400_000).toISOString().slice(0, 10))}` : null;
@@ -350,6 +351,7 @@ export function vueEssentiel(
     const pire = [...mesures].sort((a, b) => a.valeur - b.valeur)[0];
     const conseil = d.freins?.regles.plaquettesConseilMm ?? 3;
     const change = remplacementParEssieu(etat, vehiculeId, (t) => /plaquette/i.test(t) && !controleSeul(t), true);
+    const controlees = dernierRemplacement(etat, vehiculeId, (t) => /plaquette/i.test(t) && controleSeul(t) && !/mesur/i.test(t));
     // Les guides d’entretien français disent tous : à 3 mm, on change. La mesure égale au repère compte donc comme atteinte.
     if (pire && pire.valeur <= conseil) {
       // Mesurée « à changer » il y a plus d'un mois : le délai conseillé est passé, c'est maintenant (l'écran et le calendrier disent la même chose).
@@ -389,6 +391,9 @@ export function vueEssentiel(
       const avance = restantUsure !== null && restantUsure < regle.controleKm ? Math.max(500, Math.floor(restantUsure / 500) * 500) : null;
       const usureDite = avance !== null ? ` (usure depuis la pose : ${mmFr(conseil)} vers ${kmFr(Math.floor((kmMesure! + restantUsure!) / 100) * 100)})` : '';
       lignes.push(ligneControle(base, { date: pire.date, km: kmMesure }, `${texte}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : ${proche || avance !== null ? 'à suivre' : 'bon'}, à changer à ${mmFr(conseil)}${usureDite}`, avance !== null ? { ...regle, controleKm: avance } : regle, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+    } else if (controlees && (!change || (controlees.date ?? '') > (change.depart.date ?? ''))) {
+      // « plaquettes ok » à la révision : un contrôle sans mesure. Le prochain part de ce jour-là ; le dernier changement reste dit.
+      lignes.push(ligneControle(base, controlees, `Contrôlées le ${jourFr(controlees.date!)}${controlees.km !== null ? ` à ${kmFr(controlees.km)}` : ''}, jugées bonnes${change ? `. ${change.origine}` : ''}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else if (change) {
       lignes.push(ligneControle(base, change.depart, change.origine, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else {
@@ -435,7 +440,19 @@ export function vueEssentiel(
       const essieuPire = pire.roue.split('_')[0]!;
       const autres = roues.filter((r) => r.roue.split('_')[0] !== essieuPire).sort((x, y) => x.profondeur!.mm - y.profondeur!.mm);
       const autreDit = position_ && autres[0] ? `, ${mmFr(autres[0].profondeur!.mm)} ${position(autres[0].roue.split('_')[0]!)}` : '';
-      lignes.push(ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${autreDit}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}`, proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+      const parMesure = ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${autreDit}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}`, proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
+      // Un seul essieu mesuré, l'autre changé depuis (« avant changés en janvier », puis « arrière : 5 mm ») : l'autre essieu garde son propre rappel.
+      // Le plus proche des deux est retenu, et l'autre est redit : une saisie n'efface pas l'autre.
+      const autreEssieu = essieuPire === 'avant' ? 'arriere' : essieuPire === 'arriere' ? 'avant' : null;
+      const poseAutre = !autres.length && autreEssieu ? dernierRemplacement(etat, vehiculeId, (t) => estRemplacementPneus(t) && (autreEssieu === 'avant' ? /avant/i.test(t) : /arri[èe]re/i.test(t))) : null;
+      if (poseAutre?.date && autreEssieu) {
+        const dire = `${autreEssieu === 'avant' ? 'Avant' : 'Arrière'} changés ${poseAutre.approx ? `vers ${moisFr(poseAutre.date)}` : `le ${jourFr(poseAutre.date)}`}${poseAutre.km !== null ? ` à ${kmFr(poseAutre.km)}` : ''}`;
+        const parPose = ligneControle(base, poseAutre, dire, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
+        const rang = (l: LigneEssentiel) => ({ depasse: 0, bientot: 1, ok: 2, inconnu: 3 })[l.statut];
+        const premier = rang(parPose) < rang(parMesure) || (rang(parPose) === rang(parMesure) && (parPose.dateControle ?? '9999') < (parMesure.dateControle ?? '9999')) ? parPose : parMesure;
+        const autre = premier === parPose ? parMesure : parPose;
+        lignes.push({ ...premier, detail: `${premier.detail} ${autre === parPose ? `${dire}.` : `${mmFr(pire.profondeur!.mm)} ${position(essieuPire)}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}.`}` });
+      } else lignes.push(parMesure);
     } else if (change) {
       lignes.push(ligneControle(base, change.depart, change.origine, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else {

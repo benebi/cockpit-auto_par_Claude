@@ -425,7 +425,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   }
   // Rappels réglés par l'utilisateur : leur échéance datée rejoint les autres (agenda, notifications, carnet).
   for (const c of entretien.composants.filter((x) => (x.repere?.personnel || x.id === 'vidange') && x.prochaine?.date)) {
-    echeances.push({ libelle: c.repere!.personnel ? `${c.libelle} (votre rappel)` : 'Vidange (repère courant)', date: c.prochaine!.date!, joursRestants: Math.round((Date.parse(c.prochaine!.date!) - Date.parse(aujourdhui)) / 86_400_000) });
+    echeances.push({ libelle: c.repere!.personnel ? `${c.libelle} (votre rappel)` : 'Vidange (conseil habituel)', date: c.prochaine!.date!, joursRestants: Math.round((Date.parse(c.prochaine!.date!) - Date.parse(aujourdhui)) / 86_400_000) });
   }
   // Pense-bêtes : notes de l'utilisateur, rappelées à leur échéance ; seul l'utilisateur les marque faits.
   // Un rendez-vous passé n'est pas une échéance « dépassée » : la note le dit déjà (« Rendez-vous du …, passé »).

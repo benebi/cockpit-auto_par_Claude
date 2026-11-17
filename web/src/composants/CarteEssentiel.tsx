@@ -79,7 +79,7 @@ function Prevenir({ vehiculeId, echeances, essentiel, feuille }: { vehiculeId: s
     : <a className="essentiel-prevenir" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>;
 }
 
-export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances }) {
+export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances; /** Nommée dans le titre des feuilles quand le foyer a plusieurs voitures. */ voiture?: string }) {
   const { notifier } = useApp();
   const [ouverte, setOuverte] = useState<LigneEssentiel['cle'] | null>(null);
   const ligne = essentiel.lignes.find((l) => l.cle === ouverte);
@@ -139,7 +139,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
       {dansLeCalendrier(echeances).length > 0 && (
         <Prevenir vehiculeId={vehiculeId} echeances={echeances} essentiel={essentiel} />
       )}
-      {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} rouvrir={rouvrir} />}
+      {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} rouvrir={rouvrir} {...(voiture ? { voiture } : {})} />}
     </section>
   );
 }
@@ -221,7 +221,7 @@ function MaVoiture({ vehiculeId, voiture, ouvrir = 0 }: { vehiculeId: string; vo
   );
 }
 
-function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, suivante, reste, etape, rouvrir }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; echeances: Echeances; fermer: () => void; suivante?: (() => void) | undefined; reste: number; etape?: { n: number; total: number } | null; rouvrir?: (cle: LigneEssentiel['cle']) => void }) {
+function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, suivante, reste, etape, rouvrir, voiture }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; echeances: Echeances; fermer: () => void; suivante?: (() => void) | undefined; reste: number; etape?: { n: number; total: number } | null; rouvrir?: (cle: LigneEssentiel['cle']) => void; voiture?: string }) {
   /** Après une réponse : la question suivante s’il y en a une en attente, sinon la feuille se ferme. */
   const apres = suivante ?? fermer;
   const { rafraichir, notifier } = useApp();
@@ -372,7 +372,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
 
   const titreAction = ligne.cle === 'vidange' ? (ligne.statut === 'inconnu' || ligne.sansReponse ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ? Dites quand.') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
   return (
-    <Feuille titre={ligne.libelle} fermer={fermerSansPerdre}>
+    <Feuille titre={voiture ? `${ligne.libelle} · ${voiture}` : ligne.libelle} fermer={fermerSansPerdre}>
       {etape && <p className="petit muet etape-question">Question {etape.n} sur {etape.total}</p>}
       <div className={`essentiel-resume ${ligne.statut}`}>
         <strong>{ligne.quand}</strong>{ligne.restant && <span> · {ligne.restant}</span>}{ligne.aCeRythme && <span> (à votre rythme, {ligne.aCeRythme})</span>}

@@ -26,7 +26,7 @@ export function useNotificationsRappels() {
       const proches = r.filter((x) => x.joursRestants <= HORIZON_NOTIFICATION);
       if (!proches.length) return;
       ecrire(CLE_DERNIER, jour);
-      const corps = proches.slice(0, 4).map((x) => `${x.libelle} · ${x.vehicule} : ${x.joursRestants < 0 ? `dépassée de ${-x.joursRestants} j` : x.joursRestants === 0 ? "aujourd'hui" : `dans ${x.joursRestants} j`}`).join('\n');
+      const corps = proches.slice(0, 4).map((x) => `${x.libelle} · ${x.vehicule} : ${x.desQuePossible ? 'dès que possible' : x.joursRestants < 0 ? `dépassée de ${-x.joursRestants} j` : x.joursRestants === 0 ? "aujourd'hui" : `dans ${x.joursRestants} j`}`).join('\n');
       // Chrome Android refuse « new Notification() » : on passe par le service worker quand il existe.
       void (async () => {
         const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;

@@ -189,11 +189,16 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     // « Valable jusqu'en mars 2027 », dit le 16 novembre : ce n'est pas un contrôle passé le 16 novembre.
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'ct.date_validite') && !as.some((a) => a.predicat === 'ct.date')) titre = 'Validité du contrôle technique';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'ct.date')) titre = 'Contrôle technique';
+    // « D’origine » : jamais changé depuis la mise en circulation. Ce n'est pas un remplacement à 0 km, c'est une réponse.
+    else if (doc?.type === 'texte_libre' && /d’origine, jamais chang/.test(lot.explication)) titre = 'D’origine, jamais changé';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'operation.realisee')) titre = 'Entretien fait';
     else if (as.some((a) => a.predicat === 'pense_bete.fait')) titre = 'Note faite';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Note';
     else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = `Kilométrage${as[0]?.valeur.type === 'nombre' ? ` : ${as[0].valeur.nombre.toLocaleString('fr-FR')} km` : ''}`;
-    evts.push({ lotId, date, titre, details, etat: lot.etat });
+    const detailsDits = titre === 'D’origine, jamais changé' ? [lot.explication.replace(/^Déclaré par vous : /, '').replace(/\.$/, '')]
+      // « Je ne sais pas » : le sujet est déjà dans le titre, pas de « ct » brut en dessous.
+      : titre.startsWith('Je ne sais pas') ? [] : details;
+    evts.push({ lotId, date, titre, details: detailsDits, etat: lot.etat });
   }
   return evts.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 }

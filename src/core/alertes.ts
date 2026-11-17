@@ -38,7 +38,7 @@ export type ReglageRelances = { apresJours: number; puisTousLesJours: number; no
 /** Avances adaptées à l'échéance : contrôle technique et entretien à 4 puis 2 semaines, sauf contre-visite et papiers. */
 export function avancesPour(libelle: string): readonly number[] {
   if (/^contre-visite/i.test(libelle)) return AVANCES_CONTRE_VISITE;
-  if (/contr[ôo]le|vidange|^note|^faire |\((?:repère courant|votre rappel)\)$/i.test(libelle)) return AVANCES_ALERTES;
+  if (/contr[ôo]le|vidange|^note|^faire |\((?:conseil habituel|votre rappel)\)$/i.test(libelle)) return AVANCES_ALERTES;
   if (/assurance|amende|stationnement|:/i.test(libelle)) return AVANCES_PAPIERS;
   return AVANCES_ALERTES;
 }
@@ -64,8 +64,8 @@ export function titreEcheance(e: EcheanceDatee, voiture: string): string {
   // « à 70 000 km ou avant le 10 juillet » : le premier des deux ; une date estimée d'après le rythme découle des kilomètres (« à 173 500 km, vers le … »).
   // Une échéance au mois avec des kilomètres (dernière date estimée) : « à 97 400 km ou vers mars 2027 », jamais « en mars » comme une certitude.
   const km = e.km ? ` · à ${e.km.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} km${quand ? (e.estimee && !e.auMois ? ',' : ' ou') : ''}` : '';
-  if (e.km && e.auMois) return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')} · ${voiture}${km} vers ${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`;
-  return `${e.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Validité du contrôle technique \(contrôle complet à refaire\)$/, 'Contrôle technique complet à refaire')} · ${voiture}${km}${km ? quand.replace(/^ · /, ' ') : quand}`;
+  if (e.km && e.auMois) return `${e.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '')} · ${voiture}${km} vers ${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`;
+  return `${e.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '').replace(/^Validité du contrôle technique \(contrôle complet à refaire\)$/, 'Contrôle technique complet à refaire')} · ${voiture}${km}${km ? quand.replace(/^ · /, ' ') : quand}`;
 }
 
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -87,7 +87,7 @@ export function alertesEcheances(vehiculeId: string, voiture: string, echeances:
         id: `${vehiculeId}|${e.libelle}|${e.date}|${joursAvant}`,
         vehiculeId, date: reculer(e.date, joursAvant), echeance: e.date, joursAvant,
         titre: titreEcheance(e, voiture),
-        texte: `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : ${delai(joursAvant)}`,
+        texte: `${e.libelle.replace(/ \((conseil habituel|votre rappel)\)/, '')} : ${delai(joursAvant)}`,
       });
       if (!aPartirDe) return avances.map(une);
       const reste = joursEntre(aPartirDe, e.date);
@@ -95,7 +95,7 @@ export function alertesEcheances(vehiculeId: string, voiture: string, echeances:
       // le retard ne court qu'après la fin du mois, comme à l'écran et au calendrier.
       const finMois = e.auMois ? new Date(Date.UTC(Number(e.date.slice(0, 4)), Number(e.date.slice(5, 7)), 0)).toISOString().slice(0, 10) : null;
       if (finMois && reste < 0 && aPartirDe <= finMois) {
-        return [{ ...une(0), id: `${vehiculeId}|${e.libelle}|${e.date}|ce-mois`, date: aPartirDe, texte: `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : à faire ce mois-ci` }];
+        return [{ ...une(0), id: `${vehiculeId}|${e.libelle}|${e.date}|ce-mois`, date: aPartirDe, texte: `${e.libelle.replace(/ \((conseil habituel|votre rappel)\)/, '')} : à faire ce mois-ci` }];
       }
       if (finMois && reste < 0) {
         if (!relances) return [];
@@ -103,7 +103,7 @@ export function alertesEcheances(vehiculeId: string, voiture: string, echeances:
         const premiere = retard <= relances.apresJours ? relances.apresJours : relances.apresJours + Math.ceil((retard - relances.apresJours) / relances.puisTousLesJours) * relances.puisTousLesJours;
         return Array.from({ length: relances.nombre }, (_, i) => {
           const j = premiere + i * relances.puisTousLesJours;
-          return { ...une(-j), id: `${vehiculeId}|${e.libelle}|${e.date}|${-j}`, date: reculer(finMois, -j), texte: `${e.libelle.replace(/ \((repère courant|votre rappel)\)/, '')} : en retard (prévu en ${MOIS[Number(e.date.slice(5, 7)) - 1]})` };
+          return { ...une(-j), id: `${vehiculeId}|${e.libelle}|${e.date}|${-j}`, date: reculer(finMois, -j), texte: `${e.libelle.replace(/ \((conseil habituel|votre rappel)\)/, '')} : en retard (prévu en ${MOIS[Number(e.date.slice(5, 7)) - 1]})` };
         });
       }
       if (reste < 0) {
