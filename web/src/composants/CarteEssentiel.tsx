@@ -303,6 +303,9 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   // Question suivante ouverte sous le doigt (la réponse précédente s'enregistre d'un toucher) : un second toucher arrivé
   // dans la foulée sur « Enregistrer » ne compte pas, sinon il affiche une erreur avant même que la question soit lue.
   const ouverteLe = useRef(Date.now());
+  // La même fiche passe d'une question à la suivante sans être recréée : l'heure d'ouverture repart à chaque question.
+  useEffect(() => { ouverteLe.current = Date.now(); }, [ligne.cle, etape?.n]);
+  // Un toucher qui arrive avec l'ouverture de la question (celui de la réponse précédente) n'est pas une saisie oubliée : pas d'erreur rouge.
   const [questionCv, setQuestionCv] = useState('');
   const [questionCvPassee, setQuestionCvPassee] = useState('');
   /** « Vidange à 135 000 km » lu sur le carnet, sans date : le kilométrage suffit, la date s’estime d’après les relevés. */
@@ -506,7 +509,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         <div className="essentiel-champs">
           <label className="champ-etiquete">{limite ? 'Ou la date exacte' : question ? 'Ou la date exacte' : 'Date'}
             <input className="champ" type="date" lang="fr" required={!parKm && !(usure && mode !== 'fait')} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
-              onInvalid={(e) => { e.preventDefault(); setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
+              onInvalid={(e) => { e.preventDefault(); if (etape && etape.n > 1 && Date.now() - ouverteLe.current < 1000) return; setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
             {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : auMoisCt ? `En ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} (compté du 1er, par prudence)` : dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
           </label>

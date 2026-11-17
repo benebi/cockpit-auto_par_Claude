@@ -182,6 +182,7 @@ function lireDateFuture(t: string, aujourdhui: string): DateLue | null | 'invali
  * (« la vidange faite en mai à 38000 km ») : les mots de remplissage s'effacent, les tournures parlées prennent leur forme courte.
  */
 const oral = (t: string) => t
+  .replace(/\barr\b\.?/g, 'arriere')
   .replace(/\b(?:euh+|heu+|hum+|bah|alors|donc|voila|hein|en fait|du coup|bon ben)\b/g, ' ')
   .replace(/\bau mois d(?:e |  ?)(?=[a-z])/g, 'en ')
   .replace(/\bau mois d (?=(?:avril|aout|octobre)\b)/g, 'en ')
@@ -415,7 +416,9 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
     for (const sujet of sujets) {
       // Le verbe est dans le même morceau, ou dans le suivant quand il est mis en commun (« vidange et ct faits hier »).
       const suivant = morceaux.slice(i + 1).find((y) => FAIT[sujet].test(y) && /\b(faite?s?|fais|ok|effectuee?s?|changee?s?|remplacee?s?)\b/.test(y));
-      const dit = FAIT[sujet].test(x) || (voisins.includes(sujet) && /\b(faite?s?|fais|ok|effectuee?s?|changee?s?|remplacee?s?|neufs?|refaite?s?)\b/.test(x));
+      // « changé les plaquettes avant et les 2 pneus avant » : le verbe dit en tête vaut pour la suite de l'énumération.
+      const verbeEnTete = i > 0 && (sujet === 'pneus' || sujet === 'plaquettes') && /\b(?:changee?s?|remplacee?s?|refaite?s?|montee?s?|posee?s?)\b/.test(morceaux[0]!) && !/\b(?:a |pas|faut|prevoir|mesur\w*)\b|\d ?mm\b/.test(x);
+      const dit = FAIT[sujet].test(x) || verbeEnTete || (voisins.includes(sujet) && /\b(faite?s?|fais|ok|effectuee?s?|changee?s?|remplacee?s?|neufs?|refaite?s?)\b/.test(x));
       const d = (dates[i] as DateLue | null) ?? commune;
       // « pneus avant mesurés à 3 mm » dans une révision : c'est une mesure, lue à part ; le reste de la phrase compte quand même.
       if (!dit && (sujet === 'pneus' || sujet === 'plaquettes') && /\d(?:[.,]\d+)? ?mm\b/.test(x)) continue;

@@ -45,7 +45,7 @@ export function remarqueAvecLeReleve(texte: string): boolean {
 
 export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCompteur = false): FaitExtrait[] {
   // Dictée vocale : « 6 millimètres », « 38000 kilomètres » s'écrivent comme on les tape.
-  const t = normaliser(texte).replace(/\bmillim[eè]tres?\b/gi, 'mm').replace(/\bkilom[eè]tres?\b/gi, 'km');
+  const t = normaliser(texte).replace(/\bmillim[eè]tres?\b/gi, 'mm').replace(/\bkilom[eè]tres?\b/gi, 'km').replace(/\barr\b\.?/g, 'arriere');
   const date = dateDe(t, aujourdhui);
   const preuve = { page: 1, extrait: texte.trim(), debut: 0, fin: texte.length };
   const base = { dateEffet: date, nature: 'declaration_utilisateur' as const, preuve };
