@@ -5,12 +5,14 @@ import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix, valider,
  * Les parcours du mode simple de bout en bout, l'appli affichée bord à bord (heure et barre de gestes simulées) :
  * accueil vide, premier document, ajout d'une facture confirmée d'un geste, relevé du compteur (clavier ouvert),
  * « Me prévenir », pages vides, sauvegarde et restauration, photo illisible.
- * Sur un petit téléphone, un très grand, et en paysage ; en thème clair et sombre. Sur chaque écran :
+ * Sur un pliable fermé (280 px), un petit téléphone, un très grand, une tablette, et en paysage ; en thème clair et sombre. Sur chaque écran :
  * rien sous l'heure ni sous la barre de gestes, pas de défilement de côté, aucun mot coupé en deux,
  * aucun bouton de la fenêtre recouvert par une notification.
  */
 const FORMATS = [
+  { nom: 'pliable fermé', largeur: 280, hauteur: 653, profil: 'android' },
   { nom: 'petit téléphone', largeur: 320, hauteur: 568, profil: 'android' },
+  { nom: 'tablette', largeur: 768, hauteur: 1024, profil: 'android' },
   { nom: 'très grand téléphone', largeur: 430, hauteur: 932, profil: 'iphone' },
   { nom: 'paysage', largeur: 915, hauteur: 412, profil: 'android' },
 ] as const;

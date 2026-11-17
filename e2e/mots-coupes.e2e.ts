@@ -26,7 +26,7 @@ const motsCoupes = (page: Page, racine: string) => page.evaluate((sel) => {
 
 // L'agenda compte aussi le calendrier (masqué aux lecteurs d'écran, mais vu) : « LU / N. » ou « 1 / 6 » y étaient coupés.
 const PAGES = ['cockpit', 'garage', 'agenda', 'historique', 'personnaliser', 'validation'];
-for (const [largeur, taille] of [[320, 130], [320, 150], [375, 150], [360, 200], [412, 200]] as const) {
+for (const [largeur, taille] of [[280, 100], [320, 130], [320, 150], [375, 150], [360, 200], [412, 200]] as const) {
 test(`${largeur} px, texte à ${taille} % : aucun mot coupé en deux`, async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: largeur, height: 640 });
@@ -122,7 +122,7 @@ test(`premier lancement, ${largeur} px, texte à ${taille} %, thème sombre : au
 
 /** Mode avancé : ses pages ont plus de colonnes (trois tuiles, répartitions, onglets), à vérifier de même. */
 const PAGES_AVANCEES = ['cockpit', 'historique', 'journal', 'demarches', 'entretien', 'couts', 'energie', 'dossier'];
-for (const [largeur, taille] of [[320, 130], [320, 150]] as const) {
+for (const [largeur, taille] of [[280, 100], [280, 130], [320, 130], [320, 150]] as const) {
   test(`mode avancé, ${largeur} px, texte à ${taille} % : aucun mot coupé en deux`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: largeur, height: 640 });
