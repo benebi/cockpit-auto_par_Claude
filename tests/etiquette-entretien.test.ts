@@ -42,7 +42,8 @@ describe("étiquette d'entretien", () => {
   it('ni une facture, ni un PV, ni une étiquette de pneus ne sont pris pour une étiquette', () => {
     expect(classer(['GARAGE\nFacture du 21/08/2026\nVidange  89,90\nTOTAL TTC  189,40 €\nProchaine vidange à\n75 115 km\nou le 21/08/2027']).type).not.toBe('etiquette_entretien');
     expect(classer(['PRESSION DES PNEUMATIQUES (bar)\n205/55 R16 91V  2,3  2,1']).type).toBe('inconnu');
-    expect(classer(['CARNET D\'ENTRETIEN\nRévision des 60 000 km  Km : 59 870  Date : 22/04/2024']).type).toBe('inconnu');
+    // Une page de carnet a son propre type (tests/carnet-entretien.test.ts) : jamais une étiquette.
+    expect(classer(['CARNET D\'ENTRETIEN\nRévision des 60 000 km  Km : 59 870  Date : 22/04/2024']).type).toBe('carnet_entretien');
   });
 });
 

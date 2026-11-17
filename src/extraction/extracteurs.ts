@@ -1349,6 +1349,53 @@ function extraireEtiquetteEntretien(pages: string[]): FaitExtrait[] {
   return [...faits, ...detecterVehicule(pages)];
 }
 
+/**
+ * Page de carnet d'entretien tamponnée : « Révision 60 000 km ou 4 ans | 58 912 | 02/04/2024 | cachet », « 11/10/2024 — 126 900 km
+ * — vidange », « Annual service 23,410 04/02/2024 ». Seule la dernière révision ou vidange lisible est retenue (date au jour),
+ * avec son kilométrage s'il est lu : tout est proposé (CONFIANCE_REPAREE), rien n'est appliqué d'office. Le kilométrage
+ * préconisé (« Révision 30 000 km ou 2 ans », « 150 000 km ou 10 ans ») et ce qui est annoncé (« Prochaine visite ») ne comptent pas.
+ */
+const KM_CARNET = /(?<![\d,.])(\d{1,3}(?:[ \u00a0\u202f.,]\d{3})+|\d{4,6})(?![\d,.]|\s*[\/-]\s*\d)/g;
+const PRECONISE_CARNET = /(?:r[ée]vision|entretien|service|visite|vidange)\s+(?:des\s+|de\s+|à\s+)?\d{1,3}(?:[ .,]?\d{3})\s*(?:km|miles?)(?:\s+ou\s+\d{1,2}(?:\s*ans?)?)?|\d{1,3}(?:[ .,]?\d{3})\s*(?:km|miles?)\s+ou\s+\d{1,2}\s*(?:ans?|years?|mois)?/gi;
+const OPERATION_CARNET = /\bv[il]d[a-z]{1,3}ge\b|\br[ée]v[a-zé]{2,5}on\b|\boil\s+change\b|\br[ée]vision\b|(?<!d['’ ]\s?)\bentretien\b|\bservice\b|\bvisite\b|\binspection\b/i;
+const A_VENIR_CARNET = /prochaine?s?\b|\bnext\b|pr[ée]conis|[àa]\s+(?:faire|pr[ée]voir)|\bdue\b|mise\s+en\s+circulation|immatricul|garantie\s+jusqu/i;
+function extraireCarnetEntretien(pages: string[]): FaitExtrait[] {
+  const lignes = chercherTout(pages, /(?:^|\n)([^\n]+)/);
+  type Entree = { date: string; km: number | null; vidange: boolean; t: Trouvaille };
+  const entrees: Entree[] = [];
+  let debutBloc = 0;
+  lignes.forEach((t, i) => {
+    const ligne = t.groupes[0] ?? '';
+    const d = ligne.match(new RegExp(`(?<![\\d/.-])(${DATE_LONGUE})(?![\\d/])`));
+    const date = d ? lireDate(d[1]) : null;
+    if (!date || A_VENIR_CARNET.test(ligne)) { if (date) debutBloc = i + 1; return; }
+    // Le bloc de l'entrée : sa ligne et les deux d'avant (« Visite n° 3 — Vidange », « Km au compteur : 74 205 »), sans
+    // remonter au-delà de l'entrée précédente.
+    const bloc = lignes.slice(Math.max(debutBloc, i - 2), i + 1).map((x) => x.groupes[0] ?? '');
+    debutBloc = i + 1;
+    const operation = [...bloc].reverse().find((l) => OPERATION_CARNET.test(l) && !A_VENIR_CARNET.test(l));
+    if (!operation) return;
+    // Sur la ligne datée, le kilométrage le plus proche avant la date (« Révision 60004 58 912 02/04/2024 »), sinon le premier
+    // après (« 11/10/2024 — 126 900 km — vidange ») ; sur les lignes d'avant, le dernier.
+    const kmsDe = (l: string) => (A_VENIR_CARNET.test(l) ? [] : [...l.replace(PRECONISE_CARNET, (x) => ' '.repeat(x.length)).replace(new RegExp(DATE_LONGUE, 'g'), (x) => ' '.repeat(x.length)).matchAll(KM_CARNET)])
+      .filter((m) => !/^\d{5}$/.test(m[1]!) || !/^\s+[A-Z][A-Z-]{2,}\b/.test(m.input!.slice(m.index! + m[0].length)))
+      // Code postal du tampon (« 35000 RENNES ») ; échéance ronde du plan d'entretien mal lue (« 60 000 »).
+      .map((m) => ({ n: Number(m[1]!.replace(/\D/g, '')), i: m.index! })).filter(({ n }) => n >= 1000 && n <= 999_999 && n % 5000 !== 0);
+    const surLaLigne = kmsDe(ligne), avantDate = surLaLigne.filter((k) => k.i < d!.index!);
+    const choisi = avantDate.at(-1) ?? surLaLigne[0] ?? bloc.slice(0, -1).reverse().map((l) => kmsDe(l).at(-1)).find((k) => k);
+    const kms = choisi ? [choisi.n] : [];
+    entrees.push({ date, km: kms[0] ?? null, vidange: /vidange|oil/i.test(operation), t });
+  });
+  if (!entrees.length) return detecterVehicule(pages);
+  const derniere = [...entrees].sort((a, b) => b.date.localeCompare(a.date))[0]!;
+  // Une entrée plus ancienne à un kilométrage plus haut : une des lectures est fausse, le kilométrage n'est pas proposé.
+  const dernierKm = derniere.km;
+  const km = dernierKm !== null && entrees.every((e) => e.km === null || e.date >= derniere.date || e.km < dernierKm) ? dernierKm : null;
+  const faits = [fait('operation.realisee', { type: 'operation', libelle: derniere.vidange ? 'Vidange (carnet)' : 'Révision (carnet)' }, derniere.t, CONFIANCE_REPAREE, derniere.date)];
+  if (km !== null) faits.push(fait('odometre.releve', { type: 'nombre', nombre: km, unite: 'km' }, derniere.t, CONFIANCE_REPAREE, derniere.date));
+  return [...faits, ...detecterVehicule(pages)];
+}
+
 function extraireSelonType(type: TypeDocument, pages: string[]): FaitExtrait[] {
   switch (type) {
     case 'carte_grise':
@@ -1371,6 +1418,8 @@ function extraireSelonType(type: TypeDocument, pages: string[]): FaitExtrait[] {
       return extraireCsvEnergie(pages.join('\n'));
     case 'etiquette_entretien':
       return extraireEtiquetteEntretien(pages);
+    case 'carnet_entretien':
+      return extraireCarnetEntretien(pages);
     default:
       return [];
   }
