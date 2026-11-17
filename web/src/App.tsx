@@ -76,7 +76,7 @@ const GROUPES_MENU = [
 ];
 
 const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d’occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Sauvegarde', comparer: 'Comparer des véhicules', ateliers: 'Mes ateliers', agenda: 'Agenda du garage', decouvrir: 'Découvrir l’application', personnaliser: 'Personnaliser' };
-const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Véhicule';
+const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Ma voiture';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
 const CLE_DECOUVRIR = 'cockpit.decouvrir.ferme';
