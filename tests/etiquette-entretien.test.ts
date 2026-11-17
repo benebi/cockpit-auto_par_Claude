@@ -45,3 +45,9 @@ describe("étiquette d'entretien", () => {
     expect(classer(['CARNET D\'ENTRETIEN\nRévision des 60 000 km  Km : 59 870  Date : 22/04/2024']).type).toBe('inconnu');
   });
 });
+
+describe('une lettre de relance n\'est pas une étiquette', () => {
+  it('« Cher client, votre prochaine révision… » reste à classer', () => {
+    expect(classer(['Cher client,\nVotre prochaine révision est à prévoir avant le 15/03/2027.\nPrenez rendez-vous au 01 23 45 67 89.\nGarage du Centre']).type).toBe('inconnu');
+  });
+});
