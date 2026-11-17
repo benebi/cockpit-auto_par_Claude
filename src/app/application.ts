@@ -94,6 +94,9 @@ function ditesMm(mesures: { valeur: Valeur }[]): string {
   return [...par].map(([o, vs]) => `${vs.map((x) => x.toLocaleString('fr-FR')).join(' et ')} mm${o === 'avant' ? ' à l’avant' : o === 'arriere' ? ' à l’arrière' : ''}`).join(', ');
 }
 
+/** « révision faite » rangée comme vidange : on dit pourquoi, et comment en être sûr. */
+const revisionDite = (texte: string): string => (/r[ée]vision/i.test(texte) ? ' Une révision comprend presque toujours la vidange : la facture du garage le confirme.' : '');
+
 export class ApplicationCommune {
   readonly cockpit: Cockpit;
   readonly journal: Ports['journal'];
@@ -814,6 +817,9 @@ export class ApplicationCommune {
         if ([...etat.assertions.values()].some((a) => a.vehiculeId === cible && estActive(etat, a) && a.predicat === 'ct.date_validite' && !lotsCt.has(a.lotId) && a.enregistreeLe >= ctConnu)) return null;
       }
       const ecart = Math.abs(Date.parse(derniere) - Date.parse(e.date)) / 86_400_000;
+      // Connue « vers mai », la note dit « en juin » : deux à-peu-près d'un mois différent, c'est une correction, pas « déjà à jour ».
+      const connueAuMois = [...etat.assertions.values()].some((a) => a.vehiculeId === cible && a.dateEffet === derniere && estActive(etat, a) && estApprox(etat, a.lotId));
+      if (e.approx && connueAuMois && derniere.slice(0, 7) !== e.date.slice(0, 7) && /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte))) return null;
       return derniere === e.date || (e.approx && (derniere >= e.date || ecart <= 45)) ? derniere : null;
     };
     const connus = lue ? lue.entretiens.map((e) => [e, dejaNote(e)] as const).filter(([, d]) => d) : [];
@@ -822,7 +828,7 @@ export class ApplicationCommune {
       const MOIS_DITS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
       const auMoisConnu = (d: string) => [...etat.assertions.values()].some((a) => a.vehiculeId === cible && a.dateEffet === d && estActive(etat, a) && estApprox(etat, a.lotId));
       const dire = connus.map(([e, d]) => `${NOMS[e.type].toLowerCase()} ${auMoisConnu(d!) ? `vers ${MOIS_DITS[Number(d!.slice(5, 7)) - 1]} ${d!.slice(0, 4)}` : `au ${jourFr(d!)}`}`).join(', ');
-      return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. Vos rappels sont déjà à jour : ${dire}.` };
+      return { ...this.cockpit.noter(texte, vehiculeId, true), explication: `Ajouté à vos notes. Vos rappels sont déjà à jour : ${dire}.${revisionDite(texte)}` };
     }
     const aGarder = lue ? { ...lue, entretiens: lue.entretiens.filter((e) => !dejaNote(e)) } : null;
     const phrases = aGarder && !(aGarder.entretiens.some((e) => e.type === 'vidange') && this.entretien(cible!).electrique) ? aGarder : null;
@@ -985,7 +991,9 @@ export class ApplicationCommune {
       const faits = [...this.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId);
       const ajouts: string[] = [];
       // « plaquettes ok », « freins contrôlés » à la révision : un contrôle sans mesure, daté du jour dit. Le rappel de contrôle repart de là.
-      const ok = /\b(plaquettes?|freins?)\b[^,.;]{0,20}\b(ok|bonne?s?|bons?|controlee?s?|verifiee?s?|ras|nickel)\b/.test(p) && !/\d ?mm\b|\b(a changer|a remplacer|usee?s?|bruit|pas|limite)\b/.test(p.replace(/\b(?:rien|pas|aucun\w*|nul\w*) (?:besoin )?(?:de |a )?(?:changer|remplacer|faire|signaler)\b|\bpas de (?:souci|probleme)\b/g, ' ')) && !faits.some((a) => a.predicat === 'frein.mesure');
+      // « le garage a contrôlé pneus et freins à la révision, tout est bon » : le verbe avant, et « tout est bon » pour l'ensemble.
+      const toutBon = (sujet: RegExp) => sujet.test(p) && (/\b(?:controle\w*|verifie\w*|regarde\w*)\b[^.;]{0,30}$/.test(p.slice(0, p.search(sujet))) || /\btout (?:est |etait )?(?:bon|ok|nickel|impec\w*)\b|\brien a signaler\b|\bras\b/.test(p));
+      const ok = (/\b(plaquettes?|freins?)\b[^,.;]{0,20}\b(ok|bonne?s?|bons?|controlee?s?|verifiee?s?|ras|nickel)\b/.test(p) || toutBon(/\b(plaquettes?|freins?)\b/)) && !/\d ?mm\b|\b(a changer|a remplacer|usee?s?|bruit|pas|limite)\b/.test(p.replace(/\b(?:rien|pas|aucun\w*|nul\w*) (?:besoin )?(?:de |a )?(?:changer|remplacer|faire|signaler)\b|\bpas de (?:souci|probleme)\b/g, ' ')) && !faits.some((a) => a.predicat === 'frein.mesure');
       // Daté seulement au mois (« en mai ») : le jour n'est pas connu, rien n'est posé comme un contrôle du jour.
       if (ok && !dateMesureDite(texte, aujourdhui)?.approx) {
         const d = dateMesureDite(texte, aujourdhui);
@@ -997,6 +1005,16 @@ export class ApplicationCommune {
         this.cockpit.declarerEntretien(cible, `Plaquettes de frein${dit} contrôlées`, date, km?.type === 'nombre' ? km.nombre : null, [{ predicat: 'operation.realisee', valeur: { type: 'operation', libelle: `Contrôle des plaquettes de frein${dit}` } as Valeur }]);
         const l = this.tableauDeBord(cible).essentiel?.lignes.find((x) => x.cle === 'plaquettes');
         ajouts.push(`Plaquettes${dit} : contrôle noté${l ? `, ${l.quand.charAt(0).toLowerCase()}${l.quand.slice(1)}` : ''}.`);
+      }
+      // « pneus ok », « pneus vus, bons » : un contrôle des pneus sans mesure, le rappel de contrôle repart de là.
+      const okPneus = (/\bpneus?\b[^,.;]{0,20}\b(ok|bons?|controles?|verifies?|ras|nickel)\b/.test(p) || toutBon(/\bpneus?\b/)) && !/\d ?mm\b|\b(a changer|a remplacer|usee?s?|bruit|pas|limite)\b/.test(p.replace(/\b(?:rien|pas|aucun\w*|nul\w*) (?:besoin )?(?:de |a )?(?:changer|remplacer|faire|signaler)\b|\bpas de (?:souci|probleme)\b/g, ' ')) && !faits.some((a) => a.predicat === 'pneu.mesure');
+      if (okPneus && !dateMesureDite(texte, aujourdhui)?.approx && !/\b(?:pneus?|freins?|plaquettes?)\b[^.;]{0,15}\b(?:change|remplace|neu[fv])/.test(p)) {
+        const d = dateMesureDite(texte, aujourdhui);
+        const date = d && d.date <= aujourdhui ? d.date : aujourdhui;
+        const km = faits.find((a) => a.predicat === 'odometre.releve' && a.dateEffet === date)?.valeur;
+        this.cockpit.declarerEntretien(cible, 'Pneus contrôlés', date, km?.type === 'nombre' ? km.nombre : null, [{ predicat: 'operation.realisee', valeur: { type: 'operation', libelle: 'Contrôle des pneus' } as Valeur }]);
+        const l = this.tableauDeBord(cible).essentiel?.lignes.find((x) => x.cle === 'pneus');
+        ajouts.push(`Pneus : contrôle noté${l ? `, ${l.quand.charAt(0).toLowerCase()}${l.quand.slice(1)}` : ''}.`);
       }
       // Une note de révision dont seuls la dépense ou les kilomètres ont été repris : le texte reste lisible dans vos notes.
       if (faits.length && !faits.some((a) => a.predicat === 'observation.symptome' || a.predicat === 'pense_bete.note') && texte.trim().length > 25 && /\b(revision|entretien|liquide|freins?|plaquettes?|courroie|filtres?|pneus?|vidange|garage|controle)\b/.test(p)) {
@@ -1311,6 +1329,11 @@ export class ApplicationCommune {
         faits = [{ predicat: 'frein.mesure', valeur: { type: 'frein', element: 'plaquettes', essieu: ou, valeur: v, unite: 'mm' } }];
         break;
       }
+      case 'pneus-ok':
+        // « Vus, bons » sans mesure (contrôlés à la révision) : le rappel de contrôle repart de là, comme pour les plaquettes.
+        texte = `Pneus contrôlés ${quand}, bons`;
+        faits = [op('Contrôle des pneus')];
+        break;
       case 'plaquettes-ok':
         // « Contrôlées, bonnes » sans mesure : un contrôle, comme « plaquettes ok » dans une note. Le rappel de contrôle repart de là.
         texte = `Plaquettes de frein contrôlées ${quand}, bonnes`;
@@ -1812,7 +1835,9 @@ export class ApplicationCommune {
         // Identifiant stable d'un téléchargement à l'autre (sans la date) : réimporté, le rappel de vidange remplace l'ancien au lieu de s'y ajouter.
         // Les rappels « Je ne sais pas » gardent le même identifiant quand leur texte change (« vidange, plaquettes et pneus », puis « pneus ») :
         // réimporté, le rappel est mis à jour au lieu d'en ajouter un second.
-        const sujet = /^Faire vérifier au garage : /.test(e.libelle) && 'aControler' in e ? 'verifier-garage' : /^Vérifier la date du dernier contrôle technique/.test(e.libelle) ? 'verifier-ct' : e.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '');
+        const sujet = /^Faire vérifier au garage : /.test(e.libelle) && 'aControler' in e ? 'verifier-garage' : /^Vérifier la date du dernier contrôle technique/.test(e.libelle) ? 'verifier-ct'
+          // Le premier contrôle, une fois passé, devient « Prochain contrôle technique » : même rappel, même identifiant (l'ancien est remplacé, pas doublé).
+          : e.libelle === 'Premier contrôle technique' ? 'Prochain contrôle technique' : e.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '');
         const uid = sha256Hex(`${id}|${sujet}|${vus.get(sujet) ?? 0}`).slice(0, 24);
         emis.add(`${id}|${sujet}`);
         vus.set(sujet, (vus.get(sujet) ?? 0) + 1);

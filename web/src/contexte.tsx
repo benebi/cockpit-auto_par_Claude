@@ -37,7 +37,7 @@ export const datesEnClair = (t: string) =>
  * (WCAG 2.2.1). Une erreur n'est pas permanente : posée en bas de l'écran, elle cacherait le contenu jusqu'à ce qu'on la ferme.
  */
 // Une question (« Oui ») attend sa réponse une minute : elle ne s'efface pas pendant qu'on la lit.
-const duree = (t: Toast) => (t.action?.libelle === 'Oui' ? 60000 : t.action ? 15000 : t.type === 'danger' ? 8000 : 6000);
+const duree = (t: Toast) => (t.action?.libelle === 'Oui' || t.action?.libelle === 'Rétablir' ? 60000 : t.action ? 15000 : t.type === 'danger' ? 8000 : 6000);
 
 function ToastVue({ t, retirer }: { t: Toast; retirer: (id: number) => void }) {
   const minuteur = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

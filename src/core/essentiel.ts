@@ -529,6 +529,7 @@ export function vueEssentiel(
     const roues = (d.pneus?.roues ?? []).filter((r) => r.profondeur && (!montage || !r.profondeur.date || r.profondeur.date >= montage));
     const pire = [...roues].sort((a, b) => a.profondeur!.mm - b.profondeur!.mm)[0];
     const change = remplacementParEssieu(etat, vehiculeId, estRemplacementPneus, false);
+    const pneusControles = dernierRemplacement(etat, vehiculeId, (t) => /pneu/i.test(t) && controleSeul(t) && !/mesur|pression|gonfl/i.test(t));
     const R2 = d.pneus?.regles;
     if (pire && R2 && pire.profondeur!.mm <= R2.conseilMm) {
       // Sous le minimum légal, ou mesurés « à changer » il y a plus d'un mois : c'est maintenant, comme au calendrier.
@@ -588,6 +589,9 @@ export function vueEssentiel(
         const autre = premier === parPose ? parMesure : parPose;
         lignes.push({ ...premier, detail: `${premier.detail} ${autre === parPose ? `${dire}.` : `${mmFr(pire.profondeur!.mm)} ${position(essieuPire)}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}.`}` });
       } else lignes.push(parMesure);
+    } else if (pneusControles && (!change || (pneusControles.date ?? '') > (change.depart.date ?? ''))) {
+      // « Vus, bons » (contrôle sans mesure, à la révision) : le prochain contrôle part de ce jour-là ; le dernier changement reste dit.
+      lignes.push(ligneControle(base, pneusControles, `Contrôlés le ${jourFr(pneusControles.date!)}${pneusControles.km !== null ? ` à ${kmFr(pneusControles.km)}` : ''}, jugés bons${change ? `. ${change.origine}` : ''}`, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else if (change) {
       lignes.push(autreEssieuInconnu(ligneControle(base, change.depart, change.origine, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves), change.origine, neSaitPas, 'pneus'));
     } else {
