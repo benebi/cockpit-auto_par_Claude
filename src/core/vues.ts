@@ -199,7 +199,7 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat === 'pense_bete.fait')) titre = 'Note faite';
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'observation.symptome')) titre = 'Note';
     else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = `Kilométrage${as[0]?.valeur.type === 'nombre' ? ` : ${as[0].valeur.nombre.toLocaleString('fr-FR')} km` : ''}`;
-    const detailsDits = titre === 'D’origine, jamais changé' ? [lot.explication.replace(/^Déclaré par vous : /, '').replace(/\.$/, '')]
+    const detailsDits = titre === 'D’origine, jamais changé' || /vignette au mois/.test(lot.explication) ? [lot.explication.replace(/^Déclaré par vous : /, '').replace(/\.$/, '')]
       // « Je ne sais pas » : le sujet est déjà dans le titre, pas de « ct » brut en dessous.
       : titre.startsWith('Je ne sais pas') ? [] : details;
     evts.push({ lotId, date, titre, details: detailsDits, etat: lot.etat });

@@ -238,7 +238,8 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     ...(!atteint && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
     // Réponse à peu près : le rappel tombe au premier du mois dit, et seulement s'il est encore devant.
-    ...(depart.approx ? (cible.date && `${cible.date.slice(0, 8)}01` > aujourdhui && !atteint ? { dateControle: `${cible.date.slice(0, 8)}01` } : {})
+    // Le mois en cours compte aussi (« ce mois-ci ») : sinon le rappel manquerait au calendrier tout ce mois-là.
+    ...(depart.approx ? (cible.date && cible.date.slice(0, 7) >= aujourdhui.slice(0, 7) && !atteint ? { dateControle: `${cible.date.slice(0, 8)}01` } : {})
       : cible.date && cible.date >= aujourdhui && !(atteint && cible.date > ajouterMois(aujourdhui, 1)) ? { dateControle: cible.date } : {}),
     detail: `${origine}. Repère : un contrôle tous les ${kmFr(r.controleKm)} ou ${r.controleMois} mois.${departEstime !== null ? ' Compteur d’alors estimé.' : ''}`,
     ...(depart.approx ? { approx: true as const } : {}),
@@ -410,7 +411,9 @@ export function vueEssentiel(
   // Pneus : minimum légal et repère appliqués à vos mesures ; sinon rappel de contrôle depuis le dernier remplacement.
   {
     const base = { cle: 'pneus' as const, libelle: 'Pneus' };
-    const roues = (d.pneus?.roues ?? []).filter((r) => r.profondeur);
+    // Pneus hiver remplacés par les pneus été (ou l'inverse) : les mesures d'avant le montage sont celles du jeu rangé.
+    const montage = assertionsDe(etat, vehiculeId, 'pneu.montage').map((a) => a.dateEffet ?? '').sort().at(-1) ?? '';
+    const roues = (d.pneus?.roues ?? []).filter((r) => r.profondeur && (!montage || !r.profondeur.date || r.profondeur.date >= montage));
     const pire = [...roues].sort((a, b) => a.profondeur!.mm - b.profondeur!.mm)[0];
     const change = remplacementParEssieu(etat, vehiculeId, estRemplacementPneus, false);
     const R2 = d.pneus?.regles;
