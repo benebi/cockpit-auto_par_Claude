@@ -15,18 +15,25 @@ import type { Gris } from '../../src/extraction/pretraitement.js';
 const rejouer = process.argv.includes('--rejouer');
 const [dossier, cheminVerite, filtre] = process.argv.slice(2).filter((a) => a !== '--rejouer');
 const CACHE = process.env.PAGES ?? '/tmp/banc-compteur-pages.json';
-const pages: Record<string, PageOcr[]> = rejouer ? JSON.parse(readFileSync(CACHE, 'utf8')) : {};
+const pages: Record<string, Record<string, PageOcr>> = rejouer ? JSON.parse(readFileSync(CACHE, 'utf8')) : {};
+for (const [f, p] of Object.entries(pages)) if (Array.isArray(p)) pages[f] = Object.fromEntries(p.map((x: PageOcr, j: number) => [`${j}`, x]));
 let moteur: Awaited<ReturnType<typeof moteurDePage>> = null;
 async function lireCompteur(f: string, octets: Uint8Array) {
   const photo = decoderImage(octets)!;
   let i = 0;
   const lirePage = async (g: Gris, o?: { apercu?: number; sansAplanir?: boolean }) => {
-    const k = i++;
+    // Clé : rang de la lecture et empreinte de l'image lue ; une lecture d'une autre image (règle changée) est refaite.
+    let h = g.largeur * 31 + g.hauteur;
+    for (let j = 0; j < g.px.length; j += 997) h = (h * 33 + g.px[j]!) >>> 0;
+    const rang = i++;
+    const k = `${rang}:${h}`;
     // En rejeu, une page déjà lue est reprise telle quelle ; une page jamais lue (lecture arrêtée plus tôt) est lue maintenant.
-    if (rejouer && pages[f]?.[k]) return pages[f]![k]!;
+    // Ancien cache (rangées par rang seulement) : valable tant que les lectures nouvelles ne viennent qu'après les anciennes.
+    const deja = pages[f]?.[k] ?? pages[f]?.[String(rang)];
+    if (rejouer && deja) return deja;
     moteur ??= await moteurDePage();
     const p = await moteur!(g, o);
-    (pages[f] ??= [])[k] = p;
+    (pages[f] ??= {})[k] = p;
     return p;
   };
   return lireCompteurImage(photo, lirePage);

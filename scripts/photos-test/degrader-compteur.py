@@ -1,5 +1,5 @@
 """Photos de tableau de bord tirées des rendus de compteurs.mjs : python3 degrader-compteur.py <rendus> <sortie> [scénarios]
-Scénarios : net, biais, reflet, nuit, flou, bouge, loin, basse-def. Défauts tirés d'après le nom du fichier (GRAINE= pour varier)."""
+Scénarios : net, biais, reflet, nuit, flou, bouge, loin, basse-def, reflet-fort, angle, moire, nuit-bouge. Défauts tirés d'après le nom du fichier (GRAINE= pour varier)."""
 import os, sys, random, zlib
 import numpy as np
 from PIL import Image, ImageFilter
@@ -35,6 +35,12 @@ def photographier(img, rng, s):
         r2 = ((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * (0.12 * W) ** 2)
         bande = np.exp(-((xx - yy * rng.uniform(0.3, 1) - rng.uniform(0, W * 0.6)) ** 2) / (2 * (0.05 * W) ** 2))
         a = a + s['reflet'] * np.exp(-r2)[..., None] + 0.5 * s['reflet'] * bande[..., None]
+    if s.get('moire'):
+        # Moiré d'écran photographié : franges obliques de luminosité et trame fine.
+        ang = rng.uniform(0.2, 1.2)
+        f = rng.uniform(0.02, 0.05)
+        a = a * (1 + s['moire'] * np.sin(f * (xx * np.cos(ang) + yy * np.sin(ang))))[..., None]
+        a = a * (1 - 0.12 * ((xx % 3 == 0) | (yy % 3 == 0)))[..., None]
     if s.get('nuit'):
         a = a * s['nuit']
     a += np.random.default_rng(rng.randint(0, 9999)).normal(0, s.get('bruit', 4), a.shape)
@@ -58,6 +64,10 @@ SCENARIOS = {
     'bouge': {'bouge': 9},
     'loin': {'marge': 2.4, 'cote': 1600},
     'basse-def': {'cote': 800},
+    'reflet-fort': {'reflet': 210, 'biais': 0.06},
+    'angle': {'biais': 0.17, 'rotation': 6},
+    'moire': {'moire': 0.3, 'flou': 0.6},
+    'nuit-bouge': {'nuit': 0.45, 'bruit': 12, 'bouge': 5},
 }
 
 if __name__ == '__main__':
