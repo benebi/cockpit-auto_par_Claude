@@ -23,6 +23,16 @@ describe('papiers courants : autres mises en page', () => {
     expect(op?.preuve?.extrait ?? t).toContain("d'habitacle");
   });
 
+  it('un contrôle « OK » suivi d\'une vraie intervention payée reste compté', () => {
+    const base = "Facture atelier 2026/03/0118 du 12/03/2026\nVéhicule : AB-123-CD - 84 500 km\nLIGNE\nTotal TTC  145,00 €\n";
+    for (const ligne of ['Contrôle niveaux et vidange huile 5W30 : OK   89,00', 'Vérification sécurité OK - Vidange + filtre à huile   89,00', 'Contrôle freins OK, plaquettes AV   65,00']) {
+      const ops = extraire('facture', [base.replace('LIGNE', ligne)]).filter((f) => f.predicat === 'operation.realisee');
+      expect(ops.length, ligne).toBeGreaterThan(0);
+    }
+    const constat = extraire('facture', [base.replace('LIGNE', 'Contrôle freins : RAS')]).filter((f) => f.predicat === 'operation.realisee');
+    expect(constat).toHaveLength(0);
+  });
+
   it('attestation : « Période  01/01/2026 - 31/12/2026 »', () => {
     const t = "ATTESTATION D'ASSURANCE\nImmatriculation  HB-140-QE\nPériode  01/01/2026 - 31/12/2026\nFait à Besançon, le 18/12/2025.\n";
     expect(valeur('attestation_assurance', 'assurance.debut', [t])).toEqual({ type: 'date', date: '2026-01-01' });
