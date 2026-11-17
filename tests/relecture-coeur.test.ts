@@ -1874,3 +1874,17 @@ describe('vingtième essai à froid : voiture électrique', () => {
   });
 });
 
+
+describe('vingtième essai à froid : contrôle donné au mois', () => {
+  it('contrôle et contre-visite choisis au mois : redits « vers », la validité reste juste', () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-gerard-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '114000', miseEnCirculation: '2015-06-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2026-11-10' });
+    maintenant = new Date('2027-02-16T10:00:00');
+    app.declarerEntretien(vehiculeId, { type: 'ct-contre-visite', date: '2027-01-01', approx: true });
+    const h = JSON.stringify(app.historique(vehiculeId));
+    expect(h).toMatch(/Contre-visite favorable vers janvier 2027/);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'ct')!.quand).toMatch(/2028/);
+  });
+});

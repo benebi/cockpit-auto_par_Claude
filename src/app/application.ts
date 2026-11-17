@@ -958,7 +958,10 @@ export class ApplicationCommune {
         for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
       }
       if (!initial) throw new ErreurUtilisateur('Aucun contrôle connu dans les deux mois avant cette contre-visite : indiquez d’abord la date du contrôle (« Fait le »).');
-      return this.cockpit.declarerEntretien(vehiculeId, `Contre-visite favorable le ${jourFr(date)} (contrôle du ${jourFr(initial)})`, date, null, [
+      // Donnée au mois (« janv. 2027 ») : redite au mois, le 1er retenu ne devient pas un jour dit.
+      const MOIS_CV = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+      const quandCv = corps.approx === true && date.endsWith('-01') && date < aujourdhui ? `vers ${MOIS_CV[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : `le ${jourFr(date)}`;
+      return this.cockpit.declarerEntretien(vehiculeId, `Contre-visite favorable ${quandCv} (contrôle du ${jourFr(initial)})`, date, null, [
         { predicat: 'ct.date', valeur: { type: 'date', date } },
         { predicat: 'ct.nature', valeur: { type: 'texte', texte: 'contre_visite' } },
         { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable' } },
@@ -1048,7 +1051,7 @@ export class ApplicationCommune {
     };
     const op = (libelle: string) => ({ predicat: 'operation.realisee', valeur: { type: 'operation' as const, libelle } });
     // « Il y a 6 mois » touché d'un doigt : la réponse est gardée comme elle a été donnée, au mois près, jamais comme un jour précis.
-    const approx = (corps.approx === true || parKm !== null) && date < aujourdhui && ['vidange', 'plaquettes', 'pneus'].includes(String(corps.type));
+    const approx = (corps.approx === true || parKm !== null) && date < aujourdhui && ['vidange', 'plaquettes', 'pneus', 'ct'].includes(String(corps.type));
     const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     const quand = `${approx ? `vers ${MOIS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : `le ${date.split('-').reverse().join('/')}`}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
     const lieu = ou === 'tous' ? '' : ` ${nom(ou)}`;
