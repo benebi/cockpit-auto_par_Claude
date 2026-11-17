@@ -125,7 +125,7 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     if (dernier && confirme !== n && (bond || (autreVoiture && n - dernier.km > 3000))) {
       const v = voitures.find((x) => x.id === vid);
       setConfirme(n);
-      const ecart = `${(n - dernier.km).toLocaleString('fr-FR')} km de plus en ${jours} jour${jours > 1 ? 's' : ''}${v && possedees.length > 1 ? ` pour ${nom(v)}` : ''}`;
+      const ecart = `${(n - dernier.km).toLocaleString('fr-FR')} km de plus ${dernier.ageJours === 0 ? 'que le relevé d’aujourd’hui' : `en ${jours} jour${jours > 1 ? 's' : ''}`}${v && possedees.length > 1 ? ` pour ${nom(v)}` : ''}`;
       setErreur(autreVoiture
         ? `${ecart}. Ce chiffre est proche du compteur de ${nom(autreVoiture)} (${ressemble!.km.toLocaleString('fr-FR')} km) : n’est-ce pas le sien ? Changez de voiture ci-dessus, ou touchez à nouveau « Enregistrer ».`
         : `${ecart} : est-ce bien le compteur de cette voiture ? Vérifiez, puis touchez à nouveau « Enregistrer ».`);

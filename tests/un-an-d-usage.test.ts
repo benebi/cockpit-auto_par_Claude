@@ -64,7 +64,7 @@ describe('un an d’usage, deux voitures', () => {
     expect(app.noter('64 600 km', a).etat).toBe('applique');
     expect(ligne(a, 'vidange').restant).toBe('dans 4 mois');
     expect(etat(b)).toBe(avantB);
-    expect(ligne(b, 'ct')).toMatchObject({ statut: 'bientot', restant: 'dans 22 jours' });
+    expect(ligne(b, 'ct')).toMatchObject({ statut: 'bientot', restant: 'dans 51 jours' }); // au mois : jusqu’au 30 avril
     coherent();
   });
 

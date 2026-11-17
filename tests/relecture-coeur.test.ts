@@ -3445,3 +3445,92 @@ describe('cinquante-troisième essai : gros rouleur qui fait tout lui-même', ()
     expect(ics).toMatch(/STATUS:CANCELLED\r\nSUMMARY:Rappel remplacé : Faire contrôler les pneus · /);
   });
 });
+
+describe('cinquante-quatrième essai : utilitaire et conseils du garagiste, deux voitures mélangées', () => {
+  const app0 = (d = '2026-11-16') => new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid54-')), () => new Date(`${d}T10:00:00`));
+  it('« faut changer l’avant avant l’hiver » : la mesure est du jour, pas de l’hiver dernier', () => {
+    const app = app0();
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Trafic', energie: 'GO', km: '245000' } as never);
+    app.noter('pneus av 3mm, ar 6mm, faut changer l\'avant avant l\'hiver', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.detail).toMatch(/mesuré le 16 nov\. 2026/);
+  });
+  it('« plaquettes av à 4mm à revoir dans 5000 km » : pas un relevé du compteur, une note qui revient 5 000 km plus loin', () => {
+    const app = app0();
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Trafic', energie: 'GO', km: '245000' } as never);
+    const r = app.noter('plaquettes av à 4mm à revoir dans 5000 km', vehiculeId);
+    expect(r.explication).toMatch(/Votre note revient vers 250\s000 km\.$/);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier?.km).toBe(245000);
+  });
+  it('« ct c3 refusé hier pour les pneus » sur la fiche de la Clio : va à la C3, contre-visite proposée', () => {
+    const app = app0();
+    const clio = app.creerVehicule({ marque: 'Renault', modele: 'Clio 4', energie: 'GO', km: '148000' } as never).vehiculeId;
+    app.creerVehicule({ marque: 'Citroen', modele: 'C3', energie: 'ES', km: '172000' } as never);
+    expect(app.noter('ct c3 refusé hier pour les pneus', clio).explication).toBe('Pour CITROEN C3 : ajouté à ses notes. Contrôle technique du 15/11/2026 avec contre-visite à passer au plus tard le 15/01/2027 : l’enregistrer ?');
+  });
+  it('compteur corrigé le même jour (148 000 tapé pour l’autre voiture, puis 172 000) : accepté', () => {
+    const app = app0();
+    const c3 = app.creerVehicule({ marque: 'Citroen', modele: 'C3', energie: 'ES', km: '' } as never).vehiculeId;
+    app.noter('148000 km', c3);
+    expect(app.noter('172000 km', c3).etat).toBe('applique');
+    expect(app.tableauDeBord(c3).kilometrage.dernier?.km).toBe(172000);
+  });
+});
+
+describe('cinquante-cinquième essai : jeune conducteur, langage SMS, budget serré', () => {
+  const p206 = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid55-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '206', energie: 'ES', km: '189000', miseEnCirculation: '2008-05-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); } };
+  };
+  it('les questions reçoivent une réponse : obligatoire (CT, pneus sous 1,6 mm) ou conseillé (vidange)', () => {
+    const { app, vehiculeId } = p206();
+    expect(app.noter('faut faire koi pour le ct ?', vehiculeId).explication).toMatch(/^Le contrôle technique est obligatoire/);
+    expect(app.noter('c grave si les pneus sont lisses ?', vehiculeId).explication).toMatch(/interdit.*1,6 mm/);
+    expect(app.noter('la vidange c koi ? c obligatoire ?', vehiculeId).explication).toMatch(/La loi ne l’impose pas/);
+  });
+  it('« plaquettes avant 3mm jcrois, arriere ok » : l’arrière vu bon est proposé avec la mesure', () => {
+    const { app, vehiculeId } = p206();
+    const r = app.noter('le garagiste a dit plaquettes avant 3mm jcrois, arriere ok', vehiculeId) as { proposition?: { entretiens: { type: string; ou: string }[] } };
+    expect(r.proposition?.entretiens.map((e) => `${e.type} ${e.ou}`)).toEqual(['plaquettes-mesure avant', 'plaquettes-ok arriere']);
+  });
+  it('« ct fait ajd, contre visite a cause des plaquettes avant » : contrôle avec contre-visite proposé ; « 120e » est une dépense', () => {
+    const { app, vehiculeId } = p206();
+    expect(app.noter('ct fait ajd, contre visite a cause des plaquettes avant, jdois y retourner', vehiculeId).explication).toMatch(/contre-visite à passer au plus tard le 16\/01\/2027 : l’enregistrer \?$/);
+    expect(app.noter('jai changer les 2 pneu avant ajd au garage 120e', vehiculeId).explication).toMatch(/Votre texte est gardé dans vos notes\.$/);
+    expect(app.depenses(vehiculeId).lignes?.some?.((l: { centimes: number | null }) => l.centimes === 12000) ?? JSON.stringify(app.depenses(vehiculeId)).includes('12000')).toBe(true);
+  });
+});
+
+describe('cinquante-cinquième essai : deux ans de rappels au calendrier', () => {
+  const yaris = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid55s-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '52000' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); } };
+  };
+  it('plaquettes « Je ne sais pas », vidange connue : le rappel de vérification tombe à la vidange, pas deux semaines plus tard', () => {
+    const { app, vehiculeId } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-05-16', km: '45000' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-inconnu' } as never);
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics).not.toMatch(/DTSTART;VALUE=DATE:20261130/);
+    const vidange = /DTSTART;VALUE=DATE:(\d{8})[\s\S]*?SUMMARY:Vidange/.exec(ics.split('BEGIN:VEVENT').find((b) => /SUMMARY:Vidange/.test(b))!)![1];
+    const verif = ics.split('BEGIN:VEVENT').find((b) => /Faire vérifier au garage : plaquettes/.test(b))!;
+    expect(verif).toContain(`DTSTART;VALUE=DATE:${vidange}`);
+  });
+  it('premier calendrier : aucun « Rappel remplacé » pour des rappels jamais envoyés', () => {
+    const { app, vehiculeId } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-06-01', km: '47000', ou: 'tous' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', km: '52000', ou: 'arriere', mm: '2,5' } as never);
+    expect(app.agenda(vehiculeId)).not.toMatch(/STATUS:CANCELLED/);
+  });
+  it('CT valable jusqu’en mars : le compte à rebours va jusqu’au 31 mars', () => {
+    const { app, vehiculeId, le } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-03-01' } as never);
+    le('2027-02-01');
+    const ct = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!;
+    expect(ct.quand).toBe('En mars 2027 au plus tard');
+    expect(ct.restant).toBe('dans 58 jours');
+  });
+});

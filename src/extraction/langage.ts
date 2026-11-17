@@ -51,7 +51,8 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
   const base = { dateEffet: date, nature: 'declaration_utilisateur' as const, preuve };
   const faits: FaitExtrait[] = [];
 
-  const montantBrut = t.match(/(\d+(?:[ ]\d{3})*(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euros?\b)/);
+  // « 120e », « 80 e » (écrit au téléphone) : des euros, quand ce n'est ni un rang (« 2e ») ni un kilométrage.
+  const montantBrut = t.match(/(\d+(?:[ ]\d{3})*(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euros?\b)/) ?? t.match(/(?<![\d.,])(\d{2,4}(?:[.,]\d{1,2})?) ?e\b(?! ?(?:main|fois|etage|rang|place|annee))/);
   const centimes = montantBrut ? Math.round(nombre(montantBrut[1]) * 100) : null;
   const litres = t.match(/(\d+(?:[.,]\d+)?)\s*(?:l|litres?)\b/);
   const kwh = t.match(/(\d+(?:[.,]\d+)?)\s*kwh\b/);
@@ -85,7 +86,9 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
   // Dans une phrase d’entretien (« vidange faite l’an dernier à 80 000 km »), le kilométrage est celui de l’entretien, pas le relevé du jour.
   // « j'ai fait 500 km ce week-end », « aller retour Lyon 900 km » : une distance parcourue, pas ce qu'affiche le compteur.
   const distance = kmVal !== null && kmVal < 10_000 && /\b(?:fait|parcouru|roule|trajet|retour|aller)\b\D{0,24}\d[\d .]*\s*km\b/.test(t) && !/plein|compteur|kilometrage|odometre/.test(t);
-  if (km && kmVal !== null && !sansCompteur && !distance) {
+  // « à revoir dans 5000 km », « encore 8 000 km » : un délai, pas ce qu'affiche le compteur.
+  const delai = kmVal !== null && new RegExp(`\\b(?:dans|encore|d ici|tous les|toutes les)\\s+(?:les\\s+)?${km![1]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(t);
+  if (km && kmVal !== null && !sansCompteur && !distance && !delai) {
     faits.push({ ...base, predicat: 'odometre.releve', confiance: 0.9, valeur: { type: 'nombre', nombre: kmVal, unite: 'km' } });
   }
 
