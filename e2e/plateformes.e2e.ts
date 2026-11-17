@@ -297,7 +297,7 @@ test.describe('Fichiers venus du téléphone', () => {
 
     // Nom sans extension (Drive, WhatsApp, galerie Android) : lu comme du texte d'après son type.
     await deposer(page, [{ nom: 'document:1000012345', type: 'text/plain', contenu: readFileSync(texte('carte-grise.txt')) }]);
-    await expect(page.getByRole('dialog').getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('dialog').getByRole('heading', { name: /Votre voiture est trouvée/ })).toBeVisible({ timeout: 60_000 });
     const { originaux } = await contenuBase(page);
     expect(originaux.some((n) => n.endsWith('.txt'))).toBe(true);
   });

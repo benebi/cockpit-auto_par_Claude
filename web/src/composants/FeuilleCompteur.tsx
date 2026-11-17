@@ -62,6 +62,17 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     setEnCours(true);
     try {
       const ancien = dernier.km;
+      if (dernier.ageJours >= 1) {
+        // Ancien relevé faux, d'un autre jour : il est écarté, et le bon chiffre est celui d'aujourd'hui (pas daté du jour de l'erreur,
+        // sinon toutes les distances seraient fausses de ce qui a été roulé depuis).
+        const ancienId = dernier.corrigeable;
+        await api.ignorer(ancienId);
+        const r = await api.noter(`${valeur} km`, vid);
+        notifier({ type: 'ok', titre: 'Relevé corrigé', texte: `${valeur.toLocaleString('fr-FR')} km aujourd’hui ; l’ancien relevé de ${ancien.toLocaleString('fr-FR')} km est écarté.`, action: { libelle: 'Annuler', faire: async () => { if (r.lotId) await api.annulerLot(r.lotId); await api.confirmer(ancienId); rafraichir(); } } });
+        fermer();
+        rafraichir();
+        return;
+      }
       const nouvelle = await api.corriger(dernier.corrigeable, String(valeur));
       // Comme toute réponse : ce qui vient d'être changé se défait d'un toucher.
       notifier({ type: 'ok', titre: 'Relevé corrigé', texte: `${valeur.toLocaleString('fr-FR')} km à la place de ${ancien.toLocaleString('fr-FR')} km.`, ...(nouvelle?.id ? { action: { libelle: 'Annuler', faire: async () => { await api.corriger(nouvelle.id, String(ancien)); rafraichir(); } } } : {}) });
@@ -75,6 +86,12 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
   const enregistrer = async (e?: FormEvent, n = valeur) => {
     e?.preventDefault();
     if (!n) return;
+    // Le même chiffre, le même jour : déjà noté. Rien n'est ajouté (sinon l'historique se remplit de doublons).
+    if (dernier && n === dernier.km && dernier.ageJours === 0) {
+      notifier({ type: 'info', titre: 'Déjà noté', texte: `${n.toLocaleString('fr-FR')} km est déjà votre relevé d’aujourd’hui.` });
+      fermer();
+      return;
+    }
     if (dernier && n < dernier.km) {
       // Un compteur ne recule pas : dire pourquoi rien ne change, plutôt qu'un « mis à jour » sans effet.
       setErreur(zeroEnTrop(n) ? `Dix fois moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km) : un chiffre oublié ? Si c’est l’ancien relevé qui a un zéro de trop, ${dernier.corrigeable ? 'remplacez-le ci-dessous' : 'retirez-le dans « Derniers ajouts », en bas de l’écran'}.` : `C’est moins que votre dernier relevé (${dernier.km.toLocaleString('fr-FR')} km). Vérifiez le chiffre.${dernier.corrigeable ? '' : ' Si c’est l’ancien relevé qui est faux, retirez-le dans « Derniers ajouts », en bas de l’écran.'}`);
@@ -86,7 +103,8 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     // Le chiffre ressemble au dernier relevé d'une autre voiture du foyer (à 3 % près) : on la nomme.
     const ressemble = possedees.length > 1 ? autresKm.find((a) => a.id !== vid && Math.abs(a.km - n) <= Math.max(1500, a.km * 0.03)) : undefined;
     const autreVoiture = ressemble ? possedees.find((v) => v.id === ressemble.id) : undefined;
-    const bond = !!dernier && n - dernier.km > 5000 && ((n - dernier.km) / jours > 400 || (n - dernier.km > 20000 && (n - dernier.km) / jours > 120));
+    // « 148 460 » pour 144 860, trois jours après : 3 700 km en trois jours, c'est un chiffre inversé bien plus souvent qu'un voyage.
+    const bond = !!dernier && n - dernier.km > 1500 && ((n - dernier.km) / jours > 400 || (n - dernier.km > 20000 && (n - dernier.km) / jours > 120));
     if (dernier && confirme !== n && (bond || (autreVoiture && n - dernier.km > 3000))) {
       const v = voitures.find((x) => x.id === vid);
       setConfirme(n);

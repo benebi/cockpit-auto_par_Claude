@@ -82,7 +82,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
     setEnCours(true);
     try {
       await api.defaireReconnaissance(rattachee.id);
-      notifier({ type: 'info', titre: 'Rattachement annulé', texte: 'Le document propose de nouveau son propre véhicule, à confirmer dans « Mon garage ».' });
+      notifier({ type: 'info', titre: 'Rattachement annulé', texte: 'Le document propose de nouveau sa propre voiture, à confirmer dans « Mon garage ».' });
       rafraichir();
       fermer();
     } catch (e) {
@@ -108,20 +108,20 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
 
   const nePasCreer = async () => {
     if (resultat.lotId) await api.annulerLot(resultat.lotId);
-    notifier({ type: 'info', titre: 'Aucun véhicule créé', texte: 'Le document reste rangé dans vos documents, à classer.' });
+    notifier({ type: 'info', titre: 'Aucune voiture créée', texte: 'Le document reste rangé dans vos documents, à classer.' });
     rafraichir();
     fermer();
   };
 
   if (cree) {
-    const titre = nom(cree) || 'Votre véhicule';
+    const titre = nom(cree) || 'Votre voiture';
     return (
       <div className="suite-doc" aria-live="polite">
         <span className="suite-doc-icone ok"><CheckCircle2 size={34} /></span>
         <h2 id="titre-import">C’est prêt !</h2>
         <p className="suite-doc-texte">
           <strong>{titre}</strong>{cree.plaque ? <> · <span className="plaque-mini">{cree.plaque}</span></> : null}
-          {etude ? ' est dans vos véhicules à l’étude.' : ' est dans votre garage.'}
+          {etude ? ' est dans vos voitures à l’étude.' : ' est dans votre garage.'}
         </p>
         <p className="petit second">
           {type === 'inconnu' ? 'Document' : libelleType(type)} {type !== 'inconnu' && FEMININS.has(type) ? 'rangée' : 'rangé'}{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
@@ -159,7 +159,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
   return (
     <form className="suite-doc" onSubmit={(e) => { e.preventDefault(); void creer(); }}>
       <span className="suite-doc-icone"><Car size={34} /></span>
-      <h2 id="titre-import">{v.plaque ? 'Votre véhicule est trouvé' : 'Ajoutons votre véhicule'}</h2>
+      <h2 id="titre-import">{v.plaque ? 'Votre voiture est trouvée' : 'Ajoutons votre voiture'}</h2>
       {inconnu ? (
         <>
           <p className="suite-doc-texte" style={{ margin: 0 }}>
@@ -185,7 +185,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           spellCheck={false}
           enterKeyHint="done"
           maxLength={14}
-          // Clavier ouvert : le bouton « Créer mon véhicule » est ramené à l'écran une fois le clavier affiché.
+          // Clavier ouvert : le bouton « Créer ma voiture » est ramené à l'écran une fois le clavier affiché.
           onFocus={(e) => { const f = e.currentTarget.form; window.setTimeout(() => f?.querySelector('.suite-doc-actions')?.scrollIntoView({ block: 'nearest' }), 350); }}
         />
       </label>
@@ -196,7 +196,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
       {erreur && <p className="petit" style={{ color: 'var(--danger)', margin: 0 }}>{erreur}</p>}
       <div className="suite-doc-actions">
         <button type="submit" className="bouton primaire grand" disabled={enCours} data-focus-initial>
-          {enCours ? <Loader2 size={18} className="tourne" /> : <CheckCircle2 size={18} />} Créer mon véhicule
+          {enCours ? <Loader2 size={18} className="tourne" /> : <CheckCircle2 size={18} />} Créer ma voiture
         </button>
       </div>
       {aLaMain.length > 0 && (
@@ -215,7 +215,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
       </label>
       <div className="suite-doc-liens">
         <button type="button" className="lien petit second" onClick={() => void retirer()}>Lecture ratée ? Retirer ce document</button>
-        <button type="button" className="lien petit second" onClick={() => void nePasCreer()}>Garder le document sans véhicule</button>
+        <button type="button" className="lien petit second" onClick={() => void nePasCreer()}>Garder le document sans voiture</button>
       </div>
     </form>
   );

@@ -95,7 +95,7 @@ export function vueAchat(etat: Etat, vehiculeId: string, aujourdhui: string): Vu
   }
   const distribution = entretien.composants.find((c) => c.id === 'distribution');
   if (distribution && distribution.statut === 'inconnu') {
-    q('entretien', 'Le remplacement de la distribution prévu par le carnet a-t-il été fait ?', "Aucune facture ne le mentionne ; l'échéance dépend du moteur et figure dans le carnet du constructeur.");
+    q('entretien', 'Le remplacement de la distribution prévu par le carnet a-t-il été fait ?', "Aucune facture ne le mentionne ; l’échéance dépend du moteur et figure dans le carnet du constructeur.");
   }
   q('administratif', 'Pouvez-vous fournir un certificat de situation administrative de moins de 15 jours ?', 'Il atteste l’absence de gage et d’opposition.');
   if (!id['vehicule.vin']) q('documents', 'Quel est le numéro VIN ? Correspond-il à celui frappé sur le véhicule ?', 'Le VIN identifie le véhicule de façon unique.');
@@ -112,6 +112,6 @@ export function vueAchat(etat: Etat, vehiculeId: string, aujourdhui: string): Vu
     travaux,
     coutTotal: annonce?.centimes != null ? annonce.centimes + sommeTravaux : null,
     avertissement:
-      "Cette analyse porte sur les documents fournis. Elle ne remplace pas l'inspection du véhicule par un professionnel avant achat, ni l'essai sur route.",
+      "Cette analyse porte sur les documents fournis. Elle ne remplace pas l’inspection du véhicule par un professionnel avant achat, ni l’essai sur route.",
   };
 }

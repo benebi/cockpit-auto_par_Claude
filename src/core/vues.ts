@@ -41,6 +41,12 @@ export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: strin
   let rythme: number | null = null;
   // Deux relevés à quelques jours d'écart ne disent rien d'un rythme : un week-end de route ne fait pas 100 000 km par an.
   if (d && premier && joursEntre(premier.date, d.date) >= 14 && d.km >= premier.km) rythme = (d.km - premier.km) / joursEntre(premier.date, d.date);
+  // Par prudence, le rythme des six derniers mois l'emporte s'il est plus rapide (nouveau travail, plus d'autoroute) :
+  // sinon les rappels au kilométrage arriveraient après le dépassement. Il faut au moins deux mois de relevés pour le lire.
+  const sixMois = d ? recents.filter((r) => joursEntre(r.date, d.date) <= 183 && joursEntre(r.date, d.date) >= 60 && !approx(r)) : [];
+  const rythmeRecent = d && sixMois[0] && d.km >= sixMois[0].km ? (d.km - sixMois[0].km) / joursEntre(sixMois[0].date, d.date) : null;
+  // Un écart franc seulement (plus d'un tiers) : de petites variations ne doivent pas faire bouger toutes les dates.
+  if (rythme !== null && rythmeRecent !== null && rythmeRecent > rythme * 1.33) rythme = rythmeRecent;
   // « Je roule environ 25 000 km par an » : à défaut de deux relevés, ou dit après le dernier, c'est le rythme retenu.
   const declare = assertionsDe(etat, vehiculeId, 'usage.km_annuel').filter((a) => a.valeur.type === 'nombre').sort((x, y) => (x.dateEffet ?? '').localeCompare(y.dateEffet ?? '')).at(-1);
   const parAn = declare ? (declare.valeur as { nombre: number }).nombre : null;
@@ -143,7 +149,7 @@ export const TITRES: Record<string, string> = {
   facture: 'Facture',
   devis: 'Devis',
   pv_ct: 'Contrôle technique',
-  attestation_assurance: "Attestation d'assurance",
+  attestation_assurance: "Attestation d’assurance",
   avis_contravention: 'Avis de contravention',
   avis_fps: 'Avis de paiement de stationnement',
   texte_libre: 'Note',
@@ -179,11 +185,13 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat.startsWith('annonce.'))) titre = 'Annonce';
     else if (as.some((a) => a.predicat.startsWith('demarche.'))) titre = 'Démarche';
     else if (as.some((a) => a.predicat === 'vehicule.usage')) titre = 'Statut du véhicule';
-    else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d'entretien";
+    else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d’entretien";
     else if (as.some((a) => a.predicat === 'entretien.historique_inconnu')) {
       // « Je ne sais pas » dit sur quoi : deux réponses de suite ne se ressemblent plus dans « Derniers ajouts ».
       const sujet = ({ vidange: 'vidange', plaquettes: 'plaquettes de frein', pneus: 'pneus', ct: 'contrôle technique', 'ct-jamais': 'premier contrôle technique', 'pneus-avant': 'pneus avant', 'pneus-arriere': 'pneus arrière', 'plaquettes-avant': 'plaquettes avant', 'plaquettes-arriere': 'plaquettes arrière' } as Record<string, string>)[(() => { const v = as.find((x) => x.predicat === 'entretien.historique_inconnu')!.valeur; return v.type === 'texte' ? v.texte : ''; })()] ?? '';
-      titre = `Je ne sais pas${sujet ? ` : ${sujet}` : ''}`;
+      // « Pas encore passé » n'est pas un « je ne sais pas » : c'est une réponse, et elle dit le retard.
+      const cleInconnu = (() => { const v = as.find((x) => x.predicat === 'entretien.historique_inconnu')!.valeur; return v.type === 'texte' ? v.texte : ''; })();
+      titre = cleInconnu === 'ct-jamais' ? 'Premier contrôle technique pas encore passé' : `Je ne sais pas${sujet ? ` : ${sujet}` : ''}`;
     }
     else if (as.some((a) => a.predicat === 'pense_bete.note')) titre = 'Note';
     // Énergie ou mise en circulation précisées après coup : le titre dit laquelle, pas « Note » sans texte.
@@ -201,7 +209,7 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (doc?.type === 'texte_libre' && as.every((a) => a.predicat === 'odometre.releve')) titre = `Kilométrage${as[0]?.valeur.type === 'nombre' ? ` : ${as[0].valeur.nombre.toLocaleString('fr-FR')} km` : ''}`;
     const detailsDits = titre === 'D’origine, jamais changé' || /vignette au mois/.test(lot.explication) ? [lot.explication.replace(/^Déclaré par vous : /, '').replace(/\.$/, '')]
       // « Je ne sais pas » : le sujet est déjà dans le titre, pas de « ct » brut en dessous.
-      : titre.startsWith('Je ne sais pas') ? [] : details;
+      : titre.startsWith('Je ne sais pas') || titre.startsWith('Premier contrôle technique pas encore') ? [] : details;
     evts.push({ lotId, date, titre, details: detailsDits, etat: lot.etat });
   }
   return evts.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));

@@ -119,7 +119,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
 
   if (!v.confirme) {
     actions.push({
-      id: 'confirmer-vehicule', titre: "Confirmer l'identité du véhicule",
+      id: 'confirmer-vehicule', titre: "Confirmer l’identité du véhicule",
       pourquoi: `Proposé à partir du premier document : ${[id['vehicule.marque']?.valeur, id['vehicule.modele']?.valeur, id['vehicule.plaque']?.valeur].filter(Boolean).join(' ') || 'identité incomplète'}. Une seule confirmation suffit ; les documents suivants seront rattachés automatiquement.`,
       fermeture: 'Votre confirmation.', gravite: 'donnees', nature: 'donnees', effort: 1, joursRestants: 0,
     });
@@ -129,7 +129,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   if (attente.length) {
     actions.push({
       id: 'verifier-propositions', titre: `Vérifier ${attente.length} information${attente.length > 1 ? 's' : ''} proposée${attente.length > 1 ? 's' : ''}`,
-      pourquoi: "Ces valeurs n'ont pas atteint le seuil de confiance ou exigent une preuve contrôlée : elles ne sont pas prises en compte tant que vous ne les avez pas confirmées.",
+      pourquoi: "Ces valeurs n’ont pas atteint le seuil de confiance ou exigent une preuve contrôlée : elles ne sont pas prises en compte tant que vous ne les avez pas confirmées.",
       fermeture: 'Confirmation ou correction de chaque valeur.', gravite: 'donnees', nature: 'donnees', effort: 1,
     });
   }
@@ -285,19 +285,19 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     const a = vueAssurance(etat, vehiculeId, aujourdhui, R.assurance);
     const qui = a?.assureur ? ` (${a.assureur})` : '';
     if (!a) {
-      manques.push("Attestation d'assurance");
+      manques.push("Attestation d’assurance");
       actions.push({
-        id: 'ajouter-attestation', titre: "Ajouter l'attestation d'assurance",
-        pourquoi: "Aucune attestation n'est connue : l'échéance du contrat ne peut pas être suivie.",
-        fermeture: "Une attestation d'assurance lisible.", gravite: 'donnees', nature: 'donnees', source: R.assurance.source, effort: 1,
+        id: 'ajouter-attestation', titre: "Ajouter l’attestation d’assurance",
+        pourquoi: "Aucune attestation n’est connue : l’échéance du contrat ne peut pas être suivie.",
+        fermeture: "Une attestation d’assurance lisible.", gravite: 'donnees', nature: 'donnees', source: R.assurance.source, effort: 1,
       });
     } else {
-      echeances.push({ libelle: "Fin de l'attestation d'assurance", date: a.fin, joursRestants: a.joursRestants });
+      echeances.push({ libelle: "Fin de l’attestation d’assurance", date: a.fin, joursRestants: a.joursRestants });
       if (a.statut === 'expiree') {
         actions.push({
-          id: 'assurance-expiree', titre: "Ajouter l'attestation d'assurance en cours",
-          pourquoi: `La dernière attestation connue${qui} n'est plus valable depuis le ${dateFr(a.fin)}. Si le contrat a été reconduit, ajoutez la nouvelle attestation. ${R.assurance.obligation ?? "Un véhicule doit être assuré même à l'arrêt, sauf s'il est retiré de la circulation."}`,
-          fermeture: "Une attestation dont la période couvre aujourd'hui.", gravite: 'legal', nature: 'regle_officielle', source: R.assurance.source,
+          id: 'assurance-expiree', titre: "Ajouter l’attestation d’assurance en cours",
+          pourquoi: `La dernière attestation connue${qui} n'est plus valable depuis le ${dateFr(a.fin)}. Si le contrat a été reconduit, ajoutez la nouvelle attestation. ${R.assurance.obligation ?? "Un véhicule doit être assuré même à l’arrêt, sauf s’il est retiré de la circulation."}`,
+          fermeture: "Une attestation dont la période couvre aujourd’hui.", gravite: 'legal', nature: 'regle_officielle', source: R.assurance.source,
           echeance: a.fin, joursRestants: a.joursRestants, effort: 1,
         });
       } else if (a.statut === 'bientot') {
@@ -319,7 +319,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       if (c.etape === 'traitee') continue;
       const quoi = c.infraction ? ` (${c.infraction})` : '';
       const quand = c.dateInfraction ? ` du ${dateFr(c.dateInfraction)}` : '';
-      const fin = 'Pour payer : ' + RC.paiement + ' ; pour contester ou désigner le conducteur : ' + RC.contestation + ". L'application ne paie rien et n'envoie rien.";
+      const fin = 'Pour payer : ' + RC.paiement + ' ; pour contester ou désigner le conducteur : ' + RC.contestation + ". L’application ne paie rien et n’envoie rien.";
       if (!c.limites) {
         actions.push({
           id: `contravention-${c.id}`, titre: `Avis de contravention${quand} : vérifier la date d'envoi`,
@@ -340,9 +340,9 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const details = [
         l.minoree && c.etape === 'minoree' ? `${eur(c.minoreeCentimes)} jusqu'au ${dateFr(l.minoree)} (${dateFr(l.minoreeTelepaiement!)} en paiement en ligne)` : null,
         l.minoreeTelepaiement && c.etape === 'minoree_en_ligne' ? `${eur(c.minoreeCentimes)} si vous payez en ligne avant le ${dateFr(l.minoreeTelepaiement)} inclus (le délai par courrier ou au guichet a pris fin le ${dateFr(l.minoree!)})` : null,
-        c.etape === 'minoree' || c.etape === 'minoree_en_ligne' || c.etape === 'forfaitaire' ? `${eur(c.forfaitaireCentimes) ?? "l'amende forfaitaire"} jusqu'au ${dateFr(l.forfaitaire)} (${dateFr(l.forfaitaireTelepaiement)} en paiement en ligne)` : null,
-        c.etape === 'forfaitaire_en_ligne' ? `${eur(c.forfaitaireCentimes) ?? "l'amende forfaitaire"} si vous payez en ligne avant le ${dateFr(l.forfaitaireTelepaiement)} inclus (le délai par courrier ou au guichet a pris fin le ${dateFr(l.forfaitaire)})` : null,
-        c.majoreeCentimes ? `au-delà, ${eur(c.majoreeCentimes)} (amende majorée)` : "au-delà, l'amende peut être majorée",
+        c.etape === 'minoree' || c.etape === 'minoree_en_ligne' || c.etape === 'forfaitaire' ? `${eur(c.forfaitaireCentimes) ?? "l’amende forfaitaire"} jusqu'au ${dateFr(l.forfaitaire)} (${dateFr(l.forfaitaireTelepaiement)} en paiement en ligne)` : null,
+        c.etape === 'forfaitaire_en_ligne' ? `${eur(c.forfaitaireCentimes) ?? "l’amende forfaitaire"} si vous payez en ligne avant le ${dateFr(l.forfaitaireTelepaiement)} inclus (le délai par courrier ou au guichet a pris fin le ${dateFr(l.forfaitaire)})` : null,
+        c.majoreeCentimes ? `au-delà, ${eur(c.majoreeCentimes)} (amende majorée)` : "au-delà, l’amende peut être majorée",
       ].filter(Boolean).join(', puis ');
       const contestation = aujourdhui <= l.contestation
         ? `Contestation ou désignation du conducteur avant le ${dateFr(l.contestation)}.`
@@ -446,7 +446,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     actions.push({
       id: `entretien-${c.id}`, titre: c.repere!.personnel ? `${c.libelle} : l'échéance de votre rappel est atteinte` : `${c.libelle} : vérifier l'échéance dans le carnet d'entretien`,
       pourquoi: c.repere!.personnel ? c.raison : `${c.raison} Le carnet du constructeur peut prévoir un intervalle différent.`,
-      fermeture: "Une facture d'intervention plus récente, ou un kilométrage qui confirme que l'échéance n'est pas atteinte.",
+      fermeture: "Une facture d’intervention plus récente, ou un kilométrage qui confirme que l’échéance n’est pas atteinte.",
       gravite: 'confort', nature: 'conseil_preventif', source: c.repere!.source, effort: 2,
     });
   }
@@ -467,7 +467,17 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Symptômes déclarés : rappelés tels quels pour le prochain passage chez un professionnel, sans interprétation.
   const derniereFacture = assertionsDe(etat, vehiculeId, 'cout.facture').map((a) => a.dateEffet ?? '').sort().at(-1) ?? '';
   const reglees = new Set(vuePenseBetes(etat, vehiculeId, aujourdhui).filter((p) => p.origine === 'remarque' && p.fait).map((p) => p.id));
-  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id) && ressembleASymptome(texteValeur(a)));
+  // Une intervention déclarée depuis, sur le même sujet (« plaquettes avant usées », puis « plaquettes changées »), règle la remarque ;
+  // une contre-visite passée depuis règle ce que le contrôle avait relevé.
+  const faitsDepuis = (d: string) => assertionsDe(etat, vehiculeId, 'operation.realisee').filter((o) => (o.dateEffet ?? '') >= d).map((o) => (o.valeur.type === 'operation' ? o.valeur.libelle : '').toLowerCase());
+  const cvDepuis = (d: string) => assertionsDe(etat, vehiculeId, 'ct.nature').some((c) => (c.dateEffet ?? '') >= d && c.valeur.type === 'texte' && /contre/.test(c.valeur.texte));
+  const SUJETS: [RegExp, RegExp][] = [[/plaquette|frein/i, /plaquettes/], [/pneu/i, /pneus/], [/vidange|huile/i, /vidange/]];
+  const regleeDepuis = (a: (typeof etat.assertions extends Map<string, infer V> ? V : never)) => {
+    const t = texteValeur(a); const d = a.dateEffet ?? '';
+    if (/contre[- ]?visite|\bct\b|contr[ôo]le technique/i.test(t) && cvDepuis(d)) return true;
+    return SUJETS.some(([sujet, op]) => sujet.test(t) && faitsDepuis(d).some((l) => op.test(l) && !/contr[ôo]le/.test(l)));
+  };
+  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id) && ressembleASymptome(texteValeur(a)) && !regleeDepuis(a));
   if (symptomes.length) {
     actions.push({
       id: 'symptomes', titre: `Signaler ${symptomes.length > 1 ? `${symptomes.length} observations` : 'votre observation'} à un professionnel`,
@@ -511,7 +521,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
     if (deuxRoues && proches.length) {
       actions.push({
         id: 'pneus-surveiller', titre: `Pneu${proches.length > 1 ? 's' : ''} à faire vérifier`,
-        pourquoi: `Votre mesure : ${proches.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm`).join(', ')}. ${R.pneus.deuxRoues ?? "Pour un deux-roues, fiez-vous au témoin d'usure du pneu."}`,
+        pourquoi: `Votre mesure : ${proches.map((r) => `${r.profondeur!.mm.toLocaleString('fr-FR')} mm`).join(', ')}. ${R.pneus.deuxRoues ?? "Pour un deux-roues, fiez-vous au témoin d’usure du pneu."}`,
         fermeture: 'Une facture de remplacement ou une nouvelle mesure.', gravite: 'confort', nature: 'conseil_preventif', source: R.pneus.sourceMinimum, effort: 2,
       });
     } else if (sous.length) {

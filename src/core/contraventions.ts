@@ -99,13 +99,13 @@ export function vueContraventions(etat: Etat, vehiculeId: string, aujourdhui: st
           prochaineLimite = { date: limites.minoreeTelepaiement, libelle: 'Fin du tarif minoré en paiement en ligne', joursRestants: jours(aujourdhui, limites.minoreeTelepaiement) };
         } else if (aujourdhui <= limites.forfaitaire) {
           etape = 'forfaitaire';
-          prochaineLimite = { date: limites.forfaitaire, libelle: "Fin du délai de paiement de l'amende forfaitaire", joursRestants: jours(aujourdhui, limites.forfaitaire) };
+          prochaineLimite = { date: limites.forfaitaire, libelle: "Fin du délai de paiement de l’amende forfaitaire", joursRestants: jours(aujourdhui, limites.forfaitaire) };
         } else if (aujourdhui <= limites.forfaitaireTelepaiement) {
           etape = 'forfaitaire_en_ligne';
-          prochaineLimite = { date: limites.forfaitaireTelepaiement, libelle: "Fin du délai de paiement en ligne de l'amende forfaitaire", joursRestants: jours(aujourdhui, limites.forfaitaireTelepaiement) };
+          prochaineLimite = { date: limites.forfaitaireTelepaiement, libelle: "Fin du délai de paiement en ligne de l’amende forfaitaire", joursRestants: jours(aujourdhui, limites.forfaitaireTelepaiement) };
         } else {
           etape = 'majoree_possible';
-          prochaineLimite = { date: limites.forfaitaireTelepaiement, libelle: "Délai de paiement de l'amende forfaitaire dépassé", joursRestants: jours(aujourdhui, limites.forfaitaireTelepaiement) };
+          prochaineLimite = { date: limites.forfaitaireTelepaiement, libelle: "Délai de paiement de l’amende forfaitaire dépassé", joursRestants: jours(aujourdhui, limites.forfaitaireTelepaiement) };
         }
       }
       const numero = de('contravention.numero');

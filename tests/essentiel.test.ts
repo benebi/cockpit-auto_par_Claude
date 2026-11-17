@@ -66,7 +66,7 @@ describe("l’essentiel de l’entretien", () => {
     // Avec date et kilométrage : le rappel repart de là (15 000 km ou 1 an).
     const r = app.noter('Vidange faite hier à 96 500 km', id);
     expect(r).toMatchObject({ etat: 'applique', vehiculeId: id });
-    expect(r.explication.replace(/[\u202f\u00a0]/g, ' ')).toMatch(/^Vidange : c’est noté au 11\/11\/2026\. Vers 111 500 km ou novembre 2027/);
+    expect(r.explication.replace(/[\u202f\u00a0]/g, ' ')).toMatch(/^Vidange : c’est noté au 11\/11\/2026\. Vers 111 500 km/);
     expect(ligne('vidange')!.detail).toMatch(/Dernière : le 11 nov\. 2026 à 96 500 km/);
     app.cockpit.annulerLot(r.lotId!);
     expect(ligne('vidange')!.quand).toBe(avant);
@@ -112,20 +112,21 @@ describe("l’essentiel de l’entretien", () => {
     // Les kilomètres arriveront avant la date (mai 2027) : l'agenda part à la date estimée d'après le rythme de roulage.
     const e = app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'))!;
     expect(e).toMatchObject({ libelle: 'Vidange (conseil habituel)', estimee: true });
-    expect(e.date >= '2027-03-01' && e.date <= '2027-03-15', e.date).toBe(true);
+    // Au rythme des derniers mois (64 km/j), plus rapide que la moyenne sur deux ans : début janvier.
+    expect(e.date >= '2027-01-01' && e.date <= '2027-01-20', e.date).toBe(true);
   });
 
   it('« vidange faite » avec date et kilométrage : la prochaine se recalcule, et tout s’annule', () => {
     const lot = app.declarerEntretien(id, { type: 'vidange', date: '2026-11-12', km: '97 000' });
-    expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km ou novembre 2027' });
+    expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 112 000 km' });
     expect(app.tableauDeBord(id).kilometrage.dernier).toMatchObject({ km: 97000, date: '2026-11-12' });
     app.cockpit.annulerLot(lot);
     expect(ligne('vidange')!.quand).toBe('Vers 101 100 km');
   });
 
-  it('sans kilométrage, la vidange se rappelle à la date seulement', () => {
+  it('sans kilométrage, le compteur du jour est estimé d’après les relevés : au rythme récent (64 km/j), les km arrivent avant la date', () => {
     app.declarerEntretien(id, { type: 'vidange', date: '2026-11-01', km: '' });
-    expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'En novembre 2027' });
+    expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 111 500 km' });
   });
 
   it('une vidange dépassée le dit sans détour', () => {
@@ -161,7 +162,7 @@ describe("l’essentiel de l’entretien", () => {
     expect(ligne('pneus')).toMatchObject({ statut: 'depasse', quand: 'À changer maintenant' });
     expect(ligne('pneus')!.detail).toContain('Minimum légal : 1,6 mm');
     app.declarerEntretien(id, { type: 'pneus', ou: 'tous', date: '2026-11-12', km: '97000' });
-    expect(ligne('pneus')).toMatchObject({ statut: 'ok', quand: 'Contrôle vers 117 000 km ou novembre 2027' });
+    expect(ligne('pneus')).toMatchObject({ statut: 'ok', quand: 'Contrôle vers 117 000 km' });
   });
 
   it('contrôle technique déclaré : l’échéance repart pour 2 ans', () => {

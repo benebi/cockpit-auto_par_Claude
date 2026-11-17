@@ -247,7 +247,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
     await feuille.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(page.locator('.toast', { hasText: 'Vidange : c’est noté' })).toBeVisible();
-    await expect(ligne(page, 'Vidange')).toContainText('dans 12 mois');
+    await expect(ligne(page, 'Vidange')).toContainText(/dans 12 mois|dans 1 an|dans environ 15.\d00 km/);
   });
 
   test('« Me prévenir » dit ce qui vient de se passer et ce que le fichier contient', async ({ page }, info) => {
@@ -265,7 +265,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await notes.getByLabel('Votre note').fill('vidange faite hier');
     await notes.getByLabel('Votre note').press('Enter');
     await expect(page.locator('.toast', { hasText: /Vidange : c’est noté/ })).toBeVisible();
-    await expect(ligne(page, 'Vidange')).toContainText(/dans 12 mois|dans 1 an/);
+    await expect(ligne(page, 'Vidange')).toContainText(/dans 12 mois|dans 1 an|dans environ 15.\d00 km/);
     await notes.getByRole('button', { name: /Ajouter une note/ }).click();
     await notes.getByLabel('Votre note').fill('racheter du lave-glace');
     await notes.getByLabel('Votre note').press('Enter');

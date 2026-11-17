@@ -162,7 +162,7 @@ export const texteValeur = (a: Assertion): string => {
     case 'operation':
       return v.libelle;
     case 'plein': {
-      const q = `${v.quantite.toLocaleString('fr-FR')} ${v.unite} ${v.vecteur === 'electricite' ? "d'électricité" : v.vecteur}`;
+      const q = `${v.quantite.toLocaleString('fr-FR')} ${v.unite} ${v.vecteur === 'electricite' ? "d’électricité" : v.vecteur}`;
       const prix = v.centimes !== null ? ` · ${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €` : '';
       return `${v.unite === 'kWh' ? 'Recharge' : v.complet ? 'Plein' : 'Appoint'} ${q}${prix}`;
     }

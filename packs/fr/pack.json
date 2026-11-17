@@ -344,7 +344,7 @@
       "pneus": {
         "controleKm": 20000,
         "controleMois": 12,
-        "surveillance": { "mm": 4, "mois": 6, "km": 5000 }
+        "surveillance": { "mm": 4.5, "mois": 6, "km": 5000 }
       }
     }
   }
