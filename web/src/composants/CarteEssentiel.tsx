@@ -231,7 +231,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const { rafraichir, notifier } = useApp();
   const aujourdhui = jourLocal();
   const usure = ligne.cle === 'plaquettes' || ligne.cle === 'pneus';
-  const [mode, setModeBrut] = useState<'fait' | 'mesure'>('fait');
+  const [mode, setModeBrut] = useState<'fait' | 'mesure' | 'ok'>('fait');
   /** Rien n’est jamais présélectionné : ouvrir une ligne pour la lire, puis toucher le gros bouton, n’enregistre pas un entretien du jour jamais fait. */
   const question = ligne.cle !== 'ct';
   // Une ligne sans réponse se règle d’un toucher. Une ligne déjà renseignée se consulte : un toucher égaré sur une puce ne doit rien réécrire, il choisit la date et « Enregistrer » confirme.
@@ -258,7 +258,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const [dateSaisie, setDate] = useState('');
   const date = dateSaisie;
   // Une mesure n’est pas forcément du jour (« le garagiste m’a dit 4 mm » la semaine dernière) : rien n’est prérempli, « Aujourd’hui » se touche.
-  const setMode = (m: 'fait' | 'mesure') => { setModeBrut(m); if (question) setDate(''); };
+  const setMode = (m: 'fait' | 'mesure' | 'ok') => { setModeBrut(m); if (question) setDate(''); };
   // Le kilométrage du jour est proposé ; pour une date passée, on ne devine pas : le champ se vide tant qu’il n’a pas été touché.
   const propose = essentiel.kmPropose !== null && essentiel.kmSur ? kmFr(essentiel.kmPropose) : '';
   const environ = essentiel.kmPropose !== null && !essentiel.kmSur ? `Environ ${kmFr(Math.round(essentiel.kmPropose / 100) * 100)} ?` : 'Facultatif';
@@ -310,7 +310,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau' | 'correction' | 'cv-passee' | 'cv-attente') => {
     e?.preventDefault();
     // Une mesure sans date est une mesure du jour : on ne la refuse pas pour un champ laissé vide.
-    const date = vite?.date ?? (dateSaisie || (usure && mode === 'mesure' ? aujourdhui : ''));
+    const date = vite?.date ?? (dateSaisie || (usure && mode !== 'fait' ? aujourdhui : ''));
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
     // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.
@@ -333,7 +333,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setEnCours(true);
     setErreur('');
     try {
-      const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : ligne.cle === 'ct' && cvDemandee && nature !== 'cv-passee' ? 'ct-defavorable' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
+      const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : ligne.cle === 'ct' && cvDemandee && nature !== 'cv-passee' ? 'ct-defavorable' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle === 'plaquettes' && mode === 'ok' ? 'plaquettes-ok' : ligne.cle;
       const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, ...(parKm && !vite && !date ? { dateParKm: true } : {}), ...(nature === 'nouveau' ? { nouveau: true } : {}), ...(nature === 'cv-passee' ? { cvPassee: true } : {}), km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...((mode === 'fait' && (vite ? vite.approx : (datePuce === date || (auMoisCt && !limite)) && date !== aujourdhui)) || (limite && auMoisCt && !vite) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
@@ -399,8 +399,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {titreAction && <h3>{titreAction}</h3>}
         {usure && (
           <>
-            <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés']]} />
-            {!sansOu && <Segments nom="Où" valeur={ou} changer={setOu} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />}
+            <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés'], ...(ligne.cle === 'plaquettes' ? [['ok', 'Vues, bonnes'] as ['ok', string]] : [])]} />
+            {!sansOu && mode !== 'ok' && <Segments nom="Où" valeur={ou} changer={setOu} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />}
           </>
         )}
         {usure && mode === 'mesure' && (
@@ -420,16 +420,17 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         )}
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
+            {/* Voiture de moins de deux ans : la réponse la plus probable vient en premier. */}
+            {ligne.cle === 'vidange' && unToucher && voitureNeuve && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'jamais faite, voiture neuve', origine: true })}>Jamais faite : voiture neuve</button>}
             {QUAND.map(([mois, libelle]) => (
               <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question && unToucher ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ '), approx: mois > 0 }) : changerDate(ilYA(mois), mois > 0))} disabled={enCours}>{libelle}</button>
             ))}
             {usure && unToucher && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
-            {ligne.cle === 'vidange' && unToucher && voitureNeuve && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'jamais faite, voiture neuve', origine: true })}>Jamais faite : voiture neuve</button>}
             {(ligne.statut === 'inconnu' || ligne.approx || ligne.origine) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx || ligne.origine ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
           </div>
         )}
-        {usure && mode === 'mesure' && (
-          <div className="essentiel-quand-vite" role="group" aria-label="Mesuré quand">
+        {usure && mode !== 'fait' && (
+          <div className="essentiel-quand-vite" role="group" aria-label={mode === 'ok' ? 'Vues quand' : 'Mesuré quand'}>
             {([[aujourdhui, 'Aujourd’hui'], [hier(), 'Hier']] as const).map(([jour, libelle]) => (
               <button key={libelle} type="button" className="puce-choix" disabled={enCours} aria-pressed={date === jour} onClick={() => changerDate(jour)}>{libelle}</button>
             ))}
@@ -477,7 +478,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         )}
         <div className="essentiel-champs">
           <label className="champ-etiquete">{limite ? 'Ou la date exacte' : question ? 'Ou la date exacte' : 'Date'}
-            <input className="champ" type="date" lang="fr" required={!parKm && !(usure && mode === 'mesure')} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
+            <input className="champ" type="date" lang="fr" required={!parKm && !(usure && mode !== 'fait')} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
               onInvalid={(e) => { e.preventDefault(); setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
             {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : auMoisCt ? `En ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} (compté du 1er, par prudence)` : dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}

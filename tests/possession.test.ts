@@ -20,7 +20,7 @@ describe('coût total de possession', () => {
     const p = vue();
     expect(p.coutNetCentimes).toBeNull();
     expect(p.depensesCentimes).toBe(50000);
-    expect(p.manque[0]).toMatch(/prix d'achat/);
+    expect(p.manque[0]).toMatch(/prix d’achat/);
   });
 
   it("additionne l'achat et les dépenses postérieures, déduit la revente estimée", () => {

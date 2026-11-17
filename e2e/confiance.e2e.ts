@@ -325,7 +325,7 @@ test.describe('restaurer sur un téléphone qui n’est plus tout à fait neuf',
     await ouvrir(p2);
     await p2.getByRole('button', { name: /Charger un document/ }).click();
     await choisirFichier(p2, p2.getByRole('dialog').getByRole('button', { name: /Choisir/ }).first(), texte('carte-grise.txt'));
-    await p2.getByRole('dialog').getByRole('button', { name: /Garder le document sans véhicule/ }).click({ timeout: 60_000 });
+    await p2.getByRole('dialog').getByRole('button', { name: /Garder le document sans voiture/ }).click({ timeout: 60_000 });
     await expect(p2.getByRole('dialog')).toHaveCount(0);
     await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer ma sauvegarde/ }), chemin);
     const question = p2.getByRole('dialog', { name: 'Remplacer ce qui est sur ce téléphone ?' });

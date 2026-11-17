@@ -143,7 +143,7 @@ export const TITRES: Record<string, string> = {
   facture: 'Facture',
   devis: 'Devis',
   pv_ct: 'Contrôle technique',
-  attestation_assurance: "Attestation d'assurance",
+  attestation_assurance: "Attestation d’assurance",
   avis_contravention: 'Avis de contravention',
   avis_fps: 'Avis de paiement de stationnement',
   texte_libre: 'Note',
@@ -179,7 +179,7 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat.startsWith('annonce.'))) titre = 'Annonce';
     else if (as.some((a) => a.predicat.startsWith('demarche.'))) titre = 'Démarche';
     else if (as.some((a) => a.predicat === 'vehicule.usage')) titre = 'Statut du véhicule';
-    else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d'entretien";
+    else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d’entretien";
     else if (as.some((a) => a.predicat === 'entretien.historique_inconnu')) {
       // « Je ne sais pas » dit sur quoi : deux réponses de suite ne se ressemblent plus dans « Derniers ajouts ».
       const sujet = ({ vidange: 'vidange', plaquettes: 'plaquettes de frein', pneus: 'pneus', ct: 'contrôle technique', 'ct-jamais': 'premier contrôle technique', 'pneus-avant': 'pneus avant', 'pneus-arriere': 'pneus arrière', 'plaquettes-avant': 'plaquettes avant', 'plaquettes-arriere': 'plaquettes arrière' } as Record<string, string>)[(() => { const v = as.find((x) => x.predicat === 'entretien.historique_inconnu')!.valeur; return v.type === 'texte' ? v.texte : ''; })()] ?? '';

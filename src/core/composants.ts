@@ -33,7 +33,7 @@ const VIDANGE = /^(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile)).*(?:(?
 export const COMPOSANTS: DefinitionComposant[] = [
   { id: 'vidange', libelle: 'Vidange et filtre à huile', famille: 'moteur', motifs: VIDANGE, thermiqueSeulement: true },
   { id: 'filtre_air', libelle: 'Filtre à air', famille: 'moteur', motifs: /filtre [àa] air|filtres? (huile, )?air/i, thermiqueSeulement: true },
-  { id: 'filtre_habitacle', libelle: "Filtre d'habitacle", famille: 'confort', motifs: /habitacle|pollen/i },
+  { id: 'filtre_habitacle', libelle: "Filtre d’habitacle", famille: 'confort', motifs: /habitacle|pollen/i },
   { id: 'distribution', libelle: 'Distribution', famille: 'moteur', motifs: /distribution|courroie crant/i, thermiqueSeulement: true },
   { id: 'freins_avant', libelle: 'Freins avant', famille: 'freinage', motifs: /(disques?|plaquettes?|freins?)[^;]*(?:avant|\bav\b)|avant[^;]*(disques?|plaquettes?)/i },
   { id: 'freins_arriere', libelle: 'Freins arrière', famille: 'freinage', motifs: /(disques?|plaquettes?|tambours?|m[âa]choires?|freins?)[^;]*(?:arri[èe]re|\bar\b)/i },
@@ -43,7 +43,7 @@ export const COMPOSANTS: DefinitionComposant[] = [
   { id: 'geometrie', libelle: 'Géométrie', famille: 'liaison_sol', motifs: /g[ée]om[ée]trie|parall[ée]lisme/i },
   { id: 'amortisseurs', libelle: 'Amortisseurs', famille: 'liaison_sol', motifs: /amortisseur/i },
   { id: 'batterie', libelle: 'Batterie 12 V', famille: 'electrique', motifs: /batterie/i },
-  { id: 'balais', libelle: "Balais d'essuie-glace", famille: 'confort', motifs: /essuie|balais/i },
+  { id: 'balais', libelle: "Balais d’essuie-glace", famille: 'confort', motifs: /essuie|balais/i },
   { id: 'climatisation', libelle: 'Climatisation', famille: 'confort', motifs: /clim/i },
 ];
 

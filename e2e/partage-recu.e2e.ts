@@ -8,7 +8,7 @@ test.describe('Partager un document vers l’application', () => {
     await ouvrir(page);
     const recue = await partager(page, [{ nom: 'carte-grise.txt', type: 'text/plain', contenu: readFileSync(texte('carte-grise.txt'), 'utf8') }]);
     const dialogue = recue.getByRole('dialog');
-    await expect(dialogue.getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+    await expect(dialogue.getByRole('heading', { name: /Votre voiture est trouvée/ })).toBeVisible({ timeout: 60_000 });
     await expect(dialogue.getByLabel('Plaque d’immatriculation')).toHaveValue('GH-482-KT');
     // L'adresse est nettoyée et la file d'attente vidée : recharger ne relit rien.
     expect(new URL(recue.url()).search).toBe('');
@@ -36,7 +36,7 @@ test.describe('Partager un document vers l’application', () => {
     }, readFileSync(texte('carte-grise.txt'), 'utf8'));
     await page.reload();
     const dialogue = page.getByRole('dialog');
-    await expect(dialogue.getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+    await expect(dialogue.getByRole('heading', { name: /Votre voiture est trouvée/ })).toBeVisible({ timeout: 60_000 });
     await expect(dialogue.getByLabel('Plaque d’immatriculation')).toHaveValue('GH-482-KT');
     await expect(page.getByText('ancien.txt')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => caches.has('cockpit-recus'))).toBe(false);

@@ -186,6 +186,9 @@ const oral = (t: string) => t
   .replace(/\b(plaquettes?|pneus?) (?:c etait|c est|etaient|etait) (?:encore )?(?:bon(?:ne)?s?|ok|correcte?s?)(?: encore)?\b/g, '$1 bonnes')
   // « la vidange c'était en mai » : faite en mai.
   .replace(/\b(vidange|ct|controle technique) (?:c etait|c est|ca a ete|elle etait|il etait)\b/g, '$1 faite')
+  // Le détail du mécanicien (« vidange 5W30 + filtre huile ») ne change pas ce qui a été fait : la vidange.
+  .replace(/\b\d{1,2} ?w ?-? ?\d{2}\b/g, ' ')
+  .replace(/(?:\+|\bet\b|,)? ?(?:le |les )?filtres? (?:a |d )?huile\b/g, ' ')
   .replace(/\bkilometres?\b/g, 'km')
   .replace(/\bmillimetres?\b/g, 'mm')
   // « changé disques et plaquettes avant » : le verbe devant, comme à l'écrit « plaquettes avant changées ».
@@ -218,7 +221,9 @@ export function dateDite(texte: string, aujourdhui: string): string | null {
 
 /** Date dite dans une note, même au mois (« garage en mars ») : celle d'une mesure rapportée. Null si rien de passé n'est dit. */
 export function dateMesureDite(texte: string, aujourdhui: string): { date: string; approx: boolean } | null {
-  const d = lireDate(corriger(aplatir(texte)), aujourdhui);
+  // « AV 4.5/4 » : deux mesures (un pneu à 4,5 mm, l'autre à 4), pas le 5 avril.
+  const sansMesures = aplatir(texte).replace(/\d+[.,]\d+ ?\/ ?\d+(?:[.,]\d+)?|\d+ ?\/ ?\d+[.,]\d+|\d+(?:[.,]\d+)? ?\/ ?\d+(?:[.,]\d+)? ?mm\b/g, ' ');
+  const d = lireDate(corriger(sansMesures), aujourdhui);
   return d === 'invalide' || d === null || d.date >= aujourdhui ? null : { date: d.date, approx: !!d.approx };
 }
 

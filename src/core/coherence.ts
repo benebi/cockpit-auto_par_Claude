@@ -117,7 +117,7 @@ export function controlerDossier(etat: Etat, vehiculeId: string, aujourdhui: str
   if (couts.nbFactures) {
     points.push({ id: 'factures', niveau: 'info', titre: `${couts.nbFactures} facture${couts.nbFactures > 1 ? 's' : ''} d'entretien`, detail: `${(couts.factureCentimes / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })} facturés. La mention « acquittée » est une déclaration de l'atelier, pas une preuve de paiement.` });
   } else {
-    points.push({ id: 'factures', niveau: 'attention', titre: "Aucune facture d'entretien", detail: "Sans facture, l'entretien du véhicule ne peut pas être retracé." });
+    points.push({ id: 'factures', niveau: 'attention', titre: "Aucune facture d’entretien", detail: "Sans facture, l’entretien du véhicule ne peut pas être retracé." });
   }
 
   // 7. Interventions répétées sur un même organe : signalées comme question à poser, jamais interprétées.
@@ -146,6 +146,6 @@ export function controlerDossier(etat: Etat, vehiculeId: string, aujourdhui: str
   return {
     points,
     couverture,
-    avertissement: "Ce contrôle porte sur la cohérence des documents, pas sur l'état du véhicule. Seule une inspection par un professionnel renseigne sur son état réel.",
+    avertissement: "Ce contrôle porte sur la cohérence des documents, pas sur l’état du véhicule. Seule une inspection par un professionnel renseigne sur son état réel.",
   };
 }

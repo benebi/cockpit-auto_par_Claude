@@ -500,7 +500,7 @@ describe('notes : compteur, rendez-vous, dates refusées, contrôle redit', () =
     app.definirIntervalle(id, 'vidange', '24', '10000');
     app.definirIntervalle(id, 'vidange', '12', '15000');
     const etat = app.cockpit.etat();
-    expect([...etat.lots.values()].filter((l) => /Rappel d'entretien/.test(l.explication) && l.etat === 'applique').length).toBe(1);
+    expect([...etat.lots.values()].filter((l) => /Rappel d’entretien/.test(l.explication) && l.etat === 'applique').length).toBe(1);
     expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.repere).toMatchObject({ mois: 12, km: 15000, personnel: true });
   });
 });
@@ -935,7 +935,7 @@ describe('septième essai à froid : mesures et deux voitures', () => {
     for (const t of ['zoé : pneus avant 3,5 mm', 'Renault Zoe pneus arrière 4 mm']) {
       const r = app.noter(t, clio);
       expect(r.vehiculeId).toBe(zoe);
-      expect(r.explication).toMatch(/^Pour RENAULT ZOE : pneus : (3,5|4) mm noté/);
+      expect(r.explication).toMatch(/^Pour RENAULT ZOE : pneus : (3,5|4) mm[^.]* noté/);
     }
     expect(ligne(clio, 'pneus').statut).toBe('inconnu');
     expect(ligne(zoe, 'pneus').detail).toMatch(/3,5/);
@@ -1313,7 +1313,7 @@ describe('treizième essai : mesure rapportée dans une note, usure ancienne', (
     const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-mesmars-')), () => new Date('2026-11-25T10:00:00'));
     const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '48000', miseEnCirculation: '2021-06-14' });
     const r = app.noter('garage en mars : plaquettes avant correctes, arriere 5 mm', vehiculeId);
-    expect(r.explication).toMatch(/^Plaquettes de frein : 5 mm, mesuré en mars 2026\./);
+    expect(r.explication).toMatch(/^Plaquettes de frein : 5 mm à l’arrière, mesuré en mars 2026\./);
     const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!;
     expect(l.detail).toMatch(/^5 mm à l’arrière, mesuré le 15 mars 2026/);
   });
@@ -1965,7 +1965,7 @@ describe('vingt-deuxième essai : notes dictées, contre-visite', () => {
   });
   it('« plaquettes avant 6 millimètres » est une mesure', () => {
     const { app, vehiculeId } = app0();
-    expect(app.noter('le garagiste il m’a dit plaquettes avant 6 millimètres', vehiculeId).explication).toMatch(/^Plaquettes de frein : 6 mm noté/);
+    expect(app.noter('le garagiste il m’a dit plaquettes avant 6 millimètres', vehiculeId).explication).toMatch(/^Plaquettes de frein : 6 mm à l’avant noté/);
   });
   it('« hier changé disques et plaquettes avant au garage, 152600 km » : plaquettes avant changées', () => {
     expect(lirePhrasesEntretien('hier changé disques et plaquettes avant au garage, 152600 km', J)?.entretiens).toEqual([{ type: 'plaquettes', date: '2026-11-15', km: '152600', ou: 'avant' }]);
@@ -2024,5 +2024,82 @@ describe('vingt-troisième essai : moto et voiture', () => {
     const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '2008', energie: 'ES', km: '52000', miseEnCirculation: '2020-03-15' } as never);
     app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2025-11-16', km: '', ou: 'inconnu', approx: true, remplace: true });
     expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toMatch(/pneus/i);
+  });
+});
+
+describe('vingt-quatrième essai : voiture neuve, mécanicien amateur', () => {
+  const neuve = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-sandrine-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '2008', energie: 'ES', km: '6200', miseEnCirculation: '2026-03-03' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  const ligne = (app: Application, id: string, cle: string) => app.tableauDeBord(id).essentiel!.lignes.find((x) => x.cle === cle)!;
+
+  it('révision dépassée de 10 mois et de 300 km : le retard dit est celui de 10 mois', () => {
+    const { app, vehiculeId, le } = neuve();
+    app.definirIntervalle(vehiculeId, 'vidange', '24', '25000');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-03-03', origine: true, remplace: true });
+    le('2029-01-16');
+    app.noter('compteur 25 300 km', vehiculeId);
+    expect(ligne(app, vehiculeId, 'vidange').restant).toMatch(/10 mois/);
+  });
+
+  it('« ils ont regardé les plaquettes : encore bonnes, rien à changer » note un contrôle', () => {
+    const { app, vehiculeId } = neuve();
+    app.noter('Révision faite chez Peugeot, ils ont regardé les plaquettes : encore bonnes, rien à changer', vehiculeId);
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/Plaquettes de frein contrôlées/);
+  });
+
+  it('plaquettes « Vues, bonnes » sur la fiche : un contrôle, sans effacer le changement', () => {
+    const { app, vehiculeId } = neuve();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2026-05-10', ou: 'avant', km: '', remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-ok', date: '2026-11-16', km: '', remplace: true });
+    const h = JSON.stringify(app.historique(vehiculeId));
+    expect(h).toMatch(/Plaquettes de frein contrôlées le 16\/11\/2026, bonnes|contrôlées .*bonnes/);
+    expect(h).toMatch(/changées/);
+    expect(ligne(app, vehiculeId, 'plaquettes').statut).not.toBe('inconnu');
+  });
+});
+
+describe('vingt-quatrième essai : mécanicien amateur', () => {
+  const megane = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-thomas-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Mégane', energie: 'GO', km: '187400', miseEnCirculation: '2012-05-10' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('« vidange 5W30 + filtre huile faite le 04/09/2027 à 201800 » est une vidange', () => {
+    const { app, vehiculeId, le } = megane();
+    le('2027-11-16');
+    app.noter('compteur 203 000 km', vehiculeId);
+    app.noter('vidange 5W30 + filtre huile faite le 04/09/2027 à 201800', vehiculeId);
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/Vidange faite le 04\/09\/2027/);
+  });
+  it('« pneus AR 6mm AV 4.5/4 » : deux mesures du jour, pas le 5 avril', () => {
+    const { app, vehiculeId } = megane();
+    const r = app.noter('pneus AR 6mm AV 4.5/4', vehiculeId);
+    expect(r.explication).toMatch(/6 mm à l’arrière/);
+    expect(r.explication).not.toMatch(/avril/);
+  });
+  it('« pneus AV 3.5mm AR 5.5mm à 190900 » : le compteur dit est retenu', () => {
+    const { app, vehiculeId, le } = megane();
+    le('2027-02-16');
+    app.noter('pneus AV 3.5mm AR 5.5mm à 190900', vehiculeId);
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/190.900/);
+  });
+  it('changement sans essieu en juin 2025, puis l’avant en décembre 2026 : l’arrière n’est pas dit changé en juin', () => {
+    const { app, vehiculeId, le } = megane();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2025-06-15', km: '171000', ou: 'inconnu', remplace: true });
+    le('2027-02-16');
+    app.noter('plaquettes AV changées le 05/12 à 188600 km', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!.detail).toMatch(/arrière inconnu \(un changement le 15 juin 2025.*essieu non précisé\)/);
+  });
+  it('plaquettes avant changées le 05/12 à 188 600, puis l’ancien changement de juin 2025 à 171 000 : le récent reste', () => {
+    const { app, vehiculeId, le } = megane();
+    le('2027-02-16');
+    app.noter('plaquettes AV changées le 05/12 à 188600 km', vehiculeId);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2025-06-15', km: '171000', ou: 'avant', remplace: true });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!.detail).toMatch(/5 déc\.? 2026 à 188/);
   });
 });

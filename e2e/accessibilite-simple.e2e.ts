@@ -78,9 +78,9 @@ async function parcours(page: Page, controle: Controle) {
     await controle(page, 'feuille « Charger »');
     await choisirFichier(page, fenetre.getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
   }
-  await expect(fenetre.getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+  await expect(fenetre.getByRole('heading', { name: /Votre voiture est trouvée/ })).toBeVisible({ timeout: 60_000 });
   await controle(page, 'véhicule trouvé');
-  await fenetre.getByRole('button', { name: 'Créer mon véhicule' }).click();
+  await fenetre.getByRole('button', { name: 'Créer ma voiture' }).click();
   await expect(fenetre.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
   await controle(page, 'c’est prêt');
 

@@ -100,6 +100,6 @@ export function vueBilan(etat: Etat, vehiculeId: string, annee: number, aujourdh
     energie: [...energie.values()].map((e) => ({ ...e, quantite: Math.round(e.quantite * 10) / 10 })),
     interventions: carnet.interventions.filter((i) => dansAnnee(i.date)).map(({ date, km, atelier, operations, montantCentimes }) => ({ date, km, atelier, operations, montantCentimes })),
     controles: carnet.controles.filter((c) => dansAnnee(c.date)).map((c) => ({ date: c.date, nature: c.nature, resultat: c.resultat, nbDefauts: c.defauts.length })),
-    avertissement: "Bilan établi à partir des documents et saisies enregistrés : une dépense non saisie n'y figure pas. Les kilomètres sont mesurés entre deux relevés, sans extrapolation.",
+    avertissement: "Bilan établi à partir des documents et saisies enregistrés : une dépense non saisie n’y figure pas. Les kilomètres sont mesurés entre deux relevés, sans extrapolation.",
   };
 }

@@ -107,6 +107,10 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
             <label className="champ-etiquete">Kilométrage au compteur
               <input className="champ" inputMode="numeric" autoComplete="off" value={km} placeholder="Ex. 85 000" onChange={(e) => setKm(e.target.value)} />
             </label>
+            <label className="champ-etiquete">Date de 1re mise en circulation
+              <input className="champ" type="date" lang="fr" max={jour} value={date} onChange={(e) => { setDate(e.target.value); setErreur(''); }} onInvalid={(e) => { e.preventDefault(); setErreur('La date de mise en circulation ne peut pas être dans le futur.'); }} />
+              <span className="petit second">Case B de la carte grise. Voiture neuve : la date de livraison. Elle sert au premier contrôle technique et aux premiers entretiens.</span>
+            </label>
             <label className="champ-etiquete">Plaque d’immatriculation
               <input className="champ" autoComplete="off" autoCapitalize="characters" value={plaque} placeholder="Ex. AB-123-CD" onChange={(e) => setPlaque(e.target.value.toUpperCase())} />
             </label>
@@ -124,10 +128,6 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
                 <span className="petit second">{utilitaire ? 'Utilitaire : un contrôle pollution est dû chaque année entre deux contrôles techniques.' : 'À toucher si c’est une camionnette ou un fourgon : son contrôle technique suit d’autres règles.'}</span>
               </div>
             )}
-            <label className="champ-etiquete">Date de 1re mise en circulation
-              <input className="champ" type="date" lang="fr" max={jour} value={date} onChange={(e) => { setDate(e.target.value); setErreur(''); }} onInvalid={(e) => { e.preventDefault(); setErreur('La date de mise en circulation ne peut pas être dans le futur.'); }} />
-              <span className="petit second">Case B de la carte grise. Elle sert à calculer la date du contrôle technique.</span>
-            </label>
           </fieldset>
         )}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}

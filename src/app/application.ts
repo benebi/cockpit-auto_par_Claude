@@ -82,6 +82,17 @@ const differerParDefaut = (travail: () => void) => { setTimeout(travail, 0); };
  * Façade applicative, identique sur l'ordinateur et sur le téléphone : elle relie le noyau, le coffre
  * des originaux et les vues, et ne renvoie que des données prêtes à afficher.
  */
+/** « 6 mm à l'arrière, 4,5 et 4 mm à l'avant » : chaque mesure de la note, à sa place. */
+function ditesMm(mesures: { valeur: Valeur }[]): string {
+  const par = new Map<string, number[]>();
+  for (const a of mesures) {
+    const v = a.valeur as { valeur: number; position?: string; essieu?: string };
+    const o = String(v.position ?? v.essieu ?? '').split('_')[0] || 'tous';
+    par.set(o, [...(par.get(o) ?? []), v.valeur]);
+  }
+  return [...par].map(([o, vs]) => `${vs.map((x) => x.toLocaleString('fr-FR')).join(' et ')} mm${o === 'avant' ? ' à l’avant' : o === 'arriere' ? ' à l’arrière' : ''}`).join(', ');
+}
+
 export class ApplicationCommune {
   readonly cockpit: Cockpit;
   readonly journal: Ports['journal'];
@@ -248,7 +259,7 @@ export class ApplicationCommune {
 
   declarerAchat(vehiculeId: string, prix: string, date: string, km: string) {
     this.verifierVehicule(vehiculeId);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > this.cockpit.aujourdhui()) throw new ErreurUtilisateur("Date d'achat invalide.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > this.cockpit.aujourdhui()) throw new ErreurUtilisateur("Date d’achat invalide.");
     const kilometres = km.trim() ? Number(km.replace(/\D/g, '')) : null;
     if (kilometres !== null && !(kilometres >= 0 && kilometres < 2_000_000)) throw new ErreurUtilisateur('Kilométrage invalide.');
     return this.cockpit.declarerAchat(vehiculeId, this.lireEuros(prix), date, kilometres);
@@ -497,7 +508,7 @@ export class ApplicationCommune {
     // Chaque essai de réglage ne laisse pas sa ligne : le réglage précédent, fait ici, est remplacé.
     const etat = this.cockpit.etat();
     for (const a of etat.assertions.values()) {
-      if (a.vehiculeId === vehiculeId && a.predicat === 'entretien.intervalle' && a.valeur.type === 'intervalle' && a.valeur.composant === def.id && etat.lots.get(a.lotId)?.etat === 'applique' && etat.lots.get(a.lotId)?.explication === 'Rappel d\'entretien réglé par vous.') this.cockpit.annulerLot(a.lotId);
+      if (a.vehiculeId === vehiculeId && a.predicat === 'entretien.intervalle' && a.valeur.type === 'intervalle' && a.valeur.composant === def.id && etat.lots.get(a.lotId)?.etat === 'applique' && /^Rappel d['’]entretien réglé par vous\.$/.test(etat.lots.get(a.lotId)?.explication ?? '')) this.cockpit.annulerLot(a.lotId);
     }
     return this.cockpit.declarerIntervalle(vehiculeId, def.id, def.libelle, moisLu, kmLu);
   }
@@ -808,16 +819,22 @@ export class ApplicationCommune {
         const ditLe = mesure.dateEffet === aujourdhui ? dateMesureDite(texte, aujourdhui) : null;
         const v0 = mesure.valeur as { valeur?: number; position?: string; essieu?: string };
         if (ditLe && typeof v0.valeur === 'number' && (mesure.valeur as { unite?: string }).unite === 'mm' && (pneu || (mesure.valeur as { element?: string }).element === 'plaquettes')) {
+          // Toutes les mesures de la note (« AR 6 mm, AV 4,5 »), pas seulement la première.
+          const toutes = [...this.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId && a.predicat === mesure.predicat && (a.valeur as { unite?: string }).unite === 'mm' && typeof (a.valeur as { valeur?: number }).valeur === 'number' && (pneu || (a.valeur as { element?: string }).element === 'plaquettes'));
           this.cockpit.annulerLot(r.lotId);
-          const ou = String(v0.position ?? v0.essieu ?? '').split('_')[0] || 'inconnu';
-          const lot = this.declarerEntretien(cible, { type: pneu ? 'pneus-mesure' : 'plaquettes-mesure', date: ditLe.date, mm: String(v0.valeur).replace('.', ','), ou: ou === 'tous' ? 'inconnu' : ou });
+          let lot = '';
+          for (const a of toutes) {
+            const va = a.valeur as { valeur: number; position?: string; essieu?: string };
+            const oa = String(va.position ?? va.essieu ?? '').split('_')[0] || 'inconnu';
+            lot = this.declarerEntretien(cible, { type: pneu ? 'pneus-mesure' : 'plaquettes-mesure', date: ditLe.date, mm: String(va.valeur).replace('.', ','), ou: oa === 'tous' ? 'inconnu' : oa });
+          }
           const l2 = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === (pneu ? 'pneus' : 'plaquettes'));
           const quandDit = ditLe.approx ? `en ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(ditLe.date.slice(5, 7)) - 1]} ${ditLe.date.slice(0, 4)}` : `le ${jourFr(ditLe.date)}`;
-          return { ...r, lotId: lot, lots: [lot], explication: `${pneu ? 'Pneus' : 'Plaquettes de frein'} : ${v0.valeur.toLocaleString('fr-FR')} mm, mesuré ${quandDit}.${l2 ? ` ${l2.quand}.` : ''}` };
+          return { ...r, lotId: lot, lots: [lot], explication: `${pneu ? 'Pneus' : 'Plaquettes de frein'} : ${ditesMm(toutes)}, mesuré${toutes.length > 1 ? 's' : ''} ${quandDit}.${l2 ? ` ${l2.quand}.` : ''}` };
         }
         const ligne = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === (pneu ? 'pneus' : 'plaquettes'));
-        const v = mesure.valeur as { valeur?: number };
-        const mm = typeof v.valeur === 'number' ? `${v.valeur.toLocaleString('fr-FR')} mm` : 'mesure';
+        const toutes = [...this.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId && a.predicat === mesure.predicat && (a.valeur as { unite?: string }).unite === 'mm' && typeof (a.valeur as { valeur?: number }).valeur === 'number');
+        const mm = toutes.length ? ditesMm(toutes) : 'mesure';
         return { ...r, explication: `${pneu ? 'Pneus' : 'Plaquettes de frein'} : ${mm} noté${mesure.dateEffet ? ` au ${jourFr(mesure.dateEffet)}` : ''}.${ligne ? ` ${ligne.quand}.` : ''}` };
       }
     }
@@ -854,7 +871,7 @@ export class ApplicationCommune {
       const faits = [...this.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId);
       const ajouts: string[] = [];
       // « plaquettes ok », « freins contrôlés » à la révision : un contrôle sans mesure, daté du jour dit. Le rappel de contrôle repart de là.
-      const ok = /\b(plaquettes?|freins?)\b[^,.;]{0,20}\b(ok|bonne?s?|bons?|controlee?s?|verifiee?s?|ras|nickel)\b/.test(p) && !/\d ?mm\b|\b(a changer|a remplacer|usee?s?|bruit|pas|limite)\b/.test(p) && !faits.some((a) => a.predicat === 'frein.mesure');
+      const ok = /\b(plaquettes?|freins?)\b[^,.;]{0,20}\b(ok|bonne?s?|bons?|controlee?s?|verifiee?s?|ras|nickel)\b/.test(p) && !/\d ?mm\b|\b(a changer|a remplacer|usee?s?|bruit|pas|limite)\b/.test(p.replace(/\b(?:rien|pas|aucun\w*|nul\w*) (?:besoin )?(?:de |a )?(?:changer|remplacer|faire|signaler)\b|\bpas de (?:souci|probleme)\b/g, ' ')) && !faits.some((a) => a.predicat === 'frein.mesure');
       // Daté seulement au mois (« en mai ») : le jour n'est pas connu, rien n'est posé comme un contrôle du jour.
       if (ok && !dateMesureDite(texte, aujourdhui)?.approx) {
         const d = dateMesureDite(texte, aujourdhui);
@@ -1101,6 +1118,11 @@ export class ApplicationCommune {
         faits = [{ predicat: 'frein.mesure', valeur: { type: 'frein', element: 'plaquettes', essieu: ou, valeur: v, unite: 'mm' } }];
         break;
       }
+      case 'plaquettes-ok':
+        // « Contrôlées, bonnes » sans mesure : un contrôle, comme « plaquettes ok » dans une note. Le rappel de contrôle repart de là.
+        texte = `Plaquettes de frein contrôlées ${quand}, bonnes`;
+        faits = [op('Contrôle des plaquettes de frein')];
+        break;
       case 'pneus':
         texte = origine ? `Pneus d’origine, jamais changés depuis le ${date.split('-').reverse().join('/')}` : `Pneus${lieu} changés ${quand}`;
         faits = sansEssieu ? [op('Remplacement des pneus')] : essieux.map((e) => op(`Remplacement des pneus ${nom(e)}`));
@@ -1180,8 +1202,10 @@ export class ApplicationCommune {
       // Une réponse « à peu près » (« il y a 6 mois ») n'est corrigée que par une date d'avant le jour où elle a été donnée :
       // une vidange faite depuis est une nouvelle vidange, et l'ancienne reste dans l'historique.
       const corrigeProvisoire = (a: { lotId: string; enregistreeLe: string }) => estOrigine(etat, a.lotId) || (estApprox(etat, a.lotId) && date <= a.enregistreeLe.slice(0, 10));
+      // Deux compteurs connus et bien différents (171 000 puis 188 600 km) : deux interventions, pas une correction. La plus récente reste.
+      const kmDistincts = (lotId: string) => { const k = kmDuLotApp(etat, vehiculeId, lotId); return typeof km === 'number' && k !== null && Math.abs(k - km) > 2000; };
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
-        && (a.dateEffet > date || corrigeProvisoire(a) || proche(a.dateEffet)) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
+        && (a.dateEffet > date || corrigeProvisoire(a) || proche(a.dateEffet)) && !kmDistincts(a.lotId) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
       for (const lot of new Set(remplacees.map((a) => a.lotId))) {
         // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
         const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
@@ -1363,7 +1387,7 @@ export class ApplicationCommune {
 
   definirUsage(vehiculeId: string, usage: Usage) {
     this.verifierVehicule(vehiculeId);
-    return this.cockpit.declarerDemarche(vehiculeId, 'vehicule.usage', usage, usage === 'etude' ? "Véhicule mis à l'étude avant achat." : 'Véhicule acheté : il rejoint votre garage.');
+    return this.cockpit.declarerDemarche(vehiculeId, 'vehicule.usage', usage, usage === 'etude' ? "Véhicule mis à l’étude avant achat." : 'Véhicule acheté : il rejoint votre garage.');
   }
 
   annonce(vehiculeId: string, prix: string, km: string, source: string) {
@@ -1638,7 +1662,7 @@ export class ApplicationCommune {
 
   private async calculerCaviarde(etat: ReturnType<Cockpit['etat']>, d: DocumentRecu): Promise<ApercuCaviarde> {
     if (d.type === 'carte_grise' || d.type === 'attestation_assurance' || d.type === 'avis_contravention' || d.type === 'texte_libre') {
-      const raison = d.type === 'carte_grise' ? "La carte grise n'est jamais incluse dans le dossier vendeur." : d.type === 'attestation_assurance' ? "L'attestation d'assurance est personnelle : elle n'est pas incluse dans le dossier vendeur." : d.type === 'avis_contravention' ? "Un avis de contravention est personnel : il n'est pas inclus dans le dossier vendeur." : 'Vos notes personnelles ne sont pas incluses dans le dossier vendeur.';
+      const raison = d.type === 'carte_grise' ? "La carte grise n’est jamais incluse dans le dossier vendeur." : d.type === 'attestation_assurance' ? "L’attestation d’assurance est personnelle : elle n’est pas incluse dans le dossier vendeur." : d.type === 'avis_contravention' ? "Un avis de contravention est personnel : il n’est pas inclus dans le dossier vendeur." : 'Vos notes personnelles ne sont pas incluses dans le dossier vendeur.';
       return { exclu: true, raison, pages: [] };
     }
     return {
@@ -1695,7 +1719,7 @@ export class ApplicationCommune {
   effacerDocument(documentId: string) {
     const d = this.cockpit.etat().documents.get(documentId);
     if (!d || d.efface) throw new ErreurUtilisateur('Document introuvable ou déjà effacé.');
-    const r = this.cockpit.effacerDocuments([documentId], "Effacé définitivement par l'utilisateur.");
+    const r = this.cockpit.effacerDocuments([documentId], "Effacé définitivement par l’utilisateur.");
     return this.verifierEffacement(r, 1);
   }
 

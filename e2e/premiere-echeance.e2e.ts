@@ -2,7 +2,7 @@ import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix } from '.
 
 /**
  * Première minute : du premier écran à la première échéance affichée, trois touchers
- * (choisir le document, le fichier, « Créer mon véhicule »). L'échéance montrée a été lue sur le document, jamais devinée.
+ * (choisir le document, le fichier, « Créer ma voiture »). L'échéance montrée a été lue sur le document, jamais devinée.
  */
 test('un procès-verbal de contrôle technique : l’échéance du contrôle s’affiche dès « C’est prêt ! »', async ({ page }) => {
   await ouvrir(page);
@@ -12,7 +12,7 @@ test('un procès-verbal de contrôle technique : l’échéance du contrôle s�
   if (selecteur) await selecteur.setFiles(texte('pv-ct-2025.txt'));
   else await choisirFichier(page, page.getByRole('dialog').getByRole('button', { name: /PDF|fichier/i }).first(), texte('pv-ct-2025.txt'));
   touchers++;
-  await page.getByRole('dialog').getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 }); touchers++;
+  await page.getByRole('dialog').getByRole('button', { name: 'Créer ma voiture' }).click({ timeout: 60_000 }); touchers++;
   const pret = page.getByRole('dialog');
   await expect(pret.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
   const connu = pret.locator('.suite-doc-connu');
@@ -33,7 +33,7 @@ test('une carte grise seule n’apprend aucune échéance sûre… ou seulement 
   const selecteur = await selecteurOuChoix(page, page.getByRole('button', { name: /Charger un document/ }));
   if (selecteur) await selecteur.setFiles(texte('carte-grise.txt'));
   else await choisirFichier(page, page.getByRole('dialog').getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
-  await page.getByRole('dialog').getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+  await page.getByRole('dialog').getByRole('button', { name: 'Créer ma voiture' }).click({ timeout: 60_000 });
   const pret = page.getByRole('dialog');
   await expect(pret.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
   await page.waitForTimeout(600);

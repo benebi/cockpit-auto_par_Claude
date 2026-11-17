@@ -152,7 +152,8 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   // Ce qui arrive en premier : les kilomètres sont convertis en jours d’après le rythme observé, quand il est connu.
   const kmEnJours = km !== null && rythme ? km / rythme : null;
   // Compteur estimé (dernier relevé ancien) : une date dépassée se dit d’abord, elle est sûre ; les kilomètres ne sont qu'« environ ».
-  const kmDabord = km !== null && (jours === null || (km < 0 && !(estime && jours < 0)) || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
+  // Date et kilomètres tous deux dépassés : on dit le plus gros retard (10 mois, pas « 300 km »).
+  const kmDabord = km !== null && (jours === null || (km < 0 && !(jours < 0 && (estime || kmEnJours === null || kmEnJours > jours))) || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
   const env = estime ? 'environ ' : '';
   // Échéance atteinte au kilomètre près : « maintenant », jamais « dans 0 km ».
   const restant = kmSuppose ? 'maintenant, d’après votre rythme' : kmDabord ? (km! < 0 ? `en retard ${estime ? 'd’environ' : 'de'} ${kmRond(-km!, estime)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(km!, !!env)}`) : jours !== null ? (approx ? delaiApprox(moisEcart) : jours < 0 ? retardFr(jours) : dureeFr(jours)) : null;
@@ -214,7 +215,12 @@ function remplacementParEssieu(etat: Etat, vehiculeId: string, concerne: (libell
   const e = feminin ? 'es' : 's';
   if (av && ar) {
     if (av.date === ar.date) return { depart: av, origine: av.origine && av.date ? `D’origine, depuis le ${jourFr(av.date)}` : `Changé${e} ${dire(av)}` };
-    return { depart: (av.date ?? '') <= (ar.date ?? '') ? av : ar, origine: `Avant changé${e} ${dire(av)}, arrière ${dire(ar)}` };
+    // Un changement noté sans essieu ne dit pas lequel : il n'est pas attribué à l'autre essieu, il est redit tel quel.
+    const arDit = dernierRemplacement(etat, vehiculeId, (t) => concerne(t) && /arri[èe]re/i.test(t));
+    const avDit = dernierRemplacement(etat, vehiculeId, (t) => concerne(t) && /avant/i.test(t));
+    const precis = (r: Repere, dit: Repere | null) => !!dit && dit.date === r.date && dit.km === r.km;
+    const cote = (nom: string, r: Repere, dit: Repere | null) => (precis(r, dit) ? `${nom} ${dire(r)}` : `${nom} inconnu (un changement ${dire(r)}, essieu non précisé)`);
+    return { depart: (av.date ?? '') <= (ar.date ?? '') ? av : ar, origine: `${cote('Avant changé' + e, av, avDit)}, ${cote('arrière', ar, arDit)}` };
   }
   const seul = av ?? ar;
   return seul ? { depart: seul, origine: `${av ? 'Avant' : 'Arrière'} changé${e} ${dire(seul)} ; ${av ? 'arrière' : 'avant'} inconnu` } : null;
