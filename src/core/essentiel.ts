@@ -154,7 +154,9 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const kmEnJours = km !== null && rythme ? km / rythme : null;
   // Compteur estimé (dernier relevé ancien) : une date dépassée se dit d’abord, elle est sûre ; les kilomètres ne sont qu'« environ ».
   // Date et kilomètres tous deux dépassés : on dit le plus gros retard (10 mois, pas « 300 km »).
-  const kmDabord = km !== null && (jours === null || (km < 0 && !(jours < 0 && (estime || kmEnJours === null || kmEnJours > jours))) || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
+  // Sauf quand les kilomètres estimés disent un retard bien plus gros (gros rouleur sans relevé depuis six mois : « 2 jours » cacherait 25 000 km).
+  const estimeGros = estime && kmEnJours !== null && jours !== null && kmEnJours < 2 * jours && kmEnJours < -30;
+  const kmDabord = km !== null && (jours === null || (km < 0 && !(jours < 0 && ((estime && !estimeGros) || kmEnJours === null || kmEnJours > jours))) || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
   const env = estime ? 'environ ' : '';
   // Échéance atteinte au kilomètre près : « maintenant », jamais « dans 0 km ».
   const restant = kmSuppose ? 'maintenant, d’après votre rythme' : kmDabord ? (km! < 0 ? `en retard ${estime ? 'd’environ' : 'de'} ${kmRond(-km!, estime)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(km!, !!env)}`) : jours !== null ? (approx ? delaiApprox(moisEcart) : jours < 0 ? retardFr(jours) : dureeFr(jours)) : null;
@@ -279,7 +281,7 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     // Repère passé : un conseil, pas une obligation (la ligne reste orange), mais depuis combien de temps se dit, sinon rien ne distingue un mois de deux ans.
     // D'origine et repère largement dépassé (« il y a 41 000 km ») : aucun danger affirmé, seulement à faire regarder à la prochaine révision.
-    restant: atteint && depart.origine && kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'contrôle conseillé il y a environ ' : 'contrôle conseillé il y a ') : null) : e.restant,
+    restant: atteint && depart.origine && kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
     ...(!atteint && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
@@ -366,7 +368,8 @@ export function vueEssentiel(
       // « Je ne sais pas » à « La contre-visite a-t-elle été passée ? », délai passé : on ne dit ni « en règle » ni « plus valable ».
       lignes.push({
         ...base, sansReponse: true, statut: 'bientot', quand: 'Contre-visite à vérifier', restant: null,
-        ...(d.ct.dernier ? { dernierControle: d.ct.dernier } : {}),
+        // Contrôle dit au mois (« décembre 2026 ») : redit « vers décembre 2026 », jamais « le mardi 1er décembre ».
+        ...(d.ct.dernier ? { dernierControle: d.ct.dernier, ...(assertionsDe(etat, vehiculeId, 'ct.date').some((a) => a.valeur.type === 'date' && a.valeur.date === d.ct.dernier && estApprox(etat, a.lotId)) ? { dernierAuMois: true } : {}) } : {}),
         detail: neSaitPas.has('ct-contre-visite') ? 'Une contre-visite était demandée. Si elle a été passée, indiquez sa date : le contrôle reste valable deux ans. Sinon, un contrôle complet est à refaire.'
           : 'Une contre-visite était demandée, et le jour du contrôle manque : regardez-le sur le procès-verbal. S’il reste du temps, passez la contre-visite ; sinon, un contrôle complet est à refaire.',
       });

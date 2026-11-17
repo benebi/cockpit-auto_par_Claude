@@ -119,7 +119,9 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
     const ressemble = possedees.length > 1 ? autresKm.find((a) => a.id !== vid && Math.abs(a.km - n) <= Math.max(1500, a.km * 0.03)) : undefined;
     const autreVoiture = ressemble ? possedees.find((v) => v.id === ressemble.id) : undefined;
     // « 148 460 » pour 144 860, trois jours après : 3 700 km en trois jours, c'est un chiffre inversé bien plus souvent qu'un voyage.
-    const bond = !!dernier && n - dernier.km > 1500 && ((n - dernier.km) / jours > 400 || (n - dernier.km > 20000 && (n - dernier.km) / jours > 120));
+    // Au plus ce que l'appli estimait elle-même (votre rythme observé) : rien d'inhabituel, aucune question.
+    const prevu = !!estimation && n <= estimation * 1.1 && (n - (dernier?.km ?? 0)) / jours <= 400;
+    const bond = !prevu && !!dernier && n - dernier.km > 1500 && ((n - dernier.km) / jours > 400 || (n - dernier.km > 20000 && (n - dernier.km) / jours > 120));
     if (dernier && confirme !== n && (bond || (autreVoiture && n - dernier.km > 3000))) {
       const v = voitures.find((x) => x.id === vid);
       setConfirme(n);

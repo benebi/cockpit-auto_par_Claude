@@ -662,7 +662,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       const j = jours(aujourdhui, l.dateControle);
       // Le même seuil que la ligne de l'écran (qui ne redit plus la date quand les kilomètres arrivent plus de deux semaines avant).
       const tot = typeof l.joursEstimes === 'number' && l.joursEstimes > 0 && l.joursEstimes < j - 14;
-      // Repère déjà passé (« contrôle conseillé il y a 1 300 km ») : c'est maintenant, pas à la date lointaine — l'écran, l'agenda et le calendrier disent pareil.
+      // Repère déjà passé (« repère dépassé de 1 300 km ») : c'est maintenant, pas à la date lointaine — l'écran, l'agenda et le calendrier disent pareil.
       const atteint = l.quand === 'À faire contrôler';
       echeances.push({ libelle: l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein', date: atteint ? aujourdhui : tot ? dansJours(l.joursEstimes!) : l.dateControle, joursRestants: atteint ? 0 : tot ? l.joursEstimes! : j, ...(kmVise(l.quand) ? { km: kmVise(l.quand) } : {}), ...(tot || l.approx ? { estimee: true } : {}), ...(l.approx && !tot ? { auMois: true } : {}) });
     }

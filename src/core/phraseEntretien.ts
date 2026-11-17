@@ -119,15 +119,19 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
     const auPlus = (d: string) => environ(d > aujourdhui ? aujourdhui : d);
     // Facture ancienne dite à peu près : « 12/2025 », « en 2023 », « fin 2025 », « cet été », « au printemps ».
     if ((m = t.match(/(?<![\d/.-])(0?[1-9]|1[0-2])\/(20\d{2})(?![\d/])/))) return auPlus(`${m[2]}-${m[1]!.padStart(2, '0')}-15`);
-    if ((m = t.match(/\b(en|debut|mi|fin|courant)[- ](20\d{2})\b/))) {
+    if ((m = t.match(/\b(en|debut|mi|fin|courant|vers)[- ](20\d{2})\b/))) {
       if (m[2]! > aujourdhui.slice(0, 4)) return 'invalide';
       return auPlus(`${m[2]}-${m[1] === 'debut' ? '01-15' : m[1] === 'fin' ? '12-15' : '07-01'}`);
     }
     const SAISONS: [RegExp, string][] = [[/\b(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
+    // « à refaire avant l'été » : une échéance à venir, pas la date de ce qui est dit. « changés juste avant l'été » : le mois d'avant.
+    const avantSaison = /\bavant (?:l |le |cet )?(?:ete|printemps|automne|hiver)\b/.test(t);
+    if (avantSaison && /\b(?:a (?:re)?faire|a changer|a prevoir|a revoir|prevoir|a surveiller|refaire)\b[^.]*\bavant (?:l |le |cet )?(?:ete|printemps|automne|hiver)\b/.test(t)) return null;
     for (const [re, jourMois] of SAISONS) {
-      if (re.test(t)) {
+      if (re.test(t.replace(/\bavant (?:l |le |cet )?(ete|printemps|automne|hiver)\b/, (_x, sa: string) => (sa === 'printemps' ? 'avant au printemps' : `avant l ${sa}`)))) {
         const an = Number(aujourdhui.slice(0, 4));
-        return environ(`${an}-${jourMois}` <= aujourdhui ? `${an}-${jourMois}` : `${an - 1}-${jourMois}`);
+        const jm = avantSaison ? `${String(Number(jourMois.slice(0, 2)) - 1 || 12).padStart(2, '0')}-15` : jourMois;
+        return environ(`${an}-${jm}` <= aujourdhui ? `${an}-${jm}` : `${an - 1}-${jm}`);
       }
     }
     // « il y a longtemps » : c'est du passé, mais sans date. Surtout ne pas proposer « aujourd'hui ».
@@ -394,7 +398,8 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
       if (!d) { if (lues.length > 1) return null; doute = true; }
       if (d?.approx) doute = true;
       if (sujet === 'pneus' && pneuSeul && !(/\b(2|deux) pneus\b/.test(t) && /\b(avant|arriere)\b/.test(x.replace(/\bavant[- ]hier\b/g, '')))) doute = true;
-      const avant = /\bavant\b/.test(x.replace(/\bavant[- ]hier\b/g, ''));
+      // « juste avant l'été », « avant le 10 », « avant les vacances » : une date, pas l'essieu avant.
+      const avant = /\bavant\b/.test(x.replace(/\bavant[- ]hier\b/g, '').replace(/\bavant (?:l |le |la |les |cet |cette |d |de |noel\b|pacques\b|paques\b)\S*/g, ''));
       const arriere = /\barriere\b/.test(x);
       const km = lireKm(x) || (commune || lues.length <= 1 ? lireKm(t) : '');
       entretiens.push({ type: sujet, date: d?.date ?? null, ...(d?.approx ? { approx: true } : {}), km: sujet === 'ct' ? '' : km, ou: sujet === 'plaquettes' || sujet === 'pneus' ? (avant && !arriere ? 'avant' : arriere && !avant ? 'arriere' : 'tous') : 'tous' });
@@ -560,9 +565,10 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
   const controle = /\bct\b/.test(avant) ? precise(avant) : null;
   // « contre visite faite en mai 2027 » : dite au mois, elle compte quand même (la validité part du contrôle initial, pas d'elle).
   const auMois = (x: string) => { const d = lireDate(x, aujourdhui); return d && d !== 'invalide' && d.approx && /\b(?:en|au mois de|debut|fin|mi) [a-z]+(?: \d{4})?\b/.test(x) && d.date <= aujourdhui ? `${d.date.slice(0, 8)}01` : null; };
-  const contreVisite = precise(apres) ?? (/\b(faite?|passee?|ok|effectuee?|validee?|reussie)\b/.test(apres) ? auMois(apres) : null);
+  const contreVisite = precise(apres) ?? (/\b(faite?|passee?|passer|ok|effectuee?|validee?|reussie)\b/.test(apres) ? auMois(apres) : null);
   // « contre-visite le 3 décembre » tout court : passée ou à venir ? Seul un mot qui dit qu'elle est faite, ou la date du contrôle, le dit.
-  const faite = /\b(ok|favorable|passee?|faite?|validee?|reussie|bonne|effectuee?)\b/.test(apres) || !!controle;
+  // « contre visite passer le 10 decembre c bon » : « passer » (mal accordé) suivi d'une date passée, ou « c'est bon », dit qu'elle est faite.
+  const faite = /\b(ok|favorable|passee?|faite?|validee?|reussie|bonne?|effectuee?)\b/.test(apres) || /^[ ,.;:-]*passer\b/.test(apres) || !!controle;
   if (contreVisite) return !faite || (controle && controle >= contreVisite) ? null : { controle, contreVisite, ...(precise(apres) ? {} : { auMois: true }) };
   // « ct le 20 octobre avec contre-visite » : le contrôle est daté, la contre-visite reste à passer.
   // « ct fait 12/02/2027 contre visite » : la contre-visite nommée à la fin, sans date, est aussi celle qui reste à passer.
