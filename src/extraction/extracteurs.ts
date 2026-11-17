@@ -297,9 +297,9 @@ const USURE_RELEVEE = /\b(?:pneus?|plaquettes?|disques?)\b[^\n]*\d\s*mm\b/i;
 // conclu « bon état », « conforme », « OK », « RAS » (« Contrôle des plaquettes et des disques : bon état ») n'a rien remplacé.
 // La conclusion doit fermer la ligne (au plus un prix nul derrière) : « Contrôle freins OK, plaquettes AV  65,00 » ou
 // « Contrôle niveaux et vidange : OK  89,00 » restent comptés, comme toute ligne qui cite une vidange, une huile ou un filtre.
-const NON_FAIT = /\baucune?\s+(?:vidange|remplacement|changement|intervention)|\bpas\s+de\s+(?:vidange|remplacement|changement)|^(?![^\n]*(?:remplac|chang|mont|vidange|huile|filtre|plaquette|disque|courroie|batterie|balai|liquide|bougie|pneus?\s+neufs?|\d\s+pneus))\W*(?:contr[ôo]le|v[ée]rif\w*)\b[^\n]{0,30}\b(?:pression|niveaux?)\b|^\W*(?:contr[ôo]le|v[ée]rif\w*)\s+(?:(?:de\s+l.|des?\s+|du\s+)?(?:usure|[ée]paisseur|[ée]tat)\s+)?(?:des?\s+|du\s+)?(?:disques?|plaquettes?|pneus?|pneumatiques?|amortisseurs?|freins?|batterie|courroie)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|\bkit\b|plaquette|disque|batterie|courroie|pneu|amortisseur|\d\s*ah\b))|^\W*(?:contr[ôo]le|con\w{1,3}le|v[ée]rif\w*)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|vidange|huile|filtre|liquide|bougie|balai))[^\n]*(?:bon\s+[ée]?t?at\b|\bconformes?\b|\bok\b|\br\.?a\.?s\b|rien\s+[àa]\s+signaler)[\s.:;-]*(?:0+[,.]0{2}\s*€?\s*)?$|\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
+const NON_FAIT = /\baucune?\s+(?:vidange|remplacement|changement|intervention)|\bpas\s+de\s+(?:vidange|remplacement|changement)|^(?![^\n]*(?:remplac|chang|mont|vidange|huile|filtre|plaquette|disque|courroie|batterie|balai|liquide|bougie|pneus?\s+neufs?|\d\s+pneus))\W*(?:contr[ôo]le|v[ée]rif\w*)\b[^\n]{0,30}\b(?:pression|niveaux?)\b|^\W*(?:contr[ôo]le|v[ée]rif\w*)\s+(?:(?:de\s+l.|des?\s+|du\s+)?(?:usure|[ée]paisseur|[ée]tat)\s+)?(?:des?\s+|du\s+)?(?:disques?|plaquettes?|pneus?|pneumatiques?|amortisseurs?|freins?|batterie|courroie)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|\bkit\b|plaquette|disque|batterie|courroie|pneu|amortisseur|\d\s*ah\b))|^\W*(?:contr[ôo]le|con\w{1,3}le|v[ée]rif\w*)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|vidange|huile|filtre|liquide|bougie|balai))[^\n]*(?:bon\s+[ée]?t?at\b|\bconformes?\b|\bok\b|\br\.?a\.?s\b|rien\s+[àa]\s+signaler)[\s.:;-]*(?:0+[,.]0{2}\s*€?\s*)?$|\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:e[a-z]{0,2}fectu|r[ée]alis|remplac|chang|fait|mont)|\([^)\n]*\b[àa]\s+pr[ée]voir\b[^)\n]*\)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
 /** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Plaquettes avant à 40 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
-const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|(?:^|\s)[àa]\s*\d{1,3}\s?%|\bdevis\b/i;
+const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]t?at?(?![a-zà-ÿ])|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|(?:^|\s)[àa]\s*\d{1,3}\s?%|\bdevis\b/i;
 /** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */
 const CONSEILLE = '(?:conseillons|recommandons|pr[ée]conisons|n[ée]cessaires?|conseill[ée]e?s?|recommand[ée]e?s?|pr[ée]conis[ée]e?s?)(?![a-zà-ÿ])';
 const CONSEIL = new RegExp(`^\\W*(?:pr[ée]voir|penser\\s+[àa]|pensez\\s+[àa])(?![a-zà-ÿ])|${CONSEILLE}`, 'i');
@@ -374,6 +374,9 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
   // « Historique de votre véhicule » sous la facture : les interventions des années passées, ni faites ce jour ni à prévoir.
   let historique = 0;
   const sansVidange = /\b(?:aucune|sans|pas\s+de)\s+vidange\b/i.test(pages.join('\n'));
+  // Une ligne facturée (un prix en fin de ligne) existe-t-elle, et l'a-t-on déjà passée ?
+  const avecPrix = pages.some((p) => p.split('\n').some((l) => PRIX_EN_FIN.test(l.trim())));
+  let prixVu = false;
   for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
     if (historique && historique !== t.page) historique = 0;
     // Un titre seul, sans chiffre : « Historique : dernier passage le 14/06/2025 » ou « Dernier entretien : 14/06/2025 à
@@ -392,6 +395,7 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     // elle n'est pas réparée, une lettre perdue suffirait à la changer en opération.
     const ligne = PRIX_EN_FIN.test(lue) && !/(?:^|[^\d.,])0+[.,]00\s*(?:€|eur)?\s*$/i.test(lue) ? motsAtelierRepares(lue) : lue;
     const reparee = ligne !== lue;
+    if (PRIX_EN_FIN.test(lue)) prixVu = true;
     if (/^\W*(?:observations?|remarques?|(?:nos\s+)?conseils?|pr[ée]conisations?|[àa]\s+pr[ée]voir)\b/i.test(ligne)) sousObservations = 4;
     else if (PRIX_EN_FIN.test(ligne)) sousObservations = 0;
     else if (sousObservations > 0 && sousObservations-- > 0 && predicat === 'operation.realisee') continue;
@@ -399,11 +403,22 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     const enTete = premiere;
     premiere = false;
     if (!MOTS_OPERATIONS.test(ligne) || enTete || PAS_UNE_OPERATION.test(ligne)) continue;
+    // Slogan de l'enseigne sous son nom : « Montage - Gardiennage - Parallélisme », « Mécanique - Carrosserie - Pneus » ; une
+    // liste de services sans un chiffre n'est pas une ligne facturée.
+    // Mais une facture écrite à la main liste ses travaux ainsi, sans prix par ligne (« Vidange - filtre à huile - filtre à
+    // air », puis « Total 175 € ») : une liste qui nomme une pièce ou une vidange n'est écartée qu'au-dessus de la première
+    // ligne facturée d'une facture qui en a.
+    if (!/\d/.test(ligne) && (ligne.match(/\s[-–·•|]|[-–·•|]\s|\p{Ll}[-–·•|](?=\p{Lu})/gu) ?? []).length >= 2 &&
+      (!/vidange|filtre|huile|plaquette|disque|courroie|batterie|remplac|bougie|balai|liquide|amortisseur|\bkit\b/i.test(ligne) || (avecPrix && !prixVu))) continue;
     // « Prochaine vidange à … », « À prévoir : … » : ce qui reste à faire, traité à part comme recommandation.
     if (predicat === 'operation.realisee' && A_VENIR.test(ligne)) continue;
     // « Plaquettes AV : 4 mm restants » : une usure relevée, sans prix, n'est pas un remplacement.
     if (predicat === 'operation.realisee' && (USURE_RELEVEE.test(ligne) || /\d\s*mm\b[^\n]*\(\s*mini/i.test(ligne)) && !PRIX_EN_FIN.test(ligne)) continue;
-    if (predicat === 'operation.realisee' && (NON_FAIT.test(ligne) || (!PRIX_EN_FIN.test(ligne) && (CONSTAT.test(ligne) || CONSEIL.test(ligne))))) continue;
+    // Un constat facturé 0,00 (« Contrôle des plaquettes et des disques : bon état  0,00 ») reste un constat ; un « I » ou
+    // un trait lu en tête de ligne (bord du tableau) ne cache pas le mot « Contrôle ».
+    const prixNul = /(?:^|[^\d.,])0+[.,]00\s*(?:€|eur)?\s*$/i.test(ligne);
+    const sansBord = ligne.replace(/^[Il|]\s+(?=\p{Lu})/u, '');
+    if (predicat === 'operation.realisee' && (NON_FAIT.test(sansBord) || ((!PRIX_EN_FIN.test(ligne) || prixNul) && (CONSTAT.test(ligne) || CONSEIL.test(ligne))))) continue;
     let libelle = libelleOperation(ligne);
     // « Révision constructeur … » sur la facture d'une voiture électrique qui précise « Aucune vidange » : la révision ne
     // compte pas comme vidange, même si l'appli ne sait pas encore que la voiture est électrique.
@@ -505,7 +520,11 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
   const ht = lireMontant(chercher(pages, new RegExp(`(?:total|montant)[ \\t]+h\\.?t\\.?[ \\t]*[:.]?[ \\t]*${MONTANT}`, 'i'))?.groupes[0]);
   const tva = lireMontant(chercher(pages, new RegExp(`(?:total\\s+)?t\\.?v\\.?a\\.?[^\\n\\d]{0,12}(?:\\d{1,2}(?:[.,]\\d{1,2})?\\s*%)?[^\\n\\d]{0,6}${MONTANT}(?![ \\t]*%)`, 'i'))?.groupes[0]);
-  const coherent = ht !== null && tva !== null && centimes !== null ? Math.abs(ht + tva - centimes) <= 1 : null;
+  // TVA illisible (« 6412 », virgule perdue) : le total doit encore tomber juste sur le HT à un taux français ou belge, sinon
+  // un chiffre du total a pu être mal lu (« 394,70 » pour 384,70) et il n'est que proposé.
+  const coherent = ht !== null && tva !== null && centimes !== null ? Math.abs(ht + tva - centimes) <= 1
+    : ht !== null && centimes !== null && ht >= 500 ? [0.2, 0.1, 0.055, 0.21, 0.06].some((taux) => Math.abs(Math.round(ht * (1 + taux)) - centimes!) <= 2)
+    : null;
   const calcule = coherent === true ? null : totalParLeCalcul(pages);
   const predicatCout = estDevis ? 'cout.devis' : 'cout.facture';
   if (calcule) {
