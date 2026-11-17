@@ -284,3 +284,21 @@ test('retirer un ajout : le message nomme ce qui est retiré', async ({ page }) 
   await expect(page.locator('.toasts').getByText(/^Retiré : Note/)).toHaveCount(1);
   await expect(page.locator('.toasts')).not.toContainText('Le document reste gardé');
 });
+
+test('feuille « Noter » : un brouillon repris se dit, et s’efface d’un toucher', async ({ page }) => {
+  // Essai à froid du 17/11 : un brouillon resté dans le champ étroit se collait devant la note suivante.
+  await entrerDemo(page);
+  const ouvrir = async () => {
+    await barre(page).getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    return page.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
+  };
+  let dlg = await ouvrir();
+  await dlg.getByRole('textbox').fill('ctrl polution');
+  await page.keyboard.press('Escape');
+  await expect(dlg).toBeHidden();
+  dlg = await ouvrir();
+  await expect(dlg.getByRole('textbox')).toHaveValue('ctrl polution');
+  await dlg.getByRole('button', { name: 'Brouillon repris : l’effacer' }).click();
+  await expect(dlg.getByRole('textbox')).toHaveValue('');
+});
