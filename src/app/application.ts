@@ -763,10 +763,12 @@ export class ApplicationCommune {
         for (const l of lots) if (!dejaLa.has(l)) this.cockpit.annulerLot(l);
         throw err;
       }
-      // Le prix dit avec l'entretien (« vidange faite hier 189 € ») est gardé comme dépense, annulable avec le reste.
-      if (/\d ?(?:€|eur\b|euros?\b)/i.test(texte)) {
+      // Le prix dit avec l'entretien (« vidange faite hier 189 € ») est gardé comme dépense, annulable avec le reste ;
+      // une mesure dite dans la même révision (« pneus avant à 3 mm ») aussi.
+      const mesureDite = /\b(pneus?|plaquettes?|freins?)\b[^.;]*?\d(?:[.,]\d+)? ?mm\b/i.test(texte);
+      if (/\d ?(?:€|eur\b|euros?\b)/i.test(texte) || mesureDite) {
         const d = this.cockpit.noter(texte, cible, true);
-        if (d.lotId && d.type === 'texte_libre' && this.cockpit.etat().lots.get(d.lotId) && [...this.cockpit.etat().assertions.values()].some((a) => a.lotId === d.lotId && a.predicat === 'cout.depense')) lots.push(d.lotId);
+        if (d.lotId && d.type === 'texte_libre' && this.cockpit.etat().lots.get(d.lotId) && [...this.cockpit.etat().assertions.values()].some((a) => a.lotId === d.lotId && (a.predicat === 'cout.depense' || a.predicat === 'pneu.mesure' || a.predicat === 'frein.mesure'))) lots.push(d.lotId);
         else if (d.lotId) this.cockpit.annulerLot(d.lotId);
       }
       const lignes = this.tableauDeBord(cible).essentiel?.lignes ?? [];
@@ -775,7 +777,9 @@ export class ApplicationCommune {
         const fait = e.type === 'ct-validite' ? `${NOMS[e.type]} : valable jusqu’au ${jourFr(e.date!)}.` : `${NOMS[e.type]} : c’est noté au ${jourFr(e.date!)}.`;
         return `${fait}${suite && e.type !== 'ct-validite' ? ` ${suite.quand}${suite.restant ? ` (${suite.restant})` : ''}.` : ''}`;
       }).join(' ');
-      return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
+      const mesures = [...this.cockpit.etat().assertions.values()].filter((a) => lots.includes(a.lotId) && (a.predicat === 'pneu.mesure' || a.predicat === 'frein.mesure'));
+      const ditMesures = mesures.map((a) => { const v = a.valeur as { valeur?: number }; return `${a.predicat === 'pneu.mesure' ? 'Pneus' : 'Plaquettes de frein'} : ${typeof v.valeur === 'number' ? v.valeur.toLocaleString('fr-FR') : '?'} mm mesurés.`; }).join(' ');
+      return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: [explication, ditMesures].filter(Boolean).join(' '), contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
     }
     const r = this.cockpit.noter(texte, vehiculeId, !!phrases);
     // Dit en clair plutôt que de laisser croire à un rappel mis à jour.
@@ -1086,7 +1090,10 @@ export class ApplicationCommune {
           const etat = this.cockpit.etat();
           const motif = cle === 'vidange' ? /vidange/i : cle === 'pneus' ? /pneu/i : /plaquette/i;
           for (const l of etat.lots.values()) {
-            if (l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication)) this.cockpit.annulerLot(l.id, MOTIF_CORRIGE);
+            // Seulement une réponse donnée tout à l'heure : une estimation ancienne reste, elle dit au moins que l'entretien a plus de tant de mois
+            // (« je ne sais pas » ne fait pas disparaître un retard connu).
+            const donneeAujourdhui = [...etat.assertions.values()].some((a) => a.lotId === l.id && a.enregistreeLe.slice(0, 10) === aujourdhui);
+            if (l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication) && donneeAujourdhui) this.cockpit.annulerLot(l.id, MOTIF_CORRIGE);
           }
         }
         const nomCle = { vidange: 'dernière vidange', plaquettes: 'dernier changement des plaquettes', pneus: 'dernier changement des pneus', ct: 'date limite du contrôle technique' }[cle]!;
@@ -1348,7 +1355,8 @@ export class ApplicationCommune {
     return this.vehicules().map((v) => {
       const d = this.tableauDeBord(v.id);
       const dep = vueDepenses(etat, v.id);
-      const prochaine = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0] ?? null;
+      // Le plus urgent d'abord, comme le dit l'écran : une échéance dépassée passe avant la prochaine à venir.
+      const prochaine = [...d.echeances].filter((e) => e.joursRestants < 0).sort((a, b) => a.joursRestants - b.joursRestants)[0] ?? d.echeances.find((e) => e.joursRestants >= 0) ?? null;
       return {
         ...v,
         resume: d.resume,

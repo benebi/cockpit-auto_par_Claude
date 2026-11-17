@@ -286,9 +286,21 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const parKm = question && mode === 'fait' && !dateSaisie && kmTouche && /\d{3}/.test(km);
   /** Contrôle « Fait le » avec une contre-visite demandée : défavorable, la contre-visite est à passer dans les deux mois. */
   const [cvDemandee, setCvDemandee] = useState(false);
+  // Une date touchée sur une ligne déjà renseignée attend « Enregistrer » : fermer ne la perd pas sans le dire.
+  // Le premier « Fermer » prévient, le second abandonne.
+  const [prevenuFermeture, setPrevenuFermeture] = useState(false);
+  const fermerSansPerdre = () => {
+    if (!unToucher && dateSaisie && !prevenuFermeture && !enCours && !erreur) {
+      setPrevenuFermeture(true);
+      setErreur('Votre réponse n’est pas encore enregistrée : touchez « Enregistrer », ou fermez de nouveau pour l’abandonner.');
+      return;
+    }
+    fermer();
+  };
   const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau' | 'correction' | 'cv-passee' | 'cv-attente') => {
     e?.preventDefault();
-    const date = vite?.date ?? dateSaisie;
+    // Une mesure sans date est une mesure du jour : on ne la refuse pas pour un champ laissé vide.
+    const date = vite?.date ?? (dateSaisie || (usure && mode === 'mesure' ? aujourdhui : ''));
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
     // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.
@@ -360,7 +372,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
 
   const titreAction = ligne.cle === 'vidange' ? (ligne.statut === 'inconnu' || ligne.sansReponse ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ? Dites quand.') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
   return (
-    <Feuille titre={ligne.libelle} fermer={fermer}>
+    <Feuille titre={ligne.libelle} fermer={fermerSansPerdre}>
       {etape && <p className="petit muet etape-question">Question {etape.n} sur {etape.total}</p>}
       <div className={`essentiel-resume ${ligne.statut}`}>
         <strong>{ligne.quand}</strong>{ligne.restant && <span> · {ligne.restant}</span>}{ligne.aCeRythme && <span> (à votre rythme, {ligne.aCeRythme})</span>}
@@ -441,7 +453,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         )}
         <div className="essentiel-champs">
           <label className="champ-etiquete">{limite ? 'Ou la date exacte' : question ? 'Ou la date exacte' : 'Date'}
-            <input className="champ" type="date" lang="fr" required={!parKm} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
+            <input className="champ" type="date" lang="fr" required={!parKm && !(usure && mode === 'mesure')} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
               onInvalid={(e) => { e.preventDefault(); setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
             {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}

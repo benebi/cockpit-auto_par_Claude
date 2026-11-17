@@ -581,7 +581,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Le kilométrage visé part avec l'échéance : un rappel « vidange » sans les kilomètres ne sert pas au gros rouleur.
   const kmVise = (quand: string | undefined) => { const k = /vers ([\d\s\u202f\u00a0]+) km/i.exec(quand ?? '')?.[1]; return k ? Number(k.replace(/\D/g, '')) : undefined; };
   if (vidange && echeanceVidange && kmVise(vidange.quand)) echeanceVidange.km = kmVise(vidange.quand);
-  const parKm = !!vidange && !!echeanceVidange && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14;
+  // Seulement quand ce sont bien les kilomètres qui arrivent d'abord (« vers 173 500 km ») : chez un petit rouleur, l'écart vient du mois arrondi, pas du rythme.
+  const parKm = !!vidange && !!echeanceVidange && /km/.test(vidange.restant ?? '') && typeof vidange.joursEstimes === 'number' && vidange.joursEstimes > 0 && vidange.joursEstimes < echeanceVidange.joursRestants - 14;
   if (parKm) {
     Object.assign(echeanceVidange!, { date: dansJours(vidange!.joursEstimes!), joursRestants: vidange!.joursEstimes!, estimee: true });
   }

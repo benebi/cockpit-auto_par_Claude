@@ -282,6 +282,10 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
 
   // « vidange faite hier 189 euros », « plaquettes changées, facture 240€ » : le prix payé ne rend pas l'entretien moins fait.
   if (/\b(faite?s?|changee?s?|remplacee?s?|passee?|refaite?s?|effectuee?s?)\b/.test(t) && !/\bdevis\b/.test(t)) t = t.replace(/[,;]? ?\b(?:pour |facture (?:de )?|paye\w* |cout\w* |prix )?\d+(?:[.,]\d+)? ?(?:€|(?:eur|euros?)\b)/g, ' ').replace(/ +/g, ' ').trim();
+  // « révision : vidange faite, plaquettes changées, pneus avant mesurés à 3 mm » : la mesure se lit à part (comme une note), le reste est bien fait.
+  if (/\b(faite?s?|changee?s?|remplacee?s?|refaite?s?|effectuee?s?)\b/.test(t.replace(/\b(pneus?|plaquettes?)\b[^,;.]*?\d+(?:[.,]\d+)? ?mm\b/g, ''))) {
+    t = t.replace(/[,;]? ?(?:et )?\b(?:pneus?|plaquettes?)\b[^,;.]*?\d+(?:[.,]\d+)? ?mm\b/g, ' ').replace(/ +/g, ' ').trim();
+  }
   if (PAS_FAIT.test(t) || PAS_SUR.test(t) || AILLEURS.test(t) || /€/.test(t) || AUTRES_ORGANES.test(t)) return null;
   // « vidange de la twingo », « ct sur la 308 » : la voiture est nommée, ce n'est peut-être pas celle-ci. Jamais appliqué sans un oui.
   const voitureNommee = /\b(?:vidange|ct|plaquettes|pneus) (?:de|sur|a|pour) (?:la|le|l|ma|mon) \w+|\b(?:sur|pour) (?:la|le|l|ma|mon) (?!voiture\b|auto\b)\w+/.test(t);
@@ -311,6 +315,8 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
       const suivant = morceaux.slice(i + 1).find((y) => FAIT[sujet].test(y) && /\b(faite?s?|fais|ok|effectuee?s?|changee?s?|remplacee?s?)\b/.test(y));
       const dit = FAIT[sujet].test(x) || (voisins.includes(sujet) && /\b(faite?s?|fais|ok|effectuee?s?|changee?s?|remplacee?s?|neufs?|refaite?s?)\b/.test(x));
       const d = (dates[i] as DateLue | null) ?? commune;
+      // « pneus avant mesurés à 3 mm » dans une révision : c'est une mesure, lue à part ; le reste de la phrase compte quand même.
+      if (!dit && (sujet === 'pneus' || sujet === 'plaquettes') && /\d(?:[.,]\d+)? ?mm\b/.test(x)) continue;
       if (!dit && !suivant) {
         // Sans verbe : « vidange hier », « ct le 3/11 ». Très probablement fait, à confirmer ; jamais pour plaquettes ou pneus (mesure ? usure ?).
         if ((sujet !== 'vidange' && sujet !== 'ct') || !d || voisins.includes(sujet)) return null;

@@ -228,7 +228,7 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     ...base, statut: e.statut === 'ok' ? 'ok' : 'bientot',
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     // Repère passé : un conseil, pas une obligation (la ligne reste orange), mais depuis combien de temps se dit, sinon rien ne distingue un mois de deux ans.
-    restant: atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, 'repère passé de ') : null) : e.restant,
+    restant: atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, 'contrôle conseillé il y a ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
     ...(!atteint && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
@@ -281,7 +281,7 @@ export function vueEssentiel(
         quand: !e.ou ? 'À renseigner' : e.statut === 'depasse' ? 'À faire maintenant' : e.ou.charAt(0).toUpperCase() + e.ou.slice(1),
         restant: e.restant,
         joursEstimes: e.ou ? e.joursEstimes : null,
-        detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Repère courant'} : tous les ${rappel}.` + (departEstime !== null ? ' Compteur de ce jour-là estimé : indiquez-le.' : '') + (estime && cible.km !== null && /km/.test(e.restant ?? '') ? ' Compteur estimé d’après votre rythme : mettez-le à jour pour une réponse sûre.' : ''),
+        detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Conseil habituel'} : tous les ${rappel}.` + (departEstime !== null ? ' Compteur de ce jour-là estimé : indiquez-le.' : '') + (estime && cible.km !== null && /km/.test(e.restant ?? '') ? ' Compteur estimé d’après votre rythme : mettez-le à jour pour une réponse sûre.' : ''),
         repere,
         ...(e.ou && e.statut !== 'depasse' && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
         ...(approx ? { approx: true as const } : {}),
@@ -408,17 +408,22 @@ export function vueEssentiel(
       // Sous le minimum légal, ou mesurés « à changer » il y a plus d'un mois : c'est maintenant, comme au calendrier.
       const sousLegal = !d.deuxRoues && pire.profondeur!.mm < R2.minimumLegalMm;
       const debut = (pire.profondeur!.date && premiereMesureAChanger(etat, vehiculeId, 'pneu.mesure', R2.conseilMm, change?.depart.date ?? null)) || pire.profondeur!.date;
-      const sous = sousLegal || (!!debut && ajouterMois(debut, 1) < aujourdhui);
+      // Le délai suit le roulage : un mois pour qui roule beaucoup, jusqu'à trois pour un petit rouleur (environ 1 000 km dans tous les cas).
+      const delaiMois = rythme ? Math.min(3, Math.max(1, Math.round(1000 / (rythme * 30)))) : 1;
+      const sous = sousLegal || (!!debut && ajouterMois(debut, delaiMois) < aujourdhui);
       const tous = roues.length === 4 && roues.every((r) => r.profondeur!.mm === pire.profondeur!.mm);
       // Les deux roues d'un essieu à la même mesure : « à l'arrière », pas « à l'arrière gauche » (personne n'a dit gauche).
       const essieu = pire.roue.split('_')[0]!;
       const paire = roues.filter((r) => r.roue.startsWith(essieu));
       const ou = paire.length === 2 && paire.every((r) => r.profondeur!.mm === pire.profondeur!.mm) ? essieu : pire.roue;
+      // L'autre essieu mesuré est redit (« 5,5 mm à l’arrière ») : sa mesure ne disparaît pas derrière la pire.
+      const autreEssieu = roues.filter((r) => r.roue.split('_')[0] !== essieu).sort((x, y) => x.profondeur!.mm - y.profondeur!.mm)[0];
+      const autreEssieuDit = !tous && autreEssieu ? ` (${mmFr(autreEssieu.profondeur!.mm)} ${position(autreEssieu.roue.split('_')[0]!)})` : '';
       lignes.push({
         ...base, statut: sous ? 'depasse' : 'bientot', quand: sous ? 'À changer maintenant' : 'À changer bientôt', restant: null,
-        ...(pire.profondeur!.date ? { dateChangement: sousLegal ? pire.profondeur!.date : ajouterMois(debut!, 1) } : {}),
+        ...(pire.profondeur!.date ? { dateChangement: sousLegal ? pire.profondeur!.date : ajouterMois(debut!, delaiMois) } : {}),
         aChangerDit: `${tous ? '' : nomEssieu(ou)}${mmFr(pire.profondeur!.mm)} mesurés`,
-        detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sousLegal ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
+        detail: `${mmFr(pire.profondeur!.mm)}${tous ? '' : ` ${position(ou)}`}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${autreEssieuDit}. ${d.deuxRoues ? "Fiez-vous au témoin d’usure." : sousLegal ? `Minimum légal : ${mmFr(R2.minimumLegalMm)}.` : `Minimum légal : ${mmFr(R2.minimumLegalMm)} ; sous la pluie, l’adhérence baisse dès ${mmFr(R2.conseilMm)}.`}`,
       });
     } else if (pire) {
       const a = etat.assertions.get(pire.profondeur!.assertionId);
@@ -436,6 +441,14 @@ export function vueEssentiel(
     } else {
       if (neSaitPas.has('pneus')) lignes.push({ ...base, sansReponse: true, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: 'Usure inconnue. Faites mesurer vos pneus, puis indiquez la mesure ici.' });
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez leur dernier changement, même à peu près, ou une mesure si vous en avez une.' });
+    }
+    // L'âge compte aussi, surtout chez qui roule peu : après 6 ans le caoutchouc durcit, après 10 ans on change, même sans usure.
+    const pose = change?.depart.date ?? null;
+    const l = lignes.find((x) => x.cle === 'pneus');
+    if (pose && l && l.statut !== 'inconnu') {
+      const ans = joursEntre(pose, aujourdhui) / 365.25;
+      if (ans >= 10 && l.statut === 'ok') Object.assign(l, { statut: 'bientot', quand: 'À changer (plus de 10 ans)' });
+      if (ans >= 6 && !/caoutchouc/.test(l.detail)) l.detail = `${l.detail} Pneus de plus de ${Math.floor(ans)} ans : le caoutchouc durcit, faites-les vérifier.`;
     }
   }
 

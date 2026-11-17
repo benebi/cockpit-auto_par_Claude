@@ -91,7 +91,7 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
           ))}
           {rappels.length > 4 && <li><button className="bouton discret petit" aria-expanded={tout} onClick={() => setTout((x) => !x)}>{tout ? 'Réduire' : `Voir les ${rappels.length} échéances`}</button></li>}
         </ul>
-      ) : <div className="muet petit">Aucune échéance dans les 6 prochains mois d'après vos documents.</div>}
+      ) : <div className="muet petit">Aucune date d’entretien connue dans les 6 prochains mois.</div>}
     </div>
   );
 }

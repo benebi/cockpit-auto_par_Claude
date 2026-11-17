@@ -31,7 +31,7 @@ describe("l’essentiel de l’entretien", () => {
     expect(e.lignes.map((l) => l.cle)).toEqual(['vidange', 'ct', 'plaquettes', 'pneus']);
     // Vidange facturée le 20/05/2026 à 86 120 km, repère courant 15 000 km ou 1 an.
     expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 101 100 km' });
-    expect(ligne('vidange')!.detail).toMatch(/86 120 km.*Repère courant : tous les 15 000 km ou 1 an/);
+    expect(ligne('vidange')!.detail).toMatch(/86 120 km.*Conseil habituel : tous les 15 000 km ou 1 an/);
     expect(ligne('ct')).toMatchObject({ statut: 'ok' });
     expect(ligne('ct')!.quand).toMatch(/^Jusqu’au \d+ \S+ 2027$/);
     // Plaquettes arrière mesurées à 2,8 mm (repère 3 mm) ; pneu arrière gauche à 2,6 mm (repère 3 mm, minimum 1,6 mm).
