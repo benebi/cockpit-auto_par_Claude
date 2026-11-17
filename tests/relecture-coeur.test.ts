@@ -2920,3 +2920,45 @@ describe('quarante et unième essai : infirmière pressée, notes du garage', ()
     expect(r.proposition!.entretiens[0]).toMatchObject({ ou: 'arriere', date: '2027-06-15' });
   });
 });
+
+describe('quarante-deuxième essai : hybride, pneus été et hiver, premier contrôle en retard', () => {
+  const yaris = (jour: string) => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid42-')), () => new Date(`${jour}T10:00:00`));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '36000', miseEnCirculation: '2022-03-15' } as never);
+    return { app, vehiculeId, ligne: (c: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === c)! };
+  };
+  it('« Remonté les pneus été. Garage : été avant 4, arrière 5. Hiver 5,5 partout. » : l’été monté, ses mesures, pas celles de l’hiver rangé', () => {
+    const { app, vehiculeId, ligne } = yaris('2027-04-12');
+    app.noter("Remonté les pneus été aujourd'hui. Garage : été avant 4, arrière 5. Hiver 5,5 partout.", vehiculeId);
+    const pneus = [...app.cockpit.etat().assertions.values()].filter((a) => a.vehiculeId === vehiculeId && /^pneu\./.test(a.predicat)).map((a) => a.valeur as { saison?: string; valeur?: number | null });
+    expect(pneus.filter((v) => v.saison).map((v) => v.saison)).toEqual(['ete']);
+    expect(pneus.filter((v) => typeof v.valeur === 'number').map((v) => v.valeur).sort()).toEqual([4, 5]);
+    expect(ligne('pneus').detail).toMatch(/^4 mm à l’avant, 5 mm à l’arrière/);
+  });
+  it('premier contrôle technique en retard : l’alarme du calendrier renvoie au centre de contrôle, pas au garage', () => {
+    const { app, vehiculeId } = yaris('2026-11-16');
+    app.declarerEntretien(vehiculeId, { type: 'ct-jamais' } as never);
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics).toMatch(/contr[ôo]le technique[^\r\n]*dans un centre de contrôle/i);
+    expect(ics).not.toMatch(/contr[ôo]le technique \(en retard\) : dès que possible, au prochain passage au garage/i);
+  });
+});
+
+describe('quarante-deuxième essai : occasion récente, gros rouleur', () => {
+  it('pneus mesurés, six mois sans relevé à 167 km par jour : le retard estimé se dit en kilomètres, pas « 2 jours »', () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid42b-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '68000', miseEnCirculation: '2019-06-01' } as never);
+    m = new Date('2027-01-18T10:00:00');
+    app.noter('78500 km', vehiculeId);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'avant', mm: '3,5', date: '2027-01-18', km: '78500' } as never);
+    m = new Date('2027-07-20T10:00:00');
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.restant).toMatch(/^repère dépassé d’environ [\d\s\u202f\u00a0]+ km$/);
+  });
+  it('« 4mm partout » dans la case de mesure : 4 mm', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid42c-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '68000', miseEnCirculation: '2019-06-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'tous', mm: '4mm partout', date: '2026-11-16' } as never);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.detail).toMatch(/^4 mm/);
+  });
+});

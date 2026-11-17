@@ -117,25 +117,35 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
   const faits: FaitExtrait[] = [];
   // Le jeu démonté (rangé jusqu'à la saison suivante) n'est pas celui qui roule : ni sa saison ni sa mesure ne comptent.
   const sansDemonte = t.replace(/[^,.;]*\bdemont\w*[^,.;]*/g, ' ');
-  const saison = /hiver|neige/.test(sansDemonte) ? 'hiver' : /4 saisons|quatre saisons|toutes saisons/.test(sansDemonte) ? 'toutes_saisons' : /\bete\b/.test(sansDemonte) ? 'ete' : null;
+  const saisonDe = (x: string) => (/hiver|neige/.test(x) ? 'hiver' : /4 saisons|quatre saisons|toutes saisons/.test(x) ? 'toutes_saisons' : /\bete\b/.test(x) ? 'ete' : null);
+  // « Remonté les pneus été aujourd'hui. Garage : été avant 4, arrière 5. Hiver 5,5 partout. » : la saison montée est celle de la phrase
+  // qui dit le montage, pas la première nommée dans la note (l'hiver, ici, est le jeu rangé).
+  const phraseMontage = sansDemonte.split(/[.;\n]/).find((x) => saisonDe(x) && /mont|pose|chang|passe|install|remis/.test(x)) ?? null;
+  const saisonMontage = phraseMontage ? saisonDe(phraseMontage.replace(/\bavant l\W?\s?(hiver|ete)\b/g, '')) ?? saisonDe(phraseMontage) : null;
+  const saison = saisonMontage ?? saisonDe(sansDemonte);
   // « pneus à changer avant l'hiver », « penser à monter les pneus neige » : un projet, pas un montage fait. La phrase reste une note.
   const projet = /\b(a|à) (chang|mont|mettre|pos|install|pass)\w*|\b(prevoir|prévoir|penser|faut|faudra|faudrait|bientot|bientôt|avant l|pour l|rdv|rendez|prevue?s?|prévue?s?|dois|doit|vais|va)\b|\?/.test(t);
   if (saison && !projet && /mont|pose|chang|passe|install/.test(t)) {
-    const position = POSITIONS.find(([m]) => m.test(t.replace(/\bavant l\W?\s?(hiver|ete|été)\b/g, '')))?.[1] ?? 'tous';
+    const position = POSITIONS.find(([m]) => m.test((phraseMontage ?? t).replace(/\bavant l\W?\s?(hiver|ete|été)\b/g, '')))?.[1] ?? 'tous';
     faits.push({ ...base, predicat: 'pneu.montage', confiance: 0.9, valeur: { type: 'pneu', mesure: 'montage', position, valeur: null, unite: null, saison } });
   }
   // Chaque valeur est rattachée à la position citée entre elle et la valeur précédente.
   const pression = /pression|gonfl|\bbars?\b/.test(t);
   // « pneus av 2,9 ar 4,1 mesurés ce matin », « pneus arrière 3,2 avant 7,8 » : sans « mm », une mesure à virgule après l'essieu (hors pression) est une profondeur.
-  const profondeur = /mm\b|sculpture|profondeur|usure/.test(t) || (!pression && (/\bmesur/.test(t) || /\b(?:avant|arriere|av|ar)\s*:?\s*(?:a\s+)?\d[.,]\d\b/.test(t)));
+  const profondeur = /mm\b|sculpture|profondeur|usure/.test(t) || (!pression && (/\bmesur/.test(t) || /\b(?:avant|arriere|av|ar)\s*:?\s*(?:a\s+)?(?:\d[.,]\d|[3-9](?![.,]?\d))\b/.test(t)));
   if (pression || profondeur) {
     let derniere: PositionPneu = 'tous';
     let fin = 0;
     // « pneus arrière à 3 mm et les plaquettes avant à 4 » : une fois les plaquettes (ou les freins) nommées, les nombres suivants ne sont plus des pneus.
     let surPneus = true;
+    // Montage d'une saison dit dans la note : les mesures de l'autre jeu (« hiver 5,5 partout », rangé) ne sont pas celles des pneus qui roulent.
+    let saisonMesure: string | null = null;
     for (const m of t.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*(mm|bars?|b)?\b/g)) {
       const segment = t.slice(fin, m.index);
       fin = m.index! + m[0].length;
+      const sm = /[.;\n]/.test(segment) ? saisonDe(segment.split(/[.;\n]/).at(-1)!) : saisonDe(segment);
+      if (sm) saisonMesure = sm; else if (/[.;\n]/.test(segment)) saisonMesure = null;
+      if (saisonMontage && saisonMesure && saisonMesure !== saisonMontage && saisonMontage !== 'toutes_saisons') continue;
       const autre = segment.search(/plaquette|disque|frein/);
       const pneu = Math.max(segment.lastIndexOf('pneu'), segment.lastIndexOf('sculpture'), segment.lastIndexOf('profondeur'));
       if (autre >= 0 || pneu >= 0) surPneus = pneu > Math.max(...[...segment.matchAll(/plaquette|disque|frein/g)].map((x) => x.index!), -1);

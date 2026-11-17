@@ -1244,7 +1244,10 @@ export class ApplicationCommune {
     const essieux = ou === 'tous' ? (['avant', 'arriere'] as const) : ([ou] as const);
     const nom = (e: string) => (e === 'arriere' ? 'arrière' : e);
     const mm = (max: number) => {
-      const n = Number(String(corps.mm ?? '').replace(',', '.').replace(/\s|mm/gi, ''));
+      // « 4mm partout », « environ 4 », « 4 mm a peu pres » : le nombre seul compte, les mots autour ne changent rien à la mesure.
+      const brut = String(corps.mm ?? '').trim();
+      const seul = /^\D{0,20}?(\d+(?:[.,]\d+)?)\s*(?:mm|millim\w*)?\b[^\d]{0,30}$/i.exec(brut);
+      const n = Number((seul ? seul[1]! : brut).replace(',', '.').replace(/\s|mm/gi, ''));
       // « 26 » aux plaquettes : c'est l'épaisseur d'un disque (20 à 30 mm), pas d'une plaquette. On le dit.
       if (Number.isFinite(n) && n >= 22 && n <= 40 && String(corps.type).startsWith('plaquettes')) throw new ErreurUtilisateur(`${n.toLocaleString('fr-FR')} mm, c’est l’épaisseur d’un disque de frein, pas des plaquettes (au plus ${max} mm neuves). Indiquez l’épaisseur des plaquettes.`);
       if (!Number.isFinite(n) || n < 0 || n > max) throw new ErreurUtilisateur(`Indiquez une mesure en millimètres (0 à ${max}).`);
@@ -1820,14 +1823,15 @@ export class ApplicationCommune {
           ? [['-P1D', 'Demain'], ['-PT1H', 'Dans une heure']].filter(([d]) => d === '-PT1H' || e.date > aujourdhui).map(([d, t]) => alarme(d!, `${t} : ${note}`))
           : note !== null ? [...(e.date > aujourdhui ? [alarme('-PT6H', `Demain : ${note}`)] : []), alarme('PT7H', `Aujourd’hui : ${note}`)]
           : 'ceMois' in e ? [alarme('PT9H', `${e.libelle.replace(/ \((conseil habituel|votre rappel)\)/, '')} : à faire ce mois-ci`)]
-          : 'aControler' in e ? [alarme('PT9H', `${e.libelle} : dès que possible, au prochain passage au garage`)]
+          // Le contrôle technique se passe dans un centre de contrôle, pas au garage ; « à la prochaine révision » n'est pas « dès que possible ».
+          : 'aControler' in e ? [alarme('PT9H', /contr[ôo]le technique|pollution/i.test(e.libelle) ? `${e.libelle} : dès que possible, dans un centre de contrôle` : / à la prochaine révision$/.test(e.libelle) ? `${e.libelle}` : `${e.libelle} : dès que possible, au prochain passage au garage`)]
           : 'enRetard' in e ? [alarme('PT9H', `${e.libelle.replace(/ \((conseil habituel|votre rappel)\)/, '')} : en retard, à faire dès que possible`)]
           : alertesEcheances(id, vue.resume, [e], aujourdhui).map((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(`${vue.resume} · ${a.texte}`)}`, 'END:VALARM']);
         return [
           'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`, ...quand,
-          `SUMMARY:${echapper(`${'enRetard' in e ? 'En retard : ' : ''}${'aControler' in e ? `${e.libelle} · ${vue.resume} · dès que possible` : titreEcheance('ceMois' in e ? { ...e, date: e.ceMois } : 'enRetard' in e ? { ...e, date: e.enRetard as string } : e, vue.resume)}`)}${heure ? echapper(` · ${heureFr(heure)}`) : ''}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
+          `SUMMARY:${echapper(`${'enRetard' in e ? 'En retard : ' : ''}${'aControler' in e ? `${e.libelle} · ${vue.resume}${/ à la prochaine révision$/.test(e.libelle) ? '' : ' · dès que possible'}` : titreEcheance('ceMois' in e ? { ...e, date: e.ceMois } : 'enRetard' in e ? { ...e, date: e.enRetard as string } : e, vue.resume)}`)}${heure ? echapper(` · ${heureFr(heure)}`) : ''}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
           // À faire dès que possible ou en retard : l'agenda du téléphone ne sait pas quand c'est fait, le rappel revient chaque mois (trois fois), au lieu de sonner une fois puis se taire.
-          ...('aControler' in e || 'enRetard' in e ? ['RRULE:FREQ=MONTHLY;COUNT=3'] : []),
+          ...(('aControler' in e && !/ à la prochaine révision$/.test(e.libelle)) || 'enRetard' in e ? ['RRULE:FREQ=MONTHLY;COUNT=3'] : []),
           ...alarmes.flat(),
           'END:VEVENT',
         ].map(plier).join('\r\n');
@@ -1844,7 +1848,7 @@ export class ApplicationCommune {
       const possibles = [...(deja.some((t) => /^(vidange|plaquettes|pneus)/.test(t)) ? ['verifier-garage'] : []), ...(deja.some((t) => t === 'ct') ? ['verifier-ct'] : [])];
       return possibles.filter((k) => !encore.includes(k)).map((k) => [
         'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`,
-        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique' : 'historique d’entretien'} désormais connu · ${vue.resume}`)}`, 'END:VEVENT',
+        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique désormais connue' : 'historique d’entretien désormais connu'} · ${vue.resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });
     // Contre-visite passée (ou contrôle complet refait) : le rappel « Contre-visite » mis au calendrier avant est annulé sous le même identifiant,
@@ -2259,7 +2263,7 @@ function aControlerSansDate(vue: { essentiel?: { lignes: LigneEssentiel[] } | nu
   // ne doit pas manquer au calendrier.
   const ctSansEcheance = (vue.essentiel?.lignes ?? []).some((l) => l.cle === 'ct' && l.statut === 'depasse') && !vue.echeances.some((e) => /contr[ôo]le technique|contre-visite/i.test(e.libelle));
   return [...(ctSansEcheance ? ['Passer le contrôle technique (en retard)'] : []), ...(pollution ? ['Contrôle pollution complémentaire : fait ? sinon, à passer'] : []), ...(vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
-    .map((l) => (l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'))]
+    .map((l) => `${l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'}${/prochaine révision/.test(l.restant ?? '') ? ' à la prochaine révision' : ''}`)]
     .filter((libelle) => !vue.echeances.some((e) => e.libelle === libelle));
 }
 
