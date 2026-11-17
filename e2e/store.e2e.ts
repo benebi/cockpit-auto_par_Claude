@@ -158,10 +158,16 @@ test.describe('application installée : notifications du téléphone', () => {
       if (await feuille.count() && await enregistrer.count()) await enregistrer.click();
     }
     await expect(feuille).toHaveCount(0);
-    // La vidange vient d'être faite : ses alertes partent plusieurs mois plus loin (au rythme de la voiture, les 15 000 km
-    // peuvent tomber avant l'année).
-    await expect.poll(async () => (await telephone(page)).enAttente.filter((n) => /^Vidange/.test(n.title)).map((n) => new Date(n.schedule.at).getTime()).sort()[0] ?? 0).toBeGreaterThan(Date.now() + 120 * 86_400_000);
+    // La vidange vient d'être faite : ses alertes partent à l'an prochain.
+    // On attend que les anciennes alertes de vidange soient remplacées, puis la nouvelle échéance doit être plus loin
+    // (au plus tard à un an, plus tôt si les 15 000 km tombent avant au rythme de la voiture).
+    const vidange = (l: Programmee[]) => l.filter((n) => /^Vidange/.test(n.title));
+    const premiere = (l: Programmee[]) => Math.min(...vidange(l).map((n) => new Date(n.schedule.at).getTime()));
+    const clesVidangeAvant = vidange(avant).map((n) => n.extra.cle);
+    await expect.poll(async () => vidange((await telephone(page)).enAttente).some((n) => clesVidangeAvant.includes(n.extra.cle))).toBe(false);
     const apres = (await telephone(page)).enAttente;
+    expect(premiere(apres)).toBeGreaterThan(premiere(avant));
+    expect(premiere(apres)).toBeGreaterThan(Date.now() + 120 * 86_400_000);
     expect(apres.filter((n) => /^Vidange/.test(n.title))).toHaveLength(2);
     expect(new Set(apres.map((n) => n.extra.cle)).size).toBe(apres.length);
     const clesAvant = avant.filter((n) => /^Vidange/.test(n.title)).map((n) => n.extra.cle);
