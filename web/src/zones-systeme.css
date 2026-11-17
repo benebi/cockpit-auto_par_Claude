@@ -103,3 +103,12 @@ main .ligne-liste-valeur { margin-left: auto; }
 body:has(.voile-feuille) .toast-ligne { flex-wrap: wrap; }
 body:has(.voile-feuille) .toast-titre { flex: 1 1 8em; }
 body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Écran de pliable fermé (moins de 300 px de large) : les tuiles de chiffres passent sur une colonne (« Consommation »
+   ne tenait pas sur deux), et la voiture vue de dessus laisse aux roues la place de « Arrière gauche ». */
+@media (max-width: 300px) {
+  main .grille.g4, main .grille.g3, main .grille.g2 { grid-template-columns: minmax(0, 1fr); }
+  .vue-dessus { grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 1fr); }
+  .vue-dessus .roue { padding-left: 2px; padding-right: 2px; }
+  .vue-dessus .roue-nom { overflow-wrap: normal; word-break: normal; hyphens: none; }
+}
