@@ -68,6 +68,8 @@ function identifiants(pages: string[], dateDoc: string | null): FaitExtrait[] {
 
 const NOMBRE_KM = String.raw`\d{1,3}(?:[   .]\d{3})+|\d{1,7}`;
 const ETIQUETTE_KM = String.raw`(?:kilom[eé]{1,2}trage|\bkms?\b|\bcompteur\b)(?:[ \t]+(?:relev[ée]|lu\b|inscrit|(?:au|du)[ \t]+comp[a-zé]{2,6}|au|du|compteur|v[ée]hicule))*`;
+/** Un procès-verbal qui rappelle la visite d'avant (colonne « Contrôle précédent ») : deux dates, deux kilométrages. */
+const PRECEDENT = /(?:contr[ôo]le|visite)\s+pr[ée]c[ée]dente?|pr[ée]c[ée]dente?\s+(?:contr[ôo]le|visite)|dernier\s+contr[ôo]le/i;
 /** Lignes qui citent un kilométrage à venir ou une règle, pas le compteur du jour. */
 const KM_A_VENIR = /prochain|pr[ée]voir|garanti|tous les|[ée]ch[ée]ance|\bou\b/i;
 
@@ -92,6 +94,21 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     const { ligne, avant } = contexte(pages, t);
     const caseDuNombre = (avant.split(/\s{2,}|\t|\|/).at(-1) ?? '') + ligne.slice(avant.length).split(/\s{2,}|\t|\|/)[0];
     if (KM_A_VENIR.test(caseDuNombre)) continue;
+    // « Kilométrage  164 210  187 044 » : une autre case de la ligne porte un second compteur (colonne « contrôle
+    // précédent »). Le relevé du jour est le plus grand ; l'ordre des colonnes n'est pas sûr, il est seulement proposé.
+    const debutLigne = t.debut - avant.length;
+    const brut = ligne.slice(avant.length, avant.length + t.fin - t.debut);
+    const finNombre = avant.length + brut.lastIndexOf(t.groupes[0] ?? '') + (t.groupes[0] ?? '').length;
+    const reste = ligne.slice(finNombre).replace(/^[ \t]*kms?\b/i, (x) => ' '.repeat(x.length));
+    // Seule une case séparée par un grand blanc compte : « 9 1 200 km » est un nombre coupé, pas deux compteurs.
+    const autres = [...reste.matchAll(new RegExp(`(?:\\s{2,}|\\t|\\|)[ \\t]*(${NOMBRE_KM})(?:[ \\t]*kms?)?[ \\t]*(?=\\s{2,}|\\t|\\||$)`, 'gi'))]
+      .map((m) => ({ km: lireEntier(m[1]) ?? 0, debut: debutLigne + finNombre + (m.index ?? 0), fin: debutLigne + finNombre + (m.index ?? 0) + m[0].length }))
+      .filter((x) => x.km >= 1000);
+    if (autres.length) {
+      const plus = autres.reduce((a, b) => (b.km > a.km ? b : a));
+      const choisi = plus.km > (lireEntier(t.groupes[0]) ?? 0) ? { ...t, extrait: ligne.trim(), debut: plus.debut, fin: plus.fin, groupes: [String(plus.km)] } : t;
+      return releve(choisi, CONFIANCE_REPAREE);
+    }
     const f = releve(t, 0.92);
     if (f.length) return f;
   }
@@ -731,6 +748,17 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       if (cv) { d = cv.t; confianceDate = CONFIANCE_REPAREE; parPaire = true; }
     } else if (paire) { d = paire; confianceDate = CONFIANCE_REPAREE; parPaire = true; }
   }
+  // « Contrôle précédent | Ce contrôle » : une colonne rappelle la visite d'avant. Sur la ligne de la date, le contrôle du
+  // jour est la date la plus récente ; l'ordre des colonnes n'est pas sûr, elle est seulement proposée.
+  if (d && PRECEDENT.test(pages.join('\n'))) {
+    // Position de la date elle-même : la trouvaille peut commencer par le saut de ligne qui précède son libellé.
+    const texte = pages[d.page - 1] ?? '';
+    const ici = Math.max(d.debut, texte.indexOf(d.groupes[0] ?? '', d.debut));
+    const debutLigne = texte.lastIndexOf('\n', ici - 1) + 1, finLigne = texte.indexOf('\n', ici) < 0 ? texte.length : texte.indexOf('\n', ici);
+    const memeLigne = toutesDates(pages).filter((x) => x.t.page === d!.page && x.t.debut >= debutLigne && x.t.debut < finLigne);
+    const recente = [...memeLigne].sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (recente && new Set(memeLigne.map((x) => x.date)).size > 1) { d = recente.t; confianceDate = Math.min(confianceDate, CONFIANCE_REPAREE); }
+  }
   const dateCt = lireDate(d?.groupes[0]) ?? lireDate(chercher(pages, new RegExp(String.raw`\bdate\b[^\n\d]{0,24}?(${DATE_LONGUE})`, 'i'))?.groupes[0]);
   if (d && dateCt) faits.push(fait('ct.date', { type: 'date', date: dateCt }, d, confianceDate, dateCt));
   faits.push(...identifiants(pages, dateCt));
@@ -743,6 +771,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   // Le résultat suit son libellé, sur la ligne ou, dans un procès-verbal en cases, sur les lignes du dessous.
   const res = chercher(pages, /r[ée]su[il]?t?at(?:\s+du\s+contr[ôo]le|\s+de\s+la\s+contre[- ]?visite)?\s*[:.|]?\s*([^\n]*(?:\n[^\n]*){0,3})/i);
   let resultatLu: string | null = null;
+  let abstenu = false;
   if (res?.groupes[0]) {
     const [brute = '', ...dessous] = res.groupes[0].split('\n');
     // Libellé abîmé par la lecture (« Résultat du cor vre : A ») : on repart après les deux-points.
@@ -762,10 +791,22 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       if (/\baccept[ée]/.test(brut)) return 'favorable';
       return null;
     };
-    resultatLu = lire(surLaLigne.toLowerCase()) ?? (code === 'R' ? 'defavorable_critique' : code === 'S' ? 'defavorable_majeure' : code === 'A' ? 'favorable' : null);
+    // Résultat en cases à cocher (« ☐ A Favorable  ☒ S Défavorable … ☐ R Défavorable … ») : les trois libellés sont imprimés,
+    // seule la case cochée compte. Plusieurs résultats sur la ligne sans une seule case cochée lisible : on s'abstient.
+    const enCases = (brut: string): string | null | undefined => {
+      if ((brut.match(/(?:^|[^a-zà-ÿ])(?:d[ée][\s.-]{0,3})?fav[o0]rable/g) ?? []).length < 2) return undefined;
+      const morceaux = brut.split(/(?=[☐☑☒□▢■▣⊠✓✔✗✘]|\[\s*[x✓]?\s*\]|(?:^|\s)x\s)/);
+      const coches = morceaux.filter((m) => /^\s*(?:[☑☒■▣⊠✓✔✗✘]|\[\s*[x✓]\s*\]|x\s)/.test(m));
+      if (coches.length !== 1) return null;
+      const choix = coches[0]!.replace(/^\s*(?:[☑☒■▣⊠✓✔✗✘]|\[\s*[x✓]\s*\]|x\s)\s*/, '');
+      return lire(choix) ?? ({ a: 'favorable', s: 'defavorable_majeure', r: 'defavorable_critique' } as Record<string, string>)[choix.match(/^\(?([asr])\b/)?.[1] ?? ''] ?? null;
+    };
+    const coche = enCases(surLaLigne.toLowerCase());
+    abstenu = coche === null;
+    resultatLu = coche !== undefined ? coche : lire(surLaLigne.toLowerCase()) ?? (code === 'R' ? 'defavorable_critique' : code === 'S' ? 'defavorable_majeure' : code === 'A' ? 'favorable' : null);
     // Sur la ligne : « contre-visite » sans le mot « défavorable » suffit. Dessous : seul le mot du résultat compte.
-    if (!resultatLu && /contre[- ]visite/.test(surLaLigne.toLowerCase()) && !/^[^:]*\|/.test(surLaLigne)) resultatLu = 'defavorable_majeure';
-    if (!resultatLu) {
+    if (!resultatLu && !abstenu && /contre[- ]visite/.test(surLaLigne.toLowerCase()) && !/^[^:]*\|/.test(surLaLigne)) resultatLu = 'defavorable_majeure';
+    if (!resultatLu && !abstenu) {
       const suite = dessous.join('\n').toLowerCase();
       resultatLu = lire(suite) ?? (suite.match(/(?:^|\n)[\s|]*\(?([asr])\)?(?=\s*[-–—|]|\s+\d{1,2}[/.-]\d)/)?.[1] === 'a' ? 'favorable' : null);
       if (resultatLu === 'defavorable_majeure' && /d[ée]favorable[^]*critique/.test(suite) && !/majeure/.test(suite)) resultatLu = 'defavorable_critique';
@@ -775,7 +816,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   // Libellé de la case non lu (petits caractères) : « A - FAVORABLE », « S - DÉFAVORABLE … » en début de ligne, la lettre
   // du code puis le mot qui lui correspond, ne se trouvent que dans la case du résultat.
   let resSansLibelle: Trouvaille | null = null;
-  if (!resultatLu) {
+  if (!resultatLu && !abstenu) {
     // En début de ligne ou en tête d'une case (« 14/05/2025  87 650 km  A - FAVORABLE »).
     resSansLibelle = chercher(pages, /(?:^|\n|[ \t]{2,}|\|)[ \t|]*(?:(A)\s*[-–—]\s*FAV[O0]RABLE|([SR])\s*[-–—]\s*D[ÉE]FAV[O0]RABLE([^\n]*))/)
       // « Favorable (A) », « Défavorable (S) » : le mot puis la lettre du code entre parenthèses, en début de ligne.
@@ -849,7 +890,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     // Sans date du contrôle, la fenêtre des deux mois ne peut pas être vérifiée : la limite est proposée, à confirmer.
     faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, dateCt ? 0.9 : CONFIANCE_REPAREE, dateCt));
   }
-  const validite = dateDansLaColonne(pages, /^\s*(?:date\s+)?li(?:m|rn)ite\s+de\s+validit[ée](?:\s+du\s+(?:contr[ôo]le|visa))?\s*$/i) ?? dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?avant|prochain\s+contr[ôo]le\s*:|(?:date\s+)?limite\s+du\s+(?:prochain\s+contr[ôo]le|pro(?:c|ch\w*)?[ \t]*(?=\n))|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
+  const validite = dateDansLaColonne(pages, /^\s*(?:date\s+)?li(?:m|rn)ite\s+de\s+validit[ée](?:\s+du\s+(?:contr[ôo]le|visa))?\s*$/i) ?? dateApresLibelle(pages, /prochain\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?(?:avant|au\s+plus\s+tard)|prochain\s+contr[ôo]le\s*:|(?:date\s+)?limite\s+du\s+(?:prochain\s+contr[ôo]le|pro(?:c|ch\w*)?[ \t]*(?=\n))|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
   const dateValidite = lireDate(validite?.groupes[0]);
   // Validité : entre six mois et cinq ans après le contrôle (un an pour un utilitaire, deux pour une voiture, cinq pour une collection).
   // Un contrôle défavorable n'a pas de validité : « validité du visa en cas de contre-visite favorable : jusqu'au … » est une

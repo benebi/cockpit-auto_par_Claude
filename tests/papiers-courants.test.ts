@@ -64,3 +64,37 @@ describe('papiers courants : autres mises en page', () => {
     expect(valeur('avis_contravention', 'contravention.date_infraction', [avis])).toEqual({ type: 'date', date: '2026-02-11' });
   });
 });
+
+describe('procès-verbaux de réseaux (corpus-reseaux.mjs)', () => {
+  const precedent = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nContrôle précédent  Ce contrôle\nDate  11/02/2024  19/02/2026\nKilométrage  164 210  187 044\nImmatriculation  CX-214-MB  Résultat  A - Favorable\nProchaine visite avant le  18/02/2028\n";
+
+  it('colonne « contrôle précédent » : la date et le compteur du jour sont les plus récents, seulement proposés', () => {
+    const f = extraire('pv_ct', [precedent]);
+    const date = f.find((x) => x.predicat === 'ct.date'), km = f.find((x) => x.predicat === 'odometre.releve');
+    expect(date?.valeur).toEqual({ type: 'date', date: '2026-02-19' });
+    expect(km?.valeur).toMatchObject({ nombre: 187044 });
+    expect(date!.confiance).toBeLessThan(0.6);
+    expect(km!.confiance).toBeLessThan(0.6);
+    expect(valeur('pv_ct', 'ct.date_validite', [precedent])).toEqual({ type: 'date', date: '2028-02-18' });
+  });
+
+  it('un seul compteur sur la ligne reste affirmé', () => {
+    const km = extraire('facture', ["FACTURE N° 12 du 02/03/2026\nKilométrage  48 120   Total TTC  612,36 €\n"]).find((x) => x.predicat === 'odometre.releve');
+    expect(km?.valeur).toMatchObject({ nombre: 48120 });
+    expect(km!.confiance).toBeGreaterThan(0.9);
+  });
+
+  it('résultat en cases à cocher : la case cochée, et rien quand aucune coche n’est lue', () => {
+    const t = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nImmatriculation  EQ-358-DF  Date de la visite  09/06/2026\nRésultat :  ☐ A Favorable  ☒ S Défavorable, défaillance majeure  ☐ R Défavorable, défaillance critique\nContre-visite obligatoire avant le 09/08/2026.\n";
+    expect(valeur('pv_ct', 'ct.resultat', [t])).toEqual({ type: 'texte', texte: 'defavorable_majeure' });
+    expect(valeur('pv_ct', 'ct.resultat', [t.replace('☐ A', '☒ A').replace('☒ S', '☐ S')])).toEqual({ type: 'texte', texte: 'favorable' });
+    // Photo : les cases disparaissent à la lecture, les trois libellés restent. Aucun résultat affirmé.
+    const r = extraire('pv_ct', [t.replace(/[☐☒]/g, '')]).find((x) => x.predicat === 'ct.resultat');
+    expect(r === undefined || r.confiance < 0.6).toBe(true);
+  });
+
+  it('« Prochain contrôle à effectuer au plus tard le 3 mars 2028 »', () => {
+    const t = "Procès-verbal de contrôle technique périodique\nVéhicule immatriculé GE-905-RC, compteur : 92 360 km.\nLe véhicule a été contrôlé le 4 mars 2026. Résultat : favorable.\nAucune défaillance constatée. Prochain contrôle à effectuer au plus tard le 3 mars 2028.\n";
+    expect(valeur('pv_ct', 'ct.date_validite', [t])).toEqual({ type: 'date', date: '2028-03-03' });
+  });
+});
