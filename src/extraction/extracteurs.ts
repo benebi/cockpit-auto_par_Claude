@@ -1009,6 +1009,18 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       faits.push(fait(favorable ? 'ct.date_validite' : 'ct.date_limite_contre_visite', { type: 'date', date: candidates[0]!.date }, candidates[0]!.t, parPaire ? CONFIANCE_REPAREE : 0.8, dateCt));
     }
   }
+  // « Contre-visite à effectuer avant le 0/os/z026 » : la date imprimée est illisible, mais la loi la fixe à deux mois du
+  // contrôle (la veille de l'anniversaire, comme sur les procès-verbaux). Seulement proposée, seulement si le libellé est lu
+  // et qu'aucune date n'y est lue : une date lue mais impossible reste une erreur de lecture, on s'abstient.
+  const limiteIllisible = /\bco\w{0,3}e[- ]?visite\b[^\n]{0,40}?(?:avant|limite|plus\s+tard)\b[^\n\d]{0,12}[\dOoSsZz/]/i;
+  if (dateCt && defavorable && !cv && !dateLimite && !faits.some((f) => f.predicat === 'ct.date_limite_contre_visite') && limiteIllisible.test(pages.join('\n'))) {
+    const [a, m, j] = dateCt.split('-').map(Number) as [number, number, number];
+    const x = new Date(Date.UTC(a, m - 1 + 2, j));
+    if (x.getUTCDate() === j) {
+      const t = chercher(pages, /(co\w{0,3}e[- ]?visite[^\n]*)/i);
+      if (t) faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: new Date(x.getTime() - 864e5).toISOString().slice(0, 10) }, t, CONFIANCE_REPAREE, dateCt));
+    }
+  }
   // Un procès-verbal périodique est valable un, deux, trois (deux-roues) ou cinq ans, jusqu'à la veille de la date anniversaire (ou ce jour-là).
   // Quand une date du document est exactement la validité d'un contrôle daté à un chiffre près de celui retenu
   // (« 21/07/2024 » pour un contrôle lu « 22/01/2022 » au lieu de « 22/07/2022 »), ce chiffre est probablement mal lu :

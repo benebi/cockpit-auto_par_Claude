@@ -154,6 +154,16 @@ describe('procès-verbal de contrôle technique', () => {
     expect(texteDe(g, 'ct.date_limite_contre_visite')).toBeNull();
   });
 
+  it('limite de contre-visite illisible (« avant le 0/os/z026 ») : proposée à deux mois du contrôle, la veille', () => {
+    const f = extraire('pv_ct', ['Date du contrôle  Immatriculation\n05/03/2026  BR-338-QK\nRésultat du contrôle\nR - DÉFAVORABLE pour défaillances critiques\nValidité limitée au jour du contrôle. Contre-visite à effectuer avant le 0/os/z026.']);
+    const limite = f.find((x) => x.predicat === 'ct.date_limite_contre_visite');
+    expect(limite?.valeur).toEqual({ type: 'date', date: '2026-05-04' });
+    expect(limite?.confiance).toBeLessThan(0.6);
+    // Favorable : rien à déduire ; sans libellé de contre-visite non plus.
+    expect(extraire('pv_ct', ['Date du contrôle : 05/03/2026\nRésultat : Favorable\nProchain contrôle avant le 0/os/z026']).find((x) => x.predicat === 'ct.date_limite_contre_visite')).toBeUndefined();
+    expect(extraire('pv_ct', ['Date du contrôle : 05/03/2026\nRésultat : Défavorable']).find((x) => x.predicat === 'ct.date_limite_contre_visite')).toBeUndefined();
+  });
+
   it("propose seulement l'échéance quand son libellé est illisible", () => {
     const f = extraire('pv_ct', ['Date du contrôle : 18/11/2025\nRésultat du contrôle : Défavorable pour défaillances majeures\nCoRR visite x effectuer\n18/01/2026 | périodique']);
     const limite = f.find((x) => x.predicat === 'ct.date_limite_contre_visite');
