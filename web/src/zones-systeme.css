@@ -112,3 +112,7 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
   .vue-dessus .roue { padding-left: 2px; padding-right: 2px; }
   .vue-dessus .roue-nom { overflow-wrap: normal; word-break: normal; hyphens: none; }
 }
+
+/* « L'essentiel » d'une voiture qu'on vient d'ajouter : l'en-tête dit déjà « 4 à prévoir » ; une ligne encore à renseigner
+   (« À faire contrôler ») ne répète pas « À prévoir » en pastille. Les pastilles restent pour un délai ou un retard. */
+.essentiel-ligne.inconnu .badge { display: none; }
