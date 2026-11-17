@@ -91,8 +91,8 @@ const DOCS = [
       <p><b>TOTAL TTC ......................... 32,97</b><br>CB SANS CONTACT ...................... 32,97<br>dont TVA 20 % ........................ 5,50</p>`),
   },
   {
-    // Carnet d'entretien tamponné : un historique, pas un document du jour.
-    id: 'pf-carnet', type: 'inconnu', attendu: {},
+    // Carnet d'entretien tamponné : un historique, pas un document du jour ; seule la dernière révision est proposée.
+    id: 'pf-carnet', type: 'carnet_entretien', attendu: { km: 61020, operations: 'vidange' },
     html: page('.page{background:#fbf6ea}', `<h2 class="c">CARNET D'ENTRETIEN ET DE GARANTIE</h2>
       <table class="b"><tr><th>Opération</th><th>Kilométrage</th><th>Date</th><th>Cachet de l'atelier</th></tr>
       <tr><td>Révision 1 an / 20 000 km</td><td>19 870</td><td>14/03/2023</td><td>GARAGE MOREAU (fictif)</td></tr>

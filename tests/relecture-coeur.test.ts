@@ -576,7 +576,7 @@ describe('sixième essai à froid', () => {
     expect(ligne('pneus')).toMatchObject({ statut: 'bientot', restant: 'dans 2 mois' });
     expect(ligne('pneus').quand).toMatch(/^Contrôle vers 20.000 km ou janvier 2027$/);
     le('2027-03-01');
-    expect(ligne('pneus')).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler', restant: 'contrôle conseillé il y a 45 jours' });
+    expect(ligne('pneus')).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler', restant: 'repère dépassé de 45 jours' });
   });
 
   it('utilitaire déclaré après coup : la fenêtre pollution déjà passée n’est pas un retard affirmé', () => {
@@ -1499,7 +1499,7 @@ describe('seizième essai : jeune conductrice, foyer à deux voitures, électriq
     app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2027-02-16', ou: 'avant', mm: '4' });
     le('2028-01-16');
     expect(ligne('plaquettes')).toMatchObject({ quand: 'À faire contrôler' });
-    expect(ligne('plaquettes').restant).toMatch(/^contrôle conseillé il y a/);
+    expect(ligne('plaquettes').restant).toMatch(/^repère dépassé de/);
     expect(app.rappels(730).filter((r) => r.libelle === 'Faire contrôler les plaquettes de frein')).toMatchObject([{ date: '2028-01-16', desQuePossible: true }]);
   });
 
@@ -2868,5 +2868,97 @@ describe('quarantième essai : rappel « Je ne sais pas » retiré du calendrier
     app.declarerEntretien(vehiculeId, { type: 'plaquettes', ou: 'tous', date: '2026-11-20', km: '60200', remplace: true } as never);
     const apres = app.agenda(vehiculeId).replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => x.includes(`UID:${uid}`))!;
     expect(apres).toMatch(/STATUS:CANCELLED/);
+  });
+});
+
+describe('quarante et unième essai : retraité en contre-visite, notes sans accents', () => {
+  const clio = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid41-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '56000', miseEnCirculation: '2012-04-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('contre-visite passée : le rappel « Contre-visite » déjà au calendrier repart annulé, sous le même identifiant', () => {
+    const { app, vehiculeId, le } = clio();
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2026-11-10' } as never);
+    const avant = app.agenda(vehiculeId).replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => /SUMMARY:Contre-visite/.test(x))!;
+    const uid = /UID:(\S+)/.exec(avant)![1];
+    le('2026-12-15');
+    app.declarerEntretien(vehiculeId, { type: 'ct-contre-visite', date: '2026-12-10' } as never);
+    const apres = app.agenda(vehiculeId).replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => x.includes(`UID:${uid}`))!;
+    expect(apres).toMatch(/STATUS:CANCELLED/);
+  });
+  it('« contre visite passer le 10 decembre c bon » : la contre-visite est notée, pas un rendez-vous passé', () => {
+    expect(contreVisiteDite('contre visite passer le 10 decembre c bon', '2026-12-12')).toMatchObject({ contreVisite: '2026-12-10' });
+    expect(contreVisiteDite('contre visite a passer le 20 decembre', '2026-12-12')).toBeNull();
+  });
+  it('« plaquette changer vers 2023 » : compris, redit « vers 2023 » et enregistré à peu près', () => {
+    const { app, vehiculeId } = clio();
+    const r = app.noter('plaquette changer vers 2023', vehiculeId) as { explication: string; proposition?: { entretiens: { approx?: boolean }[] } };
+    expect(r.explication).toMatch(/plaquettes changées vers 2023 \?/);
+    expect(r.proposition!.entretiens[0]).toMatchObject({ approx: true });
+  });
+});
+
+describe('quarante et unième essai : infirmière pressée, notes du garage', () => {
+  const sandero = (jour: string) => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid41b-')), () => new Date(`${jour}T10:00:00`));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Dacia', modele: 'Sandero', energie: 'GO', km: '244900', miseEnCirculation: '2018-04-01' } as never);
+    return { app, vehiculeId, ligne: (c: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === c)! };
+  };
+  it('« pneus AR 3mm, plaquettes AR 5mm. a refaire avant l ete » : les deux mesures, du jour, et la note gardée', () => {
+    const { app, vehiculeId, ligne } = sandero('2027-02-16');
+    const r = app.noter('garage: pneus AR 3mm, plaquettes AR 5mm. a refaire avant l ete', vehiculeId);
+    expect(r.explication).toMatch(/Pneus : 3 mm à l’arrière/);
+    expect(r.explication).toMatch(/Plaquettes de frein : 5 mm à l’arrière/);
+    expect(ligne('pneus').detail).toMatch(/mesuré le 16 févr\. 2027/);
+    expect(ligne('plaquettes').detail).toMatch(/5 mm à l’arrière, mesuré le 16 févr\. 2027/);
+  });
+  it('« pneus arriere changes juste avant l ete » : l’arrière, vers juin', () => {
+    const { app, vehiculeId } = sandero('2027-07-16');
+    const r = app.noter('pneus arriere changes juste avant l ete', vehiculeId) as { proposition?: { entretiens: { ou: string; date: string }[] } };
+    expect(r.proposition!.entretiens[0]).toMatchObject({ ou: 'arriere', date: '2027-06-15' });
+  });
+});
+
+describe('quarante-deuxième essai : hybride, pneus été et hiver, premier contrôle en retard', () => {
+  const yaris = (jour: string) => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid42-')), () => new Date(`${jour}T10:00:00`));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '36000', miseEnCirculation: '2022-03-15' } as never);
+    return { app, vehiculeId, ligne: (c: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === c)! };
+  };
+  it('« Remonté les pneus été. Garage : été avant 4, arrière 5. Hiver 5,5 partout. » : l’été monté, ses mesures, pas celles de l’hiver rangé', () => {
+    const { app, vehiculeId, ligne } = yaris('2027-04-12');
+    app.noter("Remonté les pneus été aujourd'hui. Garage : été avant 4, arrière 5. Hiver 5,5 partout.", vehiculeId);
+    const pneus = [...app.cockpit.etat().assertions.values()].filter((a) => a.vehiculeId === vehiculeId && /^pneu\./.test(a.predicat)).map((a) => a.valeur as { saison?: string; valeur?: number | null });
+    expect(pneus.filter((v) => v.saison).map((v) => v.saison)).toEqual(['ete']);
+    expect(pneus.filter((v) => typeof v.valeur === 'number').map((v) => v.valeur).sort()).toEqual([4, 5]);
+    expect(ligne('pneus').detail).toMatch(/^4 mm à l’avant, 5 mm à l’arrière/);
+  });
+  it('premier contrôle technique en retard : l’alarme du calendrier renvoie au centre de contrôle, pas au garage', () => {
+    const { app, vehiculeId } = yaris('2026-11-16');
+    app.declarerEntretien(vehiculeId, { type: 'ct-jamais' } as never);
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics).toMatch(/contr[ôo]le technique[^\r\n]*dans un centre de contrôle/i);
+    expect(ics).not.toMatch(/contr[ôo]le technique \(en retard\) : dès que possible, au prochain passage au garage/i);
+  });
+});
+
+describe('quarante-deuxième essai : occasion récente, gros rouleur', () => {
+  it('pneus mesurés, six mois sans relevé à 167 km par jour : le retard estimé se dit en kilomètres, pas « 2 jours »', () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid42b-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '68000', miseEnCirculation: '2019-06-01' } as never);
+    m = new Date('2027-01-18T10:00:00');
+    app.noter('78500 km', vehiculeId);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'avant', mm: '3,5', date: '2027-01-18', km: '78500' } as never);
+    m = new Date('2027-07-20T10:00:00');
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.restant).toMatch(/^repère dépassé d’environ [\d\s\u202f\u00a0]+ km$/);
+  });
+  it('« 4mm partout » dans la case de mesure : 4 mm', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid42c-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '208', energie: 'ES', km: '68000', miseEnCirculation: '2019-06-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'tous', mm: '4mm partout', date: '2026-11-16' } as never);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.detail).toMatch(/^4 mm/);
   });
 });

@@ -412,3 +412,28 @@ describe('du document lu aux rappels de l’essentiel', () => {
     expect(plein("STATION RN12\n25/09/2024 21:57\nVOLUME  15,22 L\nTOTAL 29, 68 points fidélité\nTOTAL 31,00 EUR\n")).toMatchObject({ centimes: 3100 });
   });
 });
+
+describe('page de carnet d’entretien : la dernière révision, proposée puis confirmée', () => {
+  it('« À valider » montre la révision datée ; confirmée, le rappel de vidange repart de cette date et de ce kilométrage', async () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'cockpit-carnet-'));
+    dossiers.push(dossier);
+    const app = new Application(dossier, () => new Date('2026-11-12T10:00:00Z'));
+    await app.importer('carte-grise.txt', new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', 'carte-grise.txt'))));
+    const id = app.vehicules()[0]!.id;
+    app.cockpit.confirmerVehicule(id);
+    const carnet = "CARNET D'ENTRETIEN\nRévision des 60 000 km  Km : 59 870  Date : 22/04/2024\nRévision des 90 000 km  Km : 89 410  Date : 17/04/2026\nGARAGE MOREAU\n49400 DISTRÉ\n";
+    await app.importer('carnet.txt', new TextEncoder().encode(carnet), id);
+    const ligne = () => app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!;
+    // Proposé seulement : rien ne bouge avant la confirmation.
+    expect(ligne().statut).toBe('inconnu');
+    const attente = app.cockpit.enAttente().assertions.filter((a) => a.vehiculeId === id);
+    const revision = attente.find((a) => /Révision \(carnet\)/.test(a.valeur));
+    expect(revision).toBeDefined();
+    const km = attente.find((a) => /89\s?410/.test(a.valeur.replace(/[\u00a0\u202f]/g, ' ')));
+    expect(km).toBeDefined();
+    app.cockpit.confirmerAssertion(revision!.id);
+    app.cockpit.confirmerAssertion(km!.id);
+    expect(ligne().statut).toBe('ok');
+    expect(ligne().quand.replace(/[\u00a0\u202f]/g, ' ')).toBe('Vers 104 400 km ou avril 2027');
+  });
+});

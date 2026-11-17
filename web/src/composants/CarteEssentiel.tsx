@@ -137,7 +137,8 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
               </span>
               {/* Premier contrôle dont la date limite est passée, sans savoir s'il a été fait : une obligation à vérifier, en orange, pas en gris. */}
               {l.restant && <span className={`badge ${l.statut === 'depasse' ? 'danger' : l.statut === 'bientot' || (l.cle === 'ct' && /^Dû au plus tard/.test(l.quand)) ? 'attention' : ''}`}>{l.restant}</span>}
-              {!l.restant && l.statut !== 'ok' && l.statut !== 'inconnu' && <span className={`badge ${l.statut === 'depasse' ? 'danger' : 'attention'}`}>{ETATS[l.statut]}</span>}
+              {/* Réponse « Je ne sais pas » : son texte (« À faire contrôler », « Date à vérifier ») dit déjà quoi faire, sans pastille « À prévoir » répétée sous l'en-tête. */}
+              {!l.restant && l.statut !== 'ok' && l.statut !== 'inconnu' && !(l.sansReponse && l.statut === 'bientot') && <span className={`badge ${l.statut === 'depasse' ? 'danger' : 'attention'}`}>{ETATS[l.statut]}</span>}
               <ChevronRight size={18} className="essentiel-fleche" aria-hidden="true" />
             </button>
           </li>

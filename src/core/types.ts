@@ -113,7 +113,7 @@ export interface Assertion {
   enregistreeLe: string;
 }
 
-export type TypeDocument = 'carte_grise' | 'facture' | 'devis' | 'pv_ct' | 'attestation_assurance' | 'avis_contravention' | 'avis_fps' | 'ticket_energie' | 'etiquette_entretien' | 'releve_csv' | 'texte_libre' | 'inconnu';
+export type TypeDocument = 'carte_grise' | 'facture' | 'devis' | 'pv_ct' | 'attestation_assurance' | 'avis_contravention' | 'avis_fps' | 'ticket_energie' | 'etiquette_entretien' | 'carnet_entretien' | 'releve_csv' | 'texte_libre' | 'inconnu';
 
 /** Mot reconnu par OCR avec sa position dans l'image et dans le texte de la page. */
 export interface MotOcr {
