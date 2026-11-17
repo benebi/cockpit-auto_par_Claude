@@ -1,4 +1,5 @@
 import { insecable } from './delai';
+import { choisirTailleTexte, lireTailleTexte, type TailleTexte } from './tailleTexte';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { noterAvecRetour } from './noter';
 import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
@@ -378,6 +379,21 @@ function BasculeTheme() {
   );
 }
 
+/** Taille du texte : comme le téléphone, ou plus grande. Écrite en toutes lettres, comme le thème. */
+function BasculeTexte() {
+  const [taille, setTaille] = useState<TailleTexte>(lireTailleTexte);
+  const options: [TailleTexte, string, string][] = [['normal', 'Texte normal, comme le téléphone', 'Normal'], ['grand', 'Texte grand', 'Grand'], ['tres-grand', 'Texte très grand', 'Très grand']];
+  return (
+    <div className="bascule-theme bascule-texte" role="radiogroup" aria-label="Taille du texte">
+      {options.map(([t, libelle, court], i) => (
+        <button key={t} role="radio" aria-checked={taille === t} title={libelle} aria-label={libelle} className={taille === t ? 'actif' : ''} onClick={() => { setTaille(t); choisirTailleTexte(t); }}>
+          <span aria-hidden="true" className={`bascule-texte-a a${i}`}>A</span><span className="bascule-libelle">{court}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { photographier: () => void; importer: () => void; importerDossier: () => void; appareilPhoto: boolean }) {
   const { rafraichir, notifier } = useApp();
   const [demo, setDemo] = useState(false);
@@ -751,6 +767,7 @@ export function App() {
             <div style={{ flex: 1 }} />
             <BoutonInstaller />
             <BasculeTheme />
+            <BasculeTexte />
             <div className="muet petit" style={{ padding: '8px 10px' }}>{LOCAL ? 'Données sur cet appareil, nulle part ailleurs' : 'Prototype local · données sur cet ordinateur'}</div>
           </nav>
           <main className="principal" id="contenu-principal" tabIndex={-1}>

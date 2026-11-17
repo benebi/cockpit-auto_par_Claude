@@ -47,6 +47,15 @@ for (const profil of Object.keys(TELEPHONES) as (keyof typeof TELEPHONES)[]) {
       await barre.getByRole('button', { name: /^Menu/ }).click();
       await expect(page.locator('.barre-laterale.ouverte')).toBeVisible();
       expect.soft(await chevauchements(page, profil), 'menu').toEqual([]);
+      // Petit écran et texte « Très grand » : le menu défile, et son haut ne passe pas sous l'heure.
+      const ecran = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.getByRole('radio', { name: 'Texte très grand' }).click();
+      await page.evaluate(() => { const b = document.querySelector('.barre-laterale.ouverte'); if (b) b.scrollTop = b.scrollHeight; });
+      await page.waitForTimeout(150);
+      expect.soft(await chevauchements(page, profil), 'menu en texte très grand, défilé jusqu’en bas').toEqual([]);
+      await page.getByRole('radio', { name: /Texte normal/ }).click();
+      if (ecran) await page.setViewportSize(ecran);
       await page.keyboard.press('Escape');
       await allerA(page, 'cockpit');
       await barre.getByRole('button', { name: 'Ajouter' }).click();

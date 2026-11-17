@@ -79,3 +79,20 @@ main .ligne-liste-valeur { margin-left: auto; }
   .voile-feuille { box-sizing: border-box; padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   .voile-feuille > .feuille { max-height: 100%; }
 }
+
+/* Taille du texte (menu) : trois « A » de taille croissante, puis le mot. */
+.bascule-texte-a { font-weight: 700; line-height: 1; }
+.bascule-texte-a.a0 { font-size: 0.8125rem; }
+.bascule-texte-a.a1 { font-size: 1rem; }
+.bascule-texte-a.a2 { font-size: 1.1875rem; }
+/* Menu plein écran qui défile (texte agrandi) : son contenu ne passe pas sous l'heure, une bande de sa couleur la garde. */
+@media (max-width: 820px) {
+  body:has(.barre-laterale.ouverte)::after { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--surface); z-index: 1000; }
+}
+/* L'essentiel en texte très agrandi (police du téléphone à 200 %) : le délai passe sous la réponse aussi sur un grand
+   écran, dès que la liste n'a plus la place pour les deux ; « Jusqu’au », « Vers 2027 » ne se coupent plus. */
+.essentiel-lignes { container-type: inline-size; }
+@container (max-width: 18em) {
+  .essentiel-icone, .essentiel-fleche { grid-row: 1 / span 2; }
+  .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; margin-top: 4px; text-align: left; }
+}

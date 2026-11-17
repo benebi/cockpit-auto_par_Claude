@@ -26,4 +26,25 @@ test.describe('Sauvegarde et menu en mode Essentiel', () => {
     await theme.getByRole('radio', { name: 'Sombre' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
+  test('menu : la taille du texte se choisit dans l’appli, en plus du réglage du téléphone, et reste après rechargement', async ({ page }) => {
+    await entrerDemo(page);
+    const taillePx = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    const base = await taillePx();
+    const ouvrirMenu = () => page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Menu/ }).click();
+    await ouvrirMenu();
+    const choix = page.getByRole('radiogroup', { name: 'Taille du texte' });
+    for (const mot of ['Normal', 'Grand', 'Très grand']) await expect(choix.getByText(mot, { exact: true })).toBeVisible();
+    await expect(choix.getByRole('radio', { name: /normal/ })).toHaveAttribute('aria-checked', 'true');
+    await choix.getByRole('radio', { name: 'Texte très grand' }).click();
+    expect(await taillePx()).toBeCloseTo(base * 1.3, 0);
+    // Tout le texte suit : les tailles sont en rem.
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
+    expect(await taillePx()).toBeCloseTo(base * 1.3, 0);
+    await ouvrirMenu();
+    await expect(choix.getByRole('radio', { name: 'Texte très grand' })).toHaveAttribute('aria-checked', 'true');
+    await choix.getByRole('radio', { name: /normal/ }).click();
+    expect(await taillePx()).toBeCloseTo(base, 0);
+  });
 });
