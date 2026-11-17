@@ -238,7 +238,7 @@ export class ApplicationCommune {
       kilometrage: { ...vue.kilometrage, releves: vue.kilometrage.releves.map((r) => ({ date: r.date, km: r.km, nature: r.assertion.nature, assertionId: r.assertion.id })) },
       depenses: { totalCentimes: dep.totalCentimes, coutParKm: dep.coutParKm, parCategorie: dep.parCategorie.map((c) => ({ ...c, libelle: LIBELLES_CATEGORIES[c.categorie] ?? c.categorie })) },
       energie: { consommation: ener.consommation, coutParCentKm: ener.coutParCentKm, nbPleins: ener.pleins.length },
-      ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, ...(ct.estContreVisite ? { contreVisite: true, dateControle: ct.dateControlePeriodique } : {}), defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
+      ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, ...(ct.periodiqueAuMois ? { periodiqueAuMois: true } : {}), ...(ct.estContreVisite ? { contreVisite: true, dateControle: ct.dateControlePeriodique } : {}), defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
       enAttente: this.attente(vehiculeId).total,
       critair: this.critair(vehiculeId),
       usage: usageDe(etat, vehiculeId),
@@ -523,10 +523,42 @@ export class ApplicationCommune {
    * « L'essentiel ». Sans date, rien n'est deviné : la phrase reste une note, et on dit comment la compléter.
    */
   noter(texteDit: string, vehiculeId?: string): ResultatImport {
+    // « prochaine vidange 245 000 » (écrit par le garage sur l'étiquette) : gardé comme l'étiquette lue en photo, et le reste de la phrase est lu à part.
+    const annonceDite = /\bprochaine\s+vidange\s*(?:a|à|:|vers|au|pr[ée]vue\s+[àa])?\s*(\d{2,3}(?:[\s.\u202f\u00a0]\d{3})|\d{4,6})\s*(?:km\b)?/i.exec(texteDit);
+    const cibleAnnonce = vehiculeId ?? (this.vehicules().length === 1 ? this.vehicules()[0]!.id : undefined);
+    const dernierKm = cibleAnnonce ? vueKilometrage(this.cockpit.etat(), cibleAnnonce, this.cockpit.aujourdhui()).dernier ?? null : null;
+    const kmConnu = dernierKm?.km ?? null;
+    // « vidange dans 4200 km d'après la voiture », « entretien dans 4 200 km » : compté depuis un compteur récent (un mois au plus).
+    const dansDit = annonceDite ? null : /\b(?:vidange|entretien|r[ée]vision|service)\s+(?:[àa]\s+faire\s+|pr[ée]vue?\s+)?dans\s+(\d{1,3}(?:[\s.\u202f\u00a0]\d{3})|\d{3,6}|\d{1,3}\s?k)\s*(?:kms?\b)?/i.exec(texteDit);
+    const kmDans = dansDit ? lireKmSaisi(dansDit[1]!.replace(/\s?k$/i, 'k')) : null;
+    const relatif = !!dansDit && typeof kmDans === 'number' && kmDans > 0 && kmDans <= 50_000 && kmConnu !== null && dernierKm!.ageJours <= 31;
+    const kmAnnonce = annonceDite ? Number(annonceDite[1]!.replace(/\D/g, '')) : relatif ? kmConnu! + (kmDans as number) : null;
+    const parLaVoiture = relatif && /voiture|ordi|tableau|bord|compteur|affiche/i.test(texteDit);
+    const trouve = annonceDite ?? (relatif ? dansDit : null);
+    if (trouve && kmAnnonce && cibleAnnonce && (kmConnu === null || (kmAnnonce > kmConnu && kmAnnonce - kmConnu <= 60_000))) {
+      const annonceDite_ = trouve;
+      const reste = (texteDit.slice(0, annonceDite_.index) + texteDit.slice(annonceDite_.index + annonceDite_[0].length)).replace(/\b(?:d.?apr[èe]s|selon)\s+(?:la voiture|l.?ordi\w*(?: de bord)?|le tableau de bord|le compteur)\b/i, '').replace(/^[\s,;.]+|[\s,;.]+$/g, '').replace(/\(\s*\)/g, '').trim();
+      const source = relatif ? (parLaVoiture ? 'ordinateur de bord' : 'indiquée par vous') : 'garage';
+      const lot = this.cockpit.declarerEntretien(cibleAnnonce, `Prochaine vidange (${source}) : à ${kmAnnonce.toLocaleString('fr-FR')} km (note)`, this.cockpit.aujourdhui(), null, [
+        { predicat: 'entretien.prochain_annonce', valeur: { type: 'echeance_entretien', composant: 'vidange', libelle: `Prochaine vidange (${source})`, km: kmAnnonce, date: null, precision: 'jour' } as never },
+      ]);
+      const dit = `Prochaine vidange à ${kmAnnonce.toLocaleString('fr-FR')} km${relatif ? ` (${kmConnu!.toLocaleString('fr-FR')} + ${(kmDans as number).toLocaleString('fr-FR')})` : ', comme l’a écrit le garage'} : le rappel la suit.`;
+      if (reste.replace(/[^a-z0-9]/gi, '').length >= 3 && !/^\(?\s*(?:etiquette|étiquette|garage|du garage|sur l.?étiquette)[^a-z]*\)?$/i.test(reste)) {
+        const r = this.noter(reste, cibleAnnonce);
+        return { ...r, explication: `${r.explication} ${dit}` };
+      }
+      return { documentId: '', lotId: lot, lots: [lot], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cibleAnnonce, explication: dit, contradictions: [], nbAppliques: 1, nbProposes: 0 };
+    }
     const r0 = this.noterSurPlace(texteDit, vehiculeId);
     // Taxi, VTC, contrôle « tous les ans » : l'appli compte le cas général (tous les 2 ans) et ne lit pas l'usage dans une note. Elle le dit, et dit quoi faire.
     const annuel = /\b(?:vtc|taxis?|ambulances?|auto[- ]?[ée]coles?)\b/i.test(texteDit) || /\b(?:ct|contr[ôo]les? techniques?)\b[^.]{0,30}\b(?:tous les ans|chaque ann[ée]e|annuel)/i.test(texteDit);
-    const r = annuel && !/tous les 2 ans/.test(r0.explication) ? { ...r0, explication: `${r0.explication} Le contrôle technique est compté ici tous les 2 ans. S’il est annuel pour votre voiture (taxi, VTC…), indiquez dans « Contrôle technique » la date limite écrite sur la vignette : les rappels suivront cette date.` } : r0;
+    // « pneus avant 29 mm » : la mesure impossible n'est pas notée, et on le dit (la virgule oubliée est la cause la plus courante).
+    const sansAccents = texteDit.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const tropPneu = /pneu/.test(sansAccents) && !/plaquette|disque|frein/.test(sansAccents)
+      ? [...sansAccents.matchAll(/(?:(\d{2})\s*mm\b|\b(?:avant|arriere|av|ar)\s*:?\s*(?:a\s+)?(\d{2})\b(?![.,]?\s*\d|\s*(?:km|000)))/g)].map((m) => Number(m[1] ?? m[2])).find((v) => v > 10)
+      : undefined;
+    const r1 = tropPneu ? { ...r0, explication: `${r0.explication} « ${tropPneu} mm » n’est pas noté : un pneu a 10 mm au plus. Une virgule oubliée (${String(tropPneu).split('').join(',')} mm) ? Redites cette mesure.` } : r0;
+    const r = annuel && !/tous les 2 ans/.test(r1.explication) ? { ...r1, explication: `${r1.explication} Le contrôle technique est compté ici tous les 2 ans. S’il est annuel pour votre voiture (taxi, VTC…), indiquez dans « Contrôle technique » la date limite écrite sur la vignette : les rappels suivront cette date.` } : r1;
     // Un compteur « incohérent » qui va bien à une autre de vos voitures : c'est sans doute elle, on le dit (le choix de la voiture est dans « À vérifier »).
     if (r.etat === 'en_attente' && r.vehiculeId && r.contradictions.some((c) => /^Kilométrage incohérent/.test(c)) && !/peut-être le compteur de la/.test(r.explication)) {
       const km = [...this.cockpit.etat().assertions.values()].find((a) => a.lotId === r.lotId && a.predicat === 'odometre.releve')?.valeur;
@@ -1073,9 +1105,12 @@ export class ApplicationCommune {
         for (const lot of new Set(memeJour)) if (![...etat.assertions.values()].some((a) => a.lotId === lot && a.predicat === 'ct.nature')) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
         // Donné au mois (« octobre 2026 ») : dit « vers octobre 2026 », pour que ni l'écran ni le calendrier ne l'affirment au 1er.
         const auMoisCv = corps.approx === true && date.endsWith('-01') ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : null;
-        return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique ${auMoisCv ?? `du ${jourFr(date)}`}, contre-visite à passer`, date, null, [
+        // « La contre-visite a-t-elle été passée ? — Je ne sais pas » : le doute est gardé avec le contrôle, rien n'est affirmé.
+        const cvInconnue = corps.cvInconnue === true;
+        return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique ${auMoisCv ?? `du ${jourFr(date)}`}, ${cvInconnue ? 'contre-visite demandée, passée ou non : à vérifier' : 'contre-visite à passer'}`, date, null, [
           { predicat: 'ct.date', valeur: { type: 'date', date } },
           { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'defavorable_majeure' } },
+          ...(cvInconnue ? [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte' as const, texte: 'ct-contre-visite' } }] : []),
         ]);
       }
       const initial = this.controleAvant(vehiculeId, date);
@@ -1179,6 +1214,8 @@ export class ApplicationCommune {
     const nom = (e: string) => (e === 'arriere' ? 'arrière' : e);
     const mm = (max: number) => {
       const n = Number(String(corps.mm ?? '').replace(',', '.').replace(/\s|mm/gi, ''));
+      // « 26 » aux plaquettes : c'est l'épaisseur d'un disque (20 à 30 mm), pas d'une plaquette. On le dit.
+      if (Number.isFinite(n) && n >= 22 && n <= 40 && String(corps.type).startsWith('plaquettes')) throw new ErreurUtilisateur(`${n.toLocaleString('fr-FR')} mm, c’est l’épaisseur d’un disque de frein, pas des plaquettes (au plus ${max} mm neuves). Indiquez l’épaisseur des plaquettes.`);
       if (!Number.isFinite(n) || n < 0 || n > max) throw new ErreurUtilisateur(`Indiquez une mesure en millimètres (0 à ${max}).`);
       // Arrondi vers le bas : 1,59 mm ne devient jamais 1,6 mm (le minimum légal), une usure n'est jamais embellie.
       return Math.floor(n * 10 + 1e-9) / 10;
@@ -1211,6 +1248,8 @@ export class ApplicationCommune {
     // « Il y a 6 mois » touché d'un doigt : la réponse est gardée comme elle a été donnée, au mois près, jamais comme un jour précis.
     const approx = (corps.approx === true || parKm !== null) && date < aujourdhui && ['vidange', 'plaquettes', 'pneus', 'ct', 'ct-defavorable'].includes(String(corps.type));
     const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    // (Après les comparaisons aux relevés, qui disent mieux où est l'erreur.) « 1 048 000 » pour 104 800 sur une voiture de 2017 : plus de 100 000 km par an depuis la mise en circulation, c'est un zéro de trop.
+    if (km !== null) verifierKmVraisemblable(km, date, premiere ?? null);
     const quand = `${approx ? `vers ${MOIS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : `le ${date.split('-').reverse().join('/')}`}${km !== null ? ` à ${km.toLocaleString('fr-FR')} km` : ''}`;
     const lieu = ou === 'tous' ? '' : ` ${nom(ou)}`;
     let texte: string;
@@ -1323,6 +1362,15 @@ export class ApplicationCommune {
       const kmDistincts = (lotId: string) => { const k = kmDuLotApp(etat, vehiculeId, lotId); return typeof km === 'number' && k !== null && Math.abs(k - km) > 2000; };
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
         && (a.dateEffet > date || corrigeProvisoire(a) || proche(a.dateEffet)) && !kmDistincts(a.lotId) && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date') && meme(a));
+      // « Il y a 1 an » touché alors qu'une réponse précise plus récente existe (le 15/03/2027 à 39 500 km) : c'est la question mal lue
+      // (« quand était la dernière ? »), pas une correction. Une réponse à peu près n'efface pas une date exacte plus récente.
+      if (corps.approx === true) {
+        const exacte = remplacees.filter((a) => a.dateEffet! > date && Date.parse(a.dateEffet!) - Date.parse(date) > 31 * 86_400_000 && !estApprox(etat, a.lotId) && !estOrigine(etat, a.lotId) && km === null && kmDuLotApp(etat, vehiculeId, a.lotId) !== null).sort((x, y) => y.dateEffet!.localeCompare(x.dateEffet!))[0];
+        if (exacte) {
+          const k = kmDuLotApp(etat, vehiculeId, exacte.lotId);
+          throw new ErreurUtilisateur(`Une réponse plus récente est déjà notée : le ${exacte.dateEffet!.split('-').reverse().join('/')}${k !== null ? ` à ${k.toLocaleString('fr-FR')} km` : ''}. Elle est gardée. Si elle est fausse, indiquez la date exacte de la dernière fois.`);
+        }
+      }
       for (const lot of new Set(remplacees.map((a) => a.lotId))) {
         // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
         const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
@@ -2165,10 +2213,13 @@ export function lireKmSaisi(saisie: string): number | null | false {
   // « 58 000 environ », « ~58000 », « à peu près 58 000 » : le nombre est gardé, un compteur se donne toujours à peu près.
   const t = saisie.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(?:~|environ|env\.?|a peu pres|vers|a|au moins)\s*|\s*(?:environ|env\.?|a peu pres|~|\?)$/g, '').trim();
   if (!t) return null;
+  // Dicté : « trente huit mille », « trente neuf mille cinq cents ».
+  if (/[a-z]{4,}/.test(t.replace(/\b(?:kms?|kilometres?)\b/g, ''))) { const dit = chiffresDits(t).trim(); if (dit !== t && /^[\d\s]+(?:kms?)?$/.test(dit)) return lireKmSaisi(dit); }
   // « 219 2oo » : la lettre o tapée pour un zéro.
   if (t.includes('o') && /^[\d\s.o\u202f\u00a0]+(?:kms?)?$/.test(t) && /\d/.test(t)) return lireKmSaisi(t.replace(/o/g, '0'));
-  const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
-  if (milliers && !milliers[2]) return Number(milliers[1]) <= 2000 ? Number(milliers[1]) * 1000 : false;
+  const milliers = /^(\d{1,4})(?:[.,](\d{1,3}))?\s?k(m)?$/.exec(t);
+  // « 61k », « 84,2k » : des milliers.
+  if (milliers && !milliers[3]) return Number(milliers[1]) <= 2000 ? Number(milliers[1]) * 1000 + Number((milliers[2] ?? '').padEnd(3, '0') || 0) : false;
   const brut = t.replace(/[\s.\u202f\u00a0]/g, '').replace(/kms?$/, '');
   // Au-delà de 2 millions de kilomètres, c'est une faute de frappe : rien n'est enregistré.
   return /^\d{1,7}$/.test(brut) && Number(brut) <= 2_000_000 ? Number(brut) : false;
@@ -2196,3 +2247,12 @@ function contient(bloc: Uint8Array, motif: Uint8Array): boolean {
   return false;
 }
 export { FormatNonPrisEnCharge };
+
+/** Kilométrage impossible pour l'âge de la voiture (plus de 100 000 km par an, ou plus d'un million) : refusé sur place, avant d'être compté partout. */
+export function verifierKmVraisemblable(km: number, date: string, miseEnCirculation: string | null): void {
+  const fr = (n: number) => n.toLocaleString('fr-FR');
+  if (km >= 1_000_000) throw new ErreurUtilisateur(`Kilométrage à vérifier : ${fr(km)} km, c’est plus d’un million. Un zéro de trop ?`);
+  if (!miseEnCirculation || date < miseEnCirculation) return;
+  const ans = Math.max(1, (Date.parse(date) - Date.parse(miseEnCirculation)) / (365.25 * 86_400_000));
+  if (km > 150_000 && km / ans > 100_000) throw new ErreurUtilisateur(`Kilométrage à vérifier : ${fr(km)} km pour une voiture mise en circulation en ${miseEnCirculation.slice(0, 4)}, c’est plus de 100 000 km par an. Un zéro de trop ?`);
+}

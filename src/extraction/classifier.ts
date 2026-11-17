@@ -40,6 +40,9 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /tota\w\s+(ttc|net a payer|a payer)|net a payer|total ht/, poids: 0.3 },
     { motif: /\btva(?:\b|(?=\s?\d))/, poids: 0.1 },
     { motif: /main[- ]d.(oe|œ)uvre/, poids: 0.1 },
+    // Ticket de caisse au comptoir d'un centre auto : l'achat n'est une dépense auto que s'il cite une pièce de la voiture
+    // (un ticket de supermarché reste à classer).
+    { motif: /ticket\s+de\s+caisse[\s\S]*(?:essuie[- ]?glace|\bbalais\b|lave[- ]?glace|\bpneus?\b|ampoule\s+h\d|batterie\s+\d{2,3}\s*ah|plaquettes?|filtre\s+[àa]|huile\s+moteur|\b\d{1,2}w-?\d{2}\b)/, poids: 0.2 },
   ],
   ticket_energie: [
     { motif: /\b(sp95|sp98|e10|e85|gazole|gpl|b7)\b/, poids: 0.35 },

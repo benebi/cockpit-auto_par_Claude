@@ -38,7 +38,11 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const ageReleve = ageJours > 90 ? `il y a ${ageJours < 700 ? `${Math.round(ageJours / 30.4)} mois` : `${Math.round(ageJours / 365)} ans`} · ` : '';
   // Au-delà d'une semaine (chez qui roule beaucoup, c'est déjà 1 000 km), la tuile donne le compteur estimé d'après le rythme (le même que pour les rappels), dit comme tel.
   const kmEstime = k.dernier && ageJours > 7 && d.essentiel?.kmPropose && !d.essentiel.kmSur && d.essentiel.kmPropose > k.dernier.km ? Math.round(d.essentiel.kmPropose / 100) * 100 : null;
-  const prochaine = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0];
+  const prochaineBrute = d.echeances.find((e) => e.joursRestants >= 0) ?? d.echeances[0];
+  // La tuile « Échéance » ne redit pas une ligne de « L'essentiel », juste en dessous (« mars 2027 · Vidange », puis « Vidange · mars 2027 ») :
+  // le compteur prend alors toute la largeur.
+  const plat = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const prochaine = prochaineBrute && d.essentiel?.lignes.some((l) => plat(nomEcheance(prochaineBrute.libelle)).startsWith(plat(l.libelle))) ? undefined : prochaineBrute;
   const conso = d.energie.consommation[0];
 
   const nom = vehicule ? [vehicule.marque, vehicule.modele].filter(Boolean).join(' ') || 'Véhicule' : null;
@@ -79,7 +83,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
   // Contrôle donné au mois (« mai 2025 ») : redit au mois, jamais comme le 1er.
   const ctLigne = d.essentiel?.lignes.find((l) => l.cle === 'ct');
-  const ctAuMois = !!ctAMontrer && !!ctLigne?.dernierAuMois && ctLigne.dernierControle === ctAMontrer.date;
+  const ctAuMois = !!ctAMontrer && ((!!ctLigne?.dernierAuMois && ctLigne.dernierControle === ctAMontrer.date) || (!!ctAMontrer.periodiqueAuMois && !ctAMontrer.contreVisite));
   // Mode simple : un papier qui manque (attestation, carte grise) ne prend jamais la grande carte « à faire en premier » ;
   // il attend, replié, dans « autres choses à voir ». La place est à ce qui est à faire sur la voiture.
   // Mode simple : un papier manquant ou un compteur jamais indiqué (la tuile du haut le propose déjà) ne prend pas la grande carte.
@@ -218,7 +222,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
             {ctAMontrer && (
               <li>
                 <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.contreVisite && ctAMontrer.resultat?.startsWith('favorable') ? 'Contre-visite passée' : ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Fait' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
-                <div className="muet petit">{ctAMontrer.contreVisite && ctAMontrer.dateControle ? `Contrôle du ${dateFr(ctAMontrer.dateControle)}, contre-visite le ${dateFr(ctAMontrer.date)}` : ctAuMois ? `vers ${new Date(`${ctAMontrer.date}T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
+                <div className="muet petit">{ctAMontrer.contreVisite && ctAMontrer.dateControle ? `Contrôle ${(ctLigne?.dernierAuMois && ctLigne.dernierControle === ctAMontrer.dateControle) || ctAMontrer.periodiqueAuMois ? `vers ${new Date(`${ctAMontrer.dateControle}T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : `du ${dateFr(ctAMontrer.dateControle)}`}, contre-visite le ${dateFr(ctAMontrer.date)}` : `${ctAMontrer.resultat === 'contre_visite_passee' ? 'Contrôle ' : ''}${ctAuMois ? `vers ${new Date(`${ctAMontrer.date}T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : `${ctAMontrer.resultat === 'contre_visite_passee' ? 'du ' : ''}${dateFr(ctAMontrer.date)}`}${ctAMontrer.resultat === 'contre_visite_passee' ? ', contre-visite passée ensuite' : ''}`}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
             {echeances.length > 4 && <li><button className="bouton discret petit" onClick={() => aller('agenda')}>Voir les {d.echeances.length} échéances dans l’agenda</button></li>}
@@ -244,7 +248,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
       <div className="grille g2">
         {/* Sur téléphone, replié : l'essentiel d'abord ; un toucher montre les derniers ajouts et permet de les retirer. */}
         <details className="carte repli derniers-ajouts" open={!LOCAL}>
-          <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{ajoutsUtiles(d.dernieres).slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant'}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
+          <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{resumeAjouts(d.dernieres)}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           {d.enAttente > 0 && actif('validation') && <button className="lien petit montre-barre" style={{ marginBottom: 10, textAlign: 'left' }} onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} lecture{d.enAttente > 1 ? 's' : ''} à vérifier, quand vous voulez</button>}
           <div style={{ textAlign: 'right', marginTop: 8 }}><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l’historique</button></div>
           <ul className="liste">
@@ -281,6 +285,13 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
       </div>
     </div>
   );
+}
+
+/** Résumé replié des derniers ajouts : ce qui a été ajouté, pas les « Je ne sais pas » répondus aux questions. */
+function resumeAjouts(liste: { titre: string }[]): string {
+  const utiles = ajoutsUtiles(liste);
+  const vrais = utiles.filter((x) => !/^Je ne sais pas/.test(x.titre));
+  return (vrais.length ? vrais : utiles).slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant';
 }
 
 /** Relevés du compteur notés chaque semaine : seul le plus récent reste dans « Derniers ajouts », pour que la vidange ou le contrôle ne disparaissent pas en une semaine (les autres sont dans l’historique). */
