@@ -166,6 +166,8 @@ select.champ { padding-right: 28px; }
 /* Saisie rapide */
 .saisie-rapide { display: flex; gap: 8px; flex: 1; max-width: 640px; min-width: 0; }
 .saisie-rapide .champ { flex: 1; min-width: 0; width: 0; }
+.saisie-rapide:has(.brouillon-repris) { flex-wrap: wrap; }
+.saisie-rapide .brouillon-repris { flex-basis: 100%; text-align: left; }
 
 /* Listes */
 .liste { list-style: none; margin: 0; padding: 0; }

@@ -134,7 +134,8 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
                 <span className="essentiel-nom">{l.libelle}</span>
                 <span className="essentiel-quand">{l.quand}</span>
               </span>
-              {l.restant && <span className={`badge ${l.statut === 'depasse' ? 'danger' : l.statut === 'bientot' ? 'attention' : ''}`}>{l.restant}</span>}
+              {/* Premier contrôle dont la date limite est passée, sans savoir s'il a été fait : une obligation à vérifier, en orange, pas en gris. */}
+              {l.restant && <span className={`badge ${l.statut === 'depasse' ? 'danger' : l.statut === 'bientot' || (l.cle === 'ct' && /^Dû au plus tard/.test(l.quand)) ? 'attention' : ''}`}>{l.restant}</span>}
               {!l.restant && l.statut !== 'ok' && l.statut !== 'inconnu' && <span className={`badge ${l.statut === 'depasse' ? 'danger' : 'attention'}`}>{ETATS[l.statut]}</span>}
               <ChevronRight size={18} className="essentiel-fleche" aria-hidden="true" />
             </button>
@@ -512,6 +513,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="bouton" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-passee'); }}>Oui, elle est passée</button>
             <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-attente'); }}>Non, pas encore</button>
+            {/* Sans savoir, le contrôle reste noté : par prudence il est compté comme sans contre-visite (un contrôle complet à repasser), plutôt que perdu. */}
+            <button type="button" className="bouton discret" disabled={enCours} onClick={() => { setQuestionCvPassee(''); void enregistrer(null, undefined, false, 'cv-attente'); }}>Je ne sais pas</button>
           </div>
         )}
         {limite && passeConfirmee !== '' && passeConfirmee === date && erreur && (
@@ -527,7 +530,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           <>
             {essentiel.voiture && !essentiel.voiture.miseEnCirculation && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => setVersVoiture((n) => n + 1)}>Jamais passé : voiture de moins de 4 ans</button>}
             {/^Dû au plus tard/.test(ligne.quand) && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas('ct-jamais')}>Pas encore passé</button>}
-            <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>
+            {!(questionCvPassee !== '' && erreur) && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas()}>Je ne sais pas</button>}
           </>
         )}
         {suivante && (
