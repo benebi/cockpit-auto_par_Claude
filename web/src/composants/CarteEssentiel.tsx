@@ -441,13 +441,6 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {ligne.cle === 'ct' && (
           <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setErreur(''); if (v === 'limite') setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
         )}
-        {kmAvant && (
-          // Le compteur d’abord : une puce enregistre d’un toucher, le kilométrage doit déjà être là.
-          <label className="champ-etiquete">Compteur ce jour-là, si vous l’avez (km)
-            <input className="champ" inputMode="numeric" value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
-            {parKm && <span className="date-lisible">Sans date, touchez « Enregistrer » : elle sera estimée d’après vos relevés.</span>}
-          </label>
-        )}
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
             {/* Voiture de moins de deux ans : la réponse la plus probable vient en premier. */}
@@ -458,6 +451,13 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             {usure && mode === 'fait' && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
             {(ligne.statut === 'inconnu' || ligne.approx || ligne.origine) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx || ligne.origine ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
           </div>
+        )}
+        {kmAvant && (
+          // Après les puces : à 200 % de texte, les réponses restent visibles sans défiler. Un compteur tapé avant de toucher une puce est gardé.
+          <label className="champ-etiquete">Compteur ce jour-là, si vous l’avez (km)
+            <input className="champ" inputMode="numeric" value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+            {parKm && <span className="date-lisible">Touchez la réponse ci-dessus, le compteur sera gardé. Sans date, « Enregistrer » l’estime d’après vos relevés.</span>}
+          </label>
         )}
         {usure && mode !== 'fait' && (
           <div className="essentiel-quand-vite" role="group" aria-label={mode === 'ok' ? (feminin ? 'Vues quand' : 'Vus quand') : 'Mesuré quand'}>
