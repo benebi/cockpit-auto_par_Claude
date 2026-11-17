@@ -374,6 +374,9 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
   // « Historique de votre véhicule » sous la facture : les interventions des années passées, ni faites ce jour ni à prévoir.
   let historique = 0;
   const sansVidange = /\b(?:aucune|sans|pas\s+de)\s+vidange\b/i.test(pages.join('\n'));
+  // Une ligne facturée (un prix en fin de ligne) existe-t-elle, et l'a-t-on déjà passée ?
+  const avecPrix = pages.some((p) => p.split('\n').some((l) => PRIX_EN_FIN.test(l.trim())));
+  let prixVu = false;
   for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
     if (historique && historique !== t.page) historique = 0;
     // Un titre seul, sans chiffre : « Historique : dernier passage le 14/06/2025 » ou « Dernier entretien : 14/06/2025 à
@@ -392,6 +395,7 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     // elle n'est pas réparée, une lettre perdue suffirait à la changer en opération.
     const ligne = PRIX_EN_FIN.test(lue) && !/(?:^|[^\d.,])0+[.,]00\s*(?:€|eur)?\s*$/i.test(lue) ? motsAtelierRepares(lue) : lue;
     const reparee = ligne !== lue;
+    if (PRIX_EN_FIN.test(lue)) prixVu = true;
     if (/^\W*(?:observations?|remarques?|(?:nos\s+)?conseils?|pr[ée]conisations?|[àa]\s+pr[ée]voir)\b/i.test(ligne)) sousObservations = 4;
     else if (PRIX_EN_FIN.test(ligne)) sousObservations = 0;
     else if (sousObservations > 0 && sousObservations-- > 0 && predicat === 'operation.realisee') continue;
@@ -401,7 +405,11 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     if (!MOTS_OPERATIONS.test(ligne) || enTete || PAS_UNE_OPERATION.test(ligne)) continue;
     // Slogan de l'enseigne sous son nom : « Montage - Gardiennage - Parallélisme », « Mécanique - Carrosserie - Pneus » ; une
     // liste de services sans un chiffre n'est pas une ligne facturée.
-    if (!/\d/.test(ligne) && (ligne.match(/\s[-–·•|]|[-–·•|]\s|\p{Ll}[-–·•|](?=\p{Lu})/gu) ?? []).length >= 2) continue;
+    // Mais une facture écrite à la main liste ses travaux ainsi, sans prix par ligne (« Vidange - filtre à huile - filtre à
+    // air », puis « Total 175 € ») : une liste qui nomme une pièce ou une vidange n'est écartée qu'au-dessus de la première
+    // ligne facturée d'une facture qui en a.
+    if (!/\d/.test(ligne) && (ligne.match(/\s[-–·•|]|[-–·•|]\s|\p{Ll}[-–·•|](?=\p{Lu})/gu) ?? []).length >= 2 &&
+      (!/vidange|filtre|huile|plaquette|disque|courroie|batterie|remplac|bougie|balai|liquide|amortisseur|\bkit\b/i.test(ligne) || (avecPrix && !prixVu))) continue;
     // « Prochaine vidange à … », « À prévoir : … » : ce qui reste à faire, traité à part comme recommandation.
     if (predicat === 'operation.realisee' && A_VENIR.test(ligne)) continue;
     // « Plaquettes AV : 4 mm restants » : une usure relevée, sans prix, n'est pas un remplacement.

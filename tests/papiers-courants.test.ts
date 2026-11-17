@@ -229,3 +229,14 @@ describe('centre auto : pneus et freins', () => {
     expect(classer(['SUPERMARCHÉ DU CENTRE\nTICKET DE CAISSE\n21/10/2026 15:42\nPAIN  1,20\nHUILE D OLIVE  7,98\nTOTAL TTC  9,18\ndont TVA 5,5 %  0,48']).type).toBe('inconnu');
   });
 });
+
+describe('liste de travaux sans prix sur une facture écrite à la main', () => {
+  it('« Vidange - filtre à huile - filtre à air » puis « Total 175 € » reste une opération', () => {
+    const ops = extraire('facture', ['Garage Martin\nFacture du 12/03/2026\nVidange - filtre à huile - filtre à air\nTotal 175 €'], '2026-11-17').filter((f) => f.predicat === 'operation.realisee');
+    expect(ops).toHaveLength(1);
+  });
+  it('le slogan au-dessus des lignes facturées reste écarté, même s\'il nomme une vidange', () => {
+    const ops = extraire('facture', ['Garage Martin\nVidange - Freins - Batterie\nFacture du 12/03/2026\nVidange huile moteur  89,00\nTotal TTC 89,00 €'], '2026-11-17').filter((f) => f.predicat === 'operation.realisee');
+    expect(ops.map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''))).toEqual(['Vidange huile moteur']);
+  });
+});
