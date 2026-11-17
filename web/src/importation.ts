@@ -16,9 +16,10 @@ export function avecExtension(f: File): File {
 
 const LIBELLES_TYPES: Record<string, string> = {
   carte_grise: 'Carte grise', facture: 'Facture', devis: 'Devis', pv_ct: 'Contrôle technique', attestation_assurance: "Attestation d'assurance", avis_contravention: 'Avis de contravention', avis_fps: 'Avis de paiement de stationnement', ticket_energie: 'Ticket carburant ou recharge',
-  releve_csv: 'Relevé CSV', texte_libre: 'Note', inconnu: 'Document non reconnu',
+  releve_csv: 'Relevé CSV', texte_libre: 'Note', inconnu: 'Document non reconnu', etiquette_entretien: 'Étiquette d’entretien',
 };
-export const libelleType = (t: string) => LIBELLES_TYPES[t] ?? t;
+// Un type nouveau du moteur, pas encore nommé ici, ne s'affiche jamais en code (« etiquette_entretien »).
+export const libelleType = (t: string) => LIBELLES_TYPES[t] ?? 'Document';
 
 /** Rend les pages d'un PDF scanné en images, dans le navigateur, pour l'OCR local. */
 async function rendrePdf(fichier: File): Promise<string[]> {
