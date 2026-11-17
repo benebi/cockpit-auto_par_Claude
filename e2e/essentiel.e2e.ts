@@ -290,10 +290,10 @@ test.describe("l'essentiel de l'entretien", () => {
     const autres = cockpit.locator('.carte', { hasText: 'Autres échéances' });
     await expect(autres).toBeVisible();
     await expect(autres).not.toContainText(/contrôle technique|Vidange/i);
-    // Les montants de l'amende et leurs dates limites sont dans la carte « Contraventions », pas une seconde fois ici.
-    await expect(cockpit.getByRole('heading', { name: 'Contraventions' })).toBeVisible();
+    // Les contraventions ne sont plus suivies : ni carte, ni échéance, ni action.
+    await expect(cockpit.getByRole('heading', { name: 'Contraventions' })).toHaveCount(0);
     await expect(autres).not.toContainText(/Amende/);
-    // L'amende n'a pas non plus de carte d'action en double, et « Derniers ajouts » attend replié.
+    // « Derniers ajouts » attend replié.
     await expect(cockpit.locator('.action-principale, .action-secondaire').filter({ hasText: /contravention|amende/i })).toHaveCount(0);
     if (page.viewportSize()!.width < 700) await expect(cockpit.locator('details.derniers-ajouts')).not.toHaveAttribute('open', '');
     await expect(autres).toContainText(/assurance/i);

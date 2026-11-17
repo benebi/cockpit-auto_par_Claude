@@ -9,8 +9,6 @@ const CHOIX: { type: string; libelle: string }[] = [
   { type: 'facture', libelle: 'Facture' },
   { type: 'pv_ct', libelle: 'Contrôle technique' },
   { type: 'attestation_assurance', libelle: 'Assurance' },
-  { type: 'avis_contravention', libelle: 'Contravention' },
-  { type: 'avis_fps', libelle: 'Stationnement (FPS)' },
   { type: 'ticket_energie', libelle: 'Ticket carburant' },
   { type: 'devis', libelle: 'Devis' },
 ];

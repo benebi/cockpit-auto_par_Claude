@@ -325,6 +325,11 @@ export interface ResumeVehicule {
   vin: string | null;
   marque: string | null;
   modele: string | null;
+  /** Lu sur le document, montré avant de créer la voiture. */
+  miseEnCirculation?: string | null;
+  energie?: string | null;
+  /** Contrôle technique tiré de la carte grise : case X.1 lue, premier contrôle à venir, ou déjà contrôlée. */
+  ct?: { sorte: 'lue' | 'premier' | 'deja'; date: string | null } | null;
 }
 
 export interface Attente {

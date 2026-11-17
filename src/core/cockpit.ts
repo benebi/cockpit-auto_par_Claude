@@ -5,6 +5,7 @@ import { assertionsDe, estActive, identite, projeter, texteValeur, type Etat } f
 import { nouvelId, type Journal } from './journal.js';
 import type { Assertion, DocumentRecu, EntreeJournal, EtatLot, Methode, MotOcr, Nature, TypeDocument, Valeur } from './types.js';
 import { vueDernierCt, vueKilometrage } from './vues.js';
+import { premierCt, profilCt, reglesCtParDefaut } from './reglesCt.js';
 import { classer } from '../extraction/classifier.js';
 import { extraire, extraireTexteLibre, selonLesMots } from '../extraction/extracteurs.js';
 import { detecterVehicule } from '../extraction/reperage.js';
@@ -69,6 +70,14 @@ export interface ResumeVehicule {
   vin: string | null;
   marque: string | null;
   modele: string | null;
+  /** Lu sur le document (carte grise surtout), montré avant de créer la voiture. */
+  miseEnCirculation?: string | null;
+  energie?: string | null;
+  /**
+   * Contrôle technique tiré de la carte grise : `lue` (case X.1 « visite avant le »), `premier` (moins de 4 ans : jamais contrôlée,
+   * premier contrôle avant cette date), `deja` (plus de 4 ans : déjà contrôlée, le dernier n'est pas sur la carte grise).
+   */
+  ct?: { sorte: 'lue' | 'premier' | 'deja'; date: string | null } | null;
 }
 
 /**
@@ -430,7 +439,23 @@ export class Cockpit {
     return {
       id: vehiculeId, nouveau, confirme: v.confirme, plaque: id['vehicule.plaque']?.valeur ?? null, vin: vin ? masquerVin(vin) : null,
       marque: id['vehicule.marque']?.valeur ?? null, modele: id['vehicule.modele']?.valeur ?? null,
+      ...this.ctDeLaCarteGrise(vehiculeId, id),
     };
+  }
+
+  /** Ce que la carte grise dit du contrôle technique, sans rien deviner : la case X.1, sinon l'âge de la voiture. */
+  private ctDeLaCarteGrise(vehiculeId: string, id: ReturnType<typeof identite>): Pick<ResumeVehicule, 'miseEnCirculation' | 'energie' | 'ct'> {
+    const etat = this.etat();
+    const aujourdhui = this.aujourdhui();
+    const premiere = id['vehicule.date_premiere_immatriculation']?.valeur;
+    const miseEnCirculation = typeof premiere === 'string' ? premiere : null;
+    const energie = id['vehicule.energie']?.valeur;
+    const lue = assertionsDe(etat, vehiculeId, 'ct.date_validite', 'toutes').map((a) => (a.valeur.type === 'date' ? a.valeur.date : '')).filter((d) => d >= aujourdhui).sort().at(-1);
+    const premier = miseEnCirculation ? premierCt(profilCt(id), reglesCtParDefaut()) : null;
+    const ct: ResumeVehicule['ct'] = lue ? { sorte: 'lue', date: lue }
+      : premier && premier.date >= aujourdhui ? { sorte: 'premier', date: premier.date }
+      : miseEnCirculation ? { sorte: 'deja', date: null } : null;
+    return { miseEnCirculation, energie: typeof energie === 'string' ? energie : null, ct };
   }
 
   /**

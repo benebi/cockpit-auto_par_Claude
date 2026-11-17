@@ -3732,3 +3732,59 @@ describe('soixantième essai : pneus hiver et été en montagne', () => {
     expect(rappels()).toEqual([['Remonter les pneus hiver', '2028-11-01']]);
   });
 });
+
+describe('soixante et unième essai : petite rouleuse et hybride rechargeable', () => {
+  it('« ford kuga phev » : hybride ; premier CT peut-être en retard : au calendrier', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid61-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'ford kuga phev', modele: 'kuga', energie: '', km: '72600' } as never);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.voiture!.energie).toBe('EH');
+    app.declarerEntretien(vehiculeId, { type: 'mise-en-circulation', date: '2021-06-15' } as never);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!.restant).toBe('déjà passé ?');
+    expect(app.rappels().map((r) => r.libelle)).toContain('Premier contrôle technique : fait ? sinon, à passer');
+  });
+  it('plaquettes « à suivre » puis vues bonnes au garage sept mois plus tard : le contrôle rapproché repart de ce jour', () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid61b-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Ford', modele: 'Kuga', energie: 'EH', km: '72600' } as never);
+    app.noter('plaquettes av 7mm ar 5mm', vehiculeId);
+    m = new Date('2027-06-12T10:00:00');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-ok', date: '2027-06-12' } as never);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'plaquettes')).toMatchObject({ statut: 'ok', quand: 'Contrôle en décembre 2027' });
+  });
+  it('facture retrouvée après « il y a 1 an » : la date exacte remplace l’estimation ; « vidange faite hier…, plaquettes ça va » : la vidange est lue', () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid61c-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Twingo', energie: 'ES', km: '89000' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2025-11-01', approx: true, dit: 'il y a environ 1 an' } as never);
+    m = new Date('2026-11-18T10:00:00');
+    const r = app.noter('trouve la facture vidange 3/10/2025 a 86950 km', vehiculeId);
+    app.declarerEntretien(vehiculeId, r.proposition!.entretiens[0] as never);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'vidange')!.detail).toMatch(/le 3 oct\. 2025 à 86.950 km/);
+    m = new Date('2026-12-03T10:00:00');
+    expect(app.noter('vidange faite hier au garage 89900 km, il a regarde les plaquettes ca va', vehiculeId).explication).toMatch(/vidange faite le 02\/12\/2026 à 89.900 km \?/);
+  });
+});
+
+describe('soixante et unième essai : SMS du concessionnaire', () => {
+  it('« votre KUGA est attendu le 03/12/2026 à 8h30 pour Révision annuelle… » : un rendez-vous, avec rappel', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid61d-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Ford', modele: 'Kuga', energie: 'EH', km: '72600' } as never);
+    const r = app.noter('FORD AUTO SUD : Bonjour, votre KUGA GF-482-KT est attendu le 03/12/2026 à 8h30 pour Révision annuelle + contrôle technique. Merci de confirmer au 04 00 00 00 00. Cordialement.', vehiculeId);
+    expect(r.explication).toMatch(/rappel pour jeudi 03\/12\/2026 à 8 h 30|rappel .*03\/12/);
+  });
+});
+
+describe('parcours simplifié (17/11, planche validée par Ben)', () => {
+  it('un avis de contravention n’est plus suivi : document non reconnu', async () => {
+    const { classer } = await import('../src/extraction/classifier.js');
+    expect(classer(['AVIS DE CONTRAVENTION\nANTAI\nImmatriculation : GH-482-KT\nMontant de l\'amende forfaitaire : 135,00 €']).type).toBe('inconnu');
+  });
+  it('alertes : un mois, puis une semaine avant ; le jour même en option', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-simple-')), () => new Date('2026-11-17T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '80000' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-03-09' } as never);
+    const ct = (o = {}) => app.alertes(vehiculeId, o).filter((a) => a.echeance === '2027-03-09').map((a) => [a.date, a.texte]);
+    expect(ct()).toEqual([['2027-02-07', 'Prochain contrôle technique : dans un mois'], ['2027-03-02', 'Prochain contrôle technique : dans une semaine']]);
+    expect(ct({ jourMeme: true }).at(-1)).toEqual(['2027-03-09', 'Prochain contrôle technique : aujourd’hui']);
+  });
+});

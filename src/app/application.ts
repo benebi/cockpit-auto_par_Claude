@@ -20,8 +20,14 @@ import { estApprox, estOrigine, estProvisoire, type LigneEssentiel } from '../co
 import { ajouterMois, profilCt, regimeCt } from '../core/reglesCt.js';
 import type { Assertion, DocumentRecu, TypeDocument, Valeur } from '../core/types.js';
 
+/** Jour du téléphone d'un instant enregistré (ISO, en UTC) : à minuit et demi en France, une réponse « de tout à l'heure » est déjà d'aujourd'hui. */
+const jourLocal = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 /** Types qu'on peut choisir pour un document non reconnu. */
-export const TYPES_RECLASSABLES = ['carte_grise', 'facture', 'devis', 'pv_ct', 'attestation_assurance', 'avis_contravention', 'avis_fps', 'ticket_energie', 'inconnu'] as const;
+export const TYPES_RECLASSABLES = ['carte_grise', 'facture', 'devis', 'pv_ct', 'attestation_assurance', 'ticket_energie', 'inconnu'] as const;
 import { chronologie, vueDepenses, vueDernierCt, vueEnergie, vueKilometrage } from '../core/vues.js';
 import { caviarderDocument, imageCaviardee, imagesDuDocument, masquer, plagesSensibles, texteCaviarde, valeursIdentite } from '../caviardage.js';
 import { ecrirePng, type ImageRgba } from '../plateforme/png.js';
@@ -854,7 +860,7 @@ export class ApplicationCommune {
       }
     }
     // « contre visite ok ce matin » : une contre-visite passée, pas un rendez-vous pour aujourd'hui.
-    const rdv = !lue && cible && texte.trim().length <= 140 && !contreVisiteDite(texte, aujourdhui) ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
+    const rdv = !lue && cible && (texte.trim().length <= 140 || /\battendue?s? le\b/.test(plat(texte))) && !contreVisiteDite(texte, aujourdhui) ? rendezVous(texte, aujourdhui, this.cockpit.heure()) : null;
     if (rdv && cible) {
       const lotId = this.noterPenseBete(cible, texte, rdv.date, '');
       const jour = rdv.date === aujourdhui ? 'aujourd’hui' : `pour ${jourSemaine(rdv.date)}`;
@@ -1587,7 +1593,7 @@ export class ApplicationCommune {
           for (const l of etat.lots.values()) {
             // Seulement une réponse donnée tout à l'heure : une estimation ancienne reste, elle dit au moins que l'entretien a plus de tant de mois
             // (« je ne sais pas » ne fait pas disparaître un retard connu).
-            const donneeAujourdhui = [...etat.assertions.values()].some((a) => a.lotId === l.id && a.enregistreeLe.slice(0, 10) === aujourdhui);
+            const donneeAujourdhui = [...etat.assertions.values()].some((a) => a.lotId === l.id && jourLocal(a.enregistreeLe) === aujourdhui);
             if (!(l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication) && donneeAujourdhui)) continue;
             // La réponse de l'autre essieu n'est pas touchée.
             if (autreEssieu && AXE[autreEssieu].test(l.explication) && !AXE[essieu!].test(l.explication)) continue;
@@ -1604,6 +1610,16 @@ export class ApplicationCommune {
       default:
         throw new ErreurUtilisateur('Entretien inconnu.');
     }
+    // Facture retrouvée (« vidange le 3/10/2025 à 86 950 km ») après une réponse à peu près (« il y a 1 an ») : la date exacte la remplace,
+    // d'où qu'elle vienne (fiche ou note). Seule la réponse à peu près est concernée : une date exacte plus récente reste.
+    if (corps.remplace !== true && corps.approx !== true && ['vidange', 'plaquettes', 'pneus'].includes(String(corps.type)) && date < aujourdhui) {
+      const etat = this.cockpit.etat();
+      const approxes = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && a.predicat === 'operation.realisee' && !!a.dateEffet
+        && estApprox(etat, a.lotId) && date <= jourLocal(a.enregistreeLe) && Math.abs(Date.parse(a.dateEffet) - Date.parse(date)) <= 200 * 86_400_000
+        && faits.some((f) => f.valeur.type === 'operation' && a.valeur.type === 'operation' && f.valeur.libelle === a.valeur.libelle)
+        && etat.lots.get(a.lotId)?.explication.startsWith('Déclaré par vous'));
+      for (const lot of new Set(approxes.map((a) => a.lotId))) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
+    }
     if (corps.remplace === true) {
       // Sur la fiche « L'essentiel », on répond à « c'était quand, la dernière fois ? » : une date plus ancienne que la réponse
       // précédente est une correction (« pas aujourd'hui : en avril »). La réponse qu'elle remplace est retirée, sinon l'erreur resterait affichée.
@@ -1618,7 +1634,7 @@ export class ApplicationCommune {
       const proche = (d: string) => d <= date && Date.parse(date) - Date.parse(d) <= fenetre * 86_400_000;
       // Une réponse « à peu près » (« il y a 6 mois ») n'est corrigée que par une date d'avant le jour où elle a été donnée :
       // une vidange faite depuis est une nouvelle vidange, et l'ancienne reste dans l'historique.
-      const corrigeProvisoire = (a: { lotId: string; enregistreeLe: string }) => estOrigine(etat, a.lotId) || (estApprox(etat, a.lotId) && date <= a.enregistreeLe.slice(0, 10));
+      const corrigeProvisoire = (a: { lotId: string; enregistreeLe: string }) => estOrigine(etat, a.lotId) || (estApprox(etat, a.lotId) && date <= jourLocal(a.enregistreeLe));
       // Deux compteurs connus et bien différents (171 000 puis 188 600 km) : deux interventions, pas une correction. La plus récente reste.
       const kmDistincts = (lotId: string) => { const k = kmDuLotApp(etat, vehiculeId, lotId); return typeof km === 'number' && k !== null && Math.abs(k - km) > 2000; };
       const remplacees = [...etat.assertions.values()].filter((a) => a.vehiculeId === vehiculeId && a.nature === 'declaration_utilisateur' && estActive(etat, a) && !!a.dateEffet
@@ -1750,7 +1766,7 @@ export class ApplicationCommune {
       }
     }
     // « 208 électrique », « Megane E-Tech electric » écrits dans le modèle : l'énergie est dite, pas de question sur la vidange.
-    const energie = propre(corps.energie).toUpperCase() || (/\b(electrique|electric|elec|100 ?% ?elec\w*|ev|zoe|tesla|model [3sxy]|e-?2008?|leaf|id\.? ?[34]|ioniq 5|enyaq|spring)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EL' : '');
+    const energie = propre(corps.energie).toUpperCase() || (/\b(electrique|electric|elec|100 ?% ?elec\w*|ev|zoe|tesla|model [3sxy]|e-?2008?|leaf|id\.? ?[34]|ioniq 5|enyaq|spring)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EL' : /\b(phev|hybride?|hybrid|hev|e-?tense|plug-?in|rechargeable|full hybrid)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EH' : '');
     if (energie && !['ES', 'GO', 'EH', 'EE', 'EL', 'GP'].includes(energie)) throw new ErreurUtilisateur('Énergie inconnue.');
     const aujourdhui = this.cockpit.aujourdhui();
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -1996,13 +2012,18 @@ export class ApplicationCommune {
   }
 
   /**
-   * Alertes à venir (quatre puis deux semaines avant chaque échéance datée), pour une voiture ou tout le garage.
+   * Alertes à venir (un mois puis une semaine avant chaque échéance datée, et le jour même si demandé), pour une voiture ou tout le garage.
    * Rien n'est envoyé : c'est la liste qu'une application installée programme en notifications locales du téléphone.
    */
-  alertes(vehiculeId?: string): Alerte[] {
+  alertes(vehiculeId?: string, options: { jourMeme?: boolean } = {}): Alerte[] {
     const ids = vehiculeId ? [vehiculeId] : this.vehicules().filter((v) => v.usage === 'possede').map((v) => v.id);
     const aujourdhui = this.cockpit.aujourdhui();
-    return ids.flatMap((id) => { const vue = this.tableauDeBord(id); return alertesEcheances(id, vue.resume, vue.echeances, aujourdhui); }).sort((a, b) => a.date.localeCompare(b.date));
+    // Réglage « Me prévenir le jour même » : une alerte de plus, à la date de l'échéance, en plus du mois et de la semaine avant.
+    return ids.flatMap((id) => {
+      const vue = this.tableauDeBord(id);
+      return alertesEcheances(id, vue.resume, vue.echeances, aujourdhui, )
+        .concat(options.jourMeme ? alertesEcheances(id, vue.resume, vue.echeances, aujourdhui, [0]).filter((a) => a.joursAvant === 0 && a.date === a.echeance) : []);
+    }).filter((a, i, toutes) => toutes.findIndex((b) => b.id === a.id) === i).sort((a, b) => a.date.localeCompare(b.date));
   }
 
   /** Échéances au format iCalendar, à importer dans un agenda : rien n'est envoyé nulle part. Sans véhicule, tout le garage. */
@@ -2099,7 +2120,7 @@ export class ApplicationCommune {
       const deja = inconnues.map((a) => texteValeur(a));
       if (!deja.length) return [];
       // Un rappel « à vérifier » n'a pu être importé que si la réponse est d'un autre jour que ce qui l'a rendu inutile ; annoncé deux mois au plus.
-      const jourDe = (a: { enregistreeLe: string }) => a.enregistreeLe.slice(0, 10);
+      const jourDe = (a: { enregistreeLe: string }) => jourLocal(a.enregistreeLe);
       const dernierJour = [...etat.assertions.values()].filter((a) => a.vehiculeId === id).map(jourDe).sort().at(-1) ?? aujourdhui;
       if (!inconnues.some((a) => jourDe(a) < dernierJour) || dernierJour < ajouterMois(aujourdhui, -2)) return [];
       const vue = this.tableauDeBord(id);
@@ -2147,10 +2168,10 @@ export class ApplicationCommune {
       // Un ancien rappel n'a pu être importé que si l'organe a changé un autre jour que la création de la voiture,
       // et l'annulation ne se renvoie que deux mois : au-delà, elle reviendrait dans chaque fichier, datée du jour.
       const toutes = [...this.cockpit.etat().assertions.values()].filter((a) => a.vehiculeId === id);
-      const premierJour = toutes.map((a) => a.enregistreeLe.slice(0, 10)).sort()[0] ?? aujourdhui;
+      const premierJour = toutes.map((a) => jourLocal(a.enregistreeLe)).sort()[0] ?? aujourdhui;
       const changementPlausible = (organe: string) => {
         const rx = organe === 'pneus' ? /pneu/i : /plaquette|frein/i;
-        const dernier = toutes.filter((a) => rx.test(a.predicat) || rx.test(texteValeur(a))).map((a) => a.enregistreeLe.slice(0, 10)).sort().at(-1);
+        const dernier = toutes.filter((a) => rx.test(a.predicat) || rx.test(texteValeur(a))).map((a) => jourLocal(a.enregistreeLe)).sort().at(-1);
         return !!dernier && dernier > premierJour && dernier >= ajouterMois(aujourdhui, -2);
       };
       return [['pneus', 'Faire contrôler les pneus', 'Faire contrôler les pneus à la prochaine révision', 'Changer les pneus'], ['plaquettes', 'Faire contrôler les plaquettes de frein', 'Faire contrôler les plaquettes de frein à la prochaine révision', 'Changer les plaquettes de frein']]
@@ -2567,7 +2588,9 @@ function aControlerSansDate(vue: { essentiel?: { lignes: LigneEssentiel[] } | nu
   // Contrôle technique « pas encore passé », en retard sans échéance datée (premier contrôle jamais fait) : l'obligation la plus urgente
   // ne doit pas manquer au calendrier.
   const ctSansEcheance = (vue.essentiel?.lignes ?? []).some((l) => l.cle === 'ct' && l.statut === 'depasse') && !vue.echeances.some((e) => /contr[ôo]le technique|contre-visite/i.test(e.libelle));
-  return [...(ctSansEcheance ? ['Passer le contrôle technique (en retard)'] : []), ...(pollution ? ['Contrôle pollution complémentaire : fait ? sinon, à passer'] : []), ...(vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
+  // Premier contrôle dont la date limite est passée, sans réponse (« déjà passé ? ») : peut-être en retard, il ne manque pas au calendrier non plus.
+  const ctPeutEtre = !ctSansEcheance && (vue.essentiel?.lignes ?? []).some((l) => l.cle === 'ct' && l.restant === 'déjà passé ?') && !vue.echeances.some((e) => /contr[ôo]le technique|contre-visite/i.test(e.libelle));
+  return [...(ctSansEcheance ? ['Passer le contrôle technique (en retard)'] : []), ...(ctPeutEtre ? ['Premier contrôle technique : fait ? sinon, à passer'] : []), ...(pollution ? ['Contrôle pollution complémentaire : fait ? sinon, à passer'] : []), ...(vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
     .map((l) => `${l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'}${/prochaine révision/.test(l.restant ?? '') ? ' à la prochaine révision' : ''}`)]
     .filter((libelle) => !vue.echeances.some((e) => e.libelle === libelle));
 }
