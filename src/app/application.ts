@@ -1122,7 +1122,7 @@ export class ApplicationCommune {
     if (phrases && cible && r.etat === 'applique') {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       // « en octobre », « juillet 2023 » : un mois nommé sans jour. La date est gardée et redite au mois, jamais comme un jour précis.
-      const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|printemps|ete|automne|hiver)\b/;
+      const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|janv|fevr?|avr|juil|sept|oct|nov|dec|printemps|ete|automne|hiver)\b/;
       // « il y a un an et demi » ne dit pas le jour non plus : redit et gardé au mois.
       const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct-validite' && (MOIS_DIT.test(plat(texte)) || /\b(?:il y a|y a|ya|ca fait|voila) (?:environ |a peu pres )?(?:\d{1,3}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|dix-huit) (?:mois|ans?|annees?)\b/.test(plat(texte))) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
       const dire = (e: PhraseEntretien) => {
@@ -1689,7 +1689,7 @@ export class ApplicationCommune {
       }
     }
     // « 208 électrique », « Megane E-Tech electric » écrits dans le modèle : l'énergie est dite, pas de question sur la vidange.
-    const energie = propre(corps.energie).toUpperCase() || (/\b(electrique|electric|100 ?% ?elec\w*|ev)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EL' : '');
+    const energie = propre(corps.energie).toUpperCase() || (/\b(electrique|electric|elec|100 ?% ?elec\w*|ev|zoe|tesla|model [3sxy]|e-?2008?|leaf|id\.? ?[34]|ioniq 5|enyaq|spring)\b/.test(`${propre(corps.marque)} ${propre(corps.modele)}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'EL' : '');
     if (energie && !['ES', 'GO', 'EH', 'EE', 'EL', 'GP'].includes(energie)) throw new ErreurUtilisateur('Énergie inconnue.');
     const aujourdhui = this.cockpit.aujourdhui();
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -2027,14 +2027,19 @@ export class ApplicationCommune {
     // (même identifiant, STATUS:CANCELLED), sinon il sonnerait encore pour une information désormais connue.
     const annules = ids.flatMap((id) => {
       const etat = this.cockpit.etat();
-      const deja = [...etat.assertions.values()].filter((a) => a.vehiculeId === id && a.predicat === 'entretien.historique_inconnu').map((a) => texteValeur(a));
+      const inconnues = [...etat.assertions.values()].filter((a) => a.vehiculeId === id && a.predicat === 'entretien.historique_inconnu');
+      const deja = inconnues.map((a) => texteValeur(a));
       if (!deja.length) return [];
+      // Un rappel « à vérifier » n'a pu être importé que si la réponse est d'un autre jour que ce qui l'a rendu inutile ; annoncé deux mois au plus.
+      const jourDe = (a: { enregistreeLe: string }) => a.enregistreeLe.slice(0, 10);
+      const dernierJour = [...etat.assertions.values()].filter((a) => a.vehiculeId === id).map(jourDe).sort().at(-1) ?? aujourdhui;
+      if (!inconnues.some((a) => jourDe(a) < dernierJour) || dernierJour < ajouterMois(aujourdhui, -2)) return [];
       const vue = this.tableauDeBord(id);
       const encore: string[] = this.inconnusAVerifier(id, vue, aujourdhui).map((r) => (/^Vérifier la date du dernier contrôle/.test(r.libelle) ? 'verifier-ct' : 'verifier-garage'));
       const possibles = [...(deja.some((t) => /^(vidange|plaquettes|pneus)/.test(t)) ? ['verifier-garage'] : []), ...(deja.some((t) => t === 'ct') ? ['verifier-ct'] : [])];
       return possibles.filter((k) => !encore.includes(k)).map((k) => [
         'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`,
-        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique désormais connue' : 'Faire vérifier au garage (historique désormais connu)'} · ${vue.resume}`)}`, 'END:VEVENT',
+        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique désormais connue' : 'Faire vérifier au garage (plus nécessaire)'} · ${vue.resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });
     // Contre-visite passée (ou contrôle complet refait) : le rappel « Contre-visite » mis au calendrier avant est annulé sous le même identifiant,
@@ -2513,7 +2518,7 @@ export function lireKmSaisi(saisie: string): number | null | false {
   const t = saisie.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(?:~|environ|env\.?|a peu pres|vers|a|au moins)\s*|\s*(?:environ|env\.?|a peu pres|~|\?)$/g, '').trim();
   if (!t) return null;
   // Dicté : « trente huit mille », « trente neuf mille cinq cents ».
-  if (/[a-z]{4,}/.test(t.replace(/\b(?:kms?|kilometres?)\b/g, ''))) { const dit = chiffresDits(t).trim(); if (dit !== t && /^[\d\s]+(?:kms?)?$/.test(dit)) return lireKmSaisi(dit); }
+  if (/[a-z]{4,}/.test(t.replace(/\b(?:kms?|kilometres?)\b/g, ''))) { const dit = chiffresDits(t).replace(/\s*\bkilometres?$/, '').trim(); if (dit !== t && /^[\d\s]+(?:kms?)?$/.test(dit)) return lireKmSaisi(dit); }
   // « 219 2oo » : la lettre o tapée pour un zéro.
   if (t.includes('o') && /^[\d\s.o\u202f\u00a0]+(?:kms?)?$/.test(t) && /\d/.test(t)) return lireKmSaisi(t.replace(/o/g, '0'));
   const milliers = /^(\d{1,4})(?:[.,](\d{1,3}))?\s?k(m)?$/.exec(t);

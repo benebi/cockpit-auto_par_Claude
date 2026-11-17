@@ -208,7 +208,7 @@ describe('quatrième essai à froid : premier contrôle technique et électrique
     const app = new Application(dossier, () => new Date('2026-11-16T10:00:00Z'));
     const id = (app.creerVehicule({ marque: 'Renault', modele: 'Zoe', km: '52 000', miseEnCirculation: '14/06/2021' }) as { vehiculeId: string }).vehiculeId;
     const ct = () => app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'ct')!;
-    expect(ct()).toMatchObject({ statut: 'inconnu', quand: 'Dû au plus tard le 13 juin 2025', restant: 'déjà passé ?' });
+    expect(ct()).toMatchObject({ statut: 'bientot', quand: 'Dû au plus tard le 13 juin 2025', restant: 'déjà passé ?' });
     const lot = app.declarerEntretien(id, { type: 'ct-inconnu' });
     expect(ct()).toMatchObject({ statut: 'bientot', quand: 'Dû au plus tard le 13 juin 2025' });
     app.cockpit.annulerLot(lot);
@@ -643,7 +643,7 @@ describe('sixième essai à froid : notes dictées', () => {
     const r = app.noter('ct réservé le 12 janvier', vehiculeId);
     expect(r.explication).toBe('Noté, avec un rappel pour mardi 12/01/2027.');
     expect(r.proposition).toBeUndefined();
-    expect(ligne('ct').statut).toBe('inconnu');
+    expect(ligne('ct').statut).not.toBe('ok'); // toujours à vérifier, rien n'est marqué passé
   });
 
   it('un prix dans la phrase ne fait pas oublier l’entretien ; un devis n’est ni un entretien ni une dépense', () => {
@@ -3532,5 +3532,44 @@ describe('cinquante-cinquième essai : deux ans de rappels au calendrier', () =>
     const ct = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!;
     expect(ct.quand).toBe('En mars 2027 au plus tard');
     expect(ct.restant).toBe('dans 58 jours');
+  });
+});
+
+describe('cinquante-sixième essai : veuve qui dicte, électrique d’occasion', () => {
+  const nouvelle = (corps: Record<string, unknown>, d = '2026-11-16') => {
+    let m = new Date(`${d}T10:00:00`);
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid56-')), () => m);
+    const { vehiculeId } = app.creerVehicule(corps as never);
+    const ligne = (cle: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === cle)!;
+    return { app, vehiculeId, ligne, le: (x: string) => { m = new Date(`${x}T10:00:00`); } };
+  };
+  it('dicté : « quatre-vingt-dix-huit mille kilomètres » à la création, « pneus de devant », « printemps deux mille vingt quatre »', () => {
+    const { app, vehiculeId, ligne } = nouvelle({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: 'quatre-vingt-dix-huit mille kilomètres' });
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier?.km).toBe(98000);
+    app.noter('le garagiste a dit que les pneus de devant sont à trois millimètres', vehiculeId);
+    expect(ligne('pneus').detail).toMatch(/^3 mm à l’avant/);
+    expect(app.noter('vidange et filtre faits au printemps deux mille vingt quatre', vehiculeId).explication).toMatch(/vidange faite vers avril 2024 \?$/);
+  });
+  it('pneus à 3 mm puis « Vus, bons » au garage : le délai repart du contrôle, plus « à changer maintenant »', () => {
+    const { app, vehiculeId, ligne, le } = nouvelle({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '98000' });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', ou: 'avant', mm: '3' } as never);
+    le('2027-02-16');
+    expect(ligne('pneus').quand).toBe('À changer maintenant');
+    app.declarerEntretien(vehiculeId, { type: 'pneus-ok', date: '2027-02-16', km: '' } as never);
+    expect(ligne('pneus')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt', dateChangement: '2027-03-16' });
+  });
+  it('« megane elec » : électrique dès la création, aucune vidange', () => {
+    const { ligne, app, vehiculeId } = nouvelle({ marque: 'Renault', modele: 'megane elec', km: '31000' });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.some((l) => l.cle === 'vidange')).toBe(false);
+    expect(ligne('ct')).toBeDefined();
+  });
+  it('plaquettes d’origine au repère dépassé : à regarder à la prochaine révision, quel que soit le kilométrage', () => {
+    const { app, vehiculeId, ligne } = nouvelle({ marque: 'Renault', modele: 'Megane E-Tech electric', km: '31000', miseEnCirculation: '2023-06-12' });
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', origine: true, date: '2023-06-12', remplace: true } as never);
+    expect(ligne('plaquettes').restant).toBe('à faire regarder à la prochaine révision');
+  });
+  it('« pneus av neufs janv » : pneus avant changés vers janvier', () => {
+    const { app, vehiculeId } = nouvelle({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '98000' });
+    expect(app.noter('pneus av neufs janv', vehiculeId).explication).toMatch(/pneus avant changés vers janvier 2026 \?$/);
   });
 });

@@ -462,6 +462,11 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             ))}
             {usure && mode === 'fait' && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
             {(ligne.statut === 'inconnu' || ligne.approx || ligne.origine) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx || ligne.origine ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
+            {/* Une électrique n'a pas de vidange : dit ici, la question disparaît (sinon l'énergie ne se règle que dans la fiche du contrôle technique). */}
+            {ligne.cle === 'vidange' && ligne.statut === 'inconnu' && !essentiel.voiture?.energie && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void (async () => {
+              setEnCours(true);
+              try { await api.entretienFait(vehiculeId, { type: 'energie', energie: 'EL' }); notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture électrique : pas de vidange' }); apres(); rafraichir(); } catch (err) { setErreur((err as Error).message); setEnCours(false); }
+            })()}>Électrique : pas de vidange</button>}
           </div>
         )}
         {usure && mode !== 'fait' && (

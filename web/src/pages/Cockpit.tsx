@@ -54,7 +54,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => rang(a.cle) - rang(b.cle))[0] : undefined;
   // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
   // Une usure mesurée « à changer », un contrôle conseillé déjà passé ou ce qui tombe dans le mois passent aussi avant une échéance datée lointaine : c'est l'urgence.
-  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.find((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand) || /^repère dépassé de/.test(l.restant ?? '') || (typeof l.joursEstimes === 'number' && l.joursEstimes <= 31))) : undefined;
+  // Le contrôle technique d'abord (obligation légale) : un premier contrôle dont la date est passée (« déjà passé ? ») passe avant un contrôle conseillé.
+  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.filter((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand) || /^repère dépassé de/.test(l.restant ?? '') || (l.cle === 'ct' && l.restant === 'déjà passé ?') || (typeof l.joursEstimes === 'number' && l.joursEstimes <= 31))).sort((a, b) => Number(b.cle === 'ct') - Number(a.cle === 'ct'))[0] : undefined;
   // Une autre ligne « bientôt » qui arrive avant (vidange due ce mois-ci, pneus dans 30 jours) : c'est elle que la tuile met en avant.
   const avant = bientotKmSeul && typeof bientotKmSeul.joursEstimes === 'number'
     ? d.essentiel!.lignes.filter((l) => l !== bientotKmSeul && l.statut === 'bientot' && !l.sansReponse && typeof l.joursEstimes === 'number' && l.joursEstimes < bientotKmSeul.joursEstimes!).sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]
@@ -63,7 +64,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const premierBientot = bientotKmSeul && clePremier ? d.essentiel!.lignes.find((l) => l.cle === clePremier && l.statut === 'bientot' && !l.sansReponse) : undefined;
   // …sauf si une autre ligne arrive nettement avant (vidange « maintenant, d'après votre rythme » face à un contrôle dans 55 jours).
   const autreAvant = avant ?? bientotKmSeul;
-  const plusTot = !!premierBientot && !!autreAvant && autreAvant !== premierBientot && typeof autreAvant.joursEstimes === 'number' && typeof premierBientot.joursEstimes === 'number' && autreAvant.joursEstimes + 14 < premierBientot.joursEstimes;
+  // Un simple contrôle conseillé (repère dépassé) ne passe jamais devant une contre-visite ou un contrôle technique.
+  const plusTot = !!premierBientot && !!autreAvant && autreAvant !== premierBientot && !(premierBientot.cle === 'ct' && /^repère dépassé|prochaine révision/.test(autreAvant.restant ?? '')) && typeof autreAvant.joursEstimes === 'number' && typeof premierBientot.joursEstimes === 'number' && autreAvant.joursEstimes + 14 < premierBientot.joursEstimes;
   const bientotKm = (plusTot ? undefined : premierBientot) ?? avant ?? bientotKmSeul;
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.

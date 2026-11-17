@@ -293,9 +293,10 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     ...base, statut: e.statut === 'ok' ? 'ok' : 'bientot',
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     // Repère passé : un conseil, pas une obligation (la ligne reste orange), mais depuis combien de temps se dit, sinon rien ne distingue un mois de deux ans.
-    // D'origine et repère largement dépassé (« il y a 41 000 km ») : aucun danger affirmé, seulement à faire regarder à la prochaine révision.
+    // Plaquettes d'origine au repère dépassé, ou d'origine et repère largement dépassé : aucun danger affirmé, à faire regarder à la prochaine révision
+    // (plus de km ne doit jamais sembler moins urgent : « dépassé de 17 mois » à 31 000 km, puis « prochaine révision » à 43 000, se contredisaient).
     // Pneus d'origine : leur âge compte (caoutchouc durci), le contrôle reste à faire, pas renvoyé à une révision.
-    restant: atteint && depart.origine && base.cle === 'pneus' && !!depart.date && ajouterMois(depart.date, 72) < aujourdhui ? 'jamais changés : à faire vérifier' : atteint && depart.origine && kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm ? 'à faire regarder à la prochaine révision'
+    restant: atteint && depart.origine && base.cle === 'pneus' && !!depart.date && ajouterMois(depart.date, 72) < aujourdhui ? 'jamais changés : à faire vérifier' : atteint && depart.origine && (base.cle === 'plaquettes' || (kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm)) ? 'à faire regarder à la prochaine révision'
       // Plaquettes d'un petit rouleur : la date du repère est passée, pas ses kilomètres. Elles s'usent en roulant : à regarder à la prochaine révision, sans alarme.
       : atteint && base.cle === 'plaquettes' && r.controleKm === R.plaquettes.controleKm && r.controleMois === R.plaquettes.controleMois && (kmDepart !== null && kmActuel !== null ? kmActuel - kmDepart : rythme && rythme > 0 && depart.date ? rythme * joursEntre(depart.date, aujourdhui) : Infinity) < r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
@@ -433,7 +434,8 @@ export function vueEssentiel(
     } else if (d.ct.premierDu) {
       // La date du premier contrôle est passée et on ne sait pas s’il a eu lieu : on le demande, sans effacer la date ni crier au retard.
       lignes.push({
-        ...base, statut: 'inconnu', quand: `Dû au plus tard le ${jourFr(d.ct.premierDu)}`, restant: 'déjà passé ?',
+        // Orange, pas gris : une obligation peut-être en retard passe avant un simple contrôle conseillé.
+        ...base, statut: 'bientot', quand: `Dû au plus tard le ${jourFr(d.ct.premierDu)}`, restant: 'déjà passé ?',
         detail: `Le premier contrôle devait être passé au plus tard le ${jourFr(d.ct.premierDu)}. S’il est fait, indiquez jusqu’à quand il est valable ; sinon, passez-le sans attendre.`,
       });
     } else if (neSaitPas.has('ct')) {
@@ -566,7 +568,9 @@ export function vueEssentiel(
       // Seules comptent les mesures de l'essieu qui est aujourd'hui « à changer » : une vieille mesure basse de l'autre essieu, déjà remplacé, ne date rien.
       const essieuxBas = new Set(roues.filter((r) => r.profondeur!.mm <= R2.conseilMm).map((r) => r.roue.split('_')[0]!));
       const premiere = premiereMesureAChanger(etat, vehiculeId, 'pneu.mesure', R2.conseilMm, (pos) => (pos === 'tous' || [...essieuxBas].some((e) => pos.startsWith(e)) ? depuisEssieu(pos) : '9999-12-31'));
-      const debut = (pire.profondeur!.date && premiere) || pire.profondeur!.date;
+      // « Vus, bons » au garage après la mesure (au-dessus du minimum légal) : le délai pour les changer repart de ce contrôle.
+      const vusDepuis = !(pire.profondeur!.mm < R2.minimumLegalMm) && pneusControles?.date && pire.profondeur!.date && pneusControles.date > pire.profondeur!.date ? pneusControles.date : null;
+      const debut = vusDepuis ?? ((pire.profondeur!.date && premiere) || pire.profondeur!.date);
       // Le délai suit le roulage : un mois pour qui roule beaucoup, jusqu'à trois pour un petit rouleur (environ 1 000 km dans tous les cas).
       // Seul un rythme observé (deux relevés) allonge le délai : la moyenne depuis la mise en circulation ne dit rien du roulage d'aujourd'hui,
       // et la date annoncée (déjà mise au calendrier) ne doit pas bouger quand on renseigne l'âge de la voiture.
