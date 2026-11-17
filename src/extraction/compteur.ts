@@ -241,7 +241,7 @@ function etirer(g: Gris, inverser: boolean): Gris {
  * « 132941 ». Image réduite à deux tons au seuil d'Otsu, chiffres noirs sur blanc : les segments éteints, bien plus proches
  * du fond que des segments allumés, disparaissent. Le texte est la classe minoritaire.
  */
-export function deuxTons(g: Gris): Gris {
+export function deuxTons(g: Gris, autreSens = false): Gris {
   const e = etirer(g, false);
   const { largeur: L, hauteur: H } = e;
   // Fond local (moyenne sur un carré d'un huitième de la photo) retiré d'abord : un reflet ou une ombre ne passe pas pour du texte.
@@ -266,7 +266,7 @@ export function deuxTons(g: Gris): Gris {
   const hausse = new Uint32Array(256), baisse = new Uint32Array(256);
   for (const d of ecart) (d >= 0 ? hausse : baisse)[Math.min(255, Math.round(Math.abs(d)))]!++;
   const queue = (h: Uint32Array) => { let n = 0; for (let i = 255; i >= 0; i--) { n += h[i]!; if (n > ecart.length * 0.005) return i; } return 0; };
-  const signe = queue(hausse) >= queue(baisse) ? 1 : -1;
+  const signe = (queue(hausse) >= queue(baisse)) !== autreSens ? 1 : -1;
   const vers = new Uint8Array(L * H);
   for (let i = 0; i < vers.length; i++) vers[i] = Math.max(0, Math.min(255, Math.round(signe * ecart[i]!)));
   // Le cadre sombre de l'écran, le cadran ou l'aiguille sont de grandes taches : écartés, puis le seuil est repris sans eux
@@ -314,8 +314,8 @@ function nombresProches(page: PageOcr, km: number): number[] {
   const ref = String(km);
   const proches: number[] = [];
   for (const ligne of page.texte.split('\n')) {
-    for (const x of ligne.replace(/(\d)[.,]\d{1,2}(?!\d)/g, '$1').match(/\d+(?: \d+)*/g) ?? []) {
-      const v = Number(x.replace(/ /g, ''));
+    for (const x of ligne.replace(/(\d)[.,]\d{1,2}(?!\d)/g, '$1').match(/\d{1,3}(?:[.,\u00a0\u202f]\d{3})+(?!\d)|\d+(?: \d+)*/g) ?? []) {
+      const v = Number(x.replace(/\D/g, ''));
       const t = String(v);
       if (!Number.isFinite(v) || t.length < 3 || Math.abs(t.length - ref.length) > 2) continue;
       // Chiffres en commun à leur place, comptés depuis la droite ou depuis la gauche (un chiffre perdu d'un côté ou de l'autre).
@@ -400,7 +400,9 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
   // reflet), elle n'est plus que proposée, avec la relecture. Rien de relu : elle reste sûre, sauf si l'écran porte la marque
   // des segments éteints (trois « 8 » ou plus dans la valeur, jamais affirmée à partir de quatre ; quatre ailleurs) ou si son chiffre de tête vient de la relecture (un « 1 » fantôme).
   if (l.km !== null && qualite !== 'floue') {
-    const autres = nombresProches(await lirePage(deuxTons(g), LECTURE_COMPTEUR), l.km);
+    let autres = nombresProches(await lirePage(deuxTons(g), LECTURE_COMPTEUR), l.km);
+    // Rien d'approchant : le sens du texte a pu être mal choisi (reflet fort sur un LCD) ; l'autre sens est lu aussi.
+    if (!autres.length) autres = nombresProches(await lirePage(deuxTons(g, true), LECTURE_COMPTEUR), l.km);
     // Chiffre de tête rendu par la relecture découpée, que la relecture en deux tons avale encore (« 73033 » pour 173033) : elle
     // ne confirme pas, car un segment éteint devant un total plus court donne la même chose (« 135389 » pour 35389).
     const confirme = autres.includes(l.km);
@@ -412,11 +414,7 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
       const chiffres = x.replace(/\D/g, '');
       return x !== String(l.km) && chiffres.length >= 3 && (chiffres.match(/8/g) ?? []).length >= 0.75 * chiffres.length;
     }));
-    // Chiffres petits sur la photo (moins de 4 % de sa hauteur, tableau de bord pris de loin) : un trait de segment se perd
-    // ou s'ajoute (« 99889 » pour 94889), et la relecture qui ne lit rien ne vaut pas confirmation.
-    const b = m?.boite, p = m?.page !== undefined ? lues[m.page] : undefined;
-    const petit = !!b && !!p && (b.y1 - b.y0) < 0.04 * p.hauteur;
-    const marque = huit >= 3 || teteRelue || fantomesAilleurs || petit;
+    const marque = huit >= 3 || teteRelue || fantomesAilleurs;
     // Quatre « 8 » ou plus : un afficheur de segments éteints, même relu pareil (de loin, les deux lectures les voient).
     if ((!confirme && (autre !== undefined || marque)) || huit >= 4) {
       // Les segments éteints n'ajoutent que des traits : la relecture qui en a moins passe devant.
