@@ -33,8 +33,9 @@ const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_
     { motif: /proces[- ]verbal de contre[- ]visite/, poids: 0.3 },
   ],
   facture: [
-    // « FACTUREN » : le « N° » collé au mot sur une photo floue.
-    { motif: /(?:ticket[- ])?facturen?\b/, poids: 0.5, titre: true },
+    // « FACTUREN » : le « N° » collé au mot sur une photo floue ; « Factare », « Factre » (une lettre floue ou perdue),
+    // « ACTURE N° » (le « F » coupé au bord de la photo).
+    { motif: /(?:ticket[- ])?(?:fact[a-z]?ren?|acturen?\s?n|facure)\b/, poids: 0.5, titre: true },
     // Ticket de caisse d'atelier : « FACT 62-2508-00377 », « Fact. 7710-26-00091 » (l'intitulé abrégé suivi de son numéro).
     { motif: /\bfact(?:\.|\b)\s*(?:n[°o]?\.?\s*)?(?!\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b)\d[\d/-]{4,}/, poids: 0.5, titre: true },
     { motif: /\bfacture n/, poids: 0.2 },
@@ -123,8 +124,11 @@ function scoreType(indices: Indice[], texte: string, entete: string[]): number {
  */
 const L2 = '(?:[a-z][a-z0-9]|[a-z0-9][a-z])';
 const PLAQUE_SIV = new RegExp(String.raw`\b(${L2})(?:-([\dogs]{3})[- ]|[ ]([\dogs]{3})-)(${L2})\b`, 'g');
-/** Deux lectures d'une même plaque diffèrent d'un caractère au plus ; deux véhicules, de deux au moins. */
-const distinctes = (a: string, b: string) => [...a].filter((c, i) => c !== b[i]).length >= 2;
+/**
+ * Deux lectures d'une même plaque diffèrent de deux caractères au plus (« GL-085-WT » relu « UL-083-WT » sur une photo
+ * froissée) ; deux véhicules, presque toujours de bien plus.
+ */
+const distinctes = (a: string, b: string) => [...a].filter((c, i) => c !== b[i]).length >= 3;
 /** « Total TTC 98,00 » : le total d'une facture. */
 const TOTAL_TTC = /(?:^|\n|\s{2})total\s+t\.?t\.?c\.?\s*[:.]?\s*(\d{1,3}(?:[ .]?\d{3})*[.,]\d{2})/g;
 /** Véhicule prêté pendant les travaux : sa plaque est citée sur la facture. */
@@ -176,8 +180,9 @@ export function classer(pagesLues: string[]): { type: TypeDocument; confiance: n
     .filter((m) => !VEHICULE_PRETE.test(texte.slice(Math.max(0, m.index - 40), m.index)))
     .map((m) => `${m[1]}${m[2] ?? m[3]}${m[4]}`))];
   if (plaques.some((a, i) => plaques.slice(i + 1).some((b) => distinctes(a, b))) && !PLUSIEURS_VEHICULES_PERMIS.test(texte)) return { type: 'inconnu', confiance: 0 };
-  // Même chose quand la seconde plaque est illisible : deux « Total TTC » de montants différents, deux factures.
-  const totaux = new Set([...texte.matchAll(TOTAL_TTC)].map((m) => m[1]!.replace(/[\s.]/g, '').replace(',', '.')));
+  // Même chose quand la seconde plaque est illisible : deux « Total TTC » de montants différents, deux factures. Le même total
+  // lu deux fois, une fois avec un point et une fois avec une virgule (« 563.60 », « 563,60 »), n'en fait qu'un.
+  const totaux = new Set([...texte.matchAll(TOTAL_TTC)].map((m) => m[1]!.replace(/\D/g, '')));
   if (totaux.size >= 2) return { type: 'inconnu', confiance: 0 };
   // Ou deux numéros de facture : deux tickets d'atelier posés côte à côte.
   const numeros = [...new Set([...texte.matchAll(NUMERO_FACTURE)]

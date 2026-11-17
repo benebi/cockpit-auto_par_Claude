@@ -549,7 +549,12 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     const enLettres = simple ? null : chercher(pages, /(?:^|\n)[ \t]*(?:montant|total)(?:[ \t]+(?:total|t\.?t\.?c\.?|net))?[ \t]*:[ \t]*(?=[^(\n]*\b(?:un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cent|cents|mille)\b)[a-zà-ÿ \t'’-]{3,80}\([ \t]*(\d{1,5}(?:[.,]\d{2})?)[ \t]*(?:€|euros?)[ \t]*\)/i);
     const trouve = simple ?? enLettres;
     const c = lireMontant(trouve?.groupes[0]);
+    // Photo floue : « TealT.TC. 462,80€ », « Tatal TTC 359,60 », le libellé du total abîmé d'une lettre ou deux. Proposé
+    // seulement : un libellé deviné ne vaut pas un libellé lu.
+    const abime = trouve ? null : chercher(pages, new RegExp(`(?:^|\\n)[ \\t]*t[a-z]{1,3}l\\.?[ \\t]*t\\.?[ \\t]?t\\.?[ \\t]?c\\b\\.?[ \\t]*[:.]?[ \\t]*${MONTANT}[ \\t]*(?:€|eur)?[ \\t]*(?=\\n|$)`, 'i'));
+    const ca = lireMontant(abime?.groupes[0]);
     if (trouve && c !== null && c > 0) faits.push(fait(predicatCout, { type: 'montant', centimes: c, devise: 'EUR' }, trouve, 0.7, dateDoc));
+    else if (abime && ca !== null && ca > 0) faits.push(fait(predicatCout, { type: 'montant', centimes: ca, devise: 'EUR' }, abime, CONFIANCE_REPAREE, dateDoc));
   }
   if (!estDevis) {
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
