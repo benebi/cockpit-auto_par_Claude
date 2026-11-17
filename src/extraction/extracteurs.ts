@@ -1,4 +1,5 @@
 import type { MotOcr, TypeDocument, Valeur } from '../core/types.js';
+import { AUTRE_DEVISE, EN_MILES, langueDe, traduire } from './langues.js';
 import { extraireCsvEnergie, extraireLangageNaturel, mesuresConstatees } from './langage.js';
 import { detecterVehicule } from './reperage.js';
 import {
@@ -299,7 +300,8 @@ const USURE_RELEVEE = /\b(?:pneus?|plaquettes?|disques?)\b[^\n]*\d\s*mm\b/i;
 // « Contrôle niveaux et vidange : OK  89,00 » restent comptés, comme toute ligne qui cite une vidange, une huile ou un filtre.
 const NON_FAIT = /\baucune?\s+(?:vidange|remplacement|changement|intervention)|\bpas\s+de\s+(?:vidange|remplacement|changement)|^(?![^\n]*(?:remplac|chang|mont|vidange|huile|filtre|plaquette|disque|courroie|batterie|balai|liquide|bougie|pneus?\s+neufs?|\d\s+pneus))\W*(?:contr[ôo]le|v[ée]rif\w*)\b[^\n]{0,30}\b(?:pression|niveaux?)\b|^\W*(?:contr[ôo]le|v[ée]rif\w*)\s+(?:(?:de\s+l.|des?\s+|du\s+)?(?:usure|[ée]paisseur|[ée]tat)\s+)?(?:des?\s+|du\s+)?(?:disques?|plaquettes?|pneus?|pneumatiques?|amortisseurs?|freins?|batterie|courroie)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|\bkit\b|plaquette|disque|batterie|courroie|pneu|amortisseur|\d\s*ah\b))|^\W*(?:contr[ôo]le|con\w{1,3}le|v[ée]rif\w*)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|vidange|huile|filtre|liquide|bougie|balai))[^\n]*(?:bon\s+[ée]?t?at\b|\bconformes?\b|\bok\b|\br\.?a\.?s\b|rien\s+[àa]\s+signaler)[\s.:;-]*(?:0+[,.]0{2}\s*€?\s*)?$|\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:e[a-z]{0,2}fectu|r[ée]alis|remplac|chang|fait|mont)|\([^)\n]*\b[àa]\s+pr[ée]voir\b[^)\n]*\)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
 /** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Plaquettes avant à 40 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
-const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]t?at?(?![a-zà-ÿ])|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|(?:^|\s)[àa]\s*\d{1,3}\s?%|\bdevis\b/i;
+// « Liquide de frein contrôlé, correct », « Niveaux vérifiés : OK » : contrôlé, pas changé.
+const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]t?at?(?![a-zà-ÿ])|correct|conforme)|\b(?:contr[ôo]l|v[ée]rifi)[ée]e?s?(?![a-zà-ÿ])[\s,:;-]*(?:correcte?s?|conformes?|ok\b|bon(?:ne)?s?\b|r\.?a\.?s\b|en\s+bon\s+[ée]tat)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|(?:^|\s)[àa]\s*\d{1,3}\s?%|\bdevis\b/i;
 /** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */
 const CONSEILLE = '(?:conseillons|recommandons|pr[ée]conisons|n[ée]cessaires?|conseill[ée]e?s?|recommand[ée]e?s?|pr[ée]conis[ée]e?s?)(?![a-zà-ÿ])';
 const CONSEIL = new RegExp(`^\\W*(?:pr[ée]voir|penser\\s+[àa]|pensez\\s+[àa])(?![a-zà-ÿ])|${CONSEILLE}`, 'i');
@@ -1311,7 +1313,27 @@ export function chiffresRepares(page: string): string {
     .join('\n');
 }
 
+/**
+ * Facture d'un atelier allemand, italien, néerlandais ou anglais (frontaliers) : lue en mots français (langues.ts), puis
+ * ses preuves sont replacées sur le texte d'origine. Tout reste proposé, jamais appliqué d'office : la traduction est
+ * une déduction. Une somme en francs suisses ou en livres n'est pas un montant en euros, des miles pas des kilomètres :
+ * rien n'est dit plutôt qu'une valeur fausse.
+ */
 export function extraire(type: TypeDocument, pagesLues: string[], aujourdhui?: string): FaitExtrait[] {
+  const langue = langueDe(pagesLues.join('\n'));
+  if (!langue) return extraireEnFrancais(type, pagesLues, aujourdhui);
+  const traduites = pagesLues.map((p) => traduire(p, langue));
+  const texte = pagesLues.join('\n');
+  return extraireEnFrancais(type, traduites.map((t) => t.texte), aujourdhui)
+    .filter((f) => !(f.valeur.type === 'montant' && AUTRE_DEVISE.test(texte)) && !(f.predicat.startsWith('odometre.') && EN_MILES.test(texte)))
+    .map((f) => {
+      const p = f.preuve, t = p ? traduites[p.page - 1] : undefined;
+      const origine = p && t ? (() => { const debut = t.versOrigine(p.debut), fin = Math.max(debut, t.versOrigine(p.fin)); return { ...p, debut, fin, extrait: (pagesLues[p.page - 1] ?? '').slice(debut, fin).trim() || p.extrait }; })() : p;
+      return { ...f, preuve: origine, confiance: Math.min(f.confiance, CONFIANCE_REPAREE) };
+    });
+}
+
+function extraireEnFrancais(type: TypeDocument, pagesLues: string[], aujourdhui?: string): FaitExtrait[] {
   const pages = pagesLues.map(chiffresRepares);
   // Une valeur dont l'extrait a dû être réparé est une déduction, pas une lecture nette : sa confiance passe sous le
   // seuil d'acceptation d'office, pour qu'elle reste à confirmer à l'écran.

@@ -1,4 +1,5 @@
 import type { TypeDocument } from '../core/types.js';
+import { langueDe, traduire } from './langues.js';
 import { normaliser } from './outils.js';
 
 interface Indice {
@@ -131,7 +132,10 @@ const VEHICULE_PRETE = /\b(?:pret|courtoisie|remplacement|location)\b[^\n]*$/;
 /** Plusieurs véhicules sur une même attestation : seul cas où des plaques différentes vont ensemble. */
 const PLUSIEURS_VEHICULES_PERMIS = /\bflotte\b|v[ée]hicules? assur[ée]s|liste des v[ée]hicules/;
 
-export function classer(pages: string[]): { type: TypeDocument; confiance: number } {
+export function classer(pagesLues: string[]): { type: TypeDocument; confiance: number } {
+  // Facture d'un atelier allemand, italien, néerlandais ou anglais : classée sur ses mots remis en français.
+  const langue = langueDe(pagesLues.join('\n'));
+  const pages = langue ? pagesLues.map((p) => traduire(p, langue).texte) : pagesLues;
   const texte = normaliser(pages.join('\n'));
   // Deux plaques différentes sur la photo : deux papiers côte à côte (une facture et une attestation, deux factures). Ses dates,
   // montants et kilométrages se mélangeraient : rien n'est classé, l'utilisateur choisit.

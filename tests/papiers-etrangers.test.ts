@@ -27,8 +27,12 @@ describe('papiers étrangers ou rares', () => {
     expect(valeur(f, 'vehicule.plaque')).toBeNull();
   });
 
-  it('facture allemande et permis de circulation suisse restent non reconnus', () => {
-    expect(classer([RECHNUNG]).type).toBe('inconnu');
+  it('facture allemande lue en mots français, tout seulement proposé ; permis de circulation suisse non reconnu', () => {
+    // Depuis le 17/11 (frontaliers) : « Rechnung », « MwSt », « Ölwechsel » sont lus comme « Facture », « TVA », « Vidange ».
+    expect(classer([RECHNUNG]).type).toBe('facture');
+    const faits = extraire('facture', [RECHNUNG]);
+    expect(faits.find((f) => f.predicat === 'cout.entretien' || f.predicat.startsWith('cout.'))?.valeur).toMatchObject({ centimes: 12555 });
+    expect(faits.every((f) => f.confiance < 0.6)).toBe(true);
     expect(classer([PERMIS_SUISSE]).type).toBe('inconnu');
   });
 
