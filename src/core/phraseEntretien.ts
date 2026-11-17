@@ -300,7 +300,9 @@ function lireKm(t: string): string {
  * Lit une note et rend ce qu'elle dit de fait parmi vidange, contrôle technique, plaquettes et pneus.
  * Null si la phrase ne dit rien de tel, ou si un doute sérieux subsiste (voir l'en-tête).
  */
-export function lirePhrasesEntretien(texte: string, aujourdhui: string): PhrasesEntretien | null {
+export function lirePhrasesEntretien(texteBrut: string, aujourdhui: string): PhrasesEntretien | null {
+  // « plaquettes avant changées pour la contre-visite » : la raison du changement, pas un contrôle technique dit dans la phrase.
+  const texte = /\b(plaquettes?|pneus?|vidange|freins?)\b/i.test(texteBrut) ? texteBrut.replace(/\s*\b(?:pour|avant|apres|après) (?:la |le |l['’] ?)?(?:contre[- ]?visite|ct|contr[ôo]le technique)\b/gi, '') : texteBrut;
   // « je crois bien », « il me semble » (fréquents à la dictée) : la phrase reste lue, mais rien ne s'applique sans un « oui ».
   const HESITE = /\b(?:je crois bien(?: que)?|je crois(?: que)?|il me semble(?: que)?|si je me souviens bien|si je me rappelle bien)\b/gi;
   if (HESITE.test(texte)) {

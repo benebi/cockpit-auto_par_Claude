@@ -3039,3 +3039,55 @@ describe('quarante-quatrième essai : moto 125, corrections répétées', () => 
     expect(seq()).toBeGreaterThan(avant);
   });
 });
+
+describe('quarante-cinquième essai : voiture neuve, méfiance envers l’entretien inutile', () => {
+  const clio = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid45-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '450', miseEnCirculation: '2026-10-02' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus', origine: true, remplace: true } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  it('« contrôlé pneus et freins à la révision du 2 octobre, tout est bon » : le contrôle des pneus repart de là', () => {
+    const { app, vehiculeId, le, ligne } = clio();
+    le('2027-10-05');
+    app.noter('compteur 10500', vehiculeId);
+    expect(ligne('pneus').quand).toBe('À faire contrôler');
+    app.noter('le garage a contrôlé pneus et freins à la révision du 2 octobre, tout est bon', vehiculeId);
+    expect(ligne('pneus')).toMatchObject({ statut: 'ok', quand: 'Contrôle en octobre 2028' });
+    expect(ligne('pneus').detail).toMatch(/^Contrôlés le 2 oct\. 2027, jugés bons/);
+  });
+  it('pneus « Vus, bons » dans la fiche : même effet', () => {
+    const { app, vehiculeId, le, ligne } = clio();
+    le('2027-10-05');
+    app.declarerEntretien(vehiculeId, { type: 'pneus-ok', date: '2027-10-02' } as never);
+    expect(ligne('pneus').statut).toBe('ok');
+  });
+  it('« plaquettes avant changées pour la contre-visite, 39 800 km » : les plaquettes sont proposées, pas seulement le compteur', () => {
+    const { app, vehiculeId, le } = clio();
+    le('2030-09-26');
+    app.noter('compteur 39000', vehiculeId);
+    const r = app.noter('plaquettes avant changées pour la contre-visite, 39 800 km', vehiculeId) as { proposition?: { entretiens: { type: string; ou: string }[] } };
+    expect(r.proposition!.entretiens[0]).toMatchObject({ type: 'plaquettes', ou: 'avant' });
+  });
+  it('premier contrôle passé : le rappel « Premier contrôle technique » et le suivant partagent l’identifiant', () => {
+    const { app, vehiculeId, le } = clio();
+    const uid = (ics: string) => /UID:(\S+)/.exec(ics.replace(/\r\n /g, '').split('BEGIN:VEVENT').find((x) => /SUMMARY:(?:Premier|Prochain) contrôle technique/.test(x)) ?? '')?.[1];
+    const avant = uid(app.agenda(vehiculeId));
+    le('2030-09-12');
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2030-09-12' } as never);
+    expect(avant).toBeTruthy();
+    expect(uid(app.agenda(vehiculeId))).toBe(avant);
+  });
+  it('« vidange faite en juin » quand elle était connue « vers mai » : la date est corrigée, pas « déjà à jour »', () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid45n-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Citroën', modele: 'C3', energie: 'GO', km: '143000', miseEnCirculation: '2015-04-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-05-16', approx: true, remplace: true });
+    m = new Date('2026-11-17T10:00:00');
+    const r = app.noter('vidange faite en juin', vehiculeId) as { explication?: string; proposition?: unknown };
+    expect(r.explication ?? '').not.toMatch(/déjà à jour/);
+    const r2 = app.noter('révision faite en mai', vehiculeId) as { explication?: string };
+    expect(r2.explication ?? '').toMatch(/révision comprend presque toujours la vidange/);
+  });
+});

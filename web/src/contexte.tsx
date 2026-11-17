@@ -38,7 +38,7 @@ export const datesEnClair = (t: string) =>
  */
 // Une question (« Oui ») attend sa réponse une minute : elle ne s'efface pas pendant qu'on la lit.
 // Une confirmation sans texte se lit d'un coup d'œil : elle part plus vite et ne reste pas sur la ligne qu'elle confirme.
-const duree = (t: Toast) => (t.action?.libelle === 'Oui' ? 60000 : t.action ? 15000 : t.type === 'danger' ? 8000 : t.texte ? 6000 : 4000);
+const duree = (t: Toast) => (t.action?.libelle === 'Oui' || t.action?.libelle === 'Rétablir' ? 60000 : t.action ? 15000 : t.type === 'danger' ? 8000 : t.texte ? 6000 : 4000);
 
 function ToastVue({ t, retirer }: { t: Toast; retirer: (id: number) => void }) {
   const minuteur = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
