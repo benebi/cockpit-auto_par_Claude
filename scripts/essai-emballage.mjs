@@ -139,8 +139,12 @@ try {
   verifier(lu, `la photo d’un contrôle technique est lue par le moteur embarqué (${Math.round((Date.now() - debut) / 1000)} s ici)`);
   // iPhone, sans service worker : l'original rangé dans le coffre s'affiche quand même (adresse locale blob:).
   if (IPHONE && lu) {
-    await page3.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click();
-    await page3.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
+    // Selon la version, la voiture est à confirmer ici, ou déjà rangée « à confirmer » et le document lu s'affiche.
+    const creer = page3.getByRole('button', { name: /Créer (mon véhicule|ma voiture)|Oui, enregistrer/ });
+    const voir = page3.getByRole('button', { name: /Voir ce qui a été lu/ });
+    await creer.or(voir).first().waitFor({ timeout: 60_000 });
+    if (await creer.count()) await creer.first().click();
+    await voir.click();
     const image = page3.locator('.image-preuve img').first();
     const affichee = await image.evaluate((i) => new Promise((ok) => {
       const t = Date.now();
@@ -155,7 +159,7 @@ try {
   // embarquée l'a : même moteur embarqué, sur une photo de tableau de bord. Sinon le contrôle est signalé, pas compté.
   {
     const photoCompteur = path.resolve(import.meta.dirname, '../tests/fixtures/photos/compteur-lcd.png');
-    if (lu) await page3.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click().catch(() => undefined);
+    if (lu) await page3.getByRole('button', { name: /Créer (mon véhicule|ma voiture)|Oui, enregistrer/ }).click({ timeout: 5_000 }).catch(() => undefined);
     await page3.waitForTimeout(800);
     await page3.evaluate(() => { location.hash = '#/compteur'; });
     const feuille = page3.getByRole('dialog', { name: 'Relever le compteur' });

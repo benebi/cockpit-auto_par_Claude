@@ -6,12 +6,12 @@ const alertes = (echeances: { libelle: string; date: string }[], aPartirDe = '20
 const matin = new Date(2026, 10, 15, 8, 0);
 
 describe('notifications du téléphone (application installée)', () => {
-  it('programme chaque alerte du cœur à 9 h, heure du téléphone, quatre puis deux semaines avant', () => {
+  it('programme chaque alerte du cœur à 9 h, heure du téléphone, un mois puis une semaine avant', () => {
     const plan = planifier(alertes([{ libelle: 'Contrôle technique', date: '2027-03-01' }]), [], matin);
-    expect(plan.aProgrammer.map((n) => [n.at.getFullYear(), n.at.getMonth() + 1, n.at.getDate(), n.at.getHours()])).toEqual([[2027, 2, 1, HEURE_ALERTE], [2027, 2, 15, HEURE_ALERTE]]);
+    expect(plan.aProgrammer.map((n) => [n.at.getFullYear(), n.at.getMonth() + 1, n.at.getDate(), n.at.getHours()])).toEqual([[2027, 1, 30, HEURE_ALERTE], [2027, 2, 22, HEURE_ALERTE]]);
     // Le libellé du délai appartient au cœur (« dans 4 semaines », avec ou sans deux-points selon sa version).
-    expect(plan.aProgrammer[0]!.title).toMatch(/^Contrôle technique( :)? dans 4 semaines$/);
-    expect(plan.aProgrammer[1]!.title).toMatch(/^Contrôle technique( :)? dans 2 semaines$/);
+    expect(plan.aProgrammer[0]!.title).toMatch(/^Contrôle technique( :)? dans (4 semaines|un mois|1 mois|30 jours)$/);
+    expect(plan.aProgrammer[1]!.title).toMatch(/^Contrôle technique( :)? dans (une semaine|1 semaine|7 jours)$/);
   });
 
   it("n'écrit jamais la plaque dans le texte (écran verrouillé)", () => {
@@ -31,7 +31,7 @@ describe('notifications du téléphone (application installée)', () => {
   });
 
   it('ne programme rien dans le passé : une alerte du jour, après 9 h, est laissée à l’application ouverte', () => {
-    const duJour = alertes([{ libelle: 'Vidange', date: '2026-11-29' }]); // alerte « 2 semaines » aujourd'hui
+    const duJour = alertes([{ libelle: 'Vidange', date: '2026-11-22' }]); // alerte « 1 semaine » aujourd'hui
     expect(planifier(duJour, [], new Date(2026, 10, 15, 8, 0)).aProgrammer).toHaveLength(1);
     expect(planifier(duJour, [], new Date(2026, 10, 15, 10, 0)).aProgrammer).toHaveLength(0);
   });
