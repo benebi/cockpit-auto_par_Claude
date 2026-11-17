@@ -85,7 +85,9 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
   // Dans une phrase d’entretien (« vidange faite l’an dernier à 80 000 km »), le kilométrage est celui de l’entretien, pas le relevé du jour.
   // « j'ai fait 500 km ce week-end », « aller retour Lyon 900 km » : une distance parcourue, pas ce qu'affiche le compteur.
   const distance = kmVal !== null && kmVal < 10_000 && /\b(?:fait|parcouru|roule|trajet|retour|aller)\b\D{0,24}\d[\d .]*\s*km\b/.test(t) && !/plein|compteur|kilometrage|odometre/.test(t);
-  if (km && kmVal !== null && !sansCompteur && !distance) {
+  // « à revoir dans 5000 km », « encore 8 000 km » : un délai, pas ce qu'affiche le compteur.
+  const delai = kmVal !== null && new RegExp(`\\b(?:dans|encore|d ici|tous les|toutes les)\\s+(?:les\\s+)?${km![1]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(t);
+  if (km && kmVal !== null && !sansCompteur && !distance && !delai) {
     faits.push({ ...base, predicat: 'odometre.releve', confiance: 0.9, valeur: { type: 'nombre', nombre: kmVal, unite: 'km' } });
   }
 

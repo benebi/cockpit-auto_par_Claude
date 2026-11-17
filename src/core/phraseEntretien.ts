@@ -124,7 +124,8 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
       if (m[2]! > aujourdhui.slice(0, 4)) return 'invalide';
       return auPlus(`${m[2]}-${m[1] === 'debut' ? '01-15' : m[1] === 'fin' ? '12-15' : '07-01'}`);
     }
-    const SAISONS: [RegExp, string][] = [[/\b(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(?<!pour )(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(?<!pour )(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(?<!pour )(?<!pour l )(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
+    // « pour l'hiver », « avant l'hiver », « d'ici l'été » : un projet, pas une saison passée.
+    const SAISONS: [RegExp, string][] = [[/\b(?<!\b(?:pour|d ici|jusqu a|des|a partir de) )(?<!(?<!juste )\bavant )(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(?<!\b(?:pour|d ici|jusqu a|des|a partir de)(?: l)? )(?<!(?<!juste )\bavant(?: l)? )(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(?<!\b(?:pour|d ici|jusqu a|des|a partir de)(?: l)? )(?<!(?<!juste )\bavant(?: l)? )(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(?<!\b(?:pour|d ici|jusqu a|des|a partir de)(?: l)? )(?<!(?<!juste )\bavant(?: l)? )(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
     // « à refaire avant l'été » : une échéance à venir, pas la date de ce qui est dit. « changés juste avant l'été » : le mois d'avant.
     const avantSaison = /\bavant (?:l |le |cet )?(?:ete|printemps|automne|hiver)\b/.test(t);
     if (avantSaison && /\b(?:a (?:re)?faire|a changer|a prevoir|a revoir|prevoir|a surveiller|refaire)\b[^.]*\bavant (?:l |le |cet )?(?:ete|printemps|automne|hiver)\b/.test(t)) return null;

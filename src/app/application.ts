@@ -825,6 +825,16 @@ export class ApplicationCommune {
     // « contre-visite ok le 5 novembre », « ct fait le 20/10, contre-visite le 5/11 » : la contre-visite lève les défaillances,
     // la validité part du contrôle initial. « ct le 20 octobre avec contre-visite » : contrôle défavorable, la question est posée.
     const cv = !lue && cible ? contreVisiteDite(texte, aujourdhui) : null;
+    // « ct refusé hier pour les pneus », « contrôle technique défavorable le 3 mars » : un contrôle avec contre-visite à passer. Proposé, jamais appliqué seul.
+    const pRefus = plat(texte).replace(/[’']/g, ' ');
+    const refusDit = !cv && !lue && cible && /\b(?:ct|controle technique|controle tech)\b/.test(pRefus) && /\b(?:refuse|defavorable|recale|rate|contre ?visite a (?:faire|passer))e?s?\b/.test(pRefus) && !/\?/.test(texte) ? dateMesureDite(texte, aujourdhui) : null;
+    if (refusDit && !refusDit.approx && refusDit.date <= aujourdhui && cible) {
+      const r = this.cockpit.noter(texte, vehiculeId, true);
+      const jf = (d: string) => d.split('-').reverse().join('/');
+      const limite = ajouterMois(refusDit.date, this.pack.regles.contre_visite?.delaiMois ?? 2);
+      const question = `Contrôle technique du ${jf(refusDit.date)} avec contre-visite à passer au plus tard le ${jf(limite)} : l’enregistrer ?`;
+      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: [{ type: 'ct-defavorable', date: refusDit.date, km: '', ou: 'tous' }] } };
+    }
     if (cv && cible) {
       const jourFr = (d: string) => d.split('-').reverse().join('/');
       if (!cv.contreVisite) {
@@ -1054,14 +1064,19 @@ export class ApplicationCommune {
         });
         const bons = this.noterControlesBons(cible, texte, [...this.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId), aujourdhui);
         // « le garagiste dit… » : la phrase entière reste lisible dans vos notes, pas seulement les mesures qu'on en a tirées.
-        const garde = texte.trim().length > 25 && /\b(garag\w*|mecan\w*|revision|controle|dit|conseill\w*)\b/i.test(texte.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
-        if (garde) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
+        // « à revoir dans 5000 km » : le conseil devient une note qui revient à ce kilométrage-là, compté depuis le compteur du jour.
+        const ptD = texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const delaiDit = /\b(?:revoir|recontroler|controler|verifier|changer|remesurer|refaire)\b[^.;]{0,20}\bdans\s+(\d{1,2}[\s.\u202f\u00a0]?\d{3})\s*km\b/.exec(ptD);
+        const kmJour = vueKilometrage(this.cockpit.etat(), cible, aujourdhui).estimationAujourdhui ?? vueKilometrage(this.cockpit.etat(), cible, aujourdhui).dernier?.km ?? null;
+        const kmRevoir = delaiDit && kmJour !== null ? Math.round((kmJour + Number(delaiDit[1]!.replace(/\D/g, ''))) / 100) * 100 : null;
+        const garde = kmRevoir !== null || (texte.trim().length > 25 && /\b(garag\w*|mecan\w*|revision|controle|dit|conseill\w*)\b/i.test(texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
+        if (garde) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, kmRevoir);
         // Une longue note dictée d'un bloc : la vidange ou le contrôle technique qu'elle cite ne sont pas lus avec les mesures. On le dit,
         // plutôt que de laisser croire que tout est noté.
         const pt = texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         const oublies = [...(/\bvidange\b/.test(pt) ? ['la vidange'] : []), ...(/\bct\b|controle technique|contre[- ]?visite/.test(pt) ? ['le contrôle technique'] : [])];
         const oubli = oublies.length ? `${oublies.join(' et ').replace(/^./, (c) => c.toUpperCase())} ${oublies.length > 1 ? 'ne sont pas notés' : 'n’est pas noté' + (oublies[0] === 'la vidange' ? 'e' : '')} : redites-${oublies.length > 1 ? 'les' : oublies[0] === 'la vidange' ? 'la' : 'le'} en une phrase courte, par exemple « ${oublies[0] === 'la vidange' ? 'vidange faite aujourd’hui' : 'ct passé le 25 novembre'} ».` : '';
-        return { ...r, explication: [...(mesure.predicat === 'pneu.mesure' ? dits : [...dits].reverse()), ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : []), ...(oubli ? [oubli] : [])].join(' ') };
+        return { ...r, explication: [...(mesure.predicat === 'pneu.mesure' ? dits : [...dits].reverse()), ...bons, ...(garde ? [kmRevoir !== null ? `Votre note revient vers ${kmRevoir.toLocaleString('fr-FR')} km.` : 'Votre texte est gardé dans vos notes.'] : []), ...(oubli ? [oubli] : [])].join(' ') };
       }
     }
     // SMS du garage collé tel quel (« votre véhicule est prêt. Révision effectuée, plaquettes AV remplacées ») : c'est fait aujourd'hui.

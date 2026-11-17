@@ -67,7 +67,7 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
       // Une note qui nomme une autre voiture du garage (« le compteur de la twingo… ») : comprise comme partout ailleurs, elle va chez elle.
       const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       const mots = new Set(plat(texte).split(/[^a-z0-9]+/));
-      const autreNommee = !date && !kmCible && (await api.vehicules().catch(() => null))?.vehicules.some((v) => v.id !== vehiculeId && plat(String(v.modele ?? '')).split(/[^a-z0-9]+/).some((m) => m.length >= 3 && !/^\d+$/.test(m) && mots.has(m)));
+      const autreNommee = !date && !kmCible && (await api.vehicules().catch(() => null))?.vehicules.some((v) => v.id !== vehiculeId && plat(String(v.modele ?? '')).split(/[^a-z0-9]+/).some((m) => (m.length >= 3 || (m.length === 2 && /[a-z]/.test(m) && /\d/.test(m))) && !/^\d+$/.test(m) && mots.has(m)));
       if (autreNommee || (!date && !kmCible && (/\bpneus?\b.*\b(hiver|neige|ete|été)\b/i.test(texte) || /^\s*(?:correction|corrige|erreur|je me suis tromp|faute de frappe)/i.test(plat(texte))))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       else if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null || kmParAnDit(texte) !== null || intervalleVidangeDit(texte) !== null || /\b(pneus?|plaquettes?|freins?)\b.*\d(?:[.,]\d+)? ?mm\b|\bcontre[- ]?visite\b/i.test(texte))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       else {

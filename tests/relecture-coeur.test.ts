@@ -3445,3 +3445,33 @@ describe('cinquante-troisième essai : gros rouleur qui fait tout lui-même', ()
     expect(ics).toMatch(/STATUS:CANCELLED\r\nSUMMARY:Rappel remplacé : Faire contrôler les pneus · /);
   });
 });
+
+describe('cinquante-quatrième essai : utilitaire et conseils du garagiste, deux voitures mélangées', () => {
+  const app0 = (d = '2026-11-16') => new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid54-')), () => new Date(`${d}T10:00:00`));
+  it('« faut changer l’avant avant l’hiver » : la mesure est du jour, pas de l’hiver dernier', () => {
+    const app = app0();
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Trafic', energie: 'GO', km: '245000' } as never);
+    app.noter('pneus av 3mm, ar 6mm, faut changer l\'avant avant l\'hiver', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!.detail).toMatch(/mesuré le 16 nov\. 2026/);
+  });
+  it('« plaquettes av à 4mm à revoir dans 5000 km » : pas un relevé du compteur, une note qui revient 5 000 km plus loin', () => {
+    const app = app0();
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Trafic', energie: 'GO', km: '245000' } as never);
+    const r = app.noter('plaquettes av à 4mm à revoir dans 5000 km', vehiculeId);
+    expect(r.explication).toMatch(/Votre note revient vers 250\s000 km\.$/);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier?.km).toBe(245000);
+  });
+  it('« ct c3 refusé hier pour les pneus » sur la fiche de la Clio : va à la C3, contre-visite proposée', () => {
+    const app = app0();
+    const clio = app.creerVehicule({ marque: 'Renault', modele: 'Clio 4', energie: 'GO', km: '148000' } as never).vehiculeId;
+    app.creerVehicule({ marque: 'Citroen', modele: 'C3', energie: 'ES', km: '172000' } as never);
+    expect(app.noter('ct c3 refusé hier pour les pneus', clio).explication).toBe('Pour CITROEN C3 : ajouté à ses notes. Contrôle technique du 15/11/2026 avec contre-visite à passer au plus tard le 15/01/2027 : l’enregistrer ?');
+  });
+  it('compteur corrigé le même jour (148 000 tapé pour l’autre voiture, puis 172 000) : accepté', () => {
+    const app = app0();
+    const c3 = app.creerVehicule({ marque: 'Citroen', modele: 'C3', energie: 'ES', km: '' } as never).vehiculeId;
+    app.noter('148000 km', c3);
+    expect(app.noter('172000 km', c3).etat).toBe('applique');
+    expect(app.tableauDeBord(c3).kilometrage.dernier?.km).toBe(172000);
+  });
+});
