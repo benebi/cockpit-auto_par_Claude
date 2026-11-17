@@ -827,8 +827,14 @@ export class ApplicationCommune {
       const initial = this.controleAvant(cible, cv.contreVisite);
       if (initial) {
         lots.push(this.declarerEntretien(cible, { type: 'ct-contre-visite', date: cv.contreVisite }));
+        // « contre-visite faite, feu stop changé 15 € chez Norauto » : le reste de la note n'est pas jeté.
+        // La note qui la préparait (« feu stop à changer pour la contre-visite avant le 2 déc. ») a rempli son rôle : marquée faite, son rappel se retire.
+        const preparees = vuePenseBetes(this.cockpit.etat(), cible, aujourdhui).filter((p) => p.origine === 'note' && !p.fait && !!p.date && /\bcontre ?visite\b/.test(plat(p.texte).replace(/-/g, ' ')));
+        for (const p of preparees) { try { this.cockpit.marquerPenseBeteFait(cible, p.id); } catch { /* déjà fermée */ } }
+        const gardeCv = texte.trim().length > 45 || /\d ?(?:€|eur\b|euros?\b)/i.test(texte);
+        if (gardeCv) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
         const ligne = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'ct');
-        return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Contre-visite ${cv.auMois ? `de ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(cv.contreVisite.slice(5, 7)) - 1]} ${cv.contreVisite.slice(0, 4)}` : `du ${jourFr(cv.contreVisite)}`} notée. La validité part du contrôle du ${jourFr(initial)}${ligne ? ` : ${ligne.quand.toLowerCase().replace(/^jusqu’au/, 'jusqu’au')}` : ''}.`, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
+        return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Contre-visite ${cv.auMois ? `de ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(cv.contreVisite.slice(5, 7)) - 1]} ${cv.contreVisite.slice(0, 4)}` : `du ${jourFr(cv.contreVisite)}`} notée. La validité part du contrôle du ${jourFr(initial)}${ligne ? ` : ${ligne.quand.toLowerCase().replace(/^jusqu’au/, 'jusqu’au')}` : ''}.${preparees.length ? ` ${preparees.length > 1 ? 'Vos notes sur la contre-visite sont marquées faites' : `La note « ${preparees[0]!.texte.length > 50 ? `${preparees[0]!.texte.slice(0, 50)}…` : preparees[0]!.texte} » est marquée faite`}.` : ''}${gardeCv ? ' Votre texte est gardé dans vos notes.' : ''}`, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
       }
       return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Pour la contre-visite, il faut aussi la date du contrôle d’origine (« ct passé le 20 octobre ») : c’est elle qui compte pour la validité.' };
     }
@@ -960,7 +966,12 @@ export class ApplicationCommune {
       }).join(' ');
       const mesures = [...this.cockpit.etat().assertions.values()].filter((a) => lots.includes(a.lotId) && (a.predicat === 'pneu.mesure' || a.predicat === 'frein.mesure'));
       const ditMesures = mesures.map((a) => { const v = a.valeur as { valeur?: number }; return `${a.predicat === 'pneu.mesure' ? 'Pneus' : 'Plaquettes de frein'} : ${typeof v.valeur === 'number' ? v.valeur.toLocaleString('fr-FR') : '?'} mm mesurés.`; }).join(' ');
-      return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: [explication, ditMesures].filter(Boolean).join(' '), contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
+      // « vidange faite, il a dit plaquettes ok » : le contrôle dit bon compte aussi, comme dans une note sans entretien.
+      const bons = phrases.entretiens.some((e) => e.type === 'plaquettes' || e.type === 'pneus') ? [] : this.noterControlesBons(cible, texte, mesures, aujourdhui);
+      // Une note qui dit plus que l'entretien (prix, garage, conseil) : le texte reste lisible dans vos notes, au lieu d'être jeté sans le dire.
+      const garde = texte.trim().length > 60 || /\b(dit|conseill\w*|norauto|midas|speedy|feu vert|point s|euromaster)\b|\d ?(?:€|eur\b|euros?\b)/i.test(plat(texte));
+      if (garde) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
+      return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: [explication, ditMesures, ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : [])].filter(Boolean).join(' '), contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
     }
     const r = this.cockpit.noter(texte, vehiculeId, !!phrases);
     // Dit en clair plutôt que de laisser croire à un rappel mis à jour.
@@ -1028,7 +1039,7 @@ export class ApplicationCommune {
           if (!de.length && pr !== mesure.predicat) return [];
           const ligne = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === (pr === 'pneu.mesure' ? 'pneus' : 'plaquettes'));
           const quand = de[0]?.dateEffet ?? mesure.dateEffet;
-          return [`${pr === 'pneu.mesure' ? 'Pneus' : 'Plaquettes de frein'} : ${de.length ? ditesMm(de) : 'mesure'} noté${quand ? ` au ${jourFr(quand)}` : ''}.${ligne ? ` ${ligne.quand}.` : ''}`];
+          return [`${pr === 'pneu.mesure' ? 'Pneus' : 'Plaquettes de frein'} : ${de.length ? ditesMm(de) : 'mesure'} noté${de.length ? '' : 'e'}${quand ? ` au ${jourFr(quand)}` : ''}.${ligne ? ` ${ligne.quand}.` : ''}`];
         });
         const bons = this.noterControlesBons(cible, texte, [...this.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId), aujourdhui);
         // « le garagiste dit… » : la phrase entière reste lisible dans vos notes, pas seulement les mesures qu'on en a tirées.
@@ -1040,6 +1051,20 @@ export class ApplicationCommune {
         const oublies = [...(/\bvidange\b/.test(pt) ? ['la vidange'] : []), ...(/\bct\b|controle technique|contre[- ]?visite/.test(pt) ? ['le contrôle technique'] : [])];
         const oubli = oublies.length ? `${oublies.join(' et ').replace(/^./, (c) => c.toUpperCase())} ${oublies.length > 1 ? 'ne sont pas notés' : 'n’est pas noté' + (oublies[0] === 'la vidange' ? 'e' : '')} : redites-${oublies.length > 1 ? 'les' : oublies[0] === 'la vidange' ? 'la' : 'le'} en une phrase courte, par exemple « ${oublies[0] === 'la vidange' ? 'vidange faite aujourd’hui' : 'ct passé le 25 novembre'} ».` : '';
         return { ...r, explication: [...(mesure.predicat === 'pneu.mesure' ? dits : [...dits].reverse()), ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : []), ...(oubli ? [oubli] : [])].join(' ') };
+      }
+    }
+    // SMS du garage collé tel quel (« votre véhicule est prêt. Révision effectuée, plaquettes AV remplacées ») : c'est fait aujourd'hui.
+    // Proposé d'un toucher, jamais appliqué seul, et le texte reste dans les notes (garage, montant).
+    const pSms = plat(texte);
+    if (phrases && cible && !phrases.entretiens.some((e) => e.date) && /\b(?:est|sera) (?:prete?|disponible)\b|\bpeut etre recupere/.test(pSms) && !/\b(?:a faire|a prevoir|devis|rdv|rendez)\b/.test(pSms)) {
+      const entretiens = phrases.entretiens.filter((e) => e.type === 'vidange' || e.type === 'plaquettes' || e.type === 'pneus')
+        .filter((e) => !(e.type === 'vidange' && this.entretien(cible).electrique))
+        .map((e) => ({ type: e.type, date: aujourdhui, km: e.km ?? '', ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou }));
+      if (entretiens.length) {
+        if (r.etat === 'applique' && !vuePenseBetes(this.cockpit.etat(), cible, aujourdhui).some((x) => x.texte === texte.replace(/\s+/g, ' ').trim())) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
+        const noms = entretiens.map((e) => (e.type === 'vidange' ? 'la vidange' : `${e.type === 'pneus' ? 'les pneus' : 'les plaquettes'}${e.ou === 'avant' ? ' avant' : e.ou === 'arriere' ? ' arrière' : ''}`));
+        const question = `Le garage a fini : noter ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} au ${aujourdhui.split('-').reverse().join('/')} ?`;
+        return { ...r, explication: `Votre texte est gardé dans vos notes. ${question}`, proposition: { question, entretiens } };
       }
     }
     // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
@@ -1911,7 +1936,9 @@ export class ApplicationCommune {
       // Daté deux semaines après la réponse : c'est « au prochain passage au garage », une fois, pas « dès que possible » trois mois de suite.
       const aVerifier = this.inconnusAVerifier(id, vue, aujourdhui).map((r) => ({ ...r, date: r.date < demain ? demain : r.date, aControler: true as const, ...(r.date > demain ? { plusTard: true as const } : {}) }));
       return [...vue.echeances, ...aControler, ...aVerifier].map((e) => ('auMois' in e && e.auMois && e.date < aujourdhui && e.date.slice(0, 7) === aujourdhui.slice(0, 7) ? { ...e, date: demain, ceMois: e.date }
-        : e.date < aujourdhui && entretien(e) ? { ...e, date: demain, enRetard: e.date } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
+        : e.date < aujourdhui && entretien(e) ? { ...e, date: demain, enRetard: e.date }
+        // Dû aujourd'hui : l'alarme de 9 h serait peut-être déjà passée au moment de l'import. Il part demain matin, comme « dès que possible ».
+        : e.date === aujourdhui && entretien(e) ? { ...e, date: demain } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         // Identifiant stable d'un téléchargement à l'autre (sans la date) : réimporté, le rappel de vidange remplace l'ancien au lieu de s'y ajouter.
         // Les rappels « Je ne sais pas » gardent le même identifiant quand leur texte change (« vidange, plaquettes et pneus », puis « pneus ») :
@@ -1966,7 +1993,7 @@ export class ApplicationCommune {
       const possibles = [...(deja.some((t) => /^(vidange|plaquettes|pneus)/.test(t)) ? ['verifier-garage'] : []), ...(deja.some((t) => t === 'ct') ? ['verifier-ct'] : [])];
       return possibles.filter((k) => !encore.includes(k)).map((k) => [
         'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`,
-        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique désormais connue' : 'historique d’entretien désormais connu'} · ${vue.resume}`)}`, 'END:VEVENT',
+        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique désormais connue' : 'Faire vérifier au garage (historique désormais connu)'} · ${vue.resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });
     // Contre-visite passée (ou contrôle complet refait) : le rappel « Contre-visite » mis au calendrier avant est annulé sous le même identifiant,
@@ -1985,7 +2012,21 @@ export class ApplicationCommune {
         `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k.replace(/ \(.*\)$/, '')} · ${resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, ...annules, ...cvAnnules, 'END:VCALENDAR', ''].join('\r\n');
+    // Un rendez-vous noté puis supprimé, marqué fait ou retapé pour un autre jour : l'ancien événement est annulé sous son identifiant,
+    // sinon l'agenda du téléphone garde le rendez-vous de jeudi en plus de celui de lundi. Seuls les rendez-vous encore à venir.
+    const notesAnnulees = ids.flatMap((id) => {
+      const textes = new Set([...this.cockpit.etat().assertions.values()]
+        .filter((a) => a.vehiculeId === id && a.predicat === 'pense_bete.note' && a.valeur.type === 'pense_bete' && !!a.valeur.date && a.valeur.date >= aujourdhui)
+        .map((a) => `Note : ${(a.valeur as { texte: string }).texte}`)
+        .filter((k) => !emis.has(`${id}|${k}`)));
+      if (!textes.size) return [];
+      const resume = this.tableauDeBord(id).resume;
+      return [...textes].map((k) => [
+        'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`,
+        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k.slice(7)} · ${resume}`)}`, 'END:VEVENT',
+      ].map(plier).join('\r\n'));
+    });
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, ...annules, ...cvAnnules, ...notesAnnulees, 'END:VCALENDAR', ''].join('\r\n');
   }
 
   private verifierVehicule(vehiculeId: string) {

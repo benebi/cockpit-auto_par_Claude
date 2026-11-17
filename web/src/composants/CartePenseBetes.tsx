@@ -91,9 +91,27 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
     rafraichir();
   };
 
-  const ouverts = liste.filter((p) => p.etat !== 'fait');
+  // Rendez-vous vidange arrivé, marqué fait : la vidange elle-même se note d'un toucher, au lieu d'aller la redire ailleurs.
+  const faitNote = async (p: PenseBete) => {
+    const jour = new Date().toLocaleDateString('sv-SE');
+    const plat = p.texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const vidange = !!p.date && p.date <= jour && /\b(rdv|rendez[- ]vous|garage|garagiste|revision)\b/.test(plat) && /\b(vidange|revision)\b/.test(plat) && !/\b(plaquettes?|pneus?|freins?|ct|controle)\b/.test(plat);
+    if (!vidange) return agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite');
+    await api.penseBeteFait(vehiculeId, p.id);
+    notifier({ type: 'ok', titre: 'Rendez-vous fait', texte: 'La vidange a été faite ? Notez-la d’un toucher.', action: { libelle: 'Vidange faite aujourd’hui', faire: async () => {
+      try { await api.entretienFait(vehiculeId, { type: 'vidange', date: jour }); notifier({ type: 'ok', titre: 'Vidange notée, aujourd’hui' }); }
+      catch (err) { notifier({ type: 'danger', titre: 'Vidange non notée', texte: (err as Error).message }); }
+      rafraichir();
+    } } });
+    rafraichir();
+  };
+
+  // Un rendez-vous passé depuis plus de deux semaines rejoint les notes terminées : il ne reste pas en tête des notes pendant des mois.
+  const ilYa15j = new Date(Date.now() - 15 * 86_400_000).toLocaleDateString('sv-SE');
+  const vieuxRdv = (p: PenseBete) => p.etat === 'passe' && !!p.date && p.date < ilYa15j;
+  const ouverts = liste.filter((p) => p.etat !== 'fait' && !vieuxRdv(p));
   // Les plus récemment faites en haut.
-  const termines = liste.filter((p) => p.etat === 'fait').sort((a, b) => (b.fait?.le ?? '').localeCompare(a.fait?.le ?? ''));
+  const termines = liste.filter((p) => p.etat === 'fait' || vieuxRdv(p)).sort((a, b) => (b.fait?.le ?? b.date ?? '').localeCompare(a.fait?.le ?? a.date ?? ''));
   const montres = tout ? ouverts : ouverts.slice(0, VISIBLES);
   return (
     <div className="carte carte-notes">
@@ -114,7 +132,7 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
                 })()}
               </div>
               <div className="ligne" style={{ gap: 4, flexShrink: 0 }}>
-                {p.etat !== 'passe' && !dejaFait(p) && <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => agir(api.penseBeteFait(vehiculeId, p.id), 'Note faite')}><Check size={13} /> Fait</button>}
+                {p.etat !== 'passe' && !dejaFait(p) && <button className="bouton petit" aria-label={`Fait : ${p.texte}`} onClick={() => faitNote(p)}><Check size={13} /> Fait</button>}
                 <button className="bouton discret petit" title="Supprimer cette note" aria-label={`Supprimer « ${p.texte} »`} onClick={() => agir(api.annulerLot(p.lotId), 'Note supprimée', p.lotId)}><Trash2 size={13} /></button>
               </div>
             </li>
@@ -160,14 +178,23 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
       {termines.length > 0 && (
         <>
           <button className="bouton discret petit" style={{ marginTop: 8 }} aria-expanded={faits} onClick={() => setFaits((f) => !f)}>
-            {faits ? 'Masquer les notes faites' : termines.length > 1 ? `Voir les ${termines.length} notes faites` : 'Voir la note faite'}
+            {(() => { const passes = termines.some((p) => !p.fait); return faits ? (passes ? 'Masquer les notes faites ou passées' : 'Masquer les notes faites') : termines.length > 1 ? `Voir les ${termines.length} notes ${passes ? 'faites ou passées' : 'faites'}` : passes ? 'Voir le rendez-vous passé' : 'Voir la note faite'; })()}
           </button>
           {faits && (
             <ul className="liste-pense-betes faits">
               {termines.map((p) => (
                 <li key={p.id}>
-                  <div style={{ minWidth: 0 }}><s>{p.texte}</s><div className="petit muet">Faite le {dateFr(p.fait!.le)}</div></div>
-                  <button className="bouton discret petit" onClick={() => agir(api.annulerLot(p.fait!.lotId), 'Remise à faire', p.fait!.lotId)}><Undo2 size={13} /> Remettre</button>
+                  {p.fait ? (
+                    <>
+                      <div style={{ minWidth: 0 }}><s>{p.texte}</s><div className="petit muet">Faite le {dateFr(p.fait.le)}</div></div>
+                      <button className="bouton discret petit" onClick={() => agir(api.annulerLot(p.fait!.lotId), 'Remise à faire', p.fait!.lotId)}><Undo2 size={13} /> Remettre</button>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ minWidth: 0 }}>{p.texte}<div className="petit muet">Rendez-vous du {dateFr(p.date)}, passé</div></div>
+                      <button className="bouton discret petit" title="Supprimer cette note" aria-label={`Supprimer « ${p.texte} »`} onClick={() => agir(api.annulerLot(p.lotId), 'Note supprimée', p.lotId)}><Trash2 size={13} /></button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
