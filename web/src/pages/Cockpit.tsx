@@ -45,7 +45,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
   const prochaine = prochaineBrute && d.essentiel?.lignes.some((l) => plat(nomEcheance(prochaineBrute.libelle)).startsWith(plat(l.libelle))) ? undefined : prochaineBrute;
   const conso = d.energie.consommation[0];
 
-  const nom = vehicule ? [vehicule.marque, vehicule.modele].filter(Boolean).join(' ') || 'Véhicule' : null;
+  const nom = vehicule ? [vehicule.marque, vehicule.modele].filter(Boolean).join(' ') || 'Ma voiture' : null;
   // La confirmation du véhicule a sa propre carte (avec le bouton) : pas de seconde carte qui dit la même chose.
   // Ce que la carte « L'essentiel » dit déjà n'est pas répété en carte d'action ni dans les échéances,
   // sauf ce qui touche à la sécurité ou dont la date est dépassée : cela mérite d'être dit deux fois.
