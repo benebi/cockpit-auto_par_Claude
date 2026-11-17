@@ -219,7 +219,7 @@ function remplacementParEssieu(etat: Etat, vehiculeId: string, concerne: (libell
     const arDit = dernierRemplacement(etat, vehiculeId, (t) => concerne(t) && /arri[èe]re/i.test(t));
     const avDit = dernierRemplacement(etat, vehiculeId, (t) => concerne(t) && /avant/i.test(t));
     const precis = (r: Repere, dit: Repere | null) => !!dit && dit.date === r.date && dit.km === r.km;
-    const cote = (nom: string, r: Repere, dit: Repere | null) => (precis(r, dit) ? `${nom} ${dire(r)}` : `${nom} inconnu (un changement ${dire(r)}, essieu non précisé)`);
+    const cote = (nom: string, r: Repere, dit: Repere | null) => (r.origine ? `${nom.replace(/^Avant changé.*$/, 'Avant')} d’origine` : precis(r, dit) ? `${nom} ${dire(r)}` : `${nom} inconnu (un changement ${dire(r)}, essieu non précisé)`);
     return { depart: (av.date ?? '') <= (ar.date ?? '') ? av : ar, origine: `${cote('Avant changé' + e, av, avDit)}, ${cote('arrière', ar, arDit)}` };
   }
   const seul = av ?? ar;

@@ -675,7 +675,7 @@ export class ApplicationCommune {
       if (initial) {
         lots.push(this.declarerEntretien(cible, { type: 'ct-contre-visite', date: cv.contreVisite }));
         const ligne = this.tableauDeBord(cible).essentiel?.lignes.find((l) => l.cle === 'ct');
-        return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Contre-visite du ${jourFr(cv.contreVisite)} notée. La validité part du contrôle du ${jourFr(initial)}${ligne ? ` : ${ligne.quand.toLowerCase().replace(/^jusqu’au/, 'jusqu’au')}` : ''}.`, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
+        return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: `Contre-visite ${cv.auMois ? `de ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(cv.contreVisite.slice(5, 7)) - 1]} ${cv.contreVisite.slice(0, 4)}` : `du ${jourFr(cv.contreVisite)}`} notée. La validité part du contrôle du ${jourFr(initial)}${ligne ? ` : ${ligne.quand.toLowerCase().replace(/^jusqu’au/, 'jusqu’au')}` : ''}.`, contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
       }
       return { ...this.cockpit.noter(texte, vehiculeId, true), explication: 'Ajouté à vos notes. Pour la contre-visite, il faut aussi la date du contrôle d’origine (« ct passé le 20 octobre ») : c’est elle qui compte pour la validité.' };
     }
@@ -1975,8 +1975,11 @@ export function lireDateSaisie(saisie: string): string | null | false {
  * le rappel promis disparaîtrait. « Je ne sais pas » n'en crée pas.
  */
 function aControlerSansDate(vue: { essentiel?: { lignes: LigneEssentiel[] } | null; echeances: { libelle: string }[] }): string[] {
-  return (vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
-    .map((l) => (l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'))
+  // Contrôle technique « pas encore passé », en retard sans échéance datée (premier contrôle jamais fait) : l'obligation la plus urgente
+  // ne doit pas manquer au calendrier.
+  const ctSansEcheance = (vue.essentiel?.lignes ?? []).some((l) => l.cle === 'ct' && l.statut === 'depasse') && !vue.echeances.some((e) => /contr[ôo]le technique|contre-visite/i.test(e.libelle));
+  return [...(ctSansEcheance ? ['Passer le contrôle technique (en retard)'] : []), ...(vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
+    .map((l) => (l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'))]
     .filter((libelle) => !vue.echeances.some((e) => e.libelle === libelle));
 }
 

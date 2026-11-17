@@ -2103,3 +2103,45 @@ describe('vingt-quatrième essai : mécanicien amateur', () => {
     expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!.detail).toMatch(/5 déc\.? 2026 à 188/);
   });
 });
+
+describe('vingt-cinquième essai : senior et occasion récente', () => {
+  const yaris = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-julie-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'ES', km: '41300', miseEnCirculation: '2022-06-14' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('premier contrôle technique « pas encore passé » : au calendrier, et nommé ainsi dans l’historique', () => {
+    const { app, vehiculeId } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'ct-jamais' });
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toMatch(/SUMMARY:Passer le contrôle technique \(en retard\)/);
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/Premier contrôle technique pas encore passé/);
+    expect(JSON.stringify(app.historique(vehiculeId))).not.toMatch(/Je ne sais pas/);
+  });
+  it('plaquettes d’origine, puis l’avant changé : « arrière d’origine »', () => {
+    const { app, vehiculeId, le } = yaris();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', origine: true, remplace: true });
+    le('2026-12-05');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2026-12-05', km: '42400', ou: 'avant', remplace: true });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!.detail).toMatch(/arrière d’origine/);
+  });
+  it('« plaquettes avant usées » relevé au contrôle, puis plaquettes changées : la remarque n’est plus « à faire en premier »', () => {
+    const { app, vehiculeId, le } = yaris();
+    app.noter('bruit de frottement en freinant', vehiculeId);
+    expect(JSON.stringify(app.tableauDeBord(vehiculeId))).toMatch(/Signaler votre observation/);
+    le('2026-12-05');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2026-12-05', km: '42400', ou: 'avant', remplace: true });
+    expect(JSON.stringify(app.tableauDeBord(vehiculeId))).not.toMatch(/Signaler votre observation/);
+  });
+  it('« ct ok jusqua avril 2027 » est lu comme la date limite', () => {
+    const { app, vehiculeId } = yaris();
+    expect(app.noter('ct ok jusqua avril 2027', vehiculeId).explication).toMatch(/avril 2027/);
+  });
+  it('« contre visite faite en mai 2027 cest bon » après un contrôle avec contre-visite', () => {
+    const { app, vehiculeId, le } = yaris();
+    le('2027-04-16');
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2027-04-15' });
+    le('2028-05-16');
+    expect(app.noter('contre visite faite en mai 2027 cest bon', vehiculeId).explication).toMatch(/Contre-visite de mai 2027 notée/);
+  });
+});

@@ -276,8 +276,8 @@ test.describe('Sans aucun document', () => {
     const carte = page.locator('.carte-essentiel');
     await expect(carte.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText('Au prochain passage au garage');
     await expect(carte.locator('.essentiel-ligne', { hasText: 'Contrôle technique' })).toContainText('Date à vérifier');
-    // Aucune date : rien à mettre au calendrier, le lien ne s'affiche pas.
-    await expect(page.locator('.essentiel-prevenir')).toHaveCount(0);
+    // Aucune date inventée ; le calendrier reçoit seulement « Faire vérifier au garage » deux semaines plus tard, et le lien le propose.
+    await expect(page.locator('.essentiel-prevenir')).toHaveCount(1);
   });
 
   test('camionnette décrite à la main : utilitaire dit d’un toucher, mise en circulation rectifiable, date future expliquée', async ({ page }) => {

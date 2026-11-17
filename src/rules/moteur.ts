@@ -467,7 +467,17 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   // Symptômes déclarés : rappelés tels quels pour le prochain passage chez un professionnel, sans interprétation.
   const derniereFacture = assertionsDe(etat, vehiculeId, 'cout.facture').map((a) => a.dateEffet ?? '').sort().at(-1) ?? '';
   const reglees = new Set(vuePenseBetes(etat, vehiculeId, aujourdhui).filter((p) => p.origine === 'remarque' && p.fait).map((p) => p.id));
-  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id) && ressembleASymptome(texteValeur(a)));
+  // Une intervention déclarée depuis, sur le même sujet (« plaquettes avant usées », puis « plaquettes changées »), règle la remarque ;
+  // une contre-visite passée depuis règle ce que le contrôle avait relevé.
+  const faitsDepuis = (d: string) => assertionsDe(etat, vehiculeId, 'operation.realisee').filter((o) => (o.dateEffet ?? '') >= d).map((o) => (o.valeur.type === 'operation' ? o.valeur.libelle : '').toLowerCase());
+  const cvDepuis = (d: string) => assertionsDe(etat, vehiculeId, 'ct.nature').some((c) => (c.dateEffet ?? '') >= d && c.valeur.type === 'texte' && /contre/.test(c.valeur.texte));
+  const SUJETS: [RegExp, RegExp][] = [[/plaquette|frein/i, /plaquettes/], [/pneu/i, /pneus/], [/vidange|huile/i, /vidange/]];
+  const regleeDepuis = (a: (typeof etat.assertions extends Map<string, infer V> ? V : never)) => {
+    const t = texteValeur(a); const d = a.dateEffet ?? '';
+    if (/contre[- ]?visite|\bct\b|contr[ôo]le technique/i.test(t) && cvDepuis(d)) return true;
+    return SUJETS.some(([sujet, op]) => sujet.test(t) && faitsDepuis(d).some((l) => op.test(l) && !/contr[ôo]le/.test(l)));
+  };
+  const symptomes = assertionsDe(etat, vehiculeId, 'observation.symptome').filter((a) => (a.dateEffet ?? '') > derniereFacture && !reglees.has(a.id) && ressembleASymptome(texteValeur(a)) && !regleeDepuis(a));
   if (symptomes.length) {
     actions.push({
       id: 'symptomes', titre: `Signaler ${symptomes.length > 1 ? `${symptomes.length} observations` : 'votre observation'} à un professionnel`,

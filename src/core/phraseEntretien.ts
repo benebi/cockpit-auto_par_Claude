@@ -206,6 +206,9 @@ const corriger = (t: string) => oral(t)
   .replace(/\b(\d{1,2}|1er|debut|fin|mi|en) (janv|fevr?|avr|juil|sept|oct|nov|dec)\b\.?/g, (_, a: string, m: string) => `${a} ${({ janv: 'janvier', fev: 'fevrier', fevr: 'fevrier', avr: 'avril', juil: 'juillet', sept: 'septembre', oct: 'octobre', nov: 'novembre', dec: 'decembre' } as Record<string, string>)[m]}`)
   .replace(/\b(avant|av|avt) et (arriere|ar|arr)\b|\b(arriere|ar|arr) et (avant|av|avt)\b/g, 'avant arriere')
   .replace(/\bkms\b/g, 'km')
+  .replace(/\bjusqua\b/g, 'jusqu a')
+  .replace(/\bjusqu(?=au\b|en\b)/g, 'jusqu ')
+  .replace(/\bcest\b/g, 'c est')
   .replace(/\b(\d{2,3}) ?k\b(?! ?m)/g, '$1 000 km')
   .replace(/\b(avt|av)\b(?![- ]hier)/g, 'avant')
   .replace(/\b(arr|ar)\b/g, 'arriere');
@@ -508,7 +511,7 @@ function dateDuRendezVous(texte: string, aujourdhui: string): string | null {
  * contre-visite le 5/11/2026 », « ct le 20 octobre avec contre-visite ». Null si la phrase n'en parle pas clairement
  * (question, autre voiture, contre-visite à venir ou ratée, date floue).
  */
-export function contreVisiteDite(texte: string, aujourdhui: string): { controle: string | null; contreVisite: string | null } | null {
+export function contreVisiteDite(texte: string, aujourdhui: string): { controle: string | null; contreVisite: string | null; auMois?: boolean } | null {
   const t = corriger(aplatir(texte)).replace(/contre[- ]?visite/g, 'contrevisite');
   if (t.length > 160 || !/\bcontrevisite\b/.test(t) || /\?/.test(t) || AILLEURS.test(t) || AUTRES_ORGANES.test(t)) return null;
   const i = t.indexOf('contrevisite');
@@ -528,10 +531,12 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
   // « contre visite faite 05/03 », « ct fait 12/02 » : le jour et le mois juste après « fait », c'est une date (comme « le 05/03 »).
   const precise = (x: string) => { const y = x.replace(/\b(faite?s?|ok|passee?s?|effectuee?s?) (\d{1,2}\/\d{1,2})\b(?!\/)/, '$1 le $2'); const d = lireDate(y, aujourdhui, /\ble \d{1,2}\/\d{1,2}\b/.test(y)); return d && d !== 'invalide' && !d.approx && d.date <= aujourdhui ? d.date : null; };
   const controle = /\bct\b/.test(avant) ? precise(avant) : null;
-  const contreVisite = precise(apres);
+  // « contre visite faite en mai 2027 » : dite au mois, elle compte quand même (la validité part du contrôle initial, pas d'elle).
+  const auMois = (x: string) => { const d = lireDate(x, aujourdhui); return d && d !== 'invalide' && d.approx && /\b(?:en|au mois de|debut|fin|mi) [a-z]+(?: \d{4})?\b/.test(x) && d.date <= aujourdhui ? `${d.date.slice(0, 8)}01` : null; };
+  const contreVisite = precise(apres) ?? (/\b(faite?|passee?|ok|effectuee?|validee?|reussie)\b/.test(apres) ? auMois(apres) : null);
   // « contre-visite le 3 décembre » tout court : passée ou à venir ? Seul un mot qui dit qu'elle est faite, ou la date du contrôle, le dit.
   const faite = /\b(ok|favorable|passee?|faite?|validee?|reussie|bonne|effectuee?)\b/.test(apres) || !!controle;
-  if (contreVisite) return !faite || (controle && controle >= contreVisite) ? null : { controle, contreVisite };
+  if (contreVisite) return !faite || (controle && controle >= contreVisite) ? null : { controle, contreVisite, ...(precise(apres) ? {} : { auMois: true }) };
   // « ct le 20 octobre avec contre-visite » : le contrôle est daté, la contre-visite reste à passer.
   // « ct fait 12/02/2027 contre visite » : la contre-visite nommée à la fin, sans date, est aussi celle qui reste à passer.
   if (controle && (/\b(avec|et|plus)( une)?$/.test(avant.trim()) || !apres.trim())) return { controle, contreVisite: null };

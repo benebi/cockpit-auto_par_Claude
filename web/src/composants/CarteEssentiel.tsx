@@ -30,7 +30,7 @@ function dansLeCalendrier(echeances: Echeances, essentiel?: Essentiel): { cle: '
   // Plaquettes ou pneus « à faire contrôler » sans date : le fichier les met aussi (dès demain), le message doit les nommer.
   // « Je ne sais pas » aussi : le fichier porte un rappel « faire vérifier au garage » deux semaines après la réponse.
   const aControler = (cle: string) => (essentiel?.lignes ?? []).some((l) => l.cle === cle && (l.quand === 'À faire contrôler' || l.sansReponse));
-  const a = (re: RegExp) => echeances.some((e) => re.test(e.libelle)) || (/plaquettes/.test(re.source) && aControler('plaquettes')) || (/pneus/.test(re.source) && aControler('pneus')) || (/vidange/.test(re.source) && aControler('vidange'));
+  const a = (re: RegExp) => echeances.some((e) => re.test(e.libelle)) || (/contrôle technique/.test(re.source) && (essentiel?.lignes ?? []).some((l) => l.cle === 'ct' && l.statut === 'depasse')) || (/plaquettes/.test(re.source) && aControler('plaquettes')) || (/pneus/.test(re.source) && aControler('pneus')) || (/vidange/.test(re.source) && aControler('vidange'));
   return [
     ...(a(/contrôle technique|contre-visite/i) ? [{ cle: 'ct' as const, nom: 'contrôle technique' }] : []),
     ...(a(/^vidange/i) ? [{ cle: 'vidange' as const, nom: 'vidange' }] : []),
@@ -140,7 +140,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
           </li>
         ))}
       </ul>
-      {dansLeCalendrier(echeances).length > 0 && (
+      {dansLeCalendrier(echeances, essentiel).length > 0 && (
         <Prevenir vehiculeId={vehiculeId} echeances={echeances} essentiel={essentiel} />
       )}
       {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} rouvrir={rouvrir} {...(voiture ? { voiture } : {})} />}
@@ -248,7 +248,9 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   // Un seul essieu connu (« arrière inconnu ») : c'est lui qui est coché à l'ouverture, pas « Les 4 ».
   const [ou, setOu] = useState<'avant' | 'arriere' | 'tous'>(/arrière inconnu/.test(ligne.detail ?? '') ? 'avant' : /avant inconnu/.test(ligne.detail ?? '') ? 'arriere' : ligne.cle === 'plaquettes' ? 'avant' : 'tous');
   // Première réponse (« il y a 2 ans ») : demander « avant ou arrière » ne change pas le rappel. Rien n’est supposé, l’essieu reste inconnu.
-  const sansOu = usure && unToucher && mode === 'fait';
+  // Première question : l'essieu est proposé sans être imposé. Non touché, la réponse reste « essieu non précisé ».
+  const [ouTouche, setOuTouche] = useState(false);
+  const sansOu = usure && unToucher && mode === 'fait' && !ouTouche;
   const kmAvant = unToucher && mode === 'fait' && ligne.cle !== 'ct';
   // Contrôle technique sans date connue : une seule question, la date limite écrite sur le timbre de la carte grise.
   const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && !/Dernier contrôle/.test(ligne.detail) ? 'limite' : 'passe');
@@ -281,7 +283,11 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     if (!kmTouche) setKm(d === aujourdhui ? propose : '');
   };
 
-  const choisirVignette = (an: number | null, mois: number | null) => {
+  const choisirVignette = (anChoisi: number | null, mois: number | null) => {
+    // Le mois touché sans l'année : l'année la plus probable est prise (la prochaine pour une date limite, la dernière pour un contrôle passé),
+    // et se voit cochée. Sinon « Indiquez la date limite » s'affichait, sans dire qu'il fallait d'abord toucher l'année.
+    const anCourant = Number(aujourdhui.slice(0, 4)), moisCourant = Number(aujourdhui.slice(5, 7));
+    const an = anChoisi ?? (mois ? (limite ? (mois >= moisCourant ? anCourant : anCourant + 1) : (mois <= moisCourant ? anCourant : anCourant - 1)) : null);
     setAnVignette(an); setMoisVignette(mois);
     if (an && mois) changerDate(`${an}-${String(mois).padStart(2, '0')}-01`);
   };
@@ -400,7 +406,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {usure && (
           <>
             <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés'], ...(ligne.cle === 'plaquettes' ? [['ok', 'Vues, bonnes'] as ['ok', string]] : [])]} />
-            {!sansOu && mode !== 'ok' && <Segments nom="Où" valeur={ou} changer={setOu} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />}
+            {mode !== 'ok' && <Segments nom="Où" valeur={sansOu ? ('' as typeof ou) : ou} changer={(v) => { setOu(v); setOuTouche(true); }} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />}
           </>
         )}
         {usure && mode === 'mesure' && (
@@ -546,7 +552,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </div>
         </details>
       )}
-      {dansLeCalendrier(echeances).some((l) => l.cle === ligne.cle) && (
+      {dansLeCalendrier(echeances, essentiel).some((l) => l.cle === ligne.cle) && (
         <Prevenir vehiculeId={vehiculeId} echeances={echeances} essentiel={essentiel} feuille />
       )}
       {usure && <p className="petit muet essentiel-source">{essentiel.source}</p>}

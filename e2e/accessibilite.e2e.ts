@@ -224,3 +224,21 @@ test('accueil vierge : axe sans violation grave, en clair et en sombre', async (
     expect.soft(await violationsGraves(page), `accueil (${schema})`).toEqual([]);
   }
 });
+
+test('feuille « Noter » : une note enregistrée ne revient pas dans le champ la fois suivante', async ({ page }) => {
+  // Essai à froid du 17/11 : le texte enregistré revenait, invisible dans le champ étroit, et se collait devant la note suivante.
+  await entrerDemo(page);
+  const ouvrir = async () => {
+    await barre(page).getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    return page.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
+  };
+  let dlg = await ouvrir();
+  await dlg.getByRole('textbox').fill('bruit à l’avant en freinant');
+  await dlg.getByRole('button', { name: 'Noter', exact: true }).click();
+  // Enregistrée : la feuille se ferme d'elle-même.
+  await expect(dlg).toBeHidden({ timeout: 15_000 });
+  await page.reload();
+  dlg = await ouvrir();
+  await expect(dlg.getByRole('textbox')).toHaveValue('');
+});
