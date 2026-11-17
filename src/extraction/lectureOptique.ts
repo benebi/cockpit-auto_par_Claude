@@ -28,6 +28,8 @@ export type LecteurDePage = (g: Gris, options?: { apercu?: number; sansAplanir?:
 const CONFIANCE_PAGE_SURE = 0.8;
 /** Sous cette confiance (ou presque sans texte), même après le demi-tour, la page n'a pas été lue. */
 const CONFIANCE_PAGE_MANQUEE = 0.3;
+/** Lignes repérées (lues ou non) à partir desquelles une page manquée vaut d'être relue couchée. */
+const LIGNES_VUES_COUCHEE = 6;
 /** Lignes lues pour l'aperçu de la page retournée. */
 const LIGNES_APERCU = 6;
 
@@ -58,7 +60,8 @@ async function lireAvecMoteurDePage(photo: ImageRgba, r: PhotoRedressee, lirePag
   // Presque rien de lu, même retournée : la page est peut-être couchée d'un quart de tour, que l'inclinaison n'a pas vu
   // (photo sombre dans l'habitacle, feuille non détourée). Les deux quarts de tour sont essayés en aperçu, puis lus en
   // entier si l'un d'eux rend nettement plus. Seulement sur une page manquée : une page lue ne paie rien de plus.
-  if (page.confiance < CONFIANCE_PAGE_MANQUEE || page.texte.length < 40) {
+  // Une photo sans texte (prise par erreur, habitacle) ne montre presque aucune ligne : elle n'a rien de couché à relire.
+  if ((page.confiance < CONFIANCE_PAGE_MANQUEE || page.texte.length < 40) && (page.lignesVues === undefined || page.lignesVues >= LIGNES_VUES_COUCHEE)) {
     for (const deg of [90, -90]) {
       const t = tourner(r.image, deg);
       const couchee = eclaircir(versGris(t.image));

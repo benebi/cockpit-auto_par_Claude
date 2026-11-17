@@ -528,7 +528,8 @@ export function rendezVousPasse(texte: string, aujourdhui: string): boolean {
 }
 
 function dateDuRendezVous(texte: string, aujourdhui: string): string | null {
-  const t = corriger(aplatir(texte));
+  // « rdv reporté à lundi 14h », « rdv lundi 23 (reporté) » : la date dite est la nouvelle, comme « décalé à ». « rdv de jeudi reporté », sans nouvelle date, reste sans rappel.
+  const t = corriger(aplatir(texte)).replace(/\b(?:reporte|repousse|decale)e?s? (?=(?:a|au|pour|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|le \d)\b)|\(\s*(?:reporte|repousse|decale)e?s?\s*\)/g, ' ').replace(/\s+/g, ' ').trim();
   if (t.length > 140 || /\?/.test(t) || !MOTS_RENDEZ_VOUS.test(t) || /\b(pas|annulee?s?|reportee?s?|peut[- ]etre|faut|faudra|faudrait|prendre|penser|ou|faite?s?|passee?s?|effectuee?s?)\b/.test(t)) return null;
   const jour = (n: number) => iso(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + n * 86_400_000));
   if (/\bapres[- ]demain\b/.test(t)) return jour(2);

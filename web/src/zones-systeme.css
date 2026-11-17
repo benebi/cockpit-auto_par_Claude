@@ -108,7 +108,7 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
 /* Écran de pliable fermé (moins de 300 px de large) : les tuiles de chiffres passent sur une colonne (« Consommation »
    ne tenait pas sur deux), et la voiture vue de dessus laisse aux roues la place de « Arrière gauche ». */
 @media (max-width: 300px) {
-  main .grille.g4, main .grille.g3, main .grille.g2 { grid-template-columns: minmax(0, 1fr); }
+  main .grille.g4, main .grille.g3, main .grille.g2, main .carte-voiture-chiffres, main .carte-voiture-chiffres.deux { grid-template-columns: minmax(0, 1fr); }
   .vue-dessus { grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 1fr); }
   .vue-dessus .roue { padding-left: 2px; padding-right: 2px; }
   .vue-dessus .roue-nom { overflow-wrap: normal; word-break: normal; hyphens: none; }
@@ -126,3 +126,23 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
 .validation-groupe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 4px; border-top: 1px solid var(--bord); }
 .validation-groupe:first-child { border-top: 0; padding-top: 4px; }
 .validation-groupe h3 { margin: 0; flex: 1 1 10em; font-weight: 700; }
+
+/* Zoom du navigateur à 200 % sur un téléphone (moins de 260 px utiles) : une ligne de l'essentiel perd son icône et met
+   sa pastille dessous, la carte de la voiture perd son pictogramme, la barre du bas garde ses icônes (noms lus par le
+   lecteur d'écran). Sans cela, « Vidange » s'écrivait « Vid / ang / e ». */
+@media (max-width: 259px) {
+  .essentiel-ligne { grid-template-columns: minmax(0, 1fr) 18px; column-gap: 8px; }
+  .essentiel-ligne .essentiel-icone, .carte-voiture-icone, .ligne-liste-icone { display: none; }
+  .ligne-composant > summary { gap: 6px; }
+  .cal-jour { padding: 2px 0; text-align: center; }
+  .cal-num { white-space: nowrap; font-size: 0.6875rem; letter-spacing: -0.03em; }
+  main .carte, .action-principale { padding-left: 12px; padding-right: 12px; }
+  .action-principale h2.titre-action { hyphens: auto; }
+  .essentiel-ligne .essentiel-texte { grid-column: 1; grid-row: 1; }
+  .essentiel-ligne .badge { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 4px; }
+  .essentiel-ligne .essentiel-fleche { grid-column: 2; grid-row: 1 / span 2; }
+  #contenu-principal { overflow-wrap: break-word; }
+  .barre-mobile button > span:not(.rond) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Une confirmation affichée en bas ne cache jamais la dernière ligne : la page réserve sa hauteur, on peut faire défiler dessous. */
+#contenu-principal::after { content: ''; display: block; height: var(--toasts-haut, 0px); }

@@ -23,6 +23,8 @@ const DE: Table = [
   [/\bdatum\b/gi, 'Date'],
   [/[öo]e?lwechsel|motor[öo]l\s+wechseln/gi, 'Vidange'],
   [/[öo]e?lfilter/gi, 'Filtre à huile'],
+  [/\binkl\.?(?=\s)|\beinschl\.?(?=\s)/gi, 'avec'],
+  [/motor[öo]e?l/gi, 'huile moteur'],
   [/luftfilter/gi, 'Filtre à air'],
   [/innenraumfilter|pollenfilter/gi, "Filtre d'habitacle"],
   [/bremsbel[äa]ge?|bremskl[öo]tze/gi, 'Plaquettes de frein'],
