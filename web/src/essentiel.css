@@ -23,8 +23,9 @@
 .essentiel-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .essentiel-saisie .champ { min-height: 48px; font-size: 1rem; width: 100%; min-width: 0; box-sizing: border-box; }
 .essentiel-saisie .champ-etiquete { font-size: 0.8125rem; min-width: 0; }
-.choix-segments { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--neutre-doux); }
-.choix-segments button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--texte-2); font: inherit; font-size: 0.875rem; font-weight: 550; cursor: pointer; }
+.choix-segments { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px; background: var(--neutre-doux); }
+/* Jamais un mot coupé en deux (« Mesu-rées » à 320 px, texte à 150 %) : un choix trop large passe à la ligne entier. */
+.choix-segments button { flex: 1 1 0; min-width: min-content; overflow-wrap: normal; word-break: normal; hyphens: none; min-height: 44px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--texte-2); font: inherit; font-size: 0.875rem; font-weight: 550; cursor: pointer; }
 .choix-segments button[aria-checked='true'] { background: var(--surface); color: var(--texte); box-shadow: var(--ombre); }
 .choix-segments button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .essentiel-rappel > summary { min-height: 48px; }

@@ -18,7 +18,7 @@ const FACTURE = 'GARAGE DU LAC\nFACTURE N° 30 du 10/09/2026\nImmatriculation : 
 test('plaque voisine d’une voiture connue : « C’est une autre voiture » propose le nouveau véhicule, et « Rétablir » l’annule', async ({ page }) => {
   await ouvrir(page);
   await deposer(page, [{ nom: 'carte-grise.txt', type: 'text/plain', contenu: readFileSync(texte('carte-grise.txt')) }]);
-  await page.getByRole('dialog').getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+  await page.getByRole('dialog').getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 60_000 });
   await page.getByRole('dialog').getByRole('button', { name: /Aller à l’accueil/ }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
