@@ -247,6 +247,20 @@ function remplacementParEssieu(etat: Etat, vehiculeId: string, concerne: (libell
   return seul ? { depart: seul, origine: `${av ? 'Avant' : 'Arrière'} changé${e} ${dire(seul)} ; ${av ? 'arrière' : 'avant'} inconnu` } : null;
 }
 
+/**
+ * Un seul essieu renseigné (« pneus avant changés »), l'autre resté « Je ne sais pas » : la ligne ne passe pas au vert.
+ * L'essieu inconnu reste à faire contrôler, et la ligne le dit.
+ */
+function autreEssieuInconnu(l: LigneEssentiel, origine: string, neSaitPas: Set<string>, sujet: 'pneus' | 'plaquettes'): LigneEssentiel {
+  const m = /; (avant|arrière) inconnu$/.exec(origine);
+  if (!m) return l;
+  const autre = m[1] === 'avant' ? 'avant' : 'arriere';
+  if (!neSaitPas.has(sujet) && !neSaitPas.has(`${sujet}-${autre}`)) return l;
+  if (l.statut === 'depasse') return l;
+  const nom = m[1] === 'avant' ? 'L’avant' : 'L’arrière';
+  return { ...l, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: `${l.detail} ${nom} : usure inconnue, ${sujet === 'pneus' ? 'faites-les mesurer' : 'faites-les contrôler'}.` };
+}
+
 /** Rappel de contrôle depuis un point de départ (remplacement ou mesure) : jamais « dépassé », seulement « à faire contrôler ». */
 function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Repere, origine: string, r: { controleKm: number; controleMois: number }, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel, estime = false, releves: { date: string; km: number }[] = []): LigneEssentiel {
   const departEstime = kmDeDepartEstime(depart, r.controleKm, r.controleMois, kmActuel, rythme, aujourdhui, releves);
@@ -452,7 +466,7 @@ export function vueEssentiel(
       if (seulAvant || seulArriere) lignes.push(ligneControle(base, controlees, `${seulAvant ? 'Avant' : 'Arrière'} contrôlées le ${jourFr(controlees.date!)}${controlees.km !== null ? ` à ${kmFr(controlees.km)}` : ''}, jugées bonnes (${seulAvant ? 'arrière' : 'avant'} non contrôlées)${change ? `. ${change.origine}` : ''}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
       else lignes.push(ligneControle(base, controlees, `Contrôlées le ${jourFr(controlees.date!)}${controlees.km !== null ? ` à ${kmFr(controlees.km)}` : ''}, jugées bonnes${change ? `. ${change.origine}` : ''}`, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else if (change) {
-      lignes.push(ligneControle(base, change.depart, change.origine, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+      lignes.push(autreEssieuInconnu(ligneControle(base, change.depart, change.origine, R.plaquettes, kmActuel, rythme, aujourdhui, R, estime, d.km.releves), change.origine, neSaitPas, 'plaquettes'));
     } else {
       if (neSaitPas.has('plaquettes')) lignes.push({ ...base, sansReponse: true, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: 'Usure inconnue. Demandez l’épaisseur au garage, puis indiquez-la ici.' });
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Les plaquettes serrent les roues pour freiner, et s’usent. Indiquez leur dernier changement, même à peu près.' });
@@ -522,7 +536,7 @@ export function vueEssentiel(
         lignes.push({ ...premier, detail: `${premier.detail} ${autre === parPose ? `${dire}.` : `${mmFr(pire.profondeur!.mm)} ${position(essieuPire)}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}.`}` });
       } else lignes.push(parMesure);
     } else if (change) {
-      lignes.push(ligneControle(base, change.depart, change.origine, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
+      lignes.push(autreEssieuInconnu(ligneControle(base, change.depart, change.origine, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves), change.origine, neSaitPas, 'pneus'));
     } else {
       if (neSaitPas.has('pneus')) lignes.push({ ...base, sansReponse: true, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: 'Usure inconnue. Faites mesurer vos pneus, puis indiquez la mesure ici.' });
       else lignes.push({ ...base, statut: 'inconnu', quand: 'À renseigner', restant: null, detail: 'Indiquez leur dernier changement, même à peu près, ou une mesure si vous en avez une.' });

@@ -911,7 +911,7 @@ export class ApplicationCommune {
     if (phrases && cible && r.etat === 'applique') {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       // « en octobre », « juillet 2023 » : un mois nommé sans jour. La date est gardée et redite au mois, jamais comme un jour précis.
-      const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
+      const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|printemps|ete|automne|hiver)\b/;
       // « il y a un an et demi » ne dit pas le jour non plus : redit et gardé au mois.
       const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct-validite' && (MOIS_DIT.test(plat(texte)) || /\b(?:il y a|y a|ya|ca fait|voila) (?:environ |a peu pres )?(?:\d{1,3}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|dix-huit) (?:mois|ans?|annees?)\b/.test(plat(texte))) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
       const dire = (e: PhraseEntretien) => {
@@ -1011,7 +1011,17 @@ export class ApplicationCommune {
   }
 
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>): string {
-    const lot = this.declarerEntretienSeul(vehiculeId, corps);
+    // Une vraie réponse remplace un « Je ne sais pas » du même sujet : il quitte l'historique (« Annuler » le rend).
+    const type = String(corps.type ?? '');
+    const sujet = /-inconnu$|^ct-jamais$/.test(type) ? null : (/^(vidange|plaquettes|pneus|ct)\b/.exec(type)?.[1] ?? null);
+    const etat = this.cockpit.etat();
+    const inconnus = sujet ? [...new Set(assertionsDe(etat, vehiculeId, 'entretien.historique_inconnu')
+      .filter((a) => { const t = texteValeur(a); const ou = corps.ou === 'avant' || corps.ou === 'arriere' ? corps.ou : null; return (t === sujet && !ou) || (t.startsWith(`${sujet}-`) && t !== 'ct-jamais' && (!ou || t === `${sujet}-${ou}`)); })
+      .filter((a) => [...etat.assertions.values()].every((x) => x.lotId !== a.lotId || x.predicat === 'entretien.historique_inconnu'))
+      .map((a) => a.lotId))] : [];
+    for (const l of inconnus) this.cockpit.annulerLot(l, MOTIF_CORRIGE);
+    let lot: string;
+    try { lot = this.declarerEntretienSeul(vehiculeId, corps); } catch (err) { for (const l of inconnus) this.cockpit.retablirLot(l); throw err; }
     this.fermerRendezVous(vehiculeId, String(corps.type ?? ''));
     return lot;
   }

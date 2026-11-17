@@ -2568,3 +2568,56 @@ describe('étiquette de l’atelier : la prochaine vidange annoncée l’emporte
     expect(vidange(app, vehiculeId).detail).not.toMatch(/Annoncé par l’atelier/);
   });
 });
+
+describe('trente-quatrième essai : petite rouleuse, mots simples et dates en toutes lettres', () => {
+  const p207 = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-lucienne-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '207', energie: 'ES', km: '64000', miseEnCirculation: '2009-05-01' } as never);
+    return { app, vehiculeId };
+  };
+  it('« il faut revenir pour les feux » après un contrôle : une contre-visite, avec l’année dite en lettres', () => {
+    const { app, vehiculeId } = p207();
+    const r = app.noter('Contrôle technique fait le douze mars deux mille vingt-cinq, il faut revenir pour les feux', vehiculeId);
+    expect(r.proposition?.entretiens).toEqual([expect.objectContaining({ type: 'ct-defavorable', date: '2025-03-12' })]);
+  });
+  it('« deux mille vingt-sept, » : la virgule ne coupe plus le nombre', () => {
+    expect(chiffresDits('le douze mars deux mille vingt-sept, il faut')).toBe('le 12 mars 2027, il faut');
+  });
+  it('« au printemps dernier » : redit et gardé au mois', () => {
+    const { app, vehiculeId } = p207();
+    const r = app.noter('Vidange faite au printemps dernier', vehiculeId);
+    expect(r.proposition?.entretiens[0]).toMatchObject({ type: 'vidange', approx: true });
+    expect(r.proposition?.question).toMatch(/vers avril 2026/);
+  });
+});
+
+describe('trente-quatrième essai : un « Je ne sais pas » remplacé quitte l’historique', () => {
+  it('« Je ne sais pas » puis « Changées » : l’historique ne garde que la vraie réponse, et Annuler le rend', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-lucienne-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '207', energie: 'ES', km: '64000', miseEnCirculation: '2009-05-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-inconnu' } as never);
+    const lot = app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2026-02-01', approx: true } as never);
+    const titres = () => (app.historique(vehiculeId) as { titre: string }[]).map((e) => e.titre).join(' | ');
+    expect(titres()).not.toMatch(/Je ne sais pas|inconnu/i);
+    app.cockpit.annulerLot(lot);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'plaquettes')!.sansReponse).toBe(true);
+  });
+});
+
+describe('trente-quatrième essai : un essieu renseigné, l’autre resté inconnu', () => {
+  it('« Je ne sais pas » aux pneus, puis pneus avant changés : l’arrière reste à faire contrôler', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-marc-')), () => new Date('2027-03-02T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Skoda', modele: 'Octavia', energie: 'GO', km: '72000', miseEnCirculation: '2023-03-15' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-inconnu' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2027-03-02', km: '72000', ou: 'avant' } as never);
+    const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'pneus')!;
+    expect(l).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler' });
+    expect(l.detail).toMatch(/L’arrière : usure inconnue/);
+  });
+});
+
+describe('trente-quatrième essai : note de contrôle tapée vite', () => {
+  it('« ct fait contre visite feux arriere 70k » : contrôle du jour avec contre-visite, proposé', () => {
+    expect(contreVisiteDite('ct fait contre visite feux arriere 70k', '2027-02-16')).toEqual({ controle: '2027-02-16', contreVisite: null });
+  });
+});
