@@ -3392,3 +3392,19 @@ describe('cinquante-deuxième essai : Twingo d’occasion, contre-visite et « j
     expect(ligne('plaquettes').quand).toMatch(/^Contrôle vers 153\s800 km/);
   });
 });
+
+describe('cinquante-deuxième essai : petit rouleur, carnet papier', () => {
+  it('plaquettes de 2022 à 5 000 km par an : à regarder à la prochaine révision, pas « repère dépassé de 2 ans » ; pneus avant mesurés, l’arrière reste à mesurer', () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid52g-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Megane', energie: 'ES', km: '68000', miseEnCirculation: '2011-05-01' } as never);
+    const ligne = (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)!;
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-03-15', km: '66500' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', date: '2022-06-01', km: '', ou: 'tous', approx: true } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2019-06-01', km: '', ou: 'tous' } as never);
+    expect(ligne('plaquettes').restant).toBe('à faire regarder à la prochaine révision');
+    m = new Date('2027-03-25T10:00:00');
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2027-03-25', km: '', ou: 'avant', mm: '4' } as never);
+    expect(ligne('pneus').restant).toBe('l’arrière reste à mesurer');
+  });
+});
