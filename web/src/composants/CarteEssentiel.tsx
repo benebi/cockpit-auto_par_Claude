@@ -510,7 +510,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           <label className="champ-etiquete">{limite ? 'Ou la date exacte' : question ? 'Ou la date exacte' : 'Date'}
             <input className="champ" type="date" lang="fr" required={!parKm && !(usure && mode !== 'fait')} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
               onInvalid={(e) => { e.preventDefault(); if (etape && etape.n > 1 && Date.now() - ouverteLe.current < 1000) return; setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
-            {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : auMoisCt ? `En ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} (compté du 1er, par prudence)` : dateLongue(date)}</span>}
+            {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : auMoisCt ? `En ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} (${limite ? 'valable jusqu’à la fin du mois' : 'compté du 1er, par prudence'})` : dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
           </label>
           {ligne.cle !== 'ct' && !kmAvant && (

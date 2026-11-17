@@ -3271,3 +3271,44 @@ describe('quarante-neuvième essai : méfiance envers le garage, carnet ressaisi
     expect((app.noter('pneus été montés le 05/04/2026 à 151 400 km', vehiculeId) as R).explication).toMatch(/« Remonter les pneus hiver » le 16\/11\/2026/);
   });
 });
+
+describe('cinquantième essai : voiture héritée sans papiers, note du garagiste dictée d’un bloc', () => {
+  const p206 = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid50-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '206', energie: 'ES', km: '190000', miseEnCirculation: '2005-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  it('une longue note dictée : les mesures sont prises, et la réponse dit que la vidange et le contrôle technique ne le sont pas', () => {
+    const { app, vehiculeId, le } = p206();
+    le('2026-11-30');
+    const r = app.noter('alors le garagiste a dit la vidange c fait aujourd’hui a 191200 km les plaquettes avant il reste 3 mm faut les changer bientot l’arriere ca va les pneus avant 2 mm faut changer les pneus arriere 5 mm et le controle technique il est passé le 25 novembre mais contre visite pour les freins avant', vehiculeId);
+    expect(r.explication).toMatch(/La vidange et le contrôle technique ne sont pas notés : redites-les en une phrase courte/);
+  });
+  it('plaquettes arrière « Vues, bonnes » avant le changement de l’avant : l’arrière n’est plus « inconnu »', () => {
+    const { app, vehiculeId, le, ligne } = p206();
+    le('2027-01-10');
+    app.noter('plaquettes avant changées ajd 191900km', vehiculeId);
+    le('2027-01-20');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-ok', date: '2026-11-25', ou: 'arriere' } as never);
+    expect(ligne('plaquettes').detail).toMatch(/arrière vues bonnes le 25 nov\. 2026/);
+    expect(ligne('plaquettes').detail).not.toMatch(/inconnu/);
+  });
+});
+
+describe('cinquantième essai : vocabulaire précis, essieu dit après la valeur', () => {
+  it('« 7 mm AV, 4 mm AR », « 2,3 bar AV, 2,5 bar AR », « plaquettes 3 mm AV, 6 mm AR » : l’avant et l’arrière ne sont pas inversés', async () => {
+    const { extraireLangageNaturel } = await import('../src/extraction/langage.js');
+    const lu = (t: string) => extraireLangageNaturel(t, '2027-09-16').filter((f) => /mesure/.test(f.predicat)).map((f) => { const v = f.valeur as { position?: string; essieu?: string; valeur: number }; return [v.position ?? v.essieu, v.valeur]; });
+    expect(lu('pneus mesurés ce jour : 7 mm AV, 4 mm AR')).toEqual([['avant', 7], ['arriere', 4]]);
+    expect(lu('pressions à froid 2,3 bar AV, 2,5 bar AR')).toEqual([['avant', 2.3], ['arriere', 2.5]]);
+    expect(lu('plaquettes 3 mm AV, 6 mm AR')).toEqual([['avant', 3], ['arriere', 6]]);
+    expect(lu('pneus AV 7 mm, AR 8 mm')).toEqual([['avant', 7], ['arriere', 8]]);
+  });
+  it('« CT fait aujourd’hui à 245 200 km » : le kilométrage est gardé comme relevé', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid50j-')), () => new Date('2027-05-10T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Mercedes', modele: 'Classe C', energie: 'GO', km: '244300' } as never);
+    app.noter('CT fait aujourd’hui à 245 200 km, favorable sans défaillance', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier?.km).toBe(245200);
+  });
+});

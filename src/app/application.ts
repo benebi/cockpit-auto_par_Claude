@@ -1034,7 +1034,12 @@ export class ApplicationCommune {
         // « le garagiste dit… » : la phrase entière reste lisible dans vos notes, pas seulement les mesures qu'on en a tirées.
         const garde = texte.trim().length > 25 && /\b(garag\w*|mecan\w*|revision|controle|dit|conseill\w*)\b/i.test(texte.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
         if (garde) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
-        return { ...r, explication: [...(mesure.predicat === 'pneu.mesure' ? dits : [...dits].reverse()), ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : [])].join(' ') };
+        // Une longue note dictée d'un bloc : la vidange ou le contrôle technique qu'elle cite ne sont pas lus avec les mesures. On le dit,
+        // plutôt que de laisser croire que tout est noté.
+        const pt = texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const oublies = [...(/\bvidange\b/.test(pt) ? ['la vidange'] : []), ...(/\bct\b|controle technique|contre[- ]?visite/.test(pt) ? ['le contrôle technique'] : [])];
+        const oubli = oublies.length ? `${oublies.join(' et ').replace(/^./, (c) => c.toUpperCase())} ${oublies.length > 1 ? 'ne sont pas notés' : 'n’est pas noté' + (oublies[0] === 'la vidange' ? 'e' : '')} : redites-${oublies.length > 1 ? 'les' : oublies[0] === 'la vidange' ? 'la' : 'le'} en une phrase courte, par exemple « ${oublies[0] === 'la vidange' ? 'vidange faite aujourd’hui' : 'ct passé le 25 novembre'} ».` : '';
+        return { ...r, explication: [...(mesure.predicat === 'pneu.mesure' ? dits : [...dits].reverse()), ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : []), ...(oubli ? [oubli] : [])].join(' ') };
       }
     }
     // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
@@ -1402,8 +1407,9 @@ export class ApplicationCommune {
         break;
       case 'plaquettes-ok':
         // « Contrôlées, bonnes » sans mesure : un contrôle, comme « plaquettes ok » dans une note. Le rappel de contrôle repart de là.
-        texte = `Plaquettes de frein contrôlées ${quand}, bonnes`;
-        faits = [op('Contrôle des plaquettes de frein')];
+        // « Vues, bonnes » à l'arrière : le côté est gardé, l'autre n'est pas déclaré bon.
+        texte = `Plaquettes de frein${lieu} contrôlées ${quand}, bonnes`;
+        faits = [op(`Contrôle des plaquettes de frein${lieu}`)];
         break;
       case 'pneus':
         texte = origine ? `Pneus${lieu} d’origine, jamais changés depuis le ${date.split('-').reverse().join('/')}` : `Pneus${lieu} changés ${quand}`;

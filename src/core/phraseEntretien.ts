@@ -440,7 +440,8 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
       const avant = /\bavant\b/.test(x.replace(/\bavant[- ]hier\b/g, '').replace(/\bavant (?:l |le |la |les |cet |cette |d |de |noel\b|pacques\b|paques\b)\S*/g, ''));
       const arriere = /\barriere\b/.test(x);
       const km = lireKm(x) || (commune || lues.length <= 1 ? lireKm(t) : '');
-      entretiens.push({ type: sujet, date: d?.date ?? null, ...(d?.approx ? { approx: true } : {}), km: sujet === 'ct' ? '' : km, ou: sujet === 'plaquettes' || sujet === 'pneus' ? (avant && !arriere ? 'avant' : arriere && !avant ? 'arriere' : 'tous') : 'tous' });
+      // « CT fait aujourd'hui à 245 200 km » : le kilométrage dit est gardé (il sert de relevé), comme pour une vidange.
+      entretiens.push({ type: sujet, date: d?.date ?? null, ...(d?.approx ? { approx: true } : {}), km, ou: sujet === 'plaquettes' || sujet === 'pneus' ? (avant && !arriere ? 'avant' : arriere && !avant ? 'arriere' : 'tous') : 'tous' });
     }
   }
   if (!entretiens.length || new Set(entretiens.map((e) => e.type)).size !== entretiens.length) return null;
