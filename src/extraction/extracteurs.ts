@@ -101,7 +101,12 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     const finNombre = avant.length + brut.lastIndexOf(t.groupes[0] ?? '') + (t.groupes[0] ?? '').length;
     const reste = ligne.slice(finNombre).replace(/^[ \t]*kms?\b/i, (x) => ' '.repeat(x.length));
     // Seule une case séparée par un grand blanc compte : « 9 1 200 km » est un nombre coupé, pas deux compteurs.
-    const autres = [...reste.matchAll(new RegExp(`(?:\\s{2,}|\\t|\\|)[ \\t]*(${NOMBRE_KM})(?:[ \\t]*kms?)?[ \\t]*(?=\\s{2,}|\\t|\\||$)`, 'gi'))]
+    // Les cases suivent le nombre sans libellé entre elles : « Kilométrage  84 500   Prochain entretien  99 500 » ou
+    // « Réf  20260 » plus loin sur la ligne sont autre chose qu'un second compteur.
+    const caseSuivante = new RegExp(`(?:\\s{2,}|\\t|\\|)[ \\t]*(${NOMBRE_KM})(?:[ \\t]*kms?)?[ \\t]*(?=\\s{2,}|\\t|\\||$)`, 'iy');
+    const suivantes: RegExpExecArray[] = [];
+    for (let m = caseSuivante.exec(reste); m; m = caseSuivante.exec(reste)) suivantes.push(m);
+    const autres = suivantes
       .map((m) => ({ km: lireEntier(m[1]) ?? 0, debut: debutLigne + finNombre + (m.index ?? 0), fin: debutLigne + finNombre + (m.index ?? 0) + m[0].length }))
       .filter((x) => x.km >= 1000);
     if (autres.length) {
@@ -148,11 +153,11 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     }
   }
   // Libellé illisible : un nombre suivi de « km », s'il est le seul du document, est proposé comme relevé (à confirmer).
-  const nus = chercherTout(pages, new RegExp(`(?<![\\d,.A-Za-z])(?<!\\d[ \\u00a0\\u202f])(\\d{1,3}(?:[ \\u00a0\\u202f.]\\d{3})+|\\d{4,7})[ \\t]*kms?\\b`, 'i')).filter((t) => !KM_A_VENIR.test(contexte(pages, t).ligne) && !/[àa]\s*$/i.test(contexte(pages, t).avant) && !KM_OU_DATE.test(contexte(pages, t).ligne));
+  const nus = chercherTout(pages, new RegExp(`(?<![\\d,.A-Za-z])(?<!\\d[ \\u00a0\\u202f])(\\d{1,3}(?:[ \\u00a0\\u202f.]\\d{3})+|\\d{4,7})[ \\t]*kms?\\b`, 'i')).filter((t) => !KM_A_VENIR.test(contexte(pages, t).ligne) && !/(?:^|[^a-zà-ÿ0-9-])[àa]\s*$/i.test(contexte(pages, t).avant) && !KM_OU_DATE.test(contexte(pages, t).ligne));
   if (nus.length && new Set(nus.map((t) => lireEntier(t.groupes[0]))).size === 1) return releve(nus[0]!, 0.8);
   // « 20315o km » écrit à la main : un seul chiffre lu comme une lettre, au milieu de quatre vrais chiffres au moins. Proposé, à confirmer.
   if (!nus.length) {
-    const lus = chercherTout(pages, /(?<![\dA-Za-zÀ-ÿ,.])((?=(?:[OoIl]*\d){4})[\dOoIl]{5,7})[ \t]*kms?\b/i).filter((t) => (t.groupes[0]!.match(/[OoIl]/g) ?? []).length === 1 && !KM_A_VENIR.test(contexte(pages, t).ligne) && !/[àa]\s*$/i.test(contexte(pages, t).avant));
+    const lus = chercherTout(pages, /(?<![\dA-Za-zÀ-ÿ,.])((?=(?:[OoIl]*\d){4})[\dOoIl]{5,7})[ \t]*kms?\b/i).filter((t) => (t.groupes[0]!.match(/[OoIl]/g) ?? []).length === 1 && !KM_A_VENIR.test(contexte(pages, t).ligne) && !/(?:^|[^a-zà-ÿ0-9-])[àa]\s*$/i.test(contexte(pages, t).avant));
     const valeurs = new Set(lus.map((t) => enChiffres(t.groupes[0]!)));
     if (lus.length && valeurs.size === 1) return releve({ ...lus[0]!, groupes: [enChiffres(lus[0]!.groupes[0]!)] }, CONFIANCE_REPAREE);
   }
@@ -321,7 +326,14 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
   // Encadré « Observations du technicien », « Nos conseils » : les lignes sans prix qui suivent ce titre disent ce qui a
   // été vu, pas ce qui a été fait.
   let sousObservations = 0;
+  // « Historique de votre véhicule » sous la facture : les interventions des années passées, ni faites ce jour ni à prévoir.
+  let historique = 0;
   for (const t of chercherTout(pages, /(?:^|\n)([^\n]+)/)) {
+    if (historique && historique !== t.page) historique = 0;
+    if (/^\W*(?:historique\b|(?:interventions?|entretiens?|passages?)\s+pr[ée]c[ée]dent|derni(?:er|ère)s?\s+(?:interventions?|entretiens?|passages?)\b)/i.test((t.groupes[0] ?? '').trim())) historique = t.page;
+    if (historique) continue;
+    // Ligne d'historique sans son titre : « 14/06/2025  84 300  Plaquettes de frein avant », une date puis un kilométrage.
+    if (/^\W*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\s+\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:\s*km)?\s+[A-Za-zÀ-ÿ]/i.test((t.groupes[0] ?? '').trim())) continue;
     // Encadré d'observations à gauche du cadre des totaux : « Pneus avant 4 mm.  TOTAL TTC en euros  412,38 » est lu sur une
     // seule ligne. Le total n'est pas le prix de l'observation : la ligne s'arrête à la case du total.
     const ligne = (t.groupes[0] ?? '').trim().replace(CASE_DE_TOTAL, '').trim();
@@ -452,8 +464,11 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
     // Facture écrite à la main : « Total   175 € », seul sur sa ligne, sans « TTC » ni centimes.
     // Rien d'autre après le montant : « Total 175 € HT » ou « Total 30 € de remise » ne sont pas un total à payer.
     const simple = chercher(pages, /(?:^|\n)[ \t]*total[ \t]*[:.]?[ \t]*(\d{1,5}(?:[.,]\d{2})?)[ \t]*(?:€|euros?\b)[ \t]*(?:t\.?t\.?c\.?)?[ \t]*(?:\((?=[^)\n]*\b(?:un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cent|cents|mille)\b)[a-zà-ÿ \t-]{3,60}\)[ \t]*)?(?=\n|$)/i);
-    const c = lireMontant(simple?.groupes[0]);
-    if (simple && c !== null && c > 0) faits.push(fait(predicatCout, { type: 'montant', centimes: c, devise: 'EUR' }, simple, 0.7, dateDoc));
+    // Montant en toutes lettres, puis en chiffres entre parenthèses : « Montant : deux cent dix euros (210,00 €) ».
+    const enLettres = simple ? null : chercher(pages, /(?:^|\n)[ \t]*(?:montant|total)(?:[ \t]+(?:total|t\.?t\.?c\.?|net))?[ \t]*:[ \t]*(?=[^(\n]*\b(?:un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cent|cents|mille)\b)[a-zà-ÿ \t'’-]{3,80}\([ \t]*(\d{1,5}(?:[.,]\d{2})?)[ \t]*(?:€|euros?)[ \t]*\)/i);
+    const trouve = simple ?? enLettres;
+    const c = lireMontant(trouve?.groupes[0]);
+    if (trouve && c !== null && c > 0) faits.push(fait(predicatCout, { type: 'montant', centimes: c, devise: 'EUR' }, trouve, 0.7, dateDoc));
   }
   if (!estDevis) {
     const acq = chercher(pages, /\b(acquitt[ée]e|pay[ée]e le|r[ée]gl[ée]e le)\b[^\n]*/i);
