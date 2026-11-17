@@ -3107,7 +3107,7 @@ describe('quarante-sixième essai : hybride sans carnet, petit rouleur sur petit
     expect(r.explication).toMatch(/Plaquettes de frein : à changer bientôt, rappel vers le 30\/12\/2026/);
     expect(ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À changer bientôt' });
     expect(ligne('plaquettes').detail).toMatch(/à l’arrière/);
-    const ics = app.agenda(vehiculeId).split('BEGIN:VEVENT').filter((x) => /SUMMARY:.*plaquettes/i.test(x.replace(/\r\n /g, '')));
+    const ics = app.agenda(vehiculeId).split('BEGIN:VEVENT').filter((x) => /SUMMARY:.*plaquettes/i.test(x.replace(/\r\n /g, '')) && !/STATUS:CANCELLED/.test(x));
     expect(ics).toHaveLength(1);
   });
   it('« ct fait le 12 sept contre visite pr feu stop, repassé le 22 sept ok » sept mois plus tard : la contre-visite est comprise', () => {
@@ -3417,5 +3417,31 @@ describe('cinquante-troisième essai : SMS du garage collé tel quel', () => {
     expect(r.explication).toBe('Votre texte est gardé dans vos notes. Le garage a fini : noter la vidange et les plaquettes avant au 17/11/2026 ?');
     expect((r as { proposition?: { entretiens: unknown[] } }).proposition?.entretiens).toEqual([{ type: 'vidange', date: '2026-11-17', km: '', ou: 'tous' }, { type: 'plaquettes', date: '2026-11-17', km: '', ou: 'avant' }]);
     expect((app as unknown as { penseBetes: (v: string) => { texte: string }[] }).penseBetes(vehiculeId).map((p) => p.texte)).toContain('Bonjour, votre véhicule est prêt. Révision effectuée, plaquettes AV remplacées. Montant 389,90 €. Garage Dupont');
+  });
+});
+
+describe('cinquante-troisième essai : gros rouleur qui fait tout lui-même', () => {
+  const golf = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid53k-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Volkswagen', modele: 'Golf', energie: 'GO', km: '210000', miseEnCirculation: '2015-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  it('« correction km vidange 233540 et pas 233450 » : rien n’est changé en silence, la réponse dit comment corriger', () => {
+    const { app, vehiculeId } = golf();
+    expect(app.noter('correction km vidange 233540 et pas 233450', vehiculeId).explication).toMatch(/^Ajouté à vos notes, sans rien changer\. Pour corriger, ouvrez « Vidange »/);
+  });
+  it('« vidange 5W30 + filtre huile fait ce jour 210450 » : la vidange est notée et le texte gardé', () => {
+    const { app, vehiculeId } = golf();
+    expect(app.noter('vidange 5W30 + filtre huile fait ce jour 210450', vehiculeId).explication).toMatch(/Votre texte est gardé dans vos notes\.$/);
+  });
+  it('pneus passés de « à contrôler » à « à changer » : l’ancien rappel est annulé dans l’agenda', () => {
+    const { app, vehiculeId, le } = golf();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-10-01', km: '209000', ou: 'tous' } as never);
+    le('2027-09-20');
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2027-09-20', km: '233500', ou: 'arriere', mm: '2,8' } as never);
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics).toMatch(/SUMMARY:Changer les pneus/);
+    expect(ics).toMatch(/STATUS:CANCELLED\r\nSUMMARY:Rappel remplacé : Faire contrôler les pneus · /);
   });
 });

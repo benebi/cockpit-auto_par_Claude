@@ -161,8 +161,10 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const estimeGros = estime && kmEnJours !== null && jours !== null && kmEnJours < 2 * jours && kmEnJours < -30;
   const kmDabord = km !== null && (jours === null || (km < 0 && !(jours < 0 && ((estime && !estimeGros) || kmEnJours === null || kmEnJours > jours))) || (kmEnJours !== null && kmEnJours < jours && jours >= 0));
   const env = estime ? 'environ ' : '';
+  // « Vers 215 400 km… dans 300 km » : le reste se compte jusqu'au repère dit (arrondi vers le bas), pas jusqu'au calcul exact.
+  const kmVersDit = km !== null && cible.km !== null && kmActuel !== null && cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 - kmActuel : (km ?? 0);
   // Échéance atteinte au kilomètre près : « maintenant », jamais « dans 0 km ».
-  const restant = kmSuppose ? 'maintenant, d’après votre rythme' : kmDabord ? (km! < 0 ? `en retard ${estime ? 'd’environ' : 'de'} ${kmRond(-km!, estime)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(km!, !!env)}`) : jours !== null ? (approx ? delaiApprox(moisEcart) : jours < 0 ? retardFr(jours) : dureeFr(jours)) : null;
+  const restant = kmSuppose ? 'maintenant, d’après votre rythme' : kmDabord ? (km! < 0 ? `en retard ${estime ? 'd’environ' : 'de'} ${kmRond(-km!, estime)}` : km! === 0 ? 'maintenant' : `dans ${env}${kmRond(kmVersDit > 0 ? kmVersDit : km!, !!env)}`) : jours !== null ? (approx ? delaiApprox(moisEcart) : jours < 0 ? retardFr(jours) : dureeFr(jours)) : null;
   const joursEstimes = kmEnJours !== null && (jours === null || kmEnJours < jours) ? Math.round(kmEnJours) : jours;
   // Les kilomètres viennent d'abord : on dit aussi vers quel mois, pour que l'écran et le calendrier parlent de la même date.
   const aCeRythme = kmDabord && km! > 0 && kmEnJours !== null && kmEnJours >= 45 ? `vers ${moisFr(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + Math.round(kmEnJours) * 86_400_000).toISOString().slice(0, 10))}` : null;

@@ -62,6 +62,8 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await feuille.getByRole('button', { name: /Créer/ }).first().click();
   // Vidange il y a six mois à 90 000 km, contrôle technique valable encore quarante jours, compteur du jour 97 000 km.
   // Le compteur d'abord : la puce de date enregistre la réponse d'un toucher.
+  // Replié sur une ligne au-dessus des réponses : il se déplie d'un toucher.
+  await feuille.getByRole('button', { name: /Le compteur ce jour-là/ }).click();
   await feuille.getByLabel(/Compteur/).fill('90000');
   await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
