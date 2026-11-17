@@ -1546,6 +1546,8 @@ export class ApplicationCommune {
       ...(energie ? [{ predicat: 'vehicule.energie', valeur: texteSeul(energie) }] : []),
       // Dit par l'utilisateur (case J.1 : CTTE) : le régime des utilitaires s'applique, contrôle pollution annuel compris.
       ...(corps.utilitaire === true ? [{ predicat: 'vehicule.genre', valeur: texteSeul('CTTE') }] : []),
+      // Moto ou scooter (case J.1 : MTL, MTT…) : contrôle technique des deux-roues (premier à 5 ans, puis tous les 3 ans), témoin d'usure des pneus.
+      ...(corps.deuxRoues === true && corps.utilitaire !== true ? [{ predicat: 'vehicule.genre', valeur: texteSeul('MOTO') }] : []),
       ...(date ? [{ predicat: 'vehicule.date_premiere_immatriculation', valeur: { type: 'date' as const, date } }] : []),
       ...(km !== null ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' } }] : []),
     ];
@@ -1788,6 +1790,8 @@ export class ApplicationCommune {
     const aujourdhui = this.cockpit.aujourdhui();
     const compact = (iso: string) => iso.replaceAll('-', '');
     const horodatage = `${compact(this.cockpit.aujourdhui())}T000000Z`;
+    // Le numéro de version monte chaque jour, et aussi à chaque saisie du même jour (une date corrigée le jour même remplace l'ancien rappel).
+    const sequence = Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000 + this.cockpit.etat().lots.size;
     const emis = new Set<string>();
     const evts = ids.flatMap((id) => {
       const vue = this.tableauDeBord(id);
@@ -1833,7 +1837,7 @@ export class ApplicationCommune {
           : 'enRetard' in e ? [alarme('PT9H', `${e.libelle.replace(/ \((conseil habituel|votre rappel)\)/, '')} : en retard, à faire dès que possible`)]
           : alertesEcheances(id, vue.resume, [e], aujourdhui).map((a) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${a.joursAvant > 0 ? `-P${a.joursAvant - 1}DT15H` : 'PT9H'}`, `DESCRIPTION:${echapper(`${vue.resume} · ${a.texte}`)}`, 'END:VALARM']);
         return [
-          'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`, ...quand,
+          'BEGIN:VEVENT', `UID:${uid}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`, ...quand,
           `SUMMARY:${echapper(`${'enRetard' in e ? 'En retard : ' : ''}${'aControler' in e ? `${e.libelle} · ${vue.resume}${/ à la prochaine révision$/.test(e.libelle) ? '' : ' · dès que possible'}` : titreEcheance('ceMois' in e ? { ...e, date: e.ceMois } : 'enRetard' in e ? { ...e, date: e.enRetard as string } : e, vue.resume)}`)}${heure ? echapper(` · ${heureFr(heure)}`) : ''}`, `DESCRIPTION:${echapper('Rappel préparé par Cockpit automobile, d’après ce que vous lui avez indiqué.')}`,
           // À faire dès que possible ou en retard : l'agenda du téléphone ne sait pas quand c'est fait, le rappel revient chaque mois (trois fois), au lieu de sonner une fois puis se taire.
           ...(('aControler' in e && !/ à la prochaine révision$/.test(e.libelle)) || 'enRetard' in e ? ['RRULE:FREQ=MONTHLY;COUNT=3'] : []),
@@ -1852,7 +1856,7 @@ export class ApplicationCommune {
       const encore: string[] = this.inconnusAVerifier(id, vue, aujourdhui).map((r) => (/^Vérifier la date du dernier contrôle/.test(r.libelle) ? 'verifier-ct' : 'verifier-garage'));
       const possibles = [...(deja.some((t) => /^(vidange|plaquettes|pneus)/.test(t)) ? ['verifier-garage'] : []), ...(deja.some((t) => t === 'ct') ? ['verifier-ct'] : [])];
       return possibles.filter((k) => !encore.includes(k)).map((k) => [
-        'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`,
+        'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`,
         `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique désormais connue' : 'historique d’entretien désormais connu'} · ${vue.resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });
@@ -1868,7 +1872,7 @@ export class ApplicationCommune {
       const resume = this.tableauDeBord(id).resume;
       const cvInconnue = [...etat.assertions.values()].some((a) => a.vehiculeId === id && a.predicat === 'entretien.historique_inconnu' && texteValeur(a) === 'ct-contre-visite');
       return SUJETS_CV.slice(0, cvInconnue ? 2 : 1).map((k) => [
-        'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${Math.round(Date.parse(`${aujourdhui}T00:00:00Z`) / 86_400_000) - 20_000}`,
+        'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`,
         `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k.replace(/ \(.*\)$/, '')} · ${resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });

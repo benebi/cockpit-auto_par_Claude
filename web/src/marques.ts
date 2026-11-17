@@ -195,6 +195,17 @@ const TOUT_ELECTRIQUE: Record<string, string[] | true> = {
 };
 /** Modèles vendus surtout (ou aussi) en utilitaire : la question est posée, rien n'est supposé (un Kangoo peut être une voiture particulière). */
 const FOURGONS = /^(e-?)?(trafic|master|kangoo|express|jumpy|jumper|berlingo|expert|boxer|partner|rifter|transit|ranger|vito|sprinter|citan|ducato|doblo|scudo|fiorino|talento|caddy|transporter|crafter|amarok|vivaro|movano|combo|nv ?\d+|primastar|interstar|townstar|navara|proace|hilux|daily|dokker|duster|l200|d-?max)\b/i;
+/** Marques de deux-roues seulement (Yamaha, Ducati…) : la moto est proposée d'office. Honda, BMW, Suzuki font les deux : on demande. */
+const MOTOS_SEULES = /^(yamaha|kawasaki|ducati|ktm|harley|harley[- ]davidson|triumph|aprilia|piaggio|vespa|royal enfield|mv agusta|husqvarna|benelli|kymco|sym|peugeot motocycles|moto guzzi|indian|zontes|voge|cf ?moto|super soco|niu|gilera|derbi|beta|sherco|fantic|mash|rieju|daelim|hyosung)$/;
+const MOTOS_AUSSI = /^(honda|bmw|suzuki|peugeot)$/;
+export function deuxRouesProbable(marque: string, modele: string): 'oui' | 'peut-etre' | 'non' {
+  const m = marque.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (MOTOS_SEULES.test(m)) return 'oui';
+  // « CB 500 », « R 1250 GS », « Burgman 125 », « Django 125 » : chez ces marques, un modèle de deux-roues se reconnaît à sa cylindrée.
+  if (MOTOS_AUSSI.test(m) && /\b(50|125|250|300|350|400|500|600|650|700|750|800|850|900|1000|1100|1200|1250|1300)\b|\b(cb|cbr|nc|pcx|forza|sh|africa|gs|gsx|burgman|v-?strom|hayabusa|django|tweet|kisbee|metropolis|xp400)\b/i.test(modele)) return 'peut-etre';
+  return 'non';
+}
+
 export function peutEtreUtilitaire(modele: string): boolean {
   return FOURGONS.test(modele.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 }

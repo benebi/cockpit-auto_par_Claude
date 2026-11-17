@@ -1260,8 +1260,9 @@ describe('treizième lot : « à faire contrôler » au calendrier', () => {
     expect(ics()).not.toMatch(/SUMMARY:Faire contrôler les pneus/);
     app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-11-10', mm: '3,2', ou: 'arriere' });
     const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'plaquettes')!;
-    expect(l.quand).toBe('À faire contrôler');
-    expect(ics()).toMatch(/DTSTART;VALUE=DATE:20261117\r\nDTEND;VALUE=DATE:20261118\r\nSUMMARY:Faire contrôler les plaquettes de frein · DACIA SANDERO · dès que possible/);
+    // Quarante-quatrième essai : mesurées il y a six jours, elles sont à remesurer deux mois après, et le rappel part à cette date.
+    expect(l.quand).toBe('À remesurer en janvier 2027');
+    expect(ics()).toMatch(/DTSTART;VALUE=DATE:20270110\r\nDTEND;VALUE=DATE:20270111\r\nSUMMARY:Faire contrôler les plaquettes de frein/);
   });
 });
 
@@ -2997,5 +2998,44 @@ describe('quarante-troisième essai : étudiante qui dicte, plombier en utilitai
     expect(titres()).toEqual(['Contrôle pollution complémentaire : était-il fait vers juin 2026 ?']);
     app.noter('ctrl pollution fait 06/26 ok', vehiculeId);
     expect(titres()).toEqual([]);
+  });
+});
+
+describe('quarante-quatrième essai : moto 125, corrections répétées', () => {
+  it('moto dite à la création : pneus jugés au témoin d’usure, jamais « sous le minimum légal » des voitures', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid44-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Yamaha', modele: 'MT-125', energie: 'ES', km: '30000', miseEnCirculation: '2021-04-15', deuxRoues: true } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'arriere', mm: '1,5', date: '2026-11-16' } as never);
+    const pneus = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')!;
+    expect(pneus.detail).toMatch(/témoin d’usure/);
+    expect(pneus.detail).not.toMatch(/Minimum légal/);
+  });
+  const golf = () => {
+    let m = new Date('2027-03-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid44b-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Volkswagen', modele: 'Golf', energie: 'GO', km: '218700', miseEnCirculation: '2016-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: () => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'plaquettes')! };
+  };
+  it('plaquettes mesurées à 3,5 mm aujourd’hui : à remesurer dans deux mois, pas « faites mesurer »', () => {
+    const { app, vehiculeId, ligne } = golf();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'avant', mm: '6', date: '2027-03-16' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'arriere', mm: '3,5', date: '2027-03-16' } as never);
+    expect(ligne()).toMatchObject({ quand: 'À remesurer en mai 2027', dateControle: '2027-05-16' });
+    expect(ligne().detail).toMatch(/\(6 mm à l’avant\)/);
+  });
+  it('« Avant et arrière : 5,5 mm » mesuré ensuite : l’ancienne mesure d’un seul essieu ne compte plus', () => {
+    const { app, vehiculeId, ligne, le } = golf();
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'arriere', mm: '3,5', date: '2027-03-16' } as never);
+    le('2027-11-16');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'tous', mm: '5,5', date: '2027-11-16', km: '232000' } as never);
+    expect(ligne().detail).toMatch(/^5,5 mm, mesuré le 16 nov\. 2027/);
+  });
+  it('date du contrôle corrigée le même jour : le calendrier monte son numéro de version', () => {
+    const { app, vehiculeId } = golf();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-02-05' } as never);
+    const seq = () => Number(/SEQUENCE:(\d+)/.exec(app.agenda(vehiculeId))![1]);
+    const avant = seq();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-05-02', remplace: true } as never);
+    expect(seq()).toBeGreaterThan(avant);
   });
 });

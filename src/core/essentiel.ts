@@ -458,9 +458,15 @@ export function vueEssentiel(
       });
     } else if (pire && pire.valeur < conseil + (R.plaquettes.margeMm ?? 0)) {
       // Juste au-dessus du repère : pas d’alarme, mais pas non plus deux ans de tranquillité annoncés.
+      // Mesuré ce mois-ci : demander de « faire mesurer » juste après une mesure n'a pas de sens ; on dit quand remesurer (deux mois après).
+      const recente = !!pire.date && joursEntre(pire.date, aujourdhui) <= 31;
+      const remesurer = recente ? ajouterMois(pire.date!, 2) : null;
+      // L'autre essieu mesuré se redit (« 6 mm à l’avant »).
+      const autre = mesures.filter((m) => m.essieu !== pire.essieu && m.essieu !== 'tous' && pire.essieu !== 'tous').sort((a, b) => a.valeur - b.valeur)[0];
       lignes.push({
-        ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null,
-        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : proche du repère de ${mmFr(conseil)}. Faites mesurer au prochain passage au garage.`.replace(/ ,/, ','),
+        ...base, statut: 'bientot', quand: remesurer ? `À remesurer en ${moisFr(remesurer)}` : 'À faire contrôler', restant: null,
+        ...(remesurer ? { dateControle: remesurer } : {}),
+        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}${autre ? ` (${mmFr(autre.valeur)} ${position(autre.essieu)})` : ''} : proche du repère de ${mmFr(conseil)}. ${remesurer ? 'Faites-les remesurer dans deux mois, ou plus tôt si vous roulez beaucoup.' : 'Faites mesurer au prochain passage au garage.'}`.replace(/ ,/, ','),
       });
     } else if (pire) {
       // Un seul essieu mesuré : l'autre n'est pas déclaré bon pour autant.
