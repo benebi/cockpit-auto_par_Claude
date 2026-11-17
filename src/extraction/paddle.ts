@@ -401,5 +401,5 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   const confiance = lues.length ? lues.reduce((s, x) => s + x.score, 0) / lues.length : 0;
   // Part des lignes vues sur la page qui ont été lues avec assurance : très basse, la photo est trop floue pour être lue.
   const lisibilite = boites.length ? lues.filter((x) => x.score >= SCORE_LISIBLE).length / boites.length : 0;
-  return { texte, mots, confiance, lisibilite, largeur: origine.largeur, hauteur: origine.hauteur };
+  return { texte, mots, confiance, lisibilite, lignesVues: boites.length, largeur: origine.largeur, hauteur: origine.hauteur };
 }
