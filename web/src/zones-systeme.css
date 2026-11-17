@@ -23,6 +23,8 @@
 @media (max-width: 380px) { .bandeau-demo .demo-precision { display: none; } }
 /* Choix du véhicule en tête : quand le nom ne tient pas, il finit par « … » au lieu d'être coupé net (Chrome, Firefox). */
 .entete select.champ { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+/* Téléphone : l'icône de voiture devant le choix laisse sa place au nom (« RENAULT TWINGO » coupé à 130 %, essai à froid 61). */
+@media (max-width: 480px) { .entete > .ligne:first-child > svg { display: none; } }
 /* Échéance du cockpit : quand le nom n'a plus la place à côté du délai (texte agrandi), le délai passe dessous au lieu de couper les mots. */
 .echeance { display: flex; flex-wrap: wrap; }
 .echeance > :first-child { flex: 1 1 9em; min-width: 0; }
@@ -38,9 +40,12 @@
 @media (max-height: 600px) { .accueil-illustration { display: none; } }
 /* Chiffres de la carte voiture : à 150 % sur un petit écran, les deux tuiles s'empilent au lieu de couper « Plaquettes ». */
 main .carte-voiture-chiffres, main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(6.3em, 100%), 1fr)); }
-/* « Écrire une note » : quand le texte agrandi ne laisse plus la place, le champ prend toute la ligne et les boutons passent dessous. */
+/* « Écrire une note » : sur téléphone, le champ prend toute la ligne et le micro et « Noter » passent dessous ; entre les
+   deux boutons, il ne restait au texte agrandi que la fin de la phrase (essai à froid 61, 130 % sur 375 px). */
 .saisie-feuille { flex-wrap: wrap; }
-.saisie-feuille .champ { flex: 1 1 7em; width: auto; }
+.saisie-feuille .champ { flex: 1 1 15em; width: auto; }
+@media (max-width: 600px) { .saisie-feuille .champ { flex-basis: 100%; } }
+.saisie-feuille button[type="submit"] { flex: 1 1 auto; justify-content: center; }
 
 /* Agenda : initiales des jours sur téléphone (« LU / N. » se coupait au texte agrandi), pastille du jour qui suit la taille du texte. */
 .cal-entete .court { display: none; }
