@@ -240,3 +240,15 @@ describe('liste de travaux sans prix sur une facture écrite à la main', () => 
     expect(ops.map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''))).toEqual(['Vidange huile moteur']);
   });
 });
+
+describe('deux photos d’une facture : bord de tableau, constat à 0,00, « non etfectué »', () => {
+  const ops = (x: string) => extraire('facture', x.split('\f')).filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
+  it('rien de compté pour un contrôle « bon état » à 0,00, même abîmé ou précédé d’un « I »', () => {
+    const t = "CONCESSION\nFacture atelier 2026/04/0388 du 22/04/2026\nHuile moteur 0W20 4,25 L (vidange)  63,75\nCoe des plaques e des disques : bon éa  0,00\n\fI Controle des plaquettes et des disques : bon etat  0,00\nTotal TTC  314,88 €";
+    expect(ops(t).some((o) => /plaq|disq/i.test(o))).toBe(false);
+    expect(ops(t).some((o) => /huile/i.test(o))).toBe(true);
+  });
+  it('« CONTRÔLE GÉOMÉTRIE (non etfectué, à prévoir) » n’est pas une géométrie faite', () => {
+    expect(ops("CONCESSION\nFacture du 02/09/2025\nFILTRE À AIR  27,40\nMO-T1 CONTRÔLE GÉOMÉTRIE (non etfectué, à prévoir)  1  79,00  0,00\nTotal TTC 120,00 €").some((o) => /g[ée]om/i.test(o))).toBe(false);
+  });
+});
