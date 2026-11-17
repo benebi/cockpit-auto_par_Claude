@@ -58,3 +58,19 @@ describe('fusion de deux lectures', () => {
     expect(f.texte.slice(m.debut, m.fin)).toBe('Plaque');
   });
 });
+
+describe('photo prise dans le noir', () => {
+  it('éclaircit une page sombre, laisse intacte une page claire', async () => {
+    const { eclaircir } = await import('../src/extraction/lectureOptique.js');
+    const l = 60, h = 40;
+    // Papier à 30, texte à 10 : tout tient sous 50.
+    const sombre = { largeur: l, hauteur: h, px: Uint8Array.from({ length: l * h }, (_, i) => ((i % l) % 12 < 2 ? 10 : 30)) };
+    const e = eclaircir(sombre);
+    expect(e).not.toBe(sombre);
+    expect(Math.max(...e.px)).toBeGreaterThan(200);
+    // Le texte reste plus sombre que le papier.
+    expect(e.px[20 * l + 0]!).toBeLessThan(e.px[20 * l + 6]!);
+    const claire = { largeur: l, hauteur: h, px: Uint8Array.from({ length: l * h }, (_, i) => ((i % l) % 12 < 2 ? 30 : 200)) };
+    expect(eclaircir(claire)).toBe(claire);
+  });
+});

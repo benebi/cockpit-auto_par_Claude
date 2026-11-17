@@ -135,3 +135,17 @@ describe('factures denses (corpus-denses.mjs)', () => {
     expect(valeur('facture', 'cout.facture', [t])).toMatchObject({ centimes: 21000 });
   });
 });
+
+describe('historique sous la facture : seul un vrai encadré est écarté', () => {
+  const ops = (x: string) => extraire('facture', [x], '2026-11-17').filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
+  it('une mention « Historique : … » ou « Dernier entretien : … » en tête ne fait pas disparaître les lignes', () => {
+    expect(ops('GARAGE\nFacture du 12/03/2026\nKilométrage 84 500 km\nHistorique : dernier passage le 14/06/2025\nDésignation   Prix\nVidange huile moteur  89,00\nPlaquettes AV  65,00\nTotal TTC 154,00 €')).toHaveLength(2);
+    expect(ops('GARAGE\nFacture du 12/03/2026\nDernier entretien : 14/06/2025 à 70 300 km\nVidange huile moteur  89,00\nTotal TTC 89,00 €')).toHaveLength(1);
+  });
+  it('une ligne datée du jour de la facture puis son kilométrage reste comptée', () => {
+    expect(ops('GARAGE\nFacture du 12/03/2026\n12/03/2026  84 500 km  Vidange huile moteur  89,00\nTotal TTC 89,00 €')).toHaveLength(1);
+  });
+  it('l\'encadré d\'historique sous les lignes reste écarté', () => {
+    expect(ops('GARAGE\nFacture du 12/03/2026\nKilométrage 84 500 km\nDésignation   Prix\nVidange huile moteur  89,00\nTotal TTC 89,00 €\nHistorique de votre véhicule\n14/06/2025  70 300  Courroie distribution')).toEqual(['Vidange huile moteur']);
+  });
+});
