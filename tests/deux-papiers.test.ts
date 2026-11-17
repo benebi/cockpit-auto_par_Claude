@@ -22,6 +22,7 @@ describe('deux papiers sur la même photo : rien n’est classé, leurs valeurs 
   });
 
   it('un ticket de station seul, qui porte « Ticket facture » et « Total TTC », reste un ticket de carburant', () => {
+    expect(type('TOTAL ENERGIES\nTICKET FACTURE 0031-118204\n12/10/2026 14:22\nGAZOLE 38,40 L\nPrix/L 1,749\nStation de gonflage pneus gratuite\nTotal TTC 67,16\n')).toBe('ticket_energie');
     expect(type('TOTAL ENERGIES\nTICKET FACTURE 0031-118204\n12/10/2026 14:22\nSP95-E10 42,10 L\nPrix/L 1,859\nMontant 78,26 €\nTotal TTC 78,26\n')).toBe('ticket_energie');
   });
 

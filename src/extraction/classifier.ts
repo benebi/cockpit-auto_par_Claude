@@ -141,7 +141,7 @@ const NUMERO_FACTURE = /\bfact(?:ure)?(?![a-z])\.?[\s_]*(?:n\s?[°o]?\.?\s*:?\s*
 /** « Suite à notre facture n° … », « avoir sur facture n° … », « annule et remplace la facture n° … » : une autre facture citée. */
 const AUTRE_FACTURE_CITEE = /(?:\bnotre|\bvotre|\bsur|suite\s+a|rappel\w*|remplac\w*|\bref\w*\.?|\bavoir|precedente?|ancienne|\bde\s+la|\bla)\s*$/;
 /** Les travaux d'un atelier, qu'un ticket de station ne porte pas. */
-const TRAVAUX_D_ATELIER = /main[- ]d.(?:oe|œ)uvre|vidange|filtre\s+a\s+(?:huile|air)|filtre\s+d.habitacle|plaquettes?|disques?\s+de\s+frein|courroie|revision|\bpneus?\b|amortisseur|parallelisme|geometrie/;
+const TRAVAUX_D_ATELIER = /main[- ]d.(?:oe|œ)uvre|vidange|filtre\s+a\s+(?:huile|air)|filtre\s+d.habitacle|plaquettes?|disques?\s+de\s+frein|courroie|revision|montage\s+(?:des\s+)?pneu|pneus?\s+(?:neufs?|ete|hiver|4\s?saisons)|equilibrage|amortisseur|parallelisme|geometrie/;
 /** Nombre de caractères à changer, ajouter ou ôter pour passer d'un numéro à l'autre (une lecture floue en change un). */
 function ecart(a: string, b: string): number {
   let ligne = [...Array(b.length + 1).keys()];
