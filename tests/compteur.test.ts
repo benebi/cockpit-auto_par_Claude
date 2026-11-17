@@ -187,3 +187,34 @@ describe('afficheur à segments : les segments éteints ne font pas un faux kilo
     expect(r.km).toBe(279045);
   });
 });
+
+describe('tableaux de bord variés (corpus compteurs-varies, 17/11)', () => {
+  it('menu « Véhicule » : le libellé loin à gauche sur la même rangée désigne la valeur ; « Depuis le départ » est le journalier', () => {
+    const r = interpreterCompteur(page([['Kilométrage total', 140, 260, 360], ['30 509 km', 1260, 260, 200], ['Depuis le départ', 140, 380, 340], ['233 km', 1320, 380, 140],
+      ['Prochain entretien', 140, 500, 380], ['12 900 km / 171 j', 1100, 500, 360], ['Consommation moyenne', 140, 620, 460], ['7.9 l/100 km', 1200, 620, 260]]));
+    expect(r.km).toBe(30509);
+    expect(r.confiance).toBeGreaterThanOrEqual(SEUIL_COMPTEUR);
+    expect(r.candidats).not.toContain(12900);
+    expect(r.candidats).not.toContain(233);
+  });
+
+  it('le libellé juste au-dessus l’emporte sur un libellé lointain de la même rangée (« Range » à gauche, « Odometer » dessus)', () => {
+    const r = interpreterCompteur(page([['Odometer', 832, 150, 190], ['Range', 154, 196, 120], ['56 307 km', 832, 196, 300], ['244 km', 151, 240, 210]]));
+    expect(r.km).toBe(56307);
+  });
+
+  it('rouleaux « 16 609 » puis la plaque « MILES » : un chiffre doublé a pu se perdre, la valeur n’est que proposée', () => {
+    const r = interpreterCompteur(page([['16 609', 397, 300, 600], ['MILES', 1072, 300, 190]]));
+    expect(r.km).toBeNull();
+    expect(r.candidats).toContain(16609);
+    // Écrit avec son unité, ou six chiffres sur les rouleaux : sûr.
+    expect(interpreterCompteur(page([['16 609 mi', 397, 300, 600]])).km).toBe(16609);
+    expect(interpreterCompteur(page([['166609', 397, 300, 600], ['MILES', 1072, 300, 190]])).km).toBe(166609);
+  });
+
+  it('« Gesamt » désigne le total ; « Reichweite » est l’autonomie', () => {
+    const r = interpreterCompteur(page([['Reichweite', 310, 230, 200], ['952 km', 1000, 230, 190], ['Gesamt', 310, 500, 150], ['195.783 km', 950, 500, 290]]));
+    expect(r.km).toBe(195783);
+    expect(r.candidats).not.toContain(952);
+  });
+});
