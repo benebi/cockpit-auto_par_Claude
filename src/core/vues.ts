@@ -180,10 +180,12 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     else if (as.some((a) => a.predicat === 'entretien.intervalle')) titre = "Rappel d'entretien";
     else if (as.some((a) => a.predicat === 'entretien.historique_inconnu')) {
       // « Je ne sais pas » dit sur quoi : deux réponses de suite ne se ressemblent plus dans « Derniers ajouts ».
-      const sujet = ({ vidange: 'vidange', plaquettes: 'plaquettes de frein', pneus: 'pneus', ct: 'contrôle technique', 'ct-jamais': 'premier contrôle technique' } as Record<string, string>)[(() => { const v = as.find((x) => x.predicat === 'entretien.historique_inconnu')!.valeur; return v.type === 'texte' ? v.texte : ''; })()] ?? '';
+      const sujet = ({ vidange: 'vidange', plaquettes: 'plaquettes de frein', pneus: 'pneus', ct: 'contrôle technique', 'ct-jamais': 'premier contrôle technique', 'pneus-avant': 'pneus avant', 'pneus-arriere': 'pneus arrière', 'plaquettes-avant': 'plaquettes avant', 'plaquettes-arriere': 'plaquettes arrière' } as Record<string, string>)[(() => { const v = as.find((x) => x.predicat === 'entretien.historique_inconnu')!.valeur; return v.type === 'texte' ? v.texte : ''; })()] ?? '';
       titre = `Je ne sais pas${sujet ? ` : ${sujet}` : ''}`;
     }
     else if (as.some((a) => a.predicat === 'pense_bete.note')) titre = 'Note';
+    // Énergie ou mise en circulation précisées après coup : le titre dit laquelle, pas « Note » sans texte.
+    else if (doc?.type === 'texte_libre' && as.length > 0 && as.every((a) => /^vehicule\.(energie|date_premiere_immatriculation|genre)$/.test(a.predicat))) titre = (lot.explication ?? '').replace(/^Déclaré par vous : /, '').replace(/\.$/, '') || 'Voiture précisée';
     // Ce qui a été dit à la main porte son nom, pas « Note » : la création de la voiture, un entretien, un contrôle.
     else if (doc?.type === 'texte_libre' && as.some((a) => a.predicat === 'vehicule.marque')) titre = 'Voiture décrite à la main';
     // « Valable jusqu'en mars 2027 », dit le 16 novembre : ce n'est pas un contrôle passé le 16 novembre.

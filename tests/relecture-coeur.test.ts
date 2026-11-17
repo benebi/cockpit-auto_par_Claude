@@ -1888,3 +1888,47 @@ describe('vingtième essai à froid : contrôle donné au mois', () => {
     expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'ct')!.quand).toMatch(/2028/);
   });
 });
+
+describe('vingt et unième essai : gros rouleur revenu après six mois', () => {
+  const nouvelle = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-marc-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '508', energie: 'GO', km: '236000', miseEnCirculation: '2017-03-01' } as never);
+    return { app, vehiculeId };
+  };
+  const pneus = (app: Application, id: string) => app.tableauDeBord(id).essentiel!.lignes.find((x) => x.cle === 'pneus')!;
+
+  it('« Arrière » puis « je ne sais pas » : les pneus avant déjà dits restent', () => {
+    const { app, vehiculeId } = nouvelle();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-08-16', ou: 'avant', km: '', approx: true });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-inconnu', remplace: true, ou: 'arriere' });
+    expect(pneus(app, vehiculeId).detail).toMatch(/Avant changés vers août 2026/);
+  });
+
+  it('« Les 4 » dits tout à l’heure, puis « Arrière, je ne sais pas » : l’avant garde la réponse', () => {
+    const { app, vehiculeId } = nouvelle();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-08-16', ou: 'tous', km: '', approx: true });
+    app.declarerEntretien(vehiculeId, { type: 'pneus-inconnu', remplace: true, ou: 'arriere' });
+    const d = pneus(app, vehiculeId).detail;
+    expect(d).toMatch(/Avant changés vers août 2026/);
+    expect(d).toMatch(/arrière inconnu/);
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/Je ne sais pas : pneus arrière/);
+  });
+});
+
+describe('vingt et unième essai : première voiture, sans carnet', () => {
+  it('« ça fait un bruit quand je freine » se dit au garage (« fait » n’est pas « réglé »)', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-ines-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Citroen', modele: 'C3', energie: 'ES', km: '98000', miseEnCirculation: '2014-01-01' } as never);
+    app.noter('sa fait un bruit qd je freine un peu', vehiculeId);
+    app.noter('vidange faite, ça va mieux', vehiculeId);
+    expect(app.aDireAuGarage(vehiculeId).remarques.map((r) => r.texte)).toEqual(['sa fait un bruit qd je freine un peu']);
+  });
+
+  it('énergie et mise en circulation précisées : l’historique dit laquelle, pas « Note » vide', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-ines-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Citroen', modele: 'C3', km: '98000' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'energie', energie: 'ES' });
+    expect((app.historique(vehiculeId) as { titre: string }[]).map((e) => e.titre)).toContain('Énergie : essence');
+  });
+});
+

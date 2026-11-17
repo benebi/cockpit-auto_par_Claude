@@ -24,12 +24,15 @@ export const dejaFait = (p: Pick<PenseBete, 'date' | 'km' | 'texte'>) => !p.date
 const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
 const VISIBLES = 4;
 
-function sousTitre(p: PenseBete) {
+function sousTitre(p: PenseBete, kmEstime: number | null = null) {
   if (p.origine === 'remarque') return ressembleASymptome(p.texte) ? `Remarque${p.noteLe ? ` du ${dateFr(p.noteLe)}` : ''} · à signaler au prochain passage au garage` : p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Note';
   const parts: string[] = [];
   if (p.etat === 'passe') return `Rendez-vous du ${dateFr(p.date!)}, passé`;
   if (p.date) parts.push(p.joursRestants! < 0 ? `prévu le ${dateFr(p.date)}, dépassé de ${-p.joursRestants!} j` : p.joursRestants === 0 ? "prévu aujourd’hui" : `le ${dateFr(p.date)}, dans ${p.joursRestants} j`);
-  if (p.km !== null) parts.push(p.kmRestants === null ? `à ${km(p.km)}` : p.kmRestants <= 0 ? `à ${km(p.km)}, atteint` : `à ${km(p.km)}, encore ${km(p.kmRestants)}`);
+  // Le relevé date : le reste se compte depuis le compteur estimé (celui qu'affiche le cockpit), dit « environ ».
+  const resteEstime = p.km !== null && kmEstime !== null && p.kmRestants !== null && p.kmRestants > 0 ? p.km - kmEstime : null;
+  if (p.km !== null && resteEstime !== null) parts.push(resteEstime <= 0 ? `à ${km(p.km)}, sans doute atteint` : `à ${km(p.km)}, encore environ ${km(resteEstime >= 1000 ? Math.round(resteEstime / 100) * 100 : resteEstime)}`);
+  else if (p.km !== null) parts.push(p.kmRestants === null ? `à ${km(p.km)}` : p.kmRestants <= 0 ? `à ${km(p.km)}, atteint` : `à ${km(p.km)}, encore ${km(p.kmRestants)}`);
   return parts.join(' ou ') || (p.noteLe ? `Noté le ${dateFr(p.noteLe)}` : 'Sans date');
 }
 
@@ -37,7 +40,7 @@ function sousTitre(p: PenseBete) {
  * Notes du véhicule, sur le cockpit : vos pense-bêtes (avec ou sans échéance) et les remarques
  * saisies dans « Noter » (« bruit en freinant »). Seul l’utilisateur les marque faites ; tout s’annule.
  */
-export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
+export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: string; kmEstime?: number | null }) {
   const { version, rafraichir, notifier } = useApp();
   const [liste, setListe] = useState<PenseBete[] | null>(null);
   const [texte, setTexte] = useState('');
@@ -100,7 +103,7 @@ export function CartePenseBetes({ vehiculeId }: { vehiculeId: string }) {
             <li key={p.id} className={p.etat === 'du' ? 'du' : ''}>
               <div style={{ minWidth: 0 }}>
                 <div>{p.texte}</div>
-                <div className="petit muet">{p.etat === 'du' && <span className="badge attention" style={{ marginRight: 6 }}>Échéance atteinte</span>}{sousTitre(p)}</div>
+                <div className="petit muet">{p.etat === 'du' && <span className="badge attention" style={{ marginRight: 6 }}>Échéance atteinte</span>}{sousTitre(p, kmEstime)}</div>
                 {/* Sous le texte, pas à côté : la note garde toute la largeur. */}
                 {(() => {
                   // Question restée sans réponse (bandeau fermé, page rechargée) : elle reste à portée, sur la note elle-même.

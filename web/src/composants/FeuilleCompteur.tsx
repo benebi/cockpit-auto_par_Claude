@@ -177,7 +177,9 @@ export function FeuilleCompteur({ vehiculeId, voitures = [], fermer }: { vehicul
           <input ref={champ} className="champ" inputMode="numeric" enterKeyHint="done" autoFocus={!lectureCompteurDisponible} data-focus-initial="" value={km} placeholder={estimation ? `Environ ${(Math.round(estimation / 100) * 100).toLocaleString('fr-FR')} ?` : dernier ? `Plus de ${dernier.km.toLocaleString('fr-FR')}` : 'Le chiffre du compteur'} onChange={(e) => {
             // Des lettres tapées ici (« vidange faite hier ») : elles ne disparaissent pas sans un mot, on dit où les écrire.
             const lettres = /[a-zà-ÿ]{2,}/i.test(e.target.value);
-            setKm(e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10));
+            const brut = e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 10);
+            // Les milliers espacés pendant la frappe : « 256 000 » se relit d'un coup d'œil, « 2560000 » non.
+            setKm(/^[\d\s\u202f\u00a0]+$/.test(brut) && brut.replace(/\D/g, '').length > 3 ? Number(brut.replace(/\D/g, '')).toLocaleString('fr-FR') : brut);
             setErreur(lettres ? 'Ici, seulement le chiffre du compteur. Pour un entretien ou une remarque, écrivez-le dans les notes.' : '');
           }} />
         </label>
