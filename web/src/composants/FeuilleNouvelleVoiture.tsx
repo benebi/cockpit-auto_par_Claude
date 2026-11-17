@@ -11,14 +11,27 @@ const ENERGIES: [string, string][] = [['ES', 'Essence'], ['GO', 'Diesel'], ['EH'
  * Décrire sa voiture sans aucun document : la marque et le modèle se touchent plus qu’ils ne se tapent,
  * tout le reste est facultatif. Rien de ce qui n’est pas indiqué n’est supposé.
  */
+const CLE_BROUILLON = 'cockpit:brouillon-voiture';
+interface Brouillon { marque: string; modele: string; plaque: string; km: string; energie: string | null; date: string }
+
 export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; creee: (vehiculeId: string) => void }) {
   const { rafraichir, notifier } = useApp();
-  const [marque, setMarque] = useState('');
-  const [modele, setModele] = useState('');
-  const [plaque, setPlaque] = useState('');
-  const [km, setKm] = useState('');
-  const [energieChoisie, setEnergie] = useState<string | null>(null);
-  const [date, setDate] = useState('');
+  // Fermée par mégarde (retour arrière, croix) : ce qui était tapé revient à la réouverture, un jour durant.
+  const [brouillon] = useState(() => {
+    try { const b = JSON.parse(localStorage.getItem(CLE_BROUILLON) ?? 'null') as (Brouillon & { quand: number }) | null; return b && Date.now() - b.quand < 86_400_000 ? b : null; } catch { return null; }
+  });
+  const [marque, setMarque] = useState(brouillon?.marque ?? '');
+  const [modele, setModele] = useState(brouillon?.modele ?? '');
+  const [plaque, setPlaque] = useState(brouillon?.plaque ?? '');
+  const [km, setKm] = useState(brouillon?.km ?? '');
+  const [energieChoisie, setEnergie] = useState<string | null>(brouillon?.energie ?? null);
+  const [date, setDate] = useState(brouillon?.date ?? '');
+  useEffect(() => {
+    try {
+      if ([marque, modele, plaque, km, date].some((x) => x.trim())) localStorage.setItem(CLE_BROUILLON, JSON.stringify({ marque, modele, plaque, km, energie: energieChoisie, date, quand: Date.now() }));
+      else localStorage.removeItem(CLE_BROUILLON);
+    } catch { /* stockage indisponible : rien n'est gardé */ }
+  }, [marque, modele, plaque, km, energieChoisie, date]);
   const [utilitaire, setUtilitaire] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
@@ -61,6 +74,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
       const r = await api.creerVehicule({ marque: marqueFinale, modele, plaque, energie, km, miseEnCirculation: date, ...(utilitaire && peutEtreUtilitaire(modele) ? { utilitaire: true } : {}) });
       // Même série que les réponses aux quatre questions : la première réponse remplace ce message, et son « Annuler » ne traîne pas.
       notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
+      try { localStorage.removeItem(CLE_BROUILLON); } catch { /* rien */ }
       creee(r.vehiculeId);
     } catch (err) {
       setErreur((err as Error).message);

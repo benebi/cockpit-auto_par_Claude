@@ -101,16 +101,17 @@ function BandeauDecouvrir({ aller }: { aller: (p: string) => void }) {
 }
 
 /** Saisie en langage naturel, avec dictée si le navigateur la propose. */
-const CLE_BROUILLON = 'cockpit-brouillon-note';
-const lireBrouillon = () => { try { return localStorage.getItem(CLE_BROUILLON) ?? ''; } catch { return ''; } };
-const ecrireBrouillon = (t: string) => { try { if (t) localStorage.setItem(CLE_BROUILLON, t); else localStorage.removeItem(CLE_BROUILLON); } catch { /* stockage indisponible : le brouillon ne vaut que pour l'écran ouvert */ } };
+// Un brouillon par voiture, gardé un jour au plus : une note commencée survit à un retour arrière, une fermeture par mégarde
+// ou un passage par une autre appli, même si le téléphone recharge la page.
+const cleBrouillon = (vehiculeId?: string) => `cockpit:brouillon-note:${vehiculeId ?? ''}`;
+const lireBrouillon = (vehiculeId?: string) => { try { const b = JSON.parse(localStorage.getItem(cleBrouillon(vehiculeId)) ?? 'null') as { t: string; quand: number } | null; return b && Date.now() - b.quand < 86_400_000 ? b.t : ''; } catch { return ''; } };
+const ecrireBrouillon = (vehiculeId: string | undefined, t: string) => { try { if (t.trim()) localStorage.setItem(cleBrouillon(vehiculeId), JSON.stringify({ t, quand: Date.now() })); else localStorage.removeItem(cleBrouillon(vehiculeId)); } catch { /* stockage indisponible : le brouillon ne vaut que pour l'écran ouvert */ } };
 
 function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = '' }: { vehiculeId?: string; autoFocus?: boolean; apres?: () => void; className?: string; initial?: string }) {
   const { notifier, rafraichir } = useApp();
-  // Brouillon gardé sur l'appareil : une note commencée survit à un passage par une autre appli, même si le téléphone recharge la page.
-  const [texte, setTexteBrut] = useState(() => initial || lireBrouillon());
+  const [texte, setTexteBrut] = useState(() => initial || lireBrouillon(vehiculeId));
   const courant = useRef(texte);
-  const setTexte = (v: string | ((t: string) => string)) => { const n = typeof v === 'function' ? v(courant.current) : v; courant.current = n; ecrireBrouillon(n); setTexteBrut(n); };
+  const setTexte = (v: string | ((t: string) => string)) => { const n = typeof v === 'function' ? v(courant.current) : v; courant.current = n; ecrireBrouillon(vehiculeId, n); setTexteBrut(n); };
   // Un double toucher sur « Noter » n'enregistre qu'une fois.
   const envoi = useRef(false);
   const [enCours, setEnCours] = useState(false);
@@ -706,7 +707,7 @@ export function App() {
       case 'achat': return <PageAchat vehiculeId={vehiculeId} choisir={setVehiculeId} importer={choisirFichiers} />;
       case 'demarches': return <PageDemarches vehiculeId={vehiculeId} />;
       case 'dossier': return <PageDossier vehiculeId={vehiculeId} importer={choisirFichiers} importerDossier={choisirDossier} />;
-      default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} vehicule={vehicule} />;
+      default: return <PageCockpit vehiculeId={vehiculeId} aller={aller} vehicule={vehicule} plusieurs={(vehicules ?? []).filter((v) => v.usage === 'possede').length > 1} />;
     }
   };
 

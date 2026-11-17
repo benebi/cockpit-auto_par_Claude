@@ -80,7 +80,7 @@ function Prevenir({ vehiculeId, echeances, essentiel, feuille }: { vehiculeId: s
     : <a className="essentiel-prevenir" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>;
 }
 
-export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances }) {
+export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances; /** Nommée dans le titre des feuilles quand le foyer a plusieurs voitures. */ voiture?: string }) {
   const { notifier } = useApp();
   const [ouverte, setOuverte] = useState<LigneEssentiel['cle'] | null>(null);
   const ligne = essentiel.lignes.find((l) => l.cle === ouverte);
@@ -89,7 +89,12 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
   const inconnues = essentiel.lignes.filter((l) => l.statut === 'inconnu').map((l) => l.cle);
   /** « Question 2 sur 4 » : savoir où l’on en est pendant les questions du départ. */
   const [serie, setSerie] = useState<{ n: number; total: number } | null>(null);
-  const commencer = () => { if (!inconnues.length) return; setFile(inconnues.slice(1)); setSerie({ n: 1, total: inconnues.length }); setOuverte(inconnues[0] ?? null); };
+  const serieRef = useRef(serie);
+  serieRef.current = serie;
+  const ouverteRef0 = useRef(ouverte);
+  ouverteRef0.current = ouverte;
+  // Une série déjà en cours n'est pas relancée (second signal « C’est prêt », double toucher) : le compte « 2 sur 4 » ne recule pas.
+  const commencer = () => { if (!inconnues.length || (serieRef.current && ouverteRef0.current)) return; setFile(inconnues.slice(1)); setSerie({ n: 1, total: inconnues.length }); setOuverte(inconnues[0] ?? null); };
   const fermer = () => { setFile(null); setSerie(null); setOuverte(null); };
   // Juste après la création du véhicule, l’écran « C’est prêt » peut demander la série de questions.
   const lancer = useRef(commencer);
@@ -135,7 +140,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [] }: { vehi
       {dansLeCalendrier(echeances).length > 0 && (
         <Prevenir vehiculeId={vehiculeId} echeances={echeances} essentiel={essentiel} />
       )}
-      {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} rouvrir={rouvrir} />}
+      {ligne && <FeuilleEssentiel key={ligne.cle} vehiculeId={vehiculeId} ligne={ligne} essentiel={essentiel} echeances={echeances} fermer={fermer} suivante={suivante} reste={file ? file.length : 0} etape={serie && serie.total > 1 ? serie : null} rouvrir={rouvrir} {...(voiture ? { voiture } : {})} />}
     </section>
   );
 }
@@ -217,7 +222,7 @@ function MaVoiture({ vehiculeId, voiture, ouvrir = 0 }: { vehiculeId: string; vo
   );
 }
 
-function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, suivante, reste, etape, rouvrir }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; echeances: Echeances; fermer: () => void; suivante?: (() => void) | undefined; reste: number; etape?: { n: number; total: number } | null; rouvrir?: (cle: LigneEssentiel['cle']) => void }) {
+function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, suivante, reste, etape, rouvrir, voiture }: { vehiculeId: string; ligne: LigneEssentiel; essentiel: Essentiel; echeances: Echeances; fermer: () => void; suivante?: (() => void) | undefined; reste: number; etape?: { n: number; total: number } | null; rouvrir?: (cle: LigneEssentiel['cle']) => void; voiture?: string }) {
   /** Après une réponse : la question suivante s’il y en a une en attente, sinon la feuille se ferme. */
   const apres = suivante ?? fermer;
   const { rafraichir, notifier } = useApp();
@@ -276,15 +281,29 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setAnVignette(an); setMoisVignette(mois);
     if (an && mois) changerDate(`${an}-${String(mois).padStart(2, '0')}-01`);
   };
+  // Contrôle donné au mois (année puis mois) : redit au mois, pas comme un « vendredi 1er janvier » jamais dit.
+  const auMoisCt = ligne.cle === 'ct' && !!anVignette && !!moisVignette && date === `${anVignette}-${String(moisVignette).padStart(2, '0')}-01`;
   const [questionCv, setQuestionCv] = useState('');
   const [questionCvPassee, setQuestionCvPassee] = useState('');
   /** « Vidange à 135 000 km » lu sur le carnet, sans date : le kilométrage suffit, la date s’estime d’après les relevés. */
   const parKm = question && mode === 'fait' && !dateSaisie && kmTouche && /\d{3}/.test(km);
   /** Contrôle « Fait le » avec une contre-visite demandée : défavorable, la contre-visite est à passer dans les deux mois. */
   const [cvDemandee, setCvDemandee] = useState(false);
+  // Une date touchée sur une ligne déjà renseignée attend « Enregistrer » : fermer ne la perd pas sans le dire.
+  // Le premier « Fermer » prévient, le second abandonne.
+  const [prevenuFermeture, setPrevenuFermeture] = useState(false);
+  const fermerSansPerdre = () => {
+    if (!unToucher && dateSaisie && !prevenuFermeture && !enCours && !erreur) {
+      setPrevenuFermeture(true);
+      setErreur('Votre réponse n’est pas encore enregistrée : touchez « Enregistrer », ou fermez de nouveau pour l’abandonner.');
+      return;
+    }
+    fermer();
+  };
   const enregistrer = async (e: FormEvent | null, vite?: { date: string; dit: string; approx?: boolean; origine?: boolean }, perime = false, nature?: 'contre-visite' | 'nouveau' | 'correction' | 'cv-passee' | 'cv-attente') => {
     e?.preventDefault();
-    const date = vite?.date ?? dateSaisie;
+    // Une mesure sans date est une mesure du jour : on ne la refuse pas pour un champ laissé vide.
+    const date = vite?.date ?? (dateSaisie || (usure && mode === 'mesure' ? aujourdhui : ''));
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
     // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.
@@ -308,7 +327,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setErreur('');
     try {
       const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : ligne.cle === 'ct' && cvDemandee && nature !== 'cv-passee' ? 'ct-defavorable' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle;
-      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, ...(parKm && !vite && !date ? { dateParKm: true } : {}), ...(nature === 'nouveau' ? { nouveau: true } : {}), ...(nature === 'cv-passee' ? { cvPassee: true } : {}), km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...(mode === 'fait' && (vite ? vite.approx : datePuce === date && date !== aujourdhui) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
+      const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, ...(parKm && !vite && !date ? { dateParKm: true } : {}), ...(nature === 'nouveau' ? { nouveau: true } : {}), ...(nature === 'cv-passee' ? { cvPassee: true } : {}), km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...(mode === 'fait' && (vite ? vite.approx : (datePuce === date || (auMoisCt && !limite)) && date !== aujourdhui) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
       notifier({
@@ -356,7 +375,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
 
   const titreAction = ligne.cle === 'vidange' ? (ligne.statut === 'inconnu' || ligne.sansReponse ? 'À quand remonte la dernière vidange ?' : 'La vidange est faite ? Dites quand.') : ligne.cle === 'ct' ? (limite ? 'Jusqu’à quand est-il valable ?' : 'Quand a-t-il été fait ?') : null;
   return (
-    <Feuille titre={ligne.libelle} fermer={fermer}>
+    <Feuille titre={voiture ? `${ligne.libelle} · ${voiture}` : ligne.libelle} fermer={fermerSansPerdre}>
       {etape && <p className="petit muet etape-question">Question {etape.n} sur {etape.total}</p>}
       <div className={`essentiel-resume ${ligne.statut}`}>
         <strong>{ligne.quand}</strong>{ligne.restant && <span> · {ligne.restant}</span>}{ligne.aCeRythme && <span> (à votre rythme, {ligne.aCeRythme})</span>}
@@ -435,11 +454,25 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             ))}
           </div>
         )}
+        {ligne.cle === 'ct' && !limite && (
+          // Seulement le mois en tête (« mars l’an dernier ») : l’année puis le mois, comme pour la vignette. Le 1er est retenu :
+          // la validité part un peu plus tôt, jamais trop tard. Les mois à venir ne se touchent pas.
+          <div className="essentiel-vignette" role="group" aria-label="Mois et année du contrôle">
+            <div className="essentiel-quand-vite" role="group" aria-label="Année du contrôle">
+              {[2, 1, 0].map((n) => { const an = Number(aujourdhui.slice(0, 4)) - n; return <button key={an} type="button" className="puce-choix" disabled={enCours} aria-pressed={anVignette === an} onClick={() => choisirVignette(an, moisVignette && `${an}-${String(moisVignette).padStart(2, '0')}-01` <= aujourdhui ? moisVignette : null)}>{an}</button>; })}
+            </div>
+            {anVignette && (
+              <div className="essentiel-mois" role="group" aria-label="Mois du contrôle">
+                {MOIS_COURTS.map((m, k) => <button key={m} type="button" className="puce-choix" disabled={enCours || `${anVignette}-${String(k + 1).padStart(2, '0')}-01` > aujourdhui} aria-pressed={moisVignette === k + 1} onClick={() => choisirVignette(anVignette, k + 1)}>{m}</button>)}
+              </div>
+            )}
+          </div>
+        )}
         <div className="essentiel-champs">
           <label className="champ-etiquete">{limite ? 'Ou la date exacte' : question ? 'Ou la date exacte' : 'Date'}
-            <input className="champ" type="date" lang="fr" required={!parKm} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
+            <input className="champ" type="date" lang="fr" required={!parKm && !(usure && mode === 'mesure')} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
               onInvalid={(e) => { e.preventDefault(); setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
-            {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : dateLongue(date)}</span>}
+            {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : auMoisCt ? `En ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} (compté du 1er, par prudence)` : dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
           </label>
           {ligne.cle !== 'ct' && !kmAvant && (
@@ -450,7 +483,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           )}
         </div>
         {ligne.cle === 'ct' && essentiel.voiture?.utilitaire && <p className="petit" style={{ margin: 0 }}>Utilitaire : contrôle technique tous les 2 ans, comme une voiture, et un contrôle pollution complémentaire un an après chaque contrôle (sauf électrique, hydrogène ou gaz). Les rappels en tiennent compte.</p>}
-        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : cvDemandee ? 'Indiquez la date du contrôle : la contre-visite est à passer dans les deux mois. Une fois faite, indiquez-la ici avec sa date.' : 'Si vous n’avez que le mois, indiquez le 1er. Contre-visite passée : indiquez sa date, l’appli vous demandera si c’est elle.'}</p>}
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : cvDemandee ? 'Indiquez la date du contrôle : la contre-visite est à passer dans les deux mois. Une fois faite, indiquez-la ici avec sa date.' : 'Vous n’avez que le mois ? Touchez l’année puis le mois. Contre-visite passée : indiquez sa date, l’appli vous demandera si c’est elle.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {!limite && questionCv !== '' && questionCv === date && erreur && (
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>

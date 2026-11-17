@@ -17,7 +17,7 @@ import { CarteContraventions } from '../composants/CarteContraventions';
 import { demanderReleveCompteur } from '../releveCompteur';
 import { CarteStationnement } from '../composants/CarteStationnement';
 
-export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule }) {
+export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule; plusieurs?: boolean }) {
   const { version, rafraichir, notifier } = useApp();
   const { actif, profil } = useModules();
   const [d, setD] = useState<TableauDeBord | null>(null);
@@ -92,13 +92,13 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : bientotKm
-              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">{/^repère passé/.test(bientotKm.restant ?? '') ? 'À contrôler' : 'Bientôt'}</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
-              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '')}</span>}</div>}
+              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">{/^contrôle conseillé il y a/.test(bientotKm.restant ?? '') ? 'À contrôler' : 'Bientôt'}</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
+              : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.date.slice(0, 4) === String(new Date().getFullYear()) || prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>
         </div>
       )}
-      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} />}
+      {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} {...(plusieurs && nom ? { voiture: nom } : {})} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
       {LOCAL && !enDemo() && d.confirme && <RappelSauvegarde aller={aller} />}
@@ -196,7 +196,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             ))}
             {ctAMontrer && (
               <li>
-                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Passé' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
+                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Fait' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
                 <div className="muet petit">{dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
@@ -227,7 +227,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                       try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
                       const retablissable = !r?.vehiculesRetires?.length;
-                      notifier({ type: 'ok', titre: 'Retiré', texte: x.saisie ? 'Cette note n’est plus prise en compte.' : `Ce que cet ajout avait apporté n’est plus pris en compte.${/^(Kilométrage|Entretien fait|Voiture décrite|Note|Observation|Rappel|Contrôle technique$|Validité du contrôle|Pneus$|Freins$|Réponse|Dépense$|Plein)/.test(x.titre) ? '' : ' Le document reste gardé.'}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
+                      notifier({ type: 'ok', titre: 'Retiré', texte: x.saisie ? 'Cette note n’est plus prise en compte.' : `Ce que cet ajout avait apporté n’est plus pris en compte.${/^(Kilométrage|Entretien fait|Voiture décrite|Note|Observation|Rappel|Contrôle technique$|Validité du contrôle|Pneus$|Freins$|Réponse|Je ne sais pas|Dépense$|Plein)/.test(x.titre) ? '' : ' Le document reste gardé.'}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
                       rafraichir();
                     }}><Undo2 size={13} /> Retirer</button>
                   )}

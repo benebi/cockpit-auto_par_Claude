@@ -31,7 +31,7 @@ describe("l’essentiel de l’entretien", () => {
     expect(e.lignes.map((l) => l.cle)).toEqual(['vidange', 'ct', 'plaquettes', 'pneus']);
     // Vidange facturée le 20/05/2026 à 86 120 km, repère courant 15 000 km ou 1 an.
     expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 101 100 km' });
-    expect(ligne('vidange')!.detail).toMatch(/86 120 km.*Repère courant : tous les 15 000 km ou 1 an/);
+    expect(ligne('vidange')!.detail).toMatch(/86 120 km.*Conseil habituel : tous les 15 000 km ou 1 an/);
     expect(ligne('ct')).toMatchObject({ statut: 'ok' });
     expect(ligne('ct')!.quand).toMatch(/^Jusqu’au \d+ \S+ 2027$/);
     // Plaquettes arrière mesurées à 2,8 mm (repère 3 mm) ; pneu arrière gauche à 2,6 mm (repère 3 mm, minimum 1,6 mm).
@@ -111,7 +111,7 @@ describe("l’essentiel de l’entretien", () => {
   it('la prochaine vidange apparaît dans les échéances (agenda), même sans rappel réglé', () => {
     // Les kilomètres arriveront avant la date (mai 2027) : l'agenda part à la date estimée d'après le rythme de roulage.
     const e = app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'))!;
-    expect(e).toMatchObject({ libelle: 'Vidange (repère courant)', estimee: true });
+    expect(e).toMatchObject({ libelle: 'Vidange (conseil habituel)', estimee: true });
     expect(e.date >= '2027-03-01' && e.date <= '2027-03-15', e.date).toBe(true);
   });
 

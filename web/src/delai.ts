@@ -5,9 +5,10 @@
  */
 import { dureeFr, retardFr } from '../../src/core/essentiel.js';
 
-export interface QuandEcheance { joursRestants: number; estimee?: boolean; auMois?: boolean }
+export interface QuandEcheance { joursRestants: number; estimee?: boolean | undefined; auMois?: boolean | undefined; desQuePossible?: boolean | undefined }
 
-export function delaiFr({ joursRestants: j, estimee, auMois }: QuandEcheance): string {
+export function delaiFr({ joursRestants: j, estimee, auMois, desQuePossible }: QuandEcheance): string {
+  if (desQuePossible) return 'dès que possible';
   if (estimee || auMois) {
     const mois = Math.round(Math.abs(j) / 30.4);
     if (mois === 0) return Math.abs(j) <= 7 && !auMois ? (j < 0 ? 'en retard de quelques jours' : 'dans quelques jours') : 'ce mois-ci';
@@ -23,11 +24,12 @@ export function delaiFr({ joursRestants: j, estimee, auMois }: QuandEcheance): s
 /** « 90 € », « 11 500,00 € » et « 120 000 km » ne se coupent jamais en fin de ligne. */
 export const insecable = (t: string) => t.replace(/(\d) (\d{3}\b)/g, '$1\u202f$2').replace(/(\d) (€|km\b|mm\b|bar\b|L\b)/g, '$1\u00a0$2');
 /** Nom d'une échéance à l'écran. */
-export const nomEcheance = (libelle: string) => insecable(libelle.replace(/ \((?:repère courant|votre rappel)\)$/, '').replace(/^Note : /, ''));
+export const nomEcheance = (libelle: string) => insecable(libelle.replace(/ \((?:repère courant|conseil habituel|votre rappel)\)$/, '').replace(/^Note : /, ''));
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 /** La date d'une échéance : au mois si elle a été donnée à peu près, « vers le » si elle est estimée. */
-export function dateEcheance(e: { date: string; estimee?: boolean; auMois?: boolean }): string {
+export function dateEcheance(e: { date: string; estimee?: boolean | undefined; auMois?: boolean | undefined; desQuePossible?: boolean | undefined }): string {
+  if (e.desQuePossible) return 'dès que possible';
   const mois = `${MOIS[Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}`;
   if (e.auMois) return `vers ${mois}`;
   const jour = Number(e.date.slice(8, 10));

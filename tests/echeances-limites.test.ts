@@ -121,7 +121,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(avancesPour("Fin de l'attestation d'assurance")).toEqual([30, 7, 1]);
     expect(avancesPour('Amende minorée (90 €)')).toEqual([30, 7, 1]);
     expect(avancesPour('Stationnement (35 €)')).toEqual([30, 7, 1]);
-    expect(avancesPour('Vidange (repère courant)')).toEqual([28, 14]);
+    expect(avancesPour('Vidange (conseil habituel)')).toEqual([28, 14]);
     expect(avancesPour('Note : rendez-vous : garage')).toEqual([28, 14]);
     const assurance = alertesEcheances('v', 'RENAULT CLIO', [{ libelle: "Fin de l'attestation d'assurance", date: '2027-03-31' }], '2027-01-01');
     expect(assurance.map((a) => [a.date, a.texte])).toEqual([
@@ -182,7 +182,7 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
     expect(titreEcheance({ libelle: 'Validité du contrôle technique', date: '2027-03-01' }, 'CLIO')).toBe('Validité du contrôle technique · CLIO · jusqu’au 1er mars 2027');
     expect(titreEcheance({ libelle: 'Note : rendez-vous garage', date: '2027-03-02' }, 'CLIO')).toBe('Note : rendez-vous garage · CLIO · le 2 mars 2027');
     expect(titreEcheance({ libelle: 'Contrôle pollution complémentaire (à partir du 01/02/2027)', date: '2027-02-01' }, 'CLIO')).toBe('Contrôle pollution complémentaire (à partir du 01/02/2027) · CLIO');
-    expect(titreEcheance({ libelle: 'Vidange (repère courant)', date: '2027-10-01' }, 'CLIO')).toBe('Vidange · CLIO · avant le 1er octobre 2027');
+    expect(titreEcheance({ libelle: 'Vidange (conseil habituel)', date: '2027-10-01' }, 'CLIO')).toBe('Vidange · CLIO · avant le 1er octobre 2027');
   });
 
   it('retour après 3 mois, 6 mois et 1 an : compteur vieilli, échéances passées, deux voitures', () => {
