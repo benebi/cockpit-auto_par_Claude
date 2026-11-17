@@ -217,9 +217,10 @@ function MaVoiture({ vehiculeId, voiture, ouvrir = 0 }: { vehiculeId: string; vo
             ))}
           </div>
         </div>
-        {voiture.utilitaireModifiable && (
+        {(voiture.utilitaireModifiable || voiture.genreModifiable) && (
           <div className="puces-choix" role="group" aria-label="Genre du véhicule">
-            <button type="button" className="puce-choix" aria-pressed={voiture.utilitaire} disabled={enCours} onClick={() => void envoyer({ type: 'utilitaire', oui: !voiture.utilitaire }, voiture.utilitaire ? 'Voiture particulière' : 'Utilitaire')}>Utilitaire (case J.1 : CTTE)</button>
+            {voiture.utilitaireModifiable && <button type="button" className="puce-choix" aria-pressed={voiture.utilitaire} disabled={enCours} onClick={() => void envoyer({ type: 'utilitaire', oui: !voiture.utilitaire }, voiture.utilitaire ? 'Voiture particulière' : 'Utilitaire')}>Utilitaire (case J.1 : CTTE)</button>}
+            {voiture.genreModifiable && !voiture.utilitaire && <button type="button" className="puce-choix" aria-pressed={!!voiture.deuxRoues} disabled={enCours} onClick={() => void envoyer({ type: 'deux-roues', oui: !voiture.deuxRoues }, voiture.deuxRoues ? 'Voiture' : 'Moto ou scooter')}>Moto ou scooter</button>}
           </div>
         )}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
@@ -389,7 +390,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
       // Pendant les questions du départ, la suivante s'enchaîne : un simple « Noté », sans texte ni « Annuler » à lire.
       if (etape && type !== 'ct-jamais') notifier({ type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : noté` });
       else notifier({
-        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: type === 'ct-jamais' ? 'Il est en retard : prenez rendez-vous dans un centre de contrôle.' : ligne.cle === 'vidange' ? 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Elle est sur la vignette du pare-brise : indiquez-la quand vous l’aurez sous les yeux.' : ligne.cle === 'pneus' ? 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Faites-les mesurer au garage ou dans un centre de pneus.' : 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Faites-les contrôler à votre prochain passage au garage.',
+        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: type === 'ct-jamais' ? 'Il est en retard : prenez rendez-vous dans un centre de contrôle.' : ligne.cle === 'vidange' ? 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? `Aucune date d’entretien inventée, seulement un rappel dans deux semaines. ${essentiel.voiture?.deuxRoues ? 'Elle est sur la carte grise ou le dernier procès-verbal' : 'Elle est sur la vignette du pare-brise'} : indiquez-la quand vous l’aurez sous les yeux.` : ligne.cle === 'pneus' ? 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Faites-les mesurer au garage ou dans un centre de pneus.' : 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Faites-les contrôler à votre prochain passage au garage.',
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
       apres();
@@ -432,7 +433,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {usure && (
           <>
             <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés'], ['ok', feminin ? 'Vues, bonnes' : 'Vus, bons']]} />
-            <Segments nom="Où" valeur={sansOu || ouADire ? ('' as typeof ou) : ou} changer={(v) => { setOu(v); setOuTouche(true); }} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />
+            <Segments nom="Où" valeur={sansOu || ouADire ? ('' as typeof ou) : ou} changer={(v) => { setOu(v); setOuTouche(true); }} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? (essentiel.voiture?.deuxRoues ? 'Les 2' : 'Les 4') : 'Avant et arrière']]} />
           </>
         )}
         {usure && mode === 'mesure' && (
@@ -463,7 +464,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             {usure && mode === 'fait' && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
             {(ligne.statut === 'inconnu' || ligne.approx || ligne.origine) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx || ligne.origine ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
             {/* Une électrique n'a pas de vidange : dit ici, la question disparaît (sinon l'énergie ne se règle que dans la fiche du contrôle technique). */}
-            {ligne.cle === 'vidange' && ligne.statut === 'inconnu' && !essentiel.voiture?.energie && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void (async () => {
+            {ligne.cle === 'vidange' && ligne.statut === 'inconnu' && !essentiel.voiture?.energie && !essentiel.voiture?.deuxRoues && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void (async () => {
               setEnCours(true);
               try { await api.entretienFait(vehiculeId, { type: 'energie', energie: 'EL' }); notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture électrique : pas de vidange' }); apres(); rafraichir(); } catch (err) { setErreur((err as Error).message); setEnCours(false); }
             })()}>Électrique : pas de vidange</button>}
@@ -531,7 +532,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           )}
         </div>
         {ligne.cle === 'ct' && essentiel.voiture?.utilitaire && <p className="petit" style={{ margin: 0 }}>Utilitaire : contrôle technique tous les 2 ans, comme une voiture, et un contrôle pollution complémentaire un an après chaque contrôle (sauf électrique, hydrogène ou gaz). Les rappels en tiennent compte.</p>}
-        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : cvDemandee ? 'Indiquez la date du contrôle : la contre-visite est à passer dans les deux mois. Une fois faite, indiquez-la ici avec sa date.' : 'Vous n’avez que le mois ? Touchez l’année puis le mois. Il y a eu une contre-visite ? Indiquez la date du premier contrôle (celui qui l’a demandée) et cochez « Une contre-visite a été demandée » : la validité part de ce contrôle-là.'}</p>}
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : (essentiel.voiture?.deuxRoues ? 'Elle se lit sur le dernier procès-verbal. ' : 'Elle se lit sur la vignette du pare-brise. ')}Touchez l’année puis le mois : le rappel partira dès le 1er.` : cvDemandee ? 'Indiquez la date du contrôle : la contre-visite est à passer dans les deux mois. Une fois faite, indiquez-la ici avec sa date.' : 'Vous n’avez que le mois ? Touchez l’année puis le mois. Il y a eu une contre-visite ? Indiquez la date du premier contrôle (celui qui l’a demandée) et cochez « Une contre-visite a été demandée » : la validité part de ce contrôle-là.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {!limite && questionCv !== '' && questionCv === date && erreur && (
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>

@@ -73,7 +73,7 @@ export interface VueEssentiel {
   prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
   /** Ce que l’on sait de la voiture et que l’utilisateur peut rectifier depuis la fiche du contrôle technique. */
-  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null; /** Numéro d’identification (case E de la carte grise), s’il a été lu. */ vin?: string };
+  voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Moto ou scooter (dit à la création ou corrigé ensuite). */ deuxRoues?: boolean; /** Le genre n'a pas été lu sur la carte grise : il se corrige à la main. */ genreModifiable?: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null; /** Numéro d’identification (case E de la carte grise), s’il a été lu. */ vin?: string };
 }
 
 export interface EcheanceCt { libelle: string; date: string; joursRestants: number; auMois?: boolean }
@@ -671,6 +671,13 @@ export function vueEssentiel(
     });
   }
 
+  // Révision du carnet constructeur (votre rappel, tous les 20 000 km ou 2 ans au moins) : le garage y regarde freins et pneus.
+  // Un contrôle conseillé passé, sans mesure, attend donc la révision au lieu d'un « dès que possible » qui sonne pour rien.
+  const vid = lignes.find((l) => l.cle === 'vidange');
+  const carnet = !!vid?.repere?.personnel && vid.statut !== 'inconnu' && ((vid.repere.km ?? 0) >= 20_000 || (vid.repere.mois ?? 0) >= 24);
+  if (carnet) for (const l of lignes) {
+    if ((l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && /^repère dépassé/.test(l.restant ?? '') && !/\bmm\b/.test(l.detail)) l.restant = 'à faire regarder à la prochaine révision';
+  }
   // Ce qui vient en premier parmi les lignes à jour : seulement si l’échéance se compte (date, ou kilomètres avec un rythme connu).
   const suivante = lignes.filter((l) => l.statut === 'ok' && l.restant && typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0];
   const prochain = suivante && !lignes.some((l) => l.statut === 'bientot' || l.statut === 'depasse') ? { cle: suivante.cle, libelle: suivante.libelle, restant: suivante.restant! } : null;

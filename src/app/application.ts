@@ -1191,6 +1191,13 @@ export class ApplicationCommune {
       if (!NOMS[energie]) throw new ErreurUtilisateur('Énergie inconnue.');
       return poser('vehicule.energie', { type: 'texte', texte: energie }, `Énergie : ${NOMS[energie]}`);
     }
+    if (String(corps.type) === 'deux-roues') {
+      // « Moto ou scooter » décoché par erreur à la création : il se remet ici (contrôle technique des deux-roues, témoin d'usure).
+      const lu = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
+      if (lu) throw new ErreurUtilisateur('Le genre de ce véhicule a été lu sur sa carte grise : corrigez-le depuis le document.');
+      const oui = corps.oui === true || corps.oui === 'oui';
+      return poser('vehicule.genre', { type: 'texte', texte: oui ? 'MOTO' : 'VP' }, oui ? 'Moto ou scooter' : 'Voiture');
+    }
     if (String(corps.type) === 'utilitaire') {
       const lu = ['vehicule.genre', 'vehicule.categorie'].some((p) => { const a = id[p]?.assertion; return !!a && a.methode !== 'humain'; });
       if (lu) throw new ErreurUtilisateur('Le genre de ce véhicule a été lu sur sa carte grise : corrigez-le depuis le document.');
@@ -1269,7 +1276,7 @@ export class ApplicationCommune {
   private declarerEntretienSeul(vehiculeId: string, corps: Record<string, unknown>): string {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
-    if (['mise-en-circulation', 'utilitaire', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
+    if (['mise-en-circulation', 'utilitaire', 'deux-roues', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
     // « Fait le » moins de deux mois après un contrôle défavorable : c'est sa contre-visite, qui ne repousse pas la validité.
     // (Sauf « Non, un nouveau contrôle », dit sur la fiche.) Sans cela, le contrôle d'origine serait remplacé et la validité fausse.
     if (String(corps.type) === 'ct' && corps.nouveau !== true && corps.cvPassee !== true && /^\d{4}-\d{2}-\d{2}$/.test(String(corps.date ?? ''))) {
@@ -1895,7 +1902,8 @@ export class ApplicationCommune {
     const date = new Date(Date.parse(`${repondu}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10);
     const jours = (d: string) => Math.max(0, Math.round((Date.parse(d) - Date.parse(aujourdhui)) / 86_400_000));
     const joursRestants = jours(date);
-    const noms = inconnus.map((l) => l.libelle.toLowerCase());
+    // Un seul essieu inconnu (l'avant changé, l'arrière jamais dit) : le rappel le nomme, au lieu de tout dire « historique inconnu ».
+    const noms = inconnus.map((l) => `${l.libelle.toLowerCase()}${/^l’arrière/.test(l.restant ?? '') ? ' arrière' : /^l’avant/.test(l.restant ?? '') ? ' avant' : ''}`);
     // Vidange connue : « au prochain passage au garage », c'est la vidange prévue. Le rappel tombe ce jour-là, pas deux semaines après la réponse,
     // où il sonnerait sans rendez-vous derrière (plaquettes et pneus d'historique inconnu ne pressent pas).
     const vidange = inconnus.some((l) => l.cle === 'vidange') ? undefined
