@@ -196,3 +196,10 @@ describe('mots d\'atelier réparés : un vrai mot voisin reste tel quel', () => 
     }
   });
 });
+
+describe('procès-verbal froissé : libellé de l’échéance abîmé', () => {
+  it('« Procan controle avant le » au-dessus de « 21.07.2026 » : échéance lue', () => {
+    const t = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE - VÉHICULE UTILITAIRE LÉGER\nImmat.  Genre  Catégorie  Compteur\nFK-950-AE  VASP  N1  98204 km\nContrôle du  Résultat  Procan controle avant le\n22.07.2025  A - FAVORABLE  21.07.2026\n";
+    expect(extraire('pv_ct', [t]).find((f) => f.predicat === 'ct.date_validite')?.valeur).toEqual({ type: 'date', date: '2026-07-21' });
+  });
+});
