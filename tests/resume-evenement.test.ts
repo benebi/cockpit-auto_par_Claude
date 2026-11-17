@@ -52,4 +52,7 @@ describe("historique : une ligne se lit sans l'ouvrir", () => {
     expect(titreEvenement('Note', [f('revente.estimation', '11 500,00 €')])).toBe('Valeur estimée');
     expect(titreEvenement('Facture', [f('cout.facture', '1 €')])).toBe('Facture');
   });
+  it('une valeur déjà dans le titre n’est pas répétée', () => {
+    expect(resumeEvenement('texte_libre', [f('odometre.releve', '97 244 km')], 'Kilométrage : 97 244 km')).toBe('');
+  });
 });

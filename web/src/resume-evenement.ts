@@ -63,5 +63,7 @@ export function resumeEvenement(type: string, faits: FaitResume[], titre = ''): 
   if (faits.some((a) => a.predicat === 'achat.prix')) return joindre(une('achat.prix') && `Prix d’achat : ${une('achat.prix')}`, km);
 
   // Cas général : les deux premières informations, étiquetées quand la valeur seule ne dit rien.
-  return faits.slice(0, 2).map((a) => (VALEUR_NUE.test(a.valeur.trim()) && a.predicat !== 'odometre.releve' && a.libelle !== titre ? `${a.libelle} : ${dit(a)}` : a.active === false ? dit(a) : court(a.valeur.trim()))).join(' · ');
+  // Une valeur déjà dite par le titre (« Kilométrage : 97 244 km ») n'est pas répétée à côté.
+  const neufs = faits.filter((a) => !(titre && a.valeur.trim() && titre.includes(a.valeur.trim())));
+  return neufs.slice(0, 2).map((a) => (VALEUR_NUE.test(a.valeur.trim()) && a.predicat !== 'odometre.releve' && a.libelle !== titre ? `${a.libelle} : ${dit(a)}` : a.active === false ? dit(a) : court(a.valeur.trim()))).join(' · ');
 }
