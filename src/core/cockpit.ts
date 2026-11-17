@@ -124,7 +124,7 @@ export class Cockpit {
       // Une lecture optique est moins sûre qu'un texte numérique : la confiance est abaissée
       // selon la qualité de l'OCR, ce qui fait basculer les valeurs douteuses en « à vérifier ».
       const facteur = Math.min(1, (entree.confianceOcr ?? 0.5) / 0.95) * 0.97;
-      faits = selonLesMots(faits, entree.mots).map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
+      faits = selonLesMots(faits, entree.mots, undefined, entree.pages).map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
     }
     return this.appliquer(document, faits, entree.methode, entree.vehiculeId, entree.vehiculeSuggere);
   }
@@ -149,7 +149,7 @@ export class Cockpit {
     const ocr = doc.confianceOcr !== undefined;
     if (ocr) {
       const facteur = Math.min(1, doc.confianceOcr! / 0.95) * 0.97;
-      faits = selonLesMots(faits, doc.mots).map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
+      faits = selonLesMots(faits, doc.mots, undefined, doc.pages).map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
     }
     const r = this.appliquer(document, faits, ocr ? 'ocr' : 'texte_pdf', vehiculeId);
     return nouveauVehicule && r.vehiculeId ? { ...r, vehicule: this.resumeVehicule(r.vehiculeId, true) } : r;

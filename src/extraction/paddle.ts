@@ -232,16 +232,28 @@ export function resserrer(c: Gris, mode: 'encre' | 'coeur' = 'encre'): { image: 
   return { image: d.image, y0: d.y0 };
 }
 
+/**
+ * Assurance sous laquelle un caractère est douteux. Mesuré le 17/11 sur 8 séries de photos difficiles (1 489 valeurs justes
+ * affirmées) : les chiffres mal lus avec assurance (« 3 410 » pour « 8 410 », « 2028 », « 2025 ») sont à 0,88-0,96,
+ * les chiffres justes presque tous à 1. Sous 0,97 : 3 fausses affirmées sur 3 évitées, 69 justes seulement proposées.
+ */
+export const SCORE_CARACTERE_SUR = 0.97;
+export function doutesDe(probas: number[]): { doutes?: number[] } {
+  const doutes = probas.flatMap((p, i) => (p < SCORE_CARACTERE_SUR ? [i] : []));
+  return doutes.length ? { doutes } : {};
+}
+
 /** Décodage : à chaque pas le caractère le plus probable ; les répétitions et les « blancs » sont retirés. */
-export function decoder(donnees: ArrayLike<number>, pas: number, classes: number, dictionnaire: string[]): { texte: string; score: number } {
+export function decoder(donnees: ArrayLike<number>, pas: number, classes: number, dictionnaire: string[]): { texte: string; score: number; probas: number[] } {
   let texte = '', precedent = 0, somme = 0, n = 0;
+  const probas: number[] = [];
   for (let i = 0; i < pas; i++) {
     let m = 0, mv = -Infinity;
     for (let k = 0; k < classes; k++) { const v = donnees[i * classes + k]!; if (v > mv) { mv = v; m = k; } }
-    if (m !== 0 && m !== precedent) { texte += dictionnaire[m] ?? ''; somme += mv; n++; }
+    if (m !== 0 && m !== precedent) { const c = dictionnaire[m] ?? ''; texte += c; for (let j = 0; j < c.length; j++) probas.push(mv); somme += mv; n++; }
     precedent = m;
   }
-  return { texte, score: n ? somme / n : 0 };
+  return { texte, score: n ? somme / n : 0, probas };
 }
 
 /** En dessous de cette pente (un dixième des repères les plus penchés), la page est plate et se lit telle quelle. */
@@ -302,7 +314,7 @@ export function aplanir(g: Gris, reperes: RepereDePente[]): { image: Gris; versO
   return { image: { largeur: L, hauteur: H, px }, versOrigine };
 }
 
-async function lireLigne(c: Gris, moteur: MoteurPaddle, dictionnaire: string[]): Promise<{ texte: string; score: number }> {
+async function lireLigne(c: Gris, moteur: MoteurPaddle, dictionnaire: string[]): Promise<{ texte: string; score: number; probas: number[] }> {
   const H = HAUTEUR_LIGNE;
   const L = Math.max(16, Math.min(LARGEUR_MAX, Math.round((c.largeur * H) / c.hauteur)));
   const v = redimensionner(c, L, H);
@@ -330,7 +342,7 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
   const moyenne = [0.485, 0.456, 0.406], ecart = [0.229, 0.224, 0.225];
   for (let c = 0; c < 3; c++) for (let i = 0; i < L * H; i++) t[c * L * H + i] = (v[i]! / 255 - moyenne[c]!) / ecart[c]!;
   const carte = await moteur.detecter(t, L, H);
-  const lues: (Boite & { texte: string; score: number })[] = [];
+  const lues: (Boite & { texte: string; score: number; probas: number[] })[] = [];
   let boites = boitesDepuisCarte(carte, L, H, g.largeur / L, g.hauteur / H);
   // Feuille ondulée : la page est remise à plat, puis ses lignes sont cherchées de nouveau, droites cette fois.
   // Pas sur une page floue : la pente de ses taches ne dit rien du papier, et sa lecture doit rester jugée « illisible »
@@ -360,7 +372,8 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
       if (r2.score * r2.texte.trim().length > r.score * r.texte.trim().length) { s = s2; r = r2; }
     }
     const texte = r.texte.trim();
-    if (texte && r.score > SCORE_LECTURE_MIN) lues.push({ x0: d.x0, y0: d.y0 + s.y0, x1: d.x0 + d.image.largeur, y1: d.y0 + s.y0 + s.image.hauteur, texte, score: r.score });
+    const avant = r.texte.length - r.texte.trimStart().length;
+    if (texte && r.score > SCORE_LECTURE_MIN) lues.push({ x0: d.x0, y0: d.y0 + s.y0, x1: d.x0 + d.image.largeur, y1: d.y0 + s.y0 + s.image.hauteur, texte, score: r.score, probas: r.probas.slice(avant, avant + texte.length) });
   }
   lues.sort((a, b) => (a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
   const lignes: (typeof lues)[] = [];
@@ -380,7 +393,7 @@ export async function lirePagePaddle(g: Gris, moteur: MoteurPaddle, dictionnaire
       // Les mots sont placés sur la page reçue (preuves surlignées), pas sur la page aplanie.
       const haut = plat ? Math.min(plat.versOrigine(b.x0, b.y0), plat.versOrigine(b.x1, b.y0)) : b.y0;
       const bas = plat ? Math.max(plat.versOrigine(b.x0, b.y1), plat.versOrigine(b.x1, b.y1)) : b.y1;
-      mots.push({ debut: texte.length, fin: texte.length + b.texte.length, x0: Math.round(b.x0), y0: Math.round(haut), x1: Math.round(b.x1), y1: Math.round(bas), score: Math.round(b.score * 1000) / 1000 });
+      mots.push({ debut: texte.length, fin: texte.length + b.texte.length, x0: Math.round(b.x0), y0: Math.round(haut), x1: Math.round(b.x1), y1: Math.round(bas), score: Math.round(b.score * 1000) / 1000, ...doutesDe(b.probas) });
       texte += b.texte;
     });
     texte += '\n';
