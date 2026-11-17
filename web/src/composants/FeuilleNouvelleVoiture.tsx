@@ -3,7 +3,7 @@ import { Check, Loader2 } from 'lucide-react';
 import { api, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { Feuille } from './Feuilles';
-import { marqueConnue, modelesDe, NOMS_MARQUES, peutEtreUtilitaire, proposer, proposerVoitures, toutElectrique } from '../marques';
+import { deuxRouesProbable, marqueConnue, modelesDe, NOMS_MARQUES, peutEtreUtilitaire, proposer, proposerVoitures, toutElectrique } from '../marques';
 
 const ENERGIES: [string, string][] = [['ES', 'Essence'], ['GO', 'Diesel'], ['EH', 'Hybride'], ['EL', 'Électrique']];
 
@@ -33,6 +33,8 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
     } catch { /* stockage indisponible : rien n'est gardé */ }
   }, [marque, modele, plaque, km, energieChoisie, date]);
   const [utilitaire, setUtilitaire] = useState(false);
+  // Moto ou scooter : d'office chez une marque qui ne fait que des deux-roues, sur un toucher chez Honda, BMW ou Suzuki.
+  const [deuxRouesTouche, setDeuxRouesTouche] = useState<boolean | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
   // Une voiture déjà au garage (même marque et même modèle, sans plaque pour les distinguer) : on le dit avant d'en créer une seconde.
@@ -62,6 +64,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
     : undefined;
   const doublon = pareille && !doublonAccepte ? pareille : undefined;
 
+  const deuxRoues = deuxRouesTouche ?? deuxRouesProbable(marque, modele) === 'oui';
   const creer = async (e: FormEvent) => {
     e.preventDefault();
     if (!marque.trim() || !modele.trim() || enCours || doublon) return;
@@ -71,7 +74,7 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
       // Le modèle tapé aussi dans la case Marque (« renault clio » puis « clio ») n'est pas doublé : « RENAULT CLIO », pas « RENAULT CLIO CLIO ».
       const reste = autresMots.filter((m) => !modele.toLowerCase().split(/\s+/).includes(m.toLowerCase())).join(' ');
       const marqueFinale = connue && autresMots.length && voisine(premierMot ?? '') === connue ? [connue, reste].filter(Boolean).join(' ') : connue ?? marque;
-      const r = await api.creerVehicule({ marque: marqueFinale, modele, plaque, energie, km, miseEnCirculation: date, ...(utilitaire && peutEtreUtilitaire(modele) ? { utilitaire: true } : {}) });
+      const r = await api.creerVehicule({ marque: marqueFinale, modele, plaque, energie, km, miseEnCirculation: date, ...(utilitaire && peutEtreUtilitaire(modele) ? { utilitaire: true } : {}), ...(deuxRoues ? { deuxRoues: true } : {}) });
       // Même série que les réponses aux quatre questions : la première réponse remplace ce message, et son « Annuler » ne traîne pas.
       notifier({ type: 'ok', serie: 'essentiel', titre: 'Voiture créée', action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } } });
       try { localStorage.removeItem(CLE_BROUILLON); } catch { /* rien */ }
@@ -130,6 +133,14 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
               </div>
               {energie === 'EL' && <span className="petit second">Électrique : pas de vidange à suivre.</span>}
             </div>
+            {deuxRouesProbable(marque, modele) !== 'non' && (
+              <div className="champ-etiquete" role="group" aria-label="Moto ou scooter">Deux-roues
+                <div className="puces-choix">
+                  <button type="button" className="puce-choix" aria-pressed={deuxRoues} onClick={() => setDeuxRouesTouche(!deuxRoues)}>Moto ou scooter</button>
+                </div>
+                <span className="petit second">{deuxRoues ? 'Deux-roues : premier contrôle technique à 5 ans, puis tous les 3 ans.' : 'À toucher si c’est une moto ou un scooter : son contrôle technique suit d’autres règles.'}</span>
+              </div>
+            )}
             {peutEtreUtilitaire(modele) && (
               <div className="champ-etiquete" role="group" aria-label="Genre du véhicule">Sur la carte grise (case J.1)
                 <div className="puces-choix">

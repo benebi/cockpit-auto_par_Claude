@@ -41,6 +41,14 @@ import { analyserEnergie, type ReglesEnergie } from '../core/energie.js';
 import { ressembleASymptome } from '../core/symptome.js';
 import { ajouterMois, echeanceAnniversaire, pollutionUtilitaire, premierCt, profilCt, regimeCt, type ReglesCtPeriodique } from '../core/reglesCt.js';
 
+/** « contrôle pollution fait » noté depuis `depuis` (notes ou observations) : l'utilisateur le dit, on le croit. Tapé vite (« ctrl polution fé le 20/02 ») aussi. */
+function pollutionNoteeDepuis(etat: Etat, vehiculeId: string, depuis: string): boolean {
+  return [...assertionsDe(etat, vehiculeId, 'observation.symptome'), ...assertionsDe(etat, vehiculeId, 'pense_bete.note')].some((a) => {
+    const texte = a.valeur.type === 'texte' || a.valeur.type === 'pense_bete' ? (a.valeur as { texte: string }).texte : '';
+    return !!texte && ((a.enregistreeLe ?? '').slice(0, 10) >= depuis || (a.dateEffet ?? '') >= depuis)
+      && /poll?ution/i.test(texte) && /(?:^|[\s,.;:!])(faite?s?|f[ée]|fais|pass[ée]e?|effectu[ée]e?|ok|valid[ée]e?)(?=$|[\s,.;:!])/i.test(texte) && !/\b(pas|à faire|a faire|faut|rdv|rendez)\b/i.test(texte);
+  });
+}
 
 export interface Pack {
   id: string;
@@ -240,11 +248,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       // Fenêtre passée : rien ne dit s'il a été fait, et aucun procès-verbal ne peut plus le prouver ici. On n'affirme pas un retard : le prochain rendez-vous est le contrôle technique.
       // « contrôle pollution fait » noté depuis ce contrôle technique : l'utilisateur le dit, on le croit, le rappel se retire.
       // Tapé vite (« ctrl polution fé le 20/02 ») ou noté dans les notes datées : c'est la même déclaration.
-      const pollutionDite = [...assertionsDe(etat, vehiculeId, 'observation.symptome'), ...assertionsDe(etat, vehiculeId, 'pense_bete.note')].some((a) => {
-        const texte = a.valeur.type === 'texte' || a.valeur.type === 'pense_bete' ? (a.valeur as { texte: string }).texte : '';
-        return !!texte && ((a.enregistreeLe ?? '').slice(0, 10) >= ct.dateControlePeriodique! || (a.dateEffet ?? '') >= ct.dateControlePeriodique!)
-          && /poll?ution/i.test(texte) && /(?:^|[\s,.;:!])(faite?s?|f[ée]|fais|pass[ée]e?|effectu[ée]e?|ok|valid[ée]e?)(?=$|[\s,.;:!])/i.test(texte) && !/\b(pas|à faire|a faire|faut|rdv|rendez)\b/i.test(texte);
-      });
+      const pollutionDite = pollutionNoteeDepuis(etat, vehiculeId, ct.dateControlePeriodique!);
       if (pollution && pollution.fin < prochain && pollution.fin >= aujourdhui && !pollutionDite) {
         const r = jours(aujourdhui, pollution.fin);
         echeances.push({ libelle: `Contrôle pollution complémentaire (à partir du ${dateFr(pollution.debut)})`, date: pollution.fin, joursRestants: r });
@@ -285,6 +289,23 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
         fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
         source: regime.source, echeance: validiteDeclaree, joursRestants: restants, effort: 3,
       });
+    }
+    // Utilitaire léger, seule la date limite connue : le contrôle d'alors s'en déduit (deux ans avant, au mois près), et le contrôle pollution
+    // d'un an après lui aussi. Passé sans rien qui dise qu'il a été fait : la question est posée, sans affirmer de retard.
+    const ctDeduit = ajouterMois(auMois ? finMois : validiteDeclaree, -regime.periodiciteMois);
+    const pollution = regime.periodiciteMois === 24 ? pollutionUtilitaire(profil, R.ct_periodique, ctDeduit) : null;
+    const moisFr = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    if (pollution && pollution.fin < validiteDeclaree && !pollutionNoteeDepuis(etat, vehiculeId, ctDeduit)) {
+      if (pollution.fin >= aujourdhui) {
+        echeances.push({ libelle: `Contrôle pollution complémentaire (à partir de ${moisFr(pollution.debut)})`, date: pollution.fin, joursRestants: jours(aujourdhui, pollution.fin), estimee: true });
+      } else {
+        actions.push({
+          id: 'ct-pollution-passe', titre: `Contrôle pollution complémentaire : était-il fait vers ${moisFr(pollution.fin)} ?`,
+          pourquoi: `Utilitaire léger : un contrôle antipollution complémentaire est dû un an après chaque contrôle technique. Votre contrôle valable jusqu’${auMois ? `en ${mois}` : `au ${dateFr(validiteDeclaree)}`} a été passé vers ${moisFr(ctDeduit)} : le contrôle pollution était dû vers ${moisFr(pollution.fin)}. Rien ne dit ici qu’il a été passé. S’il l’a été, notez « contrôle pollution fait » ; sinon, passez-le dès que possible.`,
+          fermeture: 'Un procès-verbal de contrôle complémentaire, ou la note « contrôle pollution fait ».', gravite: 'legal', nature: 'regle_officielle',
+          source: pollution.source, echeance: pollution.fin, joursRestants: jours(aujourdhui, pollution.fin), effort: 3,
+        });
+      }
     }
   } else if (datePremiere) {
     const p = premierCt(profil, R.ct_periodique)!;

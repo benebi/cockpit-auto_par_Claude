@@ -78,7 +78,8 @@ describe('échéances : bientôt, aujourd’hui, dépassé, puis « c’est fait
   it('plaquettes mesurées juste au-dessus du repère : un contrôle au prochain passage, pas deux ans de tranquillité', () => {
     const v = voiture();
     v.fait({ type: 'plaquettes-mesure', ou: 'avant', mm: '3,5' });
-    expect(v.ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler', restant: '' });
+    // Quarante-quatrième essai : mesurées aujourd'hui, elles sont à remesurer dans deux mois (pas « faites mesurer » juste après une mesure).
+    expect(v.ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À remesurer en janvier 2027' });
     expect(v.ligne('plaquettes').detail).toMatch(/^3,5 mm à l’avant, mesuré le 15 nov\. 2026 : proche du repère de 3 mm/);
     // À 3 mm pile, le repère est atteint : c’est « à changer », comme le disent les guides d’entretien.
     const pile = voiture();

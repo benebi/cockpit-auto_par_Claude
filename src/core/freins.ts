@@ -53,6 +53,9 @@ export function vueFreins(etat: Etat, vehiculeId: string, regles: ReglesFreins):
     for (const essieu of ESSIEUX) {
       const m = toutes.filter((a) => a.valeur.type === 'frein' && a.valeur.element === element && a.valeur.essieu === essieu).at(-1);
       if (!m || m.valeur.type !== 'frein' || remplacee(m, element, essieu)) continue;
+      // « Avant et arrière : 5,5 mm » mesuré depuis : l'ancienne mesure d'un seul essieu ne compte plus ; et l'inverse, les deux essieux remesurés depuis.
+      const plusRecente = (es: string) => toutes.some((a) => a.valeur.type === 'frein' && a.valeur.element === element && a.valeur.essieu === es && (a.dateEffet ?? '') > (m.dateEffet ?? ''));
+      if (essieu !== 'tous' ? plusRecente('tous') : plusRecente('avant') && plusRecente('arriere')) continue;
       const v = m.valeur;
       // Le minimum gravé d'un disque peut avoir été donné lors d'une mesure antérieure.
       const minimum = element !== 'disques' ? null : v.minimum ?? toutes.flatMap((a) => (a.valeur.type === 'frein' && a.valeur.element === 'disques' && a.valeur.essieu === essieu && a.valeur.minimum ? [a.valeur.minimum] : [])).at(-1) ?? null;
