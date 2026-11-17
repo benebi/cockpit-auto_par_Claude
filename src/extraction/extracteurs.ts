@@ -1370,8 +1370,13 @@ function extraireCarnetEntretien(pages: string[]): FaitExtrait[] {
     const date = d ? lireDate(d[1]) : null;
     if (!date || A_VENIR_CARNET.test(ligne)) { if (date) debutBloc = i + 1; return; }
     // Le bloc de l'entrée : sa ligne et les deux d'avant (« Visite n° 3 — Vidange », « Km au compteur : 74 205 »), sans
-    // remonter au-delà de l'entrée précédente.
-    const bloc = lignes.slice(Math.max(debutBloc, i - 2), i + 1).map((x) => x.groupes[0] ?? '');
+    // remonter au-delà de l'entrée précédente. Un bout de tampon isolé (« AN », « (fictif) ») ne compte pas parmi les deux.
+    let haut = i;
+    for (let pris = 0; haut > debutBloc && pris < 2; ) {
+      haut -= 1;
+      if ((lignes[haut]!.groupes[0] ?? '').replace(/[^\p{L}\d]/gu, '').length > 3) pris += 1;
+    }
+    const bloc = lignes.slice(haut, i + 1).map((x) => x.groupes[0] ?? '');
     debutBloc = i + 1;
     const operation = [...bloc].reverse().find((l) => OPERATION_CARNET.test(l) && !A_VENIR_CARNET.test(l));
     if (!operation) return;
