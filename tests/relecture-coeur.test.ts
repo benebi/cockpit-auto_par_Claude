@@ -2733,3 +2733,51 @@ describe('trente-sixième essai : carnet papier, saisie pressée', () => {
     expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'avant', mm: '26' } as never)).toThrow(/épaisseur d’un disque/);
   });
 });
+
+describe('trente-septième essai : jeune conducteur, occasion', () => {
+  const clio = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-kevin-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '96000', miseEnCirculation: '2016-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('pneus à 2,5 mm : le changement se dit « vers le », c’est un délai estimé', () => {
+    const { app, vehiculeId } = clio();
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'avant', mm: '2,5', date: '2026-11-16' } as never);
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics).toMatch(/SUMMARY:Changer les pneus[^\r\n]* · vers le /);
+    expect(ics).not.toMatch(/SUMMARY:Changer les pneus[^\r\n]* · avant le /);
+  });
+  it('contrôle donné au mois, puis validité indiquée : le dernier contrôle reste dit au mois', () => {
+    const { app, vehiculeId, le } = clio();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-06-01', approx: true, remplace: true } as never);
+    le('2027-05-17');
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2028-04-28', remplace: true } as never);
+    expect(app.tableauDeBord(vehiculeId).ct).toMatchObject({ date: '2026-06-01', periodiqueAuMois: true });
+  });
+});
+
+describe('trente-septième essai : tout par les notes, jauge à pneus', () => {
+  const duster = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-nathalie-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Dacia', modele: 'Duster', energie: 'GO', km: '231000', miseEnCirculation: '2014-03-01' } as never);
+    return { app, vehiculeId, ligne: (c: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === c)! };
+  };
+  it('« pneus av 2,9 ar 4,1 mesurés ce matin » et sans « mm » : les deux mesures sont lues', () => {
+    const { app, vehiculeId } = duster();
+    expect(app.noter('pneus av 2,9 ar 4,1 mesurés ce matin', vehiculeId).explication).toMatch(/2,9 mm à l’avant, 4,1 mm à l’arrière/);
+    expect(app.noter('pneus arrière 3,2 avant 7,8', vehiculeId).explication).toMatch(/3,2 mm à l’arrière, 7,8 mm à l’avant/);
+  });
+  it('« pneus avant 29 mm » : la mesure impossible n’est pas notée, et c’est dit', () => {
+    const { app, vehiculeId } = duster();
+    expect(app.noter('pneus avant 29 mm arrière 4,1 mm', vehiculeId).explication).toMatch(/« 29 mm » n’est pas noté.*2,9 mm/);
+  });
+  it('« prochaine vidange 245 000 » écrit par le garage : le rappel le suit, et la vidange de la phrase est proposée', () => {
+    const { app, vehiculeId, ligne } = duster();
+    const r = app.noter('vidange faite le mois dernier à 230 000, prochaine vidange 245 000', vehiculeId);
+    expect(r.explication).toMatch(/Prochaine vidange à 245.000 km/);
+    expect(r.proposition?.entretiens[0]).toMatchObject({ type: 'vidange', km: expect.stringMatching(/230/) });
+    app.declarerEntretien(vehiculeId, r.proposition!.entretiens[0] as never);
+    expect(ligne('vidange').quand).toMatch(/^À 245.000 km/);
+  });
+});

@@ -126,7 +126,8 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
   }
   // Chaque valeur est rattachée à la position citée entre elle et la valeur précédente.
   const pression = /pression|gonfl|\bbars?\b/.test(t);
-  const profondeur = /mm\b|sculpture|profondeur|usure/.test(t);
+  // « pneus av 2,9 ar 4,1 mesurés ce matin », « pneus arrière 3,2 avant 7,8 » : sans « mm », une mesure à virgule après l'essieu (hors pression) est une profondeur.
+  const profondeur = /mm\b|sculpture|profondeur|usure/.test(t) || (!pression && (/\bmesur/.test(t) || /\b(?:avant|arriere|av|ar)\s*:?\s*(?:a\s+)?\d[.,]\d\b/.test(t)));
   if (pression || profondeur) {
     let derniere: PositionPneu = 'tous';
     let fin = 0;

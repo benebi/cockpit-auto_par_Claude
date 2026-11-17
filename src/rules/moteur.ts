@@ -636,7 +636,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
   for (const l of essentiel?.lignes ?? []) {
     // Usure mesurée « à changer » : un rappel au calendrier aussi, un mois après la mesure (ou tout de suite sous le minimum).
     if (l.dateChangement && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
-      echeances.push({ libelle: `${l.cle === 'pneus' ? 'Changer les pneus' : 'Changer les plaquettes de frein'}${l.aChangerDit ? ` (${l.aChangerDit})` : ''}`, date: l.dateChangement, joursRestants: jours(aujourdhui, l.dateChangement) });
+      echeances.push({ libelle: `${l.cle === 'pneus' ? 'Changer les pneus' : 'Changer les plaquettes de frein'}${l.aChangerDit ? ` (${l.aChangerDit})` : ''}`, date: l.dateChangement, joursRestants: jours(aujourdhui, l.dateChangement), ...(l.statut !== 'depasse' ? { estimee: true } : {}) });
+      // (Délai estimé d'après le roulage, pas une limite : « vers le 19 février », jamais « avant le ».)
     }
     if (l.dateControle && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
       // Même logique que la vidange : si les kilomètres arrivent bien avant la date, le rappel part à la date estimée.

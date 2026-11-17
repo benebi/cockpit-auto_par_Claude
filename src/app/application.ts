@@ -238,7 +238,7 @@ export class ApplicationCommune {
       kilometrage: { ...vue.kilometrage, releves: vue.kilometrage.releves.map((r) => ({ date: r.date, km: r.km, nature: r.assertion.nature, assertionId: r.assertion.id })) },
       depenses: { totalCentimes: dep.totalCentimes, coutParKm: dep.coutParKm, parCategorie: dep.parCategorie.map((c) => ({ ...c, libelle: LIBELLES_CATEGORIES[c.categorie] ?? c.categorie })) },
       energie: { consommation: ener.consommation, coutParCentKm: ener.coutParCentKm, nbPleins: ener.pleins.length },
-      ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, ...(ct.estContreVisite ? { contreVisite: true, dateControle: ct.dateControlePeriodique } : {}), defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
+      ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, ...(ct.periodiqueAuMois ? { periodiqueAuMois: true } : {}), ...(ct.estContreVisite ? { contreVisite: true, dateControle: ct.dateControlePeriodique } : {}), defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
       enAttente: this.attente(vehiculeId).total,
       critair: this.critair(vehiculeId),
       usage: usageDe(etat, vehiculeId),
@@ -523,10 +523,33 @@ export class ApplicationCommune {
    * « L'essentiel ». Sans date, rien n'est deviné : la phrase reste une note, et on dit comment la compléter.
    */
   noter(texteDit: string, vehiculeId?: string): ResultatImport {
+    // « prochaine vidange 245 000 » (écrit par le garage sur l'étiquette) : gardé comme l'étiquette lue en photo, et le reste de la phrase est lu à part.
+    const annonceDite = /\bprochaine\s+vidange\s*(?:a|à|:|vers|au|pr[ée]vue\s+[àa])?\s*(\d{2,3}(?:[\s.\u202f\u00a0]\d{3})|\d{4,6})\s*(?:km\b)?/i.exec(texteDit);
+    const kmAnnonce = annonceDite ? Number(annonceDite[1]!.replace(/\D/g, '')) : null;
+    const cibleAnnonce = vehiculeId ?? (this.vehicules().length === 1 ? this.vehicules()[0]!.id : undefined);
+    const kmConnu = cibleAnnonce ? vueKilometrage(this.cockpit.etat(), cibleAnnonce, this.cockpit.aujourdhui()).dernier?.km ?? null : null;
+    if (annonceDite && kmAnnonce && cibleAnnonce && (kmConnu === null || (kmAnnonce > kmConnu && kmAnnonce - kmConnu <= 60_000))) {
+      const reste = (texteDit.slice(0, annonceDite.index) + texteDit.slice(annonceDite.index + annonceDite[0].length)).replace(/^[\s,;.]+|[\s,;.]+$/g, '').replace(/\(\s*\)/g, '').trim();
+      const lot = this.cockpit.declarerEntretien(cibleAnnonce, `Prochaine vidange annoncée par le garage : à ${kmAnnonce.toLocaleString('fr-FR')} km (note)`, this.cockpit.aujourdhui(), null, [
+        { predicat: 'entretien.prochain_annonce', valeur: { type: 'echeance_entretien', composant: 'vidange', libelle: 'Prochaine vidange', km: kmAnnonce, date: null, precision: 'jour' } as never },
+      ]);
+      const dit = `Prochaine vidange à ${kmAnnonce.toLocaleString('fr-FR')} km, comme l’a écrit le garage : le rappel la suit.`;
+      if (reste.replace(/[^a-z0-9]/gi, '').length >= 3 && !/^\(?\s*(?:etiquette|étiquette|garage|du garage|sur l.?étiquette)[^a-z]*\)?$/i.test(reste)) {
+        const r = this.noter(reste, cibleAnnonce);
+        return { ...r, explication: `${r.explication} ${dit}` };
+      }
+      return { documentId: '', lotId: lot, lots: [lot], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cibleAnnonce, explication: dit, contradictions: [], nbAppliques: 1, nbProposes: 0 };
+    }
     const r0 = this.noterSurPlace(texteDit, vehiculeId);
     // Taxi, VTC, contrôle « tous les ans » : l'appli compte le cas général (tous les 2 ans) et ne lit pas l'usage dans une note. Elle le dit, et dit quoi faire.
     const annuel = /\b(?:vtc|taxis?|ambulances?|auto[- ]?[ée]coles?)\b/i.test(texteDit) || /\b(?:ct|contr[ôo]les? techniques?)\b[^.]{0,30}\b(?:tous les ans|chaque ann[ée]e|annuel)/i.test(texteDit);
-    const r = annuel && !/tous les 2 ans/.test(r0.explication) ? { ...r0, explication: `${r0.explication} Le contrôle technique est compté ici tous les 2 ans. S’il est annuel pour votre voiture (taxi, VTC…), indiquez dans « Contrôle technique » la date limite écrite sur la vignette : les rappels suivront cette date.` } : r0;
+    // « pneus avant 29 mm » : la mesure impossible n'est pas notée, et on le dit (la virgule oubliée est la cause la plus courante).
+    const sansAccents = texteDit.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const tropPneu = /pneu/.test(sansAccents) && !/plaquette|disque|frein/.test(sansAccents)
+      ? [...sansAccents.matchAll(/(?:(\d{2})\s*mm\b|\b(?:avant|arriere|av|ar)\s*:?\s*(?:a\s+)?(\d{2})\b(?![.,]?\s*\d|\s*(?:km|000)))/g)].map((m) => Number(m[1] ?? m[2])).find((v) => v > 10)
+      : undefined;
+    const r1 = tropPneu ? { ...r0, explication: `${r0.explication} « ${tropPneu} mm » n’est pas noté : un pneu a 10 mm au plus. Une virgule oubliée (${String(tropPneu).split('').join(',')} mm) ? Redites cette mesure.` } : r0;
+    const r = annuel && !/tous les 2 ans/.test(r1.explication) ? { ...r1, explication: `${r1.explication} Le contrôle technique est compté ici tous les 2 ans. S’il est annuel pour votre voiture (taxi, VTC…), indiquez dans « Contrôle technique » la date limite écrite sur la vignette : les rappels suivront cette date.` } : r1;
     // Un compteur « incohérent » qui va bien à une autre de vos voitures : c'est sans doute elle, on le dit (le choix de la voiture est dans « À vérifier »).
     if (r.etat === 'en_attente' && r.vehiculeId && r.contradictions.some((c) => /^Kilométrage incohérent/.test(c)) && !/peut-être le compteur de la/.test(r.explication)) {
       const km = [...this.cockpit.etat().assertions.values()].find((a) => a.lotId === r.lotId && a.predicat === 'odometre.releve')?.valeur;

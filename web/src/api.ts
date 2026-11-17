@@ -83,7 +83,7 @@ export interface TableauDeBord {
   couts: { factureCentimes: number; nbFactures: number; paiementsConfirmesCentimes: number; mentionsAcquittees: number; devisCentimes: number };
   depenses: { totalCentimes: number; coutParKm: number | null; parCategorie: { categorie: string; centimes: number; libelle: string }[] };
   energie: { consommation: { unite: string; parCent: number; kmMesures: number; methode: string }[]; coutParCentKm: number | null; nbPleins: number };
-  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; /** Le dernier passage est une contre-visite : date du contrôle qu'elle suit. */ contreVisite?: boolean; dateControle?: string; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
+  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; /** Le dernier passage est une contre-visite : date du contrôle qu'elle suit. */ contreVisite?: boolean; dateControle?: string; /** Contrôle périodique donné au mois (« vers juin 2026 »). */ periodiqueAuMois?: boolean; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
   dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; document?: boolean }[];
   manques: string[];
   alertes: string[];
