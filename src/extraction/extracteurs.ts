@@ -465,8 +465,10 @@ function dateDocument(pages: string[], estDevis = false): { t: Trouvaille; note:
       // « Courroie remplacée à 180 000 km (facture du 12/03/2023) » : le rappel d'une autre facture, entre parenthèses.
       else if (/\(\s*(?:voir\s+|cf\.?\s+)?(?:notre\s+|votre\s+)?facture\s+(?:n\S*\s+\S+\s+)?du\s*$/i.test(etiquette)) note = 0;
       else if (/(?:da[a-z]{1,2}\s+(?:de\s+(?:la\s+)?)?factur\w*|facture\s+du|date\s+d.[ée]mission|factur[ée]e?\s+le|[ée]mise\s+le|[ée]dit[ée]e?\s+le)\s*[:.]?\s*$/i.test(etiquette)) note = 5;
-      // « Cholet, le 18 décembre 2025 » : la ville puis la date, en tête de lettre, datent le document.
-      else if (/\p{Lu}[\p{L}' -]{1,30},\s+le\s*$/u.test(etiquette)) note = 4;
+      // « Cholet, le 18 décembre 2025 » : la ville puis la date, en tête de lettre, datent le document. Après d'autres cases
+      // sur la ligne (« Total HT  571,30  Bordeaux, le 20/08/2026 »), c'est peut-être la lettre posée à côté de la facture :
+      // moins sûr qu'une date désignée par « Date : ».
+      else if (/\p{Lu}[\p{L}' -]{1,30},\s+le\s*$/u.test(etiquette)) note = /^\W*(?:fait\s+[àa]\s+)?\p{Lu}[\p{L}' -]{1,30},\s+le\s*$/u.test(etiquette) ? 4 : 2;
       else if (/(?:\bdate|^\W*le|\bdu)\s*[:.]?\s*$/i.test(etiquette)) note = 3;
     } else if (avant.trim() === '' && /^\W*date\b(?!\s+(?:de\s+)?(?:1|premi|mise|d.[ée]ch))/i.test(dessus)) {
       // Tableau : « Date | Immatriculation | Km » au-dessus, les valeurs dessous ; la première case est la date du document.
