@@ -209,6 +209,8 @@ const corriger = (t: string) => oral(t)
   .replace(/\bjusqua\b/g, 'jusqu a')
   .replace(/\bjusqu(?=au\b|en\b)/g, 'jusqu ')
   .replace(/\bcest\b/g, 'c est')
+  // Tapé vite, au téléphone : « vidnage fé », « ct fé le 3 mars », « fait » abrégé.
+  .replace(/\b(?:fe|fais|fet|fai)\b/g, 'faite')
   .replace(/\b(\d{2,3}) ?k\b(?! ?m)/g, '$1 000 km')
   .replace(/\b(avt|av)\b(?![- ]hier)/g, 'avant')
   .replace(/\b(arr|ar)\b/g, 'arriere');
@@ -529,6 +531,11 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
     const suite = apres.replace(/^.*?(?=\b(?:repasse\w*|re ?passee?|refaite?|passee?|faite?)\b)/, '');
     const passee = suite !== apres ? lireDate(suite, aujourdhui) : null;
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui && passee && passee !== 'invalide' && !passee.approx && passee.date > d.date && passee.date <= aujourdhui) return { controle: d.date, contreVisite: passee.date };
+    if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
+  }
+  // « ct fé le 25 fev contre visite plakette », « ct fait aujourd'hui contre-visite freins » : la raison suit, sans « pour ». La contre-visite reste à passer.
+  if (/^[ ,.;:-]*(?:(?:les?|la|l|des|aux?) )?(?:plaquettes|freins?|feux?|phares?|pneus|echappement|pollution|eclairage|direction|retro\w*|ceintures?|essieu|carrosserie|fuite)\b[a-z ]{0,30}$/.test(apres) && /\bct\b/.test(avant)) {
+    const d = lireDate(avant, aujourdhui);
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
   }
   if (/\b(defavorable|refusee?|ratee?|echec|ko|recalee?|a passer|a faire|a prendre|a repasser|prevue?|rdv|rendez|demain|prochaine?|dans \d|avant le|jusqu|pas|non|peut[- ]etre|pense|crois)\b/.test(apres)) return null;

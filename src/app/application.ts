@@ -1986,11 +1986,13 @@ export function lireDateSaisie(saisie: string): string | null | false {
  * Plaquettes ou pneus « à faire contrôler » (repère passé, mesure proche du minimum) sans date : sans rien au calendrier ni dans l'agenda,
  * le rappel promis disparaîtrait. « Je ne sais pas » n'en crée pas.
  */
-function aControlerSansDate(vue: { essentiel?: { lignes: LigneEssentiel[] } | null; echeances: { libelle: string }[] }): string[] {
+function aControlerSansDate(vue: { essentiel?: { lignes: LigneEssentiel[] } | null; echeances: { libelle: string }[]; prioritaire?: { id: string } | null; suivantes?: { id: string }[]; autres?: { id: string }[] }): string[] {
+  // Utilitaire : le contrôle pollution dont la date est passée sans rien qui dise qu'il a été fait. Obligation légale, elle ne disparaît pas du calendrier.
+  const pollution = [vue.prioritaire, ...(vue.suivantes ?? []), ...(vue.autres ?? [])].some((a) => a?.id === 'ct-pollution-passe');
   // Contrôle technique « pas encore passé », en retard sans échéance datée (premier contrôle jamais fait) : l'obligation la plus urgente
   // ne doit pas manquer au calendrier.
   const ctSansEcheance = (vue.essentiel?.lignes ?? []).some((l) => l.cle === 'ct' && l.statut === 'depasse') && !vue.echeances.some((e) => /contr[ôo]le technique|contre-visite/i.test(e.libelle));
-  return [...(ctSansEcheance ? ['Passer le contrôle technique (en retard)'] : []), ...(vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
+  return [...(ctSansEcheance ? ['Passer le contrôle technique (en retard)'] : []), ...(pollution ? ['Contrôle pollution complémentaire : fait ? sinon, à passer'] : []), ...(vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
     .map((l) => (l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'))]
     .filter((libelle) => !vue.echeances.some((e) => e.libelle === libelle));
 }
@@ -2011,6 +2013,8 @@ export function lireKmSaisi(saisie: string): number | null | false {
   // « 58 000 environ », « ~58000 », « à peu près 58 000 » : le nombre est gardé, un compteur se donne toujours à peu près.
   const t = saisie.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(?:~|environ|env\.?|a peu pres|vers|a|au moins)\s*|\s*(?:environ|env\.?|a peu pres|~|\?)$/g, '').trim();
   if (!t) return null;
+  // « 219 2oo » : la lettre o tapée pour un zéro.
+  if (t.includes('o') && /^[\d\s.o\u202f\u00a0]+(?:kms?)?$/.test(t) && /\d/.test(t)) return lireKmSaisi(t.replace(/o/g, '0'));
   const milliers = /^(\d{1,4})\s?k(m)?$/.exec(t);
   if (milliers && !milliers[2]) return Number(milliers[1]) <= 2000 ? Number(milliers[1]) * 1000 : false;
   const brut = t.replace(/[\s.\u202f\u00a0]/g, '').replace(/kms?$/, '');

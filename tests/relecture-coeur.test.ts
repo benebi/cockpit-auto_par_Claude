@@ -51,6 +51,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Application } from '../src/serveur/application.js';
+import { lireKmSaisi as lireKm } from '../src/app/application.js';
 import { titreEcheance } from '../src/core/alertes.js';
 
 describe('saisies répétées et notes : relecture', () => {
@@ -2296,5 +2297,42 @@ describe('vingt-huitième essai : gros rouleur qui dicte ses notes', () => {
     app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-10-01', km: '160000' } as never);
     const h = JSON.stringify(app.historique(vehiculeId));
     expect(h).not.toMatch(/filtre à huile/);
+  });
+});
+
+describe('vingt-neuvième essai : utilitaire d’artisan qui tape vite', () => {
+  const kangoo = (le0 = '2026-11-16') => {
+    let maintenant = new Date(`${le0}T10:00:00`);
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-gerard-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Kangoo', energie: 'GO', km: '214000', miseEnCirculation: '2016-05-01', utilitaire: true } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  const pollution = (app: Application, id: string) => { const t = app.tableauDeBord(id); return [t.prioritaire, ...t.suivantes, ...t.autres].some((a) => a?.id === 'ct-pollution-passe'); };
+  it('pollution passée sans trace : elle part au calendrier ; « ctrl polution fé le 20/02/2026 » la retire', () => {
+    const { app, vehiculeId } = kangoo();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-03-03' } as never);
+    expect(pollution(app, vehiculeId)).toBe(true);
+    expect(app.agenda(vehiculeId)).toMatch(/pollution/i);
+    app.noter('ctrl polution fé le 20/02/2026', vehiculeId);
+    expect(pollution(app, vehiculeId)).toBe(false);
+  });
+  it('« controle pollution a faire » ne la retire pas', () => {
+    const { app, vehiculeId } = kangoo();
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-03-03' } as never);
+    app.noter('controle pollution a faire', vehiculeId);
+    expect(pollution(app, vehiculeId)).toBe(true);
+  });
+  it('« vidnage fé a 221500 » : une vidange est proposée', () => {
+    const { app, vehiculeId, le } = kangoo();
+    le('2027-02-26');
+    expect(app.noter('vidnage fé a 221500', vehiculeId).proposition).toBeTruthy();
+  });
+  it('« ct fé le 25 fev contre visite plakette » : contrôle avec contre-visite à passer', () => {
+    const { app, vehiculeId, le } = kangoo();
+    le('2027-02-26');
+    expect(app.noter('ct fé le 25 fev contre visite plakette', vehiculeId).explication).toMatch(/contre-visite à passer au plus tard le 25\/04\/2027/);
+  });
+  it('kilométrage tapé avec la lettre O : « 219 2OO » vaut 219 200', () => {
+    expect(lireKm('219 2OO')).toBe(219_200);
   });
 });
