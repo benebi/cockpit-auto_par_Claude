@@ -10,7 +10,7 @@ test('écran d’un document sur téléphone : valeurs lues en premier, correcti
   else await choisirFichier(page, page.getByRole('dialog').getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
   await page.getByRole('dialog').getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 60_000 });
   await page.getByRole('dialog').getByRole('button', { name: /Ajouter un autre document/ }).click();
-  const feuille = page.getByRole('dialog', { name: 'Ajouter' });
+  const feuille = page.getByRole('dialog', { name: 'Scanner' });
   await choisirFichier(page, feuille.getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
   await page.getByRole('dialog').getByRole('button', { name: 'Corriger' }).click({ timeout: 60_000 });
 

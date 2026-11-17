@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo, ouvrir } from './outils.js';
+import { test, expect, entrerDemo, ouvrir, ouvrirMenu } from './outils.js';
 import type { Page } from '@playwright/test';
 
 const PAGES = ['garage', 'cockpit', 'agenda', 'historique', 'entretien', 'couts', 'energie', 'dossier', 'demarches', 'achat', 'comparer', 'ateliers', 'validation', 'journal', 'personnaliser', 'decouvrir'];
@@ -69,11 +69,11 @@ for (const cle of PAGES) {
 
 test('menu et feuille « Ajouter » : mise en page téléphone', async ({ page }) => {
   await entrerDemo(page);
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Menu/ }).click();
+  await ouvrirMenu(page);
   verifier(await mesurer(page), 'menu');
   await page.keyboard.press('Escape');
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-  await expect(page.getByRole('dialog', { name: 'Ajouter' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+  await expect(page.getByRole('dialog', { name: 'Scanner' })).toBeVisible();
   verifier(await mesurer(page), 'feuille Ajouter');
 });
 

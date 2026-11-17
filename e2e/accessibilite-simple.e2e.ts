@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, ouvrir, entrerDemo, choisirFichier, texte, selecteurOuChoix, valider } from './outils.js';
+import { test, expect, ouvrir, entrerDemo, choisirFichier, texte, selecteurOuChoix, valider, ouvrirMenu } from './outils.js';
 import { controleAccessibilite as controleComplet, controleOrdre } from './outils.js';
 
 /**
@@ -72,22 +72,22 @@ async function parcours(page: Page, controle: Controle) {
   await expect(fenetre).toBeVisible();
   await controle(page, 'feuille compteur');
   await page.keyboard.press('Escape');
-  await barre.getByRole('button', { name: 'Ajouter' }).click();
-  await expect(page.getByRole('dialog', { name: 'Ajouter' })).toBeVisible();
+  await barre.getByRole('button', { name: 'Scanner' }).click();
+  await expect(page.getByRole('dialog', { name: 'Scanner' })).toBeVisible();
   await controle(page, 'feuille « Ajouter »');
   await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
   await expect(fenetre.getByRole('textbox')).toBeVisible();
   await controle(page, 'feuille note');
   await page.keyboard.press('Escape');
 
-  await barre.getByRole('button', { name: 'Ajouter' }).click();
-  await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+  await barre.getByRole('button', { name: 'Scanner' }).click();
+  await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
   await expect(fenetre.getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
   await controle(page, 'confirmation de la facture');
   await fenetre.getByRole('button', { name: 'Oui, c’est ça' }).click();
   await expect(fenetre).toHaveCount(0);
 
-  await barre.getByRole('button', { name: /^Menu/ }).click();
+  await ouvrirMenu(page);
   await expect(page.locator('.barre-laterale.ouverte')).toBeVisible();
   await controle(page, 'menu');
   await page.keyboard.press('Escape');

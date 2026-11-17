@@ -26,8 +26,8 @@ test('changement de téléphone : la sauvegarde de l’ancien rend tout sur le n
   test.skip(info.project.name === 'iphone', 'Sur iPhone la sauvegarde passe par la feuille de partage (testée dans plateformes) : pas de fichier téléchargé ici.');
   await creerMaVoiture(page);
   // Une facture photographiée en plus : la sauvegarde doit rendre aussi les documents.
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-  await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+  await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
   await page.getByRole('dialog').getByRole('button', { name: 'Oui, c’est ça' }).click({ timeout: 60_000 });
   const vidangeAvant = (await page.locator('.essentiel-ligne', { hasText: /^\s*Vidange/ }).innerText()).replace(/\s+/g, ' ');
 
@@ -140,14 +140,14 @@ test('changement de téléphone, parcours complet : deux voitures, réglage de v
   await ligne(page, 'Pneus').click();
   await page.getByRole('dialog', { name: 'Pneus' }).getByRole('button', { name: 'Je ne sais pas' }).click();
   // Une note libre et une facture.
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-  await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+  await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Écrire une note/ }).click();
   const note = page.getByRole('dialog', { name: 'Écrire une note' });
   await note.getByRole('textbox').fill('Bruit de roulement à l’arrière droit');
   await note.getByRole('textbox').press('Enter');
   await expect(note).toHaveCount(0);
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-  await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+  await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
   await page.getByRole('dialog').getByRole('button', { name: 'Oui, c’est ça' }).click({ timeout: 60_000 });
   // Une seconde voiture, électrique, décrite à la main.
   await page.goto('/#/garage');

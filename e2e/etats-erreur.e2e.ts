@@ -37,8 +37,8 @@ test('stockage plein pendant l’ajout d’un document : rien de rangé à moiti
   await entrerDemo(page);
   const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
   const ajouter = async () => {
-    await barre.getByRole('button', { name: 'Ajouter' }).click();
-    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /PDF|fichier/i }).first(), texte('facture-vidange.txt'));
+    await barre.getByRole('button', { name: 'Scanner' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /PDF|fichier/i }).first(), texte('facture-vidange.txt'));
   };
   await page.goto('/#/historique');
   await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });

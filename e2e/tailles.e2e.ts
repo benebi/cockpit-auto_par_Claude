@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo, valider } from './outils.js';
+import { test, expect, entrerDemo, valider, ouvrirMenu } from './outils.js';
 import type { Page } from '@playwright/test';
 import { CONNUS } from './tailles-connus.js';
 
@@ -152,7 +152,7 @@ for (const t of TAILLES) {
       test.skip(t.hauteur > 620, 'ne concerne que les écrans bas');
       await entrerDemo(page);
       const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
-      await barre.getByRole('button', { name: 'Ajouter' }).click();
+      await barre.getByRole('button', { name: 'Scanner' }).click();
       await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
       // Note vide : l'appli le dit, et ce message doit se voir au-dessus de la feuille.
       await page.getByRole('dialog').last().getByRole('button', { name: 'Noter', exact: true }).click();
@@ -168,9 +168,9 @@ for (const t of TAILLES) {
       await entrerDemo(page);
       const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
       const fenetres: [string, () => Promise<void>][] = [
-        ['menu', async () => { await barre.getByRole('button', { name: /^Menu/ }).click(); }],
-        ['feuille Ajouter', async () => { await barre.getByRole('button', { name: 'Ajouter' }).click(); }],
-        ['feuille Écrire une note', async () => { await barre.getByRole('button', { name: 'Ajouter' }).click(); await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
+        ['menu', async () => { await ouvrirMenu(page); }],
+        ['feuille Ajouter', async () => { await barre.getByRole('button', { name: 'Scanner' }).click(); }],
+        ['feuille Écrire une note', async () => { await barre.getByRole('button', { name: 'Scanner' }).click(); await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
         ['recherche', async () => { await page.getByRole('button', { name: /^Rechercher/ }).first().click(); }],
         ['suppression d’un véhicule', async () => { await page.goto('/#/garage'); await page.getByRole('button', { name: /^Supprimer/ }).first().click(); }],
         ['panneau document', async () => { await page.goto('/#/ateliers'); await page.locator('.ligne-visite').first().click(); }],
@@ -252,8 +252,8 @@ for (const t of TAILLES) {
     test('« Relever le compteur » : rien ne dépasse, et clavier ouvert le champ et « Enregistrer » restent visibles', async ({ page }) => {
       await entrerDemo(page);
       for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
-      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-      await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Relever le compteur/ }).click();
+      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+      await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Relever le compteur/ }).click();
       const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
       await expect(feuille).toBeVisible();
       await page.waitForTimeout(400);
@@ -281,7 +281,7 @@ for (const t of TAILLES) {
       const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
 
       // Feuille « Écrire une note » : champ et bouton d'envoi visibles ensemble.
-      await barre.getByRole('button', { name: 'Ajouter' }).click();
+      await barre.getByRole('button', { name: 'Scanner' }).click();
       await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
       const feuille = page.getByRole('dialog').last();
       await feuille.getByRole('textbox').first().focus();

@@ -25,9 +25,9 @@ test('froid iPhone', async ({ page }) => {
     console.log(`ECRAN ${n} ${nom} :: ${t.replace(/\n+/g, ' | ')} :: ${JSON.stringify(await chevauchements(page, 'iphone'))}`);
   };
   const ajouter = async (fichier: string) => {
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
     await cap('ajouter');
-    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), fichier);
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), fichier);
     await expect(f.getByRole('button', { name: /Oui, c’est ça|Terminé/ }).first()).toBeVisible({ timeout: 120_000 });
   };
   const t0 = Date.now();

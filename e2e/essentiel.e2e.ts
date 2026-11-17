@@ -359,8 +359,8 @@ test.describe("l'essentiel de l'entretien", () => {
 
   test('écrire « vidange faite hier » dans une note met le rappel à jour, et s’annule', async ({ page }) => {
     const avant = await ligne(page, 'Vidange').innerText();
-    await page.getByRole('navigation').getByRole('button', { name: 'Ajouter' }).click();
-    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Écrire une note/ }).click();
     const note = page.getByRole('dialog', { name: 'Écrire une note' });
     await note.getByRole('button', { name: 'vidange faite hier' }).click();
     await expect(note.getByRole('textbox')).toHaveValue('vidange faite hier');
@@ -373,8 +373,8 @@ test.describe("l'essentiel de l'entretien", () => {
   });
 
   const ecrire = async (page: import('@playwright/test').Page, phrase: string) => {
-    await page.getByRole('navigation').getByRole('button', { name: 'Ajouter' }).click();
-    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Écrire une note/ }).click();
     const note = page.getByRole('dialog', { name: 'Écrire une note' });
     await note.getByRole('textbox').fill(phrase);
     await note.getByRole('textbox').press('Enter');

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { test, expect } from '../outils.js';
+import { test, expect, ouvrirMenu } from '../outils.js';
 
 /**
  * Relevé du texte visible de chaque écran du mode simple (démo, 390 × 844), pour traquer le texte superflu.
@@ -23,15 +23,15 @@ test('textes du mode simple', async ({ page }) => {
   }
   await page.goto('/#/cockpit'); await attendre();
   const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
-  await barre.getByRole('button', { name: /^Menu/ }).click(); await page.waitForTimeout(300);
+  await ouvrirMenu(page); await page.waitForTimeout(300);
   fs.writeFileSync(`${DOSSIER}/menu.txt`, await page.locator('.barre-laterale').innerText());
   await page.keyboard.press('Escape');
-  await barre.getByRole('button', { name: 'Ajouter' }).click(); await page.waitForTimeout(300);
-  fs.writeFileSync(`${DOSSIER}/ajouter.txt`, await page.getByRole('dialog', { name: 'Ajouter' }).innerText());
-  await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Relever le compteur/ }).click(); await page.waitForTimeout(400);
+  await barre.getByRole('button', { name: 'Scanner' }).click(); await page.waitForTimeout(300);
+  fs.writeFileSync(`${DOSSIER}/ajouter.txt`, await page.getByRole('dialog', { name: 'Scanner' }).innerText());
+  await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Relever le compteur/ }).click(); await page.waitForTimeout(400);
   fs.writeFileSync(`${DOSSIER}/compteur.txt`, await page.getByRole('dialog', { name: 'Relever le compteur' }).innerText());
   await page.keyboard.press('Escape');
-  await barre.getByRole('button', { name: 'Ajouter' }).click(); await page.waitForTimeout(300);
+  await barre.getByRole('button', { name: 'Scanner' }).click(); await page.waitForTimeout(300);
   await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); await page.waitForTimeout(400);
   fs.writeFileSync(`${DOSSIER}/note.txt`, await page.getByRole('dialog').last().innerText());
 });

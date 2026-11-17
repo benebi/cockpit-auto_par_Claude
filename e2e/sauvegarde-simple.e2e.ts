@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo, allerPage } from './outils.js';
+import { test, expect, entrerDemo, allerPage, ouvrirMenu } from './outils.js';
 
 test.describe('Sauvegarde et menu en mode Essentiel', () => {
   test('sauvegarde : un bouton d’abord, pas d’alarme, la technique derrière « Pourquoi ? »', async ({ page }) => {
@@ -20,7 +20,7 @@ test.describe('Sauvegarde et menu en mode Essentiel', () => {
 
   test('menu : le choix du thème est écrit en toutes lettres', async ({ page }) => {
     await entrerDemo(page);
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Menu/ }).click();
+    await ouvrirMenu(page);
     const theme = page.getByRole('radiogroup', { name: 'Thème' });
     for (const mot of ['Clair', 'Auto', 'Sombre']) await expect(theme.getByText(mot, { exact: true })).toBeVisible();
     await theme.getByRole('radio', { name: 'Sombre' }).click();
@@ -30,8 +30,8 @@ test.describe('Sauvegarde et menu en mode Essentiel', () => {
     await entrerDemo(page);
     const taillePx = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
     const base = await taillePx();
-    const ouvrirMenu = () => page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Menu/ }).click();
-    await ouvrirMenu();
+    const ouvrir = () => ouvrirMenu(page);
+    await ouvrir();
     const choix = page.getByRole('radiogroup', { name: 'Taille du texte' });
     for (const mot of ['Normal', 'Grand', 'Très grand']) await expect(choix.getByText(mot, { exact: true })).toBeVisible();
     await expect(choix.getByRole('radio', { name: /normal/ })).toHaveAttribute('aria-checked', 'true');
@@ -42,7 +42,7 @@ test.describe('Sauvegarde et menu en mode Essentiel', () => {
     await page.reload();
     await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0);
     expect(await taillePx()).toBeCloseTo(base * 1.3, 0);
-    await ouvrirMenu();
+    await ouvrir();
     await expect(choix.getByRole('radio', { name: 'Texte très grand' })).toHaveAttribute('aria-checked', 'true');
     await choix.getByRole('radio', { name: /normal/ }).click();
     expect(await taillePx()).toBeCloseTo(base, 0);

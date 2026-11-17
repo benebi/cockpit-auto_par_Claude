@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo, allerPage, contenuBase } from './outils.js';
+import { test, expect, entrerDemo, allerPage, contenuBase, ouvrirMenu } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /**
@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 const PAGES = ['garage', 'cockpit', 'agenda', 'historique', 'journal', 'personnaliser', 'validation', 'entretien', 'couts', 'energie', 'dossier', 'demarches', 'achat', 'comparer', 'ateliers', 'decouvrir'];
 const barre = (page: Page) => page.getByRole('navigation', { name: 'Navigation rapide' });
 const ouvrirNote = async (page: Page) => {
-  await barre(page).getByRole('button', { name: 'Ajouter' }).click();
+  await barre(page).getByRole('button', { name: 'Scanner' }).click();
   await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
   return page.getByRole('dialog').last();
 };
@@ -45,7 +45,7 @@ test.describe('cibles tactiles', () => {
       expect.soft(await petites(page), `page ${cle}`).toEqual([]);
     }
     await page.goto('/#/cockpit');
-    await barre(page).getByRole('button', { name: /^Menu/ }).click();
+    await ouvrirMenu(page);
     await page.waitForTimeout(300);
     expect.soft(await petites(page, '#navigation-principale'), 'menu').toEqual([]);
     await page.keyboard.press('Escape');
@@ -61,14 +61,17 @@ test.describe('bouton retour du téléphone', () => {
     await allerPage(page, /Historique/);
     await expect(page).toHaveURL(/#\/historique$/);
     await allerPage(page, /Sauvegarde/);
+    // Le menu s'ouvre depuis Réglages : c'est la page d'avant, puis l'historique.
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/reglages$/);
     await page.goBack();
     await expect(page).toHaveURL(/#\/historique$/);
     await expect(page.locator('.evenement').first()).toBeVisible();
   });
 
   for (const [nom, ouvrir, fenetre] of [
-    ['le menu', async (page: Page) => { await barre(page).getByRole('button', { name: /^Menu/ }).click(); }, '#navigation-principale.ouverte'],
-    ['la feuille Ajouter', async (page: Page) => { await barre(page).getByRole('button', { name: 'Ajouter' }).click(); }, '[role="dialog"]'],
+    ['le menu', async (page: Page) => { await ouvrirMenu(page); }, '#navigation-principale.ouverte'],
+    ['la feuille Ajouter', async (page: Page) => { await barre(page).getByRole('button', { name: 'Scanner' }).click(); }, '[role="dialog"]'],
     ['la recherche', async (page: Page) => { await page.getByRole('button', { name: /^Rechercher/ }).first().click(); }, '[role="dialog"]'],
     ['le panneau d’un document', async (page: Page) => { await page.goto('/#/historique'); await page.locator('.evenement summary').filter({ hasText: 'Facture' }).first().click(); await page.getByRole('button', { name: /Voir le document/ }).first().click(); }, '[role="dialog"]'],
   ] as const) {

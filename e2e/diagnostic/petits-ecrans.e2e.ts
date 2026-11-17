@@ -33,8 +33,8 @@ for (const texte of (process.env.TEXTES ?? "100,130").split(",").map(Number)) {
     await pv.scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(300);
     await pv.screenshot({ path: `${DOSSIER}/${texte}-contraventions.png` });
     // Relevé du compteur, puis clavier ouvert (la page perd 45 % de sa hauteur).
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Relever le compteur/ }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Relever le compteur/ }).click();
     const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
     await expect(feuille).toBeVisible(); await page.waitForTimeout(400);
     await page.screenshot({ path: `${DOSSIER}/${texte}-compteur.png` });

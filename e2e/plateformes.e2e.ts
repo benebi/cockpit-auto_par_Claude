@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte, photo, valider } from './outils.js';
+import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte, photo, valider, ouvrirMenu } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /**
@@ -219,28 +219,29 @@ test.describe('Bouton Retour d’Android', () => {
     await expect(page).toHaveURL(/#\/cockpit$/);
     const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
 
-    await barre.getByRole('button', { name: 'Ajouter' }).click();
-    const feuille = page.getByRole('dialog', { name: 'Ajouter' });
+    await barre.getByRole('button', { name: 'Scanner' }).click();
+    const feuille = page.getByRole('dialog', { name: 'Scanner' });
     await expect(feuille).toBeVisible();
     await page.goBack();
     await expect(feuille).toHaveCount(0);
     expect(page.url()).toMatch(/#\/cockpit$/);
 
-    await barre.getByRole('button', { name: /^Menu/ }).click();
+    await ouvrirMenu(page);
     const menu = page.getByRole('navigation', { name: 'Navigation principale' });
     await expect(menu).toHaveClass(/ouverte/);
     await page.goBack();
     await expect(page.locator('#navigation-principale')).not.toHaveClass(/ouverte/);
-    expect(page.url()).toMatch(/#\/cockpit$/);
+    // Le menu s'ouvre depuis Réglages : Retour le referme et laisse sur Réglages.
+    expect(page.url()).toMatch(/#\/reglages$/);
 
     // Fermée par le bouton ×, la feuille retire son entrée : Retour revient alors à la page d'avant.
-    await barre.getByRole('button', { name: 'Ajouter' }).click();
+    await barre.getByRole('button', { name: 'Scanner' }).click();
     await expect(feuille).toBeVisible();
     await feuille.getByRole('button', { name: 'Fermer' }).click();
     await expect(feuille).toHaveCount(0);
     await page.waitForTimeout(200);
     await page.goBack();
-    await expect(page).toHaveURL(/#\/garage$/);
+    await expect(page).toHaveURL(/#\/cockpit$/);
   });
 
   test('une page choisie dans le menu remplace l’entrée du menu : Retour ramène à la page d’avant', async ({ page }) => {
@@ -249,7 +250,7 @@ test.describe('Bouton Retour d’Android', () => {
     await allerPage(page, 'Agenda');
     await expect(page).toHaveURL(/#\/agenda$/);
     await page.goBack();
-    await expect(page).toHaveURL(/#\/cockpit$/);
+    await expect(page).toHaveURL(/#\/reglages$/);
     await expect(page.locator('#navigation-principale')).not.toHaveClass(/ouverte/);
   });
 });
@@ -267,8 +268,8 @@ test.describe('Deux fenêtres ouvertes', () => {
     await expect(page.getByRole('heading', { name: 'Déjà ouverte ailleurs' })).toBeVisible();
 
     // B écrit : l'écriture est confirmée et réellement enregistrée.
-    await b.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await b.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    await b.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+    await b.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
     const noter = b.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
     await noter.getByRole('textbox').fill('91 300 km');
     await noter.getByRole('button', { name: 'Noter' }).click();
@@ -306,8 +307,8 @@ test.describe('Fichiers venus du téléphone', () => {
 test.describe('Clavier virtuel et partage', () => {
   test('la feuille « Noter » reste au-dessus du clavier (visualViewport réduit)', async ({ page }) => {
     await entrerDemo(page);
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
     const feuille = page.locator('.feuille');
     await expect(feuille).toBeVisible();
     const hauteurVisible = await page.evaluate(() => {

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, entrerDemo, ouvrir, zonesSysteme, chevauchements, TELEPHONES } from './outils.js';
+import { test, expect, entrerDemo, ouvrir, zonesSysteme, chevauchements, TELEPHONES, ouvrirMenu } from './outils.js';
 
 /**
  * Appli affichée bord à bord (installée sur l'écran d'accueil, ou emballée pour les stores) : rien ne doit se lire
@@ -44,7 +44,7 @@ for (const profil of Object.keys(TELEPHONES) as (keyof typeof TELEPHONES)[]) {
       await entrerDemo(page);
       for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
       const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
-      await barre.getByRole('button', { name: /^Menu/ }).click();
+      await ouvrirMenu(page);
       await expect(page.locator('.barre-laterale.ouverte')).toBeVisible();
       expect.soft(await chevauchements(page, profil), 'menu').toEqual([]);
       // Petit écran et texte « Très grand » : le menu défile, et son haut ne passe pas sous l'heure.
@@ -58,8 +58,8 @@ for (const profil of Object.keys(TELEPHONES) as (keyof typeof TELEPHONES)[]) {
       if (ecran) await page.setViewportSize(ecran);
       await page.keyboard.press('Escape');
       await allerA(page, 'cockpit');
-      await barre.getByRole('button', { name: 'Ajouter' }).click();
-      await expect(page.getByRole('dialog', { name: 'Ajouter' })).toBeVisible();
+      await barre.getByRole('button', { name: 'Scanner' }).click();
+      await expect(page.getByRole('dialog', { name: 'Scanner' })).toBeVisible();
       await page.waitForTimeout(350);
       expect.soft(await chevauchements(page, profil), 'feuille Ajouter').toEqual([]);
       await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
@@ -84,8 +84,8 @@ for (const profil of Object.keys(TELEPHONES) as (keyof typeof TELEPHONES)[]) {
       await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '130%'; }));
       await entrerDemo(page);
       for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
-      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-      await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Relever le compteur/ }).click();
+      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+      await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Relever le compteur/ }).click();
       const feuille = page.getByRole('dialog', { name: 'Relever le compteur' });
       await expect(feuille).toBeVisible();
       await page.waitForTimeout(350);
@@ -123,8 +123,8 @@ for (const profil of Object.keys(TELEPHONES) as (keyof typeof TELEPHONES)[]) {
       await page.keyboard.press('Escape');
       await entrerDemo(page);
       for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
-      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-      await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+      await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Écrire une note/ }).click();
       const note = page.getByRole('dialog', { name: 'Écrire une note' });
       await expect(note).toBeVisible();
       await clavier(note.getByRole('textbox').first(), note.getByRole('button', { name: /^Noter/ }), 'Écrire une note');

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { test, expect, zonesSysteme } from '../outils.js';
+import { test, expect, zonesSysteme, ouvrirMenu } from '../outils.js';
 
 /**
  * Captures de tous les écrans, avec l'heure, l'encoche et la barre de gestes du téléphone dessinées par-dessus,
@@ -45,14 +45,14 @@ for (const theme of ['light', 'dark'] as const) {
     }
     await page.goto('/#/cockpit'); await attendre(page);
     const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
-    await barre.getByRole('button', { name: /^Menu/ }).click(); await cap('menu');
+    await ouvrirMenu(page); await cap('menu');
     await page.keyboard.press('Escape');
     if (PROFIL === 'complet') return;
     await page.goto('/#/cockpit'); await attendre(page);
     // Les questions de l'essentiel : la première ligne ouvre sa feuille.
     await page.locator('.essentiel-ligne').first().click().catch(() => undefined); await cap('essentiel-question');
     await page.keyboard.press('Escape');
-    await barre.getByRole('button', { name: 'Ajouter' }).click(); await cap('ajouter');
+    await barre.getByRole('button', { name: 'Scanner' }).click(); await cap('ajouter');
     await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click().catch(() => undefined); await cap('note');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /^Rechercher/ }).click(); await cap('recherche');

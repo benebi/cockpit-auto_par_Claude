@@ -15,7 +15,7 @@ for (const [nom, css] of [
     const choix = page.getByRole('combobox', { name: 'Véhicule' });
     expect((await choix.boundingBox())!.width, 'le choix de la voiture prend la largeur laissée par la recherche').toBeGreaterThan(280);
 
-    await page.getByRole('button', { name: 'Ajouter', exact: true }).last().click();
+    await page.getByRole('button', { name: 'Scanner', exact: true }).last().click();
     await page.getByRole('button', { name: /Écrire une note/ }).click();
     const feuille = page.getByRole('dialog');
     const champ = feuille.getByRole('textbox').first();

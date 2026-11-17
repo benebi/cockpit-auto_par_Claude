@@ -36,8 +36,8 @@ test('photo floue dès la prise de vue : reprendre tout de suite, ou lire quand 
     await selecteur.setFiles(photo('facture--illisible.jpg'));
   };
   await prendre(async () => {
-    await page.getByRole('navigation').getByRole('button', { name: 'Ajouter' }).click();
-    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Scanner avec l’appareil photo/ }).click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Scanner avec l’appareil photo/ }).click();
   });
   const question = page.getByRole('dialog', { name: 'Photo floue' });
   await expect(question).toBeVisible({ timeout: 60_000 });
@@ -67,8 +67,8 @@ test('photo très sombre dès la prise de vue : le conseil est donné, sans bloq
     return c.toDataURL('image/jpeg', 0.9).split(',')[1]!;
   });
   const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), (async () => {
-    await page.getByRole('navigation').getByRole('button', { name: 'Ajouter' }).click();
-    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Scanner avec l’appareil photo/ }).click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Scanner avec l’appareil photo/ }).click();
   })()]);
   await selecteur.setFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
   const question = page.getByRole('dialog', { name: /Photo floue|Photo à reprendre \?/ });

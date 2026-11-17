@@ -44,8 +44,8 @@ for (const [largeur, taille, sombre] of [[280, 100, false], [320, 150, true], [3
     while (await page.getByRole('dialog').count()) { await page.getByRole('dialog').getByRole('button', { name: /Fermer|Passer|Plus tard/ }).first().click(); await page.waitForTimeout(300); }
     for (const p of PAPIERS) {
       await page.goto('/#/cockpit');
-      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-      await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), path.join(ICI, `${p}.txt`));
+      await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+      await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), path.join(ICI, `${p}.txt`));
       const f = page.getByRole('dialog');
       await expect(f.getByRole('button', { name: /Oui, c’est ça|Terminé|Fermer|Garder|Plus tard|Ranger/ }).first()).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(800);
@@ -95,16 +95,16 @@ test('froid sombre 200 %', async ({ page }) => {
     await page.waitForTimeout(400);
   }
   await cap('cockpit-1', true);
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
   await cap('ajouter');
-  await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+  await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
   await expect(f.getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
   await cap('facture-lue', true);
   await f.getByRole('button', { name: 'Oui, c’est ça' }).click();
   await page.waitForTimeout(800);
   await cap('cockpit-2', true);
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-  await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+  await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Écrire une note/ }).click();
   await f.getByRole('textbox').fill('pneus avant changés hier');
   await cap('note');
   await f.getByRole('textbox').press('Enter');

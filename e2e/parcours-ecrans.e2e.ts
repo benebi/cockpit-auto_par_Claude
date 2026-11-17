@@ -85,7 +85,7 @@ for (const format of FORMATS) {
       await controle('accueil vide');
       const tuile = page.getByRole('button', { name: /Charger un document/ });
       const charger = async (fichier: string) => {
-        const selecteur = await selecteurOuChoix(page, tuile.or(barre.getByRole('button', { name: 'Ajouter' })).first());
+        const selecteur = await selecteurOuChoix(page, tuile.or(barre.getByRole('button', { name: 'Scanner' })).first());
         if (selecteur) await selecteur.setFiles(fichier);
         else await choisirFichier(page, fenetre.getByRole('button', { name: /Choisir une photo ou un PDF|PDF|fichier/i }).first(), fichier);
       };
@@ -123,11 +123,11 @@ for (const format of FORMATS) {
       // Ajout d'une facture : confirmée d'un geste.
       await page.goto('/#/cockpit');
       // En paysage, l'appli prend la mise en page large : « Ajouter des documents » est dans la barre du haut.
-      if (await barre.isVisible()) await barre.getByRole('button', { name: 'Ajouter' }).click();
+      if (await barre.isVisible()) await barre.getByRole('button', { name: 'Scanner' }).click();
       else await page.getByRole('button', { name: /^Ajouter des documents/ }).first().click();
-      await expect(page.getByRole('dialog', { name: 'Ajouter' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Scanner' })).toBeVisible();
       await controle('feuille ajouter');
-      await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+      await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
       await expect(fenetre.getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
       await controle('confirmation de la facture');
       await fenetre.getByRole('button', { name: 'Oui, c’est ça' }).click();

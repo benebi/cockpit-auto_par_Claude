@@ -26,7 +26,7 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
 
     // « Ajouter un autre document » doit proposer de nouveau la prise de photo ou le choix d'un fichier.
     await dialogue(page).getByRole('button', { name: /Ajouter un autre document/ }).click();
-    const feuille = page.getByRole('dialog', { name: 'Ajouter' });
+    const feuille = page.getByRole('dialog', { name: 'Scanner' });
     await expect(feuille).toBeVisible();
     await choisirFichier(page, feuille.getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
     await expect(dialogue(page)).toContainText(/Facture/, { timeout: 60_000 });
@@ -209,8 +209,8 @@ test.describe('Facture incomplète : la seule information manquante se complète
     await chargerDepuisAccueil(page, texte('carte-grise.txt'));
     await dialogue(page).getByRole('button', { name: 'Créer ma voiture' }).click({ timeout: 60_000 });
     await dialogue(page).getByRole('button', { name: /Aller à l’accueil/ }).click();
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), fichier);
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), fichier);
     await expect(dialogue(page).getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
   }
 
@@ -500,8 +500,8 @@ test.describe('Sans aucun document', () => {
     await feuille.getByRole('button', { name: 'Clio' }).click();
     await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
     await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'Fermer' }).click();
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
     // La facture porte une plaque inconnue : un véhicule est proposé, et la voiture décrite à la main aussi.
     await expect(dialogue(page).getByRole('heading', { name: /Votre voiture est trouvée/ })).toBeVisible({ timeout: 60_000 });
     await dialogue(page).getByRole('button', { name: 'C’est ma RENAULT CLIO' }).click();
@@ -523,8 +523,8 @@ test.describe('Sans aucun document', () => {
     await feuille.getByRole('button', { name: 'Clio' }).click();
     await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
     await page.getByRole('dialog', { name: 'Vidange' }).getByRole('button', { name: 'Fermer' }).click();
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
     await dialogue(page).getByRole('button', { name: 'C’est ma RENAULT CLIO' }).click({ timeout: 60_000 });
     await dialogue(page).getByRole('button', { name: /Ce n’est pas cette voiture/ }).click();
     await expect(page.locator('.toast', { hasText: 'Rattachement annulé' })).toBeVisible();

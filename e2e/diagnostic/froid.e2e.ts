@@ -26,9 +26,9 @@ for (const [largeur, hauteur] of [[360, 780]] as const) {
       await page.waitForTimeout(400);
     }
     await cap('cockpit-1', true);
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
     await cap('ajouter');
-    await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
     await expect(f.getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
     await cap('facture-lue', true);
     await f.getByRole('button', { name: 'Oui, c’est ça' }).click();

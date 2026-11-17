@@ -18,7 +18,7 @@ test.describe('Documents PDF', () => {
     await chargerDepuisAccueil(page, texte('carte-grise.txt'));
     await dialogue(page).getByRole('button', { name: 'Créer ma voiture' }).click({ timeout: 60_000 });
     await dialogue(page).getByRole('button', { name: /Ajouter un autre document/ }).click();
-    const feuille = page.getByRole('dialog', { name: 'Ajouter' });
+    const feuille = page.getByRole('dialog', { name: 'Scanner' });
     await choisirFichier(page, feuille.getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), pdf('facture-vidange.pdf'));
     await expect(dialogue(page).getByRole('heading', { name: /Vidange.*20\/03\/2026.*88 120 km/ })).toBeVisible({ timeout: 60_000 });
   });

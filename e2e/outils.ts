@@ -90,9 +90,16 @@ export async function contenuBase(page: Page) {
   });
 }
 
-/** Ouvre une page par le menu du bas, comme sur un téléphone. */
+/** Ouvre le menu complet, comme sur un téléphone : Réglages dans la barre du bas, puis « Plus de fonctions ». */
+export async function ouvrirMenu(page: Page) {
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Réglages/ }).click();
+  await page.locator('main').getByRole('button', { name: /Plus de fonctions/ }).click();
+  await expect(page.locator('#navigation-principale')).toHaveClass(/ouverte/);
+}
+
+/** Ouvre une page par le menu, comme sur un téléphone. */
 export async function allerPage(page: Page, libelle: string | RegExp) {
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Menu/ }).click();
+  await ouvrirMenu(page);
   const menu = page.getByRole('navigation', { name: 'Navigation principale' });
   await menu.getByRole('button', { name: libelle }).click();
   // Menu refermé : il sort de l'arbre d'accessibilité, on le retrouve par son identifiant.

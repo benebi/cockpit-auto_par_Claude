@@ -34,8 +34,8 @@ async function voir(page: Page, nom: RegExp) {
   await page.waitForTimeout(300);
 }
 async function ecrire(page: Page, phrase: string) {
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-  await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Écrire une note/ }).click();
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+  await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Écrire une note/ }).click();
   const note = page.getByRole('dialog', { name: 'Écrire une note' });
   await note.getByRole('textbox').fill(phrase);
   await note.getByRole('textbox').press('Enter');
@@ -77,8 +77,8 @@ test('trois voitures : note, facture scannée, facture partagée, calendrier et 
 
   // Une facture de la Clio (sa plaque est dessus) scannée en regardant la 208 va à la Clio.
   await voir(page, /208/);
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-  await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+  await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
   const bilan = page.getByRole('dialog');
   await expect(bilan.getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
   await expect(bilan).toContainText(/CLIO|GH-482-KT/);

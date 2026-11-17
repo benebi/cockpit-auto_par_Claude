@@ -3,7 +3,7 @@ import { choisirTailleTexte, lireTailleTexte, type TailleTexte } from './tailleT
 import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { noterAvecRetour } from './noter';
 import { conseilsDeLaPhoto, qualiteDeLaPhoto, TEXTE_CONSEIL } from './photo';
-import { Lock, SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
+import { Lock, SlidersHorizontal, BookOpenText, DatabaseBackup, Camera, Car, Menu, CalendarDays, Columns3, House, Settings, Wrench, FolderOpen, MonitorDown, ClipboardCheck, FileStack, Fuel, Gauge, HandCoins, History, Inbox, Loader2, LogOut, Mic, Monitor, Moon, PenLine, Plus, Search, Send, Sparkles, Stamp, Sun, Upload, Wallet, Warehouse, X } from 'lucide-react';
 import { api, APPAREIL, ErreurApi, LOCAL, type EtatDemo, type ResultatImport, type ResumeVehicule, type Vehicule } from './api';
 import { EcranSecours } from './composants/Secours';
 import { SuitePremierDocument } from './composants/SuitePremierDocument';
@@ -33,6 +33,7 @@ import { PaletteRecherche, useRaccourciRecherche } from './composants/Recherche'
 import { PageValidation } from './pages/Validation';
 import { PageAgenda } from './pages/Agenda';
 import { PagePersonnaliser } from './pages/Personnaliser';
+import { PageReglages } from './pages/Reglages';
 // Pages du mode avancé : chargées à la demande (précachées pour le hors-ligne), le démarrage n'en paie pas le prix.
 const PageCouts = lazy(() => import('./pages/Couts').then((m) => ({ default: m.PageCouts })));
 const PageEntretien = lazy(() => import('./pages/Entretien').then((m) => ({ default: m.PageEntretien })));
@@ -80,7 +81,7 @@ const GROUPES_MENU = [
   { titre: 'Données', cles: ['validation', 'journal', 'personnaliser', 'decouvrir'] },
 ];
 
-const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d’occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Sauvegarde', comparer: 'Comparer des véhicules', ateliers: 'Mes ateliers', agenda: 'Agenda du garage', decouvrir: 'Découvrir l’application', personnaliser: 'Personnaliser' };
+const TITRES: Record<string, string> = { garage: 'Mon garage', cockpit: 'Cockpit', historique: 'Historique', entretien: 'Entretien', couts: 'Coûts', energie: 'Énergie', demarches: 'Démarches', achat: "Achat d’occasion", dossier: 'Dossier', validation: 'À valider', journal: 'Sauvegarde', comparer: 'Comparer des véhicules', ateliers: 'Mes ateliers', agenda: 'Agenda du garage', decouvrir: 'Découvrir l’application', personnaliser: 'Personnaliser', reglages: 'Réglages' };
 const nomVehicule = (v: Vehicule) => [v.marque, v.modele].filter(Boolean).join(' ') || 'Ma voiture';
 const lireHash = () => (window.location.hash.replace(/^#\/?/, '') || 'cockpit').split('/');
 
@@ -726,6 +727,7 @@ export function App() {
     if (page === 'validation') return <PageValidation vehicules={vehicules ?? []} />;
     if (page === 'journal') return <PageJournal />;
     if (page === 'personnaliser') return <PagePersonnaliser />;
+    if (page === 'reglages') return <PageReglages vehiculeId={vehiculeId || undefined} voitures={(vehicules ?? []).length} attente={actif('validation') ? attente : 0} aller={aller} plusDeFonctions={() => setMenuOuvert(true)} />;
     if (page === 'decouvrir') return <PageDecouvrir aller={aller} importer={choisirFichiers} rechercher={() => setRecherche(true)} />;
     if (page === 'comparer') return <PageComparer vehicules={vehicules ?? []} choisir={(id) => { setVehiculeId(id); aller('cockpit'); }} />;
     if (page === 'agenda') return <PageAgenda vehicules={vehicules ?? []} choisir={(id, p) => { setVehiculeId(id); aller(p); }} />;
@@ -805,7 +807,7 @@ export function App() {
               <div className={`ligne-espacee titre-page ${page === 'cockpit' ? 'titre-cache-barre' : ''}`} style={{ marginBottom: 18 }}>
                 <div>
                   <h1 tabIndex={-1} id="titre-page">{titrePage}</h1>
-                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'personnaliser' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && page !== 'ateliers' && page !== 'agenda' && (
+                  {vehicule && page !== 'journal' && page !== 'validation' && page !== 'personnaliser' && page !== 'reglages' && page !== 'garage' && page !== 'decouvrir' && page !== 'comparer' && page !== 'ateliers' && page !== 'agenda' && (
                     <div className="muet cache-barre">{nomVehicule(vehicule)}{vehicule.plaque ? ` · ${vehicule.plaque}` : ''}{vehicule.vin ? ` · n° de série ${vehicule.vin}` : ''}{vehicule.premiereImmatriculation ? ` · 1re immatriculation ${new Date(vehicule.premiereImmatriculation).getFullYear()}` : ''}</div>
                   )}
                 </div>
@@ -821,12 +823,10 @@ export function App() {
             </div>
           </main>
           <nav className="barre-mobile" aria-label="Navigation rapide">
-            {([['garage', 'Garage', Warehouse], ['cockpit', 'Cockpit', Gauge]] as const).map(([cle, libelle, Icone]) => (
-              <button key={cle} className={page === cle ? 'actif' : ''} aria-current={page === cle ? 'page' : undefined} onClick={() => aller(cle)}><Icone size={20} /><span>{libelle}</span></button>
-            ))}
-            <button className="ajouter" onClick={() => setFeuilleAjout(true)}><span className="rond"><Plus size={26} /></span><span>Ajouter</span></button>
-            <button className={page === 'agenda' ? 'actif' : ''} aria-current={page === 'agenda' ? 'page' : undefined} onClick={() => aller('agenda')}><CalendarDays size={20} /><span>Agenda</span></button>
-            <button onClick={() => setMenuOuvert(true)} aria-expanded={menuOuvert} aria-controls="navigation-principale"><Menu size={20} /><span>Menu{attente > 0 && actif('compteur-validation') && actif('validation') ? ` (${attente})` : ''}</span></button>
+            {/* Parcours simplifié (planche validée par Ben le 17/11/2026) : trois gestes. Le reste est sous Réglages, « Plus de fonctions ». */}
+            <button className={page === 'cockpit' ? 'actif' : ''} aria-current={page === 'cockpit' ? 'page' : undefined} onClick={() => aller('cockpit')}><House size={20} /><span>Accueil</span></button>
+            <button className="ajouter" onClick={() => setFeuilleAjout(true)}><span className="rond"><Camera size={24} /></span><span>Scanner</span></button>
+            <button className={page === 'reglages' ? 'actif' : ''} aria-current={page === 'reglages' ? 'page' : undefined} onClick={() => aller('reglages')}><Settings size={20} /><span>Réglages{attente > 0 && actif('compteur-validation') && actif('validation') ? ` (${attente})` : ''}</span></button>
           </nav>
         </div>
       )}
@@ -853,7 +853,7 @@ export function App() {
         </Feuille>
       )}
       {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
-      {feuilleAjout && <FeuilleAjout noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} releve={vehicules?.length ? () => demanderReleveCompteur() : undefined} aide={vehicule ? `Rangé avec ${nomVehicule(vehicule)}, ou avec la voiture que le document nomme.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
+      {feuilleAjout && <FeuilleAjout titre="Scanner" noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} releve={vehicules?.length ? () => demanderReleveCompteur() : undefined} aide={vehicule ? `Rangé avec ${nomVehicule(vehicule)}, ou avec la voiture que le document nomme.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
       <Restauration />
       {nouvelleVoiture && <FeuilleNouvelleVoiture fermer={() => setNouvelleVoiture(false)} creee={(id) => { setNouvelleVoiture(false); setVehiculeId(id); aller('cockpit'); rafraichir(); demanderQuestionsEssentiel(); }} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}

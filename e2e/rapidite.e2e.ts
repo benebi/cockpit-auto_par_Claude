@@ -81,7 +81,7 @@ test.describe('rapidité sur un téléphone d’entrée de gamme', () => {
     noter('défilement accueil (pire image ms / saccades / images)', `${defile.pire} / ${defile.saccades} / ${defile.n}`);
     expect(defile.pire, 'défilement : pire image').toBeLessThan(250);
 
-    const bouton = page.getByRole('button', { name: 'Ajouter', exact: true }).last();
+    const bouton = page.getByRole('button', { name: 'Scanner', exact: true }).last();
     let ouverture = 0;
     const feuille = await images(page, async () => {
       const t0 = Date.now();

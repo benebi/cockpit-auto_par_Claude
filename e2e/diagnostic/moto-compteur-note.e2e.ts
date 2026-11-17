@@ -62,7 +62,7 @@ test('essai à froid : relever le compteur puis noter une réparation (mode simp
   for (const x of await page.locator('.fermer-toast').all()) await x.click({ force: true }).catch(() => undefined);
   await cap('cockpit');
   const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
-  await barre.getByRole('button', { name: 'Ajouter' }).click();
+  await barre.getByRole('button', { name: 'Scanner' }).click();
   await cap('ajouter');
   await d.getByRole('button', { name: /Relever le compteur/ }).click();
   await cap('compteur');
@@ -73,7 +73,7 @@ test('essai à froid : relever le compteur puis noter une réparation (mode simp
   await cap('compteur-rempli');
   await d.locator('button[type=submit]').click();
   await cap('compteur-enregistre');
-  await barre.getByRole('button', { name: 'Ajouter' }).click();
+  await barre.getByRole('button', { name: 'Scanner' }).click();
   await d.getByRole('button', { name: /Écrire une note/ }).click();
   await cap('note');
   await d.getByRole('textbox').first().fill('Plaquettes avant changées au garage hier, 185 €');

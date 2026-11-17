@@ -44,12 +44,12 @@ test(`${largeur} px, texte à ${taille} % : aucun mot coupé en deux`, async ({ 
   // Feuilles du mode simple : Ajouter, Écrire une note, Relever le compteur.
   const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
   await page.goto('/#/cockpit');
-  await barre.getByRole('button', { name: 'Ajouter' }).click(); await page.waitForTimeout(350);
+  await barre.getByRole('button', { name: 'Scanner' }).click(); await page.waitForTimeout(350);
   coupes.push(...(await motsCoupes(page, '.feuille')).map((m) => `Ajouter : « ${m} »`));
-  await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Relever le compteur/ }).click(); await page.waitForTimeout(350);
+  await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Relever le compteur/ }).click(); await page.waitForTimeout(350);
   coupes.push(...(await motsCoupes(page, '.feuille')).map((m) => `compteur : « ${m} »`));
   await page.keyboard.press('Escape');
-  await barre.getByRole('button', { name: 'Ajouter' }).click(); await page.waitForTimeout(350);
+  await barre.getByRole('button', { name: 'Scanner' }).click(); await page.waitForTimeout(350);
   await page.getByRole('button', { name: /Écrire une note/ }).click(); await page.waitForTimeout(350);
   coupes.push(...(await motsCoupes(page, '.feuille')).map((m) => `note : « ${m} »`));
   expect(coupes).toEqual([]);
@@ -112,8 +112,8 @@ test(`premier lancement, ${largeur} px, texte à ${taille} %, thème sombre : au
   await controle('question pneus');
   await fenetre.getByRole('button', { name: 'Fermer' }).click();
   await expect(fenetre).toHaveCount(0);
-  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-  await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
+  await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+  await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
   await expect(fenetre.getByRole('button', { name: 'Oui, c’est ça' })).toBeVisible({ timeout: 60_000 });
   await controle('confirmation de la facture');
   expect(defauts).toEqual([]);
