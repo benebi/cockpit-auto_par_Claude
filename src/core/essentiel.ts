@@ -170,6 +170,25 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
 /** « arrière, » devant la mesure ; rien pour « tous ». */
 const nomEssieu = (p: string) => (p && p !== 'tous' ? `${p.replace('arriere', 'arrière').replace('_', ' ')}, ` : '');
 const position = (p: string) => ({ avant: "à l’avant", arriere: "à l’arrière", tous: '', avant_gauche: "à l’avant gauche", avant_droit: "à l’avant droit", arriere_gauche: "à l’arrière gauche", arriere_droit: "à l’arrière droit" } as Record<string, string>)[p] ?? '';
+/**
+ * Échéance annoncée par l'atelier (étiquette d'entretien confirmée) pour un organe : la plus récente, si aucune intervention
+ * du même organe ne lui est postérieure. La date au mois ou à l'année est le premier jour (le rappel tombe tôt plutôt que tard).
+ */
+function annonceAtelier(etat: Etat, vehiculeId: string, composant: 'vidange' | 'distribution', derniereFaite: string | null): { km: number | null; date: string | null; precision: string; dit: string } | null {
+  const a = assertionsDe(etat, vehiculeId, 'entretien.prochain_annonce')
+    .filter((x) => (x.valeur as { composant?: string }).composant === composant)
+    .sort((x, y) => (y.dateEffet ?? '').localeCompare(x.dateEffet ?? ''))[0];
+  if (!a) return null;
+  const v = a.valeur as unknown as { km?: number | null; date?: string | null; precision?: string };
+  if (derniereFaite && a.dateEffet && derniereFaite > a.dateEffet) return null;
+  const km = typeof v.km === 'number' ? v.km : null;
+  const date = v.date ?? null;
+  if (km === null && !date) return null;
+  const precision = v.precision ?? 'jour';
+  const quand = date ? (precision === 'annee' ? `en ${date.slice(0, 4)}` : precision === 'mois' ? `en ${moisFr(date)}` : `le ${jourFr(date)}`) : '';
+  return { km, date, precision, dit: [km !== null ? `à ${kmFr(km)}` : '', quand].filter(Boolean).join(' ou ') };
+}
+
 const controleSeul = (t: string) => /contr[ôo]le|v[ée]rif|mesure|niveau/i.test(t) && !/remplac|chang|neu[fv]|montage|pose|fourniture/i.test(t);
 
 /** Dernier remplacement prouvé ou déclaré : date et kilométrage du même document. */
@@ -285,9 +304,12 @@ export function vueEssentiel(
     } else {
       const departEstime = kmDeDepartEstime({ km: v.derniere.km, date: v.derniere.date }, repere.km, repere.mois, kmActuel, rythme, aujourdhui, d.km.releves);
       const kmDepart = v.derniere.km ?? departEstime;
-      const cible = { km: repere.km && kmDepart !== null ? kmDepart + repere.km : null, date: repere.mois && v.derniere.date ? ajouterMois(v.derniere.date, repere.mois) : null };
+      // Étiquette de l'atelier confirmée (« Prochaine vidange : 113 450 km ou 03/2027 ») : elle l'emporte sur le repère général,
+      // tant qu'aucune vidange ne lui est postérieure.
+      const annonce = annonceAtelier(etat, vehiculeId, 'vidange', v.derniere.date);
+      const cible = annonce ? { km: annonce.km, date: annonce.date } : { km: repere.km && kmDepart !== null ? kmDepart + repere.km : null, date: repere.mois && v.derniere.date ? ajouterMois(v.derniere.date, repere.mois) : null };
       const approx = estApprox(etat, v.derniere.lotId);
-      const e = echeance(cible, kmActuel, rythme, aujourdhui, R, estime || departEstime !== null, approx, d.km.dernier?.km ?? null);
+      const e = echeance(cible, kmActuel, rythme, aujourdhui, R, !annonce && (estime || departEstime !== null), annonce ? annonce.precision !== 'jour' : approx, d.km.dernier?.km ?? null);
       const neuve = estOrigine(etat, v.derniere.lotId);
       const derniere = neuve && v.derniere.date ? `Jamais faite : voiture neuve du ${jourFr(v.derniere.date)}` : `Dernière : ${[v.derniere.date ? (approx ? `vers ${moisFr(v.derniere.date)}` : `le ${jourFr(v.derniere.date)}`) : '', v.derniere.km !== null ? `à ${kmFr(v.derniere.km)}` : ''].filter(Boolean).join(' ')}`;
       lignes.push({
@@ -295,7 +317,7 @@ export function vueEssentiel(
         quand: !e.ou ? 'À renseigner' : e.statut === 'depasse' ? 'À faire maintenant' : e.ou.charAt(0).toUpperCase() + e.ou.slice(1),
         restant: e.restant,
         joursEstimes: e.ou ? e.joursEstimes : null,
-        detail: `${derniere}. ${repere.personnel ? 'Votre rappel' : 'Conseil habituel'} : tous les ${rappel}.` + (departEstime !== null ? ' Compteur de ce jour-là estimé : indiquez-le.' : '') + (estime && cible.km !== null && /km/.test(e.restant ?? '') ? ' Compteur estimé d’après votre rythme : mettez-le à jour pour une réponse sûre.' : ''),
+        detail: `${derniere}. ${annonce ? `Annoncé par l’atelier : ${annonce.dit}.` : `${repere.personnel ? 'Votre rappel' : 'Conseil habituel'} : tous les ${rappel}.`}` + (departEstime !== null && !annonce ? ' Compteur de ce jour-là estimé : indiquez-le.' : '') + (estime && cible.km !== null && /km/.test(e.restant ?? '') ? ' Compteur estimé d’après votre rythme : mettez-le à jour pour une réponse sûre.' : ''),
         repere,
         ...(e.ou && e.statut !== 'depasse' && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
         ...(approx ? { approx: true as const } : {}),

@@ -2544,3 +2544,27 @@ describe('trente-troisième essai : trois voitures dans la famille', () => {
     expect(textes).not.toMatch(/01\/10\/2026/);
   });
 });
+
+describe('étiquette de l’atelier : la prochaine vidange annoncée l’emporte sur le repère général', () => {
+  const avecEtiquette = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-etiquette-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '308', energie: 'GO', km: '99000', miseEnCirculation: '2018-01-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-03-14', km: '98450' } as never);
+    app.cockpit.declarerEntretien(vehiculeId, 'Étiquette : prochaine vidange', '2026-03-14', null, [{ predicat: 'entretien.prochain_annonce', valeur: { type: 'echeance_entretien', composant: 'vidange', libelle: 'Prochaine vidange', km: 113_450, date: '2027-03-01', precision: 'mois' } as never }]);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  const vidange = (app: Application, id: string) => app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!;
+  it('l’échéance de l’étiquette remplace « 15 000 km ou 1 an »', () => {
+    const { app, vehiculeId } = avecEtiquette();
+    const l = vidange(app, vehiculeId);
+    expect(l.detail).toMatch(/Annoncé par l’atelier : à 113.450 km ou en mars 2027\./);
+    expect(l.quand).toMatch(/113.450 km|mars 2027/);
+  });
+  it('une vidange faite après l’étiquette reprend le repère général', () => {
+    const { app, vehiculeId, le } = avecEtiquette();
+    le('2027-02-10');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2027-02-10', km: '112000' } as never);
+    expect(vidange(app, vehiculeId).detail).not.toMatch(/Annoncé par l’atelier/);
+  });
+});
