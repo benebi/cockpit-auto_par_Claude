@@ -28,7 +28,7 @@ export interface DefinitionComposant {
  * appoint ou un contrôle de niveau d'huile non plus : ils ne doivent pas repousser le rappel de vidange.
  * « Huile 5W30 4,5 L », « Forfait entretien » : la vidange facturée sans le mot.
  */
-const VIDANGE = /^(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile)).*(?:(?:vidange|\bvid\.)(?!\s+(?:de\s+(?:la\s+|l.)?|du\s+|des\s+)?(?:bo[îi]te|bv[am]?\b|pont|liquide|circuit|refroidissement|clim|freins?))|huile moteur|huile(?!\s+(?:de\s+|pour\s+)?(?:la\s+)?(?:bo[îi]te|bv[am]?\b|pont|direction|freins?|transmission))\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|filtre (?:[àa] )?huile|r[ée]vision|forfait entretien|entretien\s+(?:p[ée]riodique|constructeur|annuel|complet))/i;
+const VIDANGE = /^(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile|sans vidange)).*(?:(?:vidange|\bvid\.)(?!\s+(?:de\s+(?:la\s+|l.)?|du\s+|des\s+)?(?:bo[îi]te|bv[am]?\b|pont|liquide|circuit|refroidissement|clim|freins?))|huile moteur|huile(?!\s+(?:de\s+|pour\s+)?(?:la\s+)?(?:bo[îi]te|bv[am]?\b|pont|direction|freins?|transmission))\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|filtre (?:[àa] )?huile|r[ée]vision|forfait entretien|entretien\s+(?:p[ée]riodique|constructeur|annuel|complet))/i;
 
 export const COMPOSANTS: DefinitionComposant[] = [
   { id: 'vidange', libelle: 'Vidange et filtre à huile', famille: 'moteur', motifs: VIDANGE, thermiqueSeulement: true },

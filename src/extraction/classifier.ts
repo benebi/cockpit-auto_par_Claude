@@ -12,7 +12,7 @@ interface Indice {
   titre?: true;
 }
 
-const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_csv'>, Indice[]> = {
+const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_csv' | 'etiquette_entretien'>, Indice[]> = {
   carte_grise: [
     // « CERTIFICAT DTMMATRICULATION », « CERTFICAT D'MMATRICUATION », « CERTICAT MMARCLATION » : l'intitulé abîmé par une photo très floue.
     { motif: /certificat d.immatriculation|certif\w* d.imma\w*|\w*ficat d.immatricul\w*|\bcert\w{0,6}cat d.?[a-z]?m{1,2}atric\w*|\bcert\w{0,4}cat\s+(?:d.?\s?)?i?m{1,2}a[a-z]{2,6}ation\b/, poids: 0.6, titre: true },
@@ -154,5 +154,20 @@ export function classer(pages: string[]): { type: TypeDocument; confiance: numbe
     .sort((a, b) => b.confiance - a.confiance);
   const [meilleur, second] = [scores[0]!, scores[1]!];
   const net = meilleur.confiance >= 0.9 || meilleur.confiance - second.confiance >= ECART_MIN;
-  return meilleur.confiance >= SEUIL_CLASSEMENT && net ? meilleur : { type: 'inconnu', confiance: meilleur.confiance };
+  if (meilleur.confiance >= SEUIL_CLASSEMENT && net) return meilleur;
+  if (estEtiquetteEntretien(texte)) return { type: 'etiquette_entretien', confiance: 0.7 };
+  return { type: 'inconnu', confiance: meilleur.confiance };
+}
+
+/**
+ * Étiquette collée par l'atelier (pare-brise, montant de portière, sous le capot) : un titre « Prochaine vidange »,
+ * « Prochain entretien », « Next service » ou « Distribution remplacée », quelques lignes, un kilométrage ou une date, et
+ * rien d'une facture (pas de total, de TVA ni de numéro de facture). Seulement quand aucun autre type n'a été reconnu.
+ */
+const TITRE_ETIQUETTE = /prochaine?s?[\s;:.,|-]{1,6}(?:vidange|r[ée]vision|entretien|intervention|service)|next\s+(?:service|oil\s+change)|(?:kit\s+(?:de\s+)?)?distribution\s+(?:remplac|chang)|courroie\s+(?:de\s+)?distribution\s+(?:remplac|chang)/;
+// Une lettre ou un courriel de relance (« Cher client, votre prochaine révision… ») n'est pas une étiquette : il reste à classer.
+const PAS_UNE_ETIQUETTE = /\btotal\b|\bt\.?v\.?a\b|\bttc\b|\bht\b|factur|\bdevis\b|net\s+[àa]\s+payer|proces[- ]?verbal|certificat|\bch[eè]re?s?\s+(?:client|madame|monsieur)|\bmadame\b|\bmonsieur\b|\bbonjour\b|rendez[- ]vous|cordialement|salutations|\bvotre\b(?!\s+prochaine?s?\s+(?:vidange|r[ée]vision|entretien|intervention|service)\s*(?:\n|:|$))|\bvous\b|\best\s+(?:[àa]|pr[ée]vue?)\b|\b(?:sera|arrive|approche)\b/;
+export function estEtiquetteEntretien(texte: string): boolean {
+  const lignes = texte.split('\n').filter((l) => l.trim());
+  return lignes.length <= 14 && TITRE_ETIQUETTE.test(texte) && !PAS_UNE_ETIQUETTE.test(texte) && /\d{2,3}[ .]?\d{3}\s*km|\bkm\s*[:.]?\s*\d{2,3}[ .]?\d{3}|\b\d{1,2}\s*[/.|il-]\s*(?:19|20)\d{2}\b|\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2}/.test(texte);
 }

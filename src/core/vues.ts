@@ -154,6 +154,7 @@ export const TITRES: Record<string, string> = {
   avis_fps: 'Avis de paiement de stationnement',
   texte_libre: 'Note',
   ticket_energie: 'Ticket carburant ou recharge',
+  etiquette_entretien: "Étiquette d'entretien",
   releve_csv: 'Relevé de pleins',
   inconnu: 'Document à classer',
 };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { extraire } from '../src/extraction/extracteurs.js';
+import { composantsDe } from '../src/core/composants.js';
 import { CONFIANCE_PHOTO_PAS_NETTE } from '../src/extraction/lectureOptique.js';
 import { SEUIL_LECTURE_ACCEPTEE } from '../src/core/cockpit.js';
 import type { FaitExtrait } from '../src/extraction/outils.js';
@@ -27,7 +28,9 @@ describe('procès-verbal d’utilitaire dont la case du contrôle est illisible 
 describe('ce qui est écrit sur la facture sans avoir été fait', () => {
   it('« Aucune vidange : moteur électrique » n’est pas une vidange ; le filtre d’habitacle et le liquide de frein, si', () => {
     const ops = operations(extraire('facture', [REVISION_ELECTRIQUE]));
-    expect(ops.some((o) => /vidange/i.test(o))).toBe(false);
+    // « Révision constructeur … (sans vidange) » : la révision reste, sans remettre à zéro le rappel de vidange.
+    expect(ops.some((o) => composantsDe(o).some((c) => c.id === 'vidange'))).toBe(false);
+    expect(ops.some((o) => /vidange/i.test(o) && !/sans vidange/i.test(o))).toBe(false);
     expect(ops.some((o) => /habitacle/i.test(o))).toBe(true);
     expect(ops.some((o) => /liquide de frein/i.test(o))).toBe(true);
   });
