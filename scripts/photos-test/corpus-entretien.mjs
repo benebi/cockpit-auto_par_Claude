@@ -28,9 +28,10 @@ const DOCS = [
       <table class="tot b"><tr><td>Total HT</td><td class="d">263,00 €</td></tr><tr><td>TVA 20 %</td><td class="d">52,60 €</td></tr><tr><td class="g">Total TTC</td><td class="d g">315,60 €</td></tr></table>`),
   },
   {
-    // Passage aux pneus hiver avec gardiennage des pneus été.
+    // Passage aux pneus hiver avec gardiennage des pneus été : les pneus du client sont remontés, aucun pneu neuf
+    // (le rappel des pneus ne repart pas de zéro, vérité revue le 17/11/2026).
     id: 'en-pneus-hiver', type: 'facture',
-    attendu: { plaque: 'GD-551-TM', date: '2025-11-08', montant: 13800, km: 41670, operations: 'pneus' },
+    attendu: { plaque: 'GD-551-TM', date: '2025-11-08', montant: 13800, km: 41670, operations: '' },
     html: page('body{font-family:"Liberation Sans",sans-serif}', `
       <p><b style="font-size:26px">GARAGE DES CIMES</b> - 73200 ALBERTVILLE - 04 00 00 73 20</p>
       <table class="b"><tr><td><b>FACTURE 2025-1108-04</b></td><td>08/11/2025</td><td>GD-551-TM</td><td>41 670 km</td></tr></table>

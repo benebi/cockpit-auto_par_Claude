@@ -399,6 +399,9 @@ function lignesOperations(pages: string[], predicat: 'operation.realisee' | 'rec
     const enTete = premiere;
     premiere = false;
     if (!MOTS_OPERATIONS.test(ligne) || enTete || PAS_UNE_OPERATION.test(ligne)) continue;
+    // Slogan de l'enseigne sous son nom : « Montage - Gardiennage - Parallélisme », « Mécanique - Carrosserie - Pneus » ; une
+    // liste de services sans un chiffre n'est pas une ligne facturée.
+    if (!/\d/.test(ligne) && (ligne.match(/\s[-–·•|]|[-–·•|]\s|\p{Ll}[-–·•|](?=\p{Lu})/gu) ?? []).length >= 2) continue;
     // « Prochaine vidange à … », « À prévoir : … » : ce qui reste à faire, traité à part comme recommandation.
     if (predicat === 'operation.realisee' && A_VENIR.test(ligne)) continue;
     // « Plaquettes AV : 4 mm restants » : une usure relevée, sans prix, n'est pas un remplacement.
@@ -505,7 +508,11 @@ function extraireFactureOuDevis(pages: string[], estDevis: boolean): FaitExtrait
   // Contrôle de cohérence : total HT + TVA = TTC. Un total qui ne tombe pas juste reste « à vérifier ».
   const ht = lireMontant(chercher(pages, new RegExp(`(?:total|montant)[ \\t]+h\\.?t\\.?[ \\t]*[:.]?[ \\t]*${MONTANT}`, 'i'))?.groupes[0]);
   const tva = lireMontant(chercher(pages, new RegExp(`(?:total\\s+)?t\\.?v\\.?a\\.?[^\\n\\d]{0,12}(?:\\d{1,2}(?:[.,]\\d{1,2})?\\s*%)?[^\\n\\d]{0,6}${MONTANT}(?![ \\t]*%)`, 'i'))?.groupes[0]);
-  const coherent = ht !== null && tva !== null && centimes !== null ? Math.abs(ht + tva - centimes) <= 1 : null;
+  // TVA illisible (« 6412 », virgule perdue) : le total doit encore tomber juste sur le HT à un taux français ou belge, sinon
+  // un chiffre du total a pu être mal lu (« 394,70 » pour 384,70) et il n'est que proposé.
+  const coherent = ht !== null && tva !== null && centimes !== null ? Math.abs(ht + tva - centimes) <= 1
+    : ht !== null && centimes !== null && ht >= 500 ? [0.2, 0.1, 0.055, 0.21, 0.06].some((taux) => Math.abs(Math.round(ht * (1 + taux)) - centimes!) <= 2)
+    : null;
   const calcule = coherent === true ? null : totalParLeCalcul(pages);
   const predicatCout = estDevis ? 'cout.devis' : 'cout.facture';
   if (calcule) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { extraire } from '../src/extraction/extracteurs.js';
+import { classer } from '../src/extraction/classifier.js';
 
 /** Papiers de scripts/photos-test/corpus-courants.mjs : textes lus sur les photos. */
 const valeur = (t: string, p: string, pages: string[]) => extraire(t as never, pages).find((f) => f.predicat === p)?.valeur;
@@ -201,5 +202,30 @@ describe('procès-verbal froissé : libellé de l’échéance abîmé', () => {
   it('« Procan controle avant le » au-dessus de « 21.07.2026 » : échéance lue', () => {
     const t = "PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE - VÉHICULE UTILITAIRE LÉGER\nImmat.  Genre  Catégorie  Compteur\nFK-950-AE  VASP  N1  98204 km\nContrôle du  Résultat  Procan controle avant le\n22.07.2025  A - FAVORABLE  21.07.2026\n";
     expect(extraire('pv_ct', [t]).find((f) => f.predicat === 'ct.date_validite')?.valeur).toEqual({ type: 'date', date: '2026-07-21' });
+  });
+});
+
+describe('centre auto : pneus et freins', () => {
+  it('permutation, crevaison, pneus du client remontés : pas de pneus neufs ; un pneu vendu, si', async () => {
+    const { composantsDe } = await import('../src/core/composants.js');
+    const { estRemplacementPneus } = await import('../src/core/pneus.js');
+    const pneus = (l: string) => composantsDe(l).some((c) => c.id.startsWith('pneus_')) || estRemplacementPneus(l);
+    for (const l of ['Permutation des pneus avant / arrière', 'Réparation crevaison pneu avant gauche (mèche intérieure)', 'Changement de monte saisonnière (vos pneus hiver sur jantes)', 'Gardiennage des pneus été, saison 2026-2027']) expect(pneus(l), l).toBe(false);
+    for (const l of ['Pneu CONTINENTAL ECOCONTACT 6 225/45 R17 94W (arrière)', '2 pneus avant neufs + gonflage azote', 'Remplacement des pneus avant']) expect(pneus(l), l).toBe(true);
+  });
+  it('slogan de l’enseigne « Montage - Gardiennage - Parallélisme » : pas une géométrie faite', () => {
+    const ops = extraire('facture', ['Le Comptoir du Pneu\nMontage-Gardiennage-Parallélisme\nFacture n° 25/11/0092 - le 05/11/2025\nPneu hiver 205/60 R16 96H XL  2  112,00  224,00\nTotal à régler 318,40 €']).filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
+    expect(ops.some((o) => /parall/i.test(o))).toBe(false);
+    expect(ops.some((o) => /pneu/i.test(o))).toBe(true);
+  });
+  it('TVA illisible et total qui ne tombe pas juste sur le HT : total seulement proposé', () => {
+    const f = extraire('facture', ['FREINS EXPRESS\nFACTURE N° FE-34-118274  Date : 04/08/2026\nJeu de plaquettes de frein avant  64.90  64.90\nTotal HT  320,58\nTVA 20 %  6412\nTotal TTC  394,70€']).find((x) => x.predicat === 'cout.facture');
+    expect(f!.confiance).toBeLessThan(0.7);
+    const juste = extraire('facture', ['FREINS EXPRESS\nFACTURE N° FE-34-118274  Date : 04/08/2026\nJeu de plaquettes de frein avant  64.90  64.90\nTotal HT  320,58\nTVA 20 %  6412\nTotal TTC  384,70€']).find((x) => x.predicat === 'cout.facture');
+    expect(juste!.confiance).toBeGreaterThan(0.9);
+  });
+  it('ticket de caisse au comptoir d’un centre auto : une facture ; un ticket de supermarché reste à classer', () => {
+    expect(classer(['AUTO CENTRE DES VOSGES\nTICKET DE CAISSE\n21/10/2026 15:42\nBALAIS ESSUIE-GLACE AV 600/400  24,99\nTOTAL TTC  32,97\ndont TVA 20 %  5,50']).type).toBe('facture');
+    expect(classer(['SUPERMARCHÉ DU CENTRE\nTICKET DE CAISSE\n21/10/2026 15:42\nPAIN  1,20\nHUILE D OLIVE  7,98\nTOTAL TTC  9,18\ndont TVA 5,5 %  0,48']).type).toBe('inconnu');
   });
 });

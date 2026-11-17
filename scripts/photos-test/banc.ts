@@ -17,7 +17,7 @@ const CHAMPS: Champ[] = ['type', 'plaque', 'vin', 'date', 'montant', 'km', 'oper
 // La vidange est reconnue comme dans l'appli (« Huile de boîte 75W80 » n'en est pas une).
 const FAMILLES: [string, { test(l: string): boolean }][] = [
   ['vidange', { test: (l) => composantsDe(l).some((c) => c.id === 'vidange') }], ['filtre_huile', /filtre\s*(?:[àa]\s*)?huile/i], ['filtre_air', /filtre\s*[àa]\s*air/i], ['filtre_habitacle', /habitacle|pollen/i],
-  ['plaquettes', /plaquette/i], ['disques', /disque/i], ['liquide_frein', /liquide de frein|purge/i], ['pneus', /pneu/i], ['geometrie', /g[ée]om[ée]trie/i], ['balais', /balais|essuie/i],
+  ['plaquettes', /plaquette/i], ['disques', /disque/i], ['liquide_frein', /liquide de frein|purge/i], ['pneus', { test: (l) => composantsDe(l).some((c) => c.id.startsWith('pneus_')) || (/pneu/i.test(l) && !/permut|crevaison|r[ée]par|gonfl|pression|gardiennage|monte\s+saisonni|vos\s+pneus/i.test(l)) }], ['geometrie', { test: (l) => composantsDe(l).some((c) => c.id === 'geometrie') }], ['balais', /balais|essuie/i],
 ];
 
 /** Mots gardés par le banc : une liste pour une photo, ou une liste par page (plusieurs photos d'un même document). */

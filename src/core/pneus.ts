@@ -21,7 +21,10 @@ export interface ReglesPneus {
  * Un contrôle, une vérification de pression, une permutation ou une réparation de crevaison ne changent pas la profondeur mesurée.
  */
 export const estRemplacementPneus = (libelle: string) =>
-  /pneu/i.test(libelle) && /remplac|neuf|montage|mont[ée]s?\b|pose|fourniture|changement/i.test(libelle) && !/contr[ôo]le|v[ée]rif|pression|permutation|r[ée]paration|crevaison|gonflage/i.test(libelle);
+  /pneu/i.test(libelle) && /remplac|neuf|montage|mont[ée]s?\b|pose|fourniture|changement/i.test(libelle) && !/contr[ôo]le|v[ée]rif|pression|permutation|r[ée]paration|crevaison|gonflage/i.test(libelle) &&
+  // Les pneus du client remontés à la saison (« changement de monte saisonnière, vos pneus hiver », gardiennage) ne sont pas
+  // neufs, sauf si la ligne le dit (« neufs », une dimension 205/55).
+  (/\bneu(?:f|ve)s?\b|\d{3}\/\d{2}/i.test(libelle) || !/gardiennage|monte\s+saisonni|vos\s+pneus/i.test(libelle));
 
 /** L'opération suit-elle la mesure ? Le même jour, un remplacement noté à part après la mesure l'emporte (« 1,4 mm », puis « changés »). */
 export const apres = (o: Assertion, m: Assertion) =>

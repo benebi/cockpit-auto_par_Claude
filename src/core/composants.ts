@@ -29,6 +29,13 @@ export interface DefinitionComposant {
  */
 const VIDANGE = /^(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile|sans vidange)).*(?:(?:vidange|\bvid\.)(?!\s+(?:de\s+(?:la\s+|l.)?|du\s+|des\s+)?(?:bo[îi]te|bv[am]?\b|pont|liquide|circuit|refroidissement|clim|freins?))|huile moteur|huile(?!\s+(?:de\s+|pour\s+)?(?:la\s+)?(?:bo[îi]te|bv[am]?\b|pont|direction|freins?|transmission))\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|filtre (?:[àa] )?huile|r[ée]vision|forfait entretien|entretien\s+(?:p[ée]riodique|constructeur|annuel|complet))/i;
 
+/**
+ * Une intervention sur les pneus en place n'est pas un pneu neuf : permutation, réparation de crevaison, gonflage,
+ * contrôle de pression, remontage des pneus du client (monte saisonnière, gardiennage). Le rappel des pneus continue.
+ * Sauf si la ligne dit aussi un pneu neuf (« neufs », une dimension 205/55) : « 4 pneus neufs avant + gonflage azote ».
+ */
+const PAS_DE_PNEU_NEUF = String.raw`^(?!(?![^]*(?:\bneu(?:f|ve)s?\b|\d{3}\/\d{2}))[^]*(?:permut|crevaison|r[ée]par|gonfl|pression|gardiennage|monte\s+saisonni|vos\s+pneus|\bazote\b))[^]*?`;
+
 export const COMPOSANTS: DefinitionComposant[] = [
   { id: 'vidange', libelle: 'Vidange et filtre à huile', famille: 'moteur', motifs: VIDANGE, thermiqueSeulement: true },
   { id: 'filtre_air', libelle: 'Filtre à air', famille: 'moteur', motifs: /filtre [àa] air|filtres? (huile, )?air/i, thermiqueSeulement: true },
@@ -37,8 +44,8 @@ export const COMPOSANTS: DefinitionComposant[] = [
   { id: 'freins_avant', libelle: 'Freins avant', famille: 'freinage', motifs: /(disques?|plaquettes?|freins?)[^;]*(?:avant|\bav\b)|avant[^;]*(disques?|plaquettes?)/i },
   { id: 'freins_arriere', libelle: 'Freins arrière', famille: 'freinage', motifs: /(disques?|plaquettes?|tambours?|m[âa]choires?|freins?)[^;]*(?:arri[èe]re|\bar\b)/i },
   { id: 'liquide_frein', libelle: 'Liquide de frein', famille: 'freinage', motifs: /liquide de frein|purge/i },
-  { id: 'pneus_avant', libelle: 'Pneus avant', famille: 'liaison_sol', motifs: /pneu[^;]*avant|\d\s*pneus? av/i },
-  { id: 'pneus_arriere', libelle: 'Pneus arrière', famille: 'liaison_sol', motifs: /pneu[^;]*arri[èe]re|\d\s*pneus? ar/i },
+  { id: 'pneus_avant', libelle: 'Pneus avant', famille: 'liaison_sol', motifs: new RegExp(`${PAS_DE_PNEU_NEUF}(?:pneu[^;]*avant|\\d\\s*pneus? av)`, 'i') },
+  { id: 'pneus_arriere', libelle: 'Pneus arrière', famille: 'liaison_sol', motifs: new RegExp(`${PAS_DE_PNEU_NEUF}(?:pneu[^;]*arri[èe]re|\\d\\s*pneus? ar)`, 'i') },
   { id: 'geometrie', libelle: 'Géométrie', famille: 'liaison_sol', motifs: /g[ée]om[ée]trie|parall[ée]lisme/i },
   { id: 'amortisseurs', libelle: 'Amortisseurs', famille: 'liaison_sol', motifs: /amortisseur/i },
   { id: 'batterie', libelle: 'Batterie 12 V', famille: 'electrique', motifs: /batterie/i },
