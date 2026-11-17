@@ -3408,3 +3408,14 @@ describe('cinquante-deuxième essai : petit rouleur, carnet papier', () => {
     expect(ligne('pneus').restant).toBe('l’arrière reste à mesurer');
   });
 });
+
+describe('cinquante-troisième essai : SMS du garage collé tel quel', () => {
+  it('« votre véhicule est prêt. Révision effectuée, plaquettes AV remplacées » : vidange et plaquettes avant proposées au jour même, texte gardé', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid53-')), () => new Date('2026-11-17T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '2008', energie: 'ES', km: '95000', miseEnCirculation: '2019-03-01' } as never);
+    const r = app.noter('Bonjour, votre véhicule est prêt. Révision effectuée, plaquettes AV remplacées. Montant 389,90 €. Garage Dupont', vehiculeId);
+    expect(r.explication).toBe('Votre texte est gardé dans vos notes. Le garage a fini : noter la vidange et les plaquettes avant au 17/11/2026 ?');
+    expect((r as { proposition?: { entretiens: unknown[] } }).proposition?.entretiens).toEqual([{ type: 'vidange', date: '2026-11-17', km: '', ou: 'tous' }, { type: 'plaquettes', date: '2026-11-17', km: '', ou: 'avant' }]);
+    expect((app as unknown as { penseBetes: (v: string) => { texte: string }[] }).penseBetes(vehiculeId).map((p) => p.texte)).toContain('Bonjour, votre véhicule est prêt. Révision effectuée, plaquettes AV remplacées. Montant 389,90 €. Garage Dupont');
+  });
+});

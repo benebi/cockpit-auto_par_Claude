@@ -1053,6 +1053,20 @@ export class ApplicationCommune {
         return { ...r, explication: [...(mesure.predicat === 'pneu.mesure' ? dits : [...dits].reverse()), ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : []), ...(oubli ? [oubli] : [])].join(' ') };
       }
     }
+    // SMS du garage collé tel quel (« votre véhicule est prêt. Révision effectuée, plaquettes AV remplacées ») : c'est fait aujourd'hui.
+    // Proposé d'un toucher, jamais appliqué seul, et le texte reste dans les notes (garage, montant).
+    const pSms = plat(texte);
+    if (phrases && cible && !phrases.entretiens.some((e) => e.date) && /\b(?:est|sera) (?:prete?|disponible)\b|\bpeut etre recupere/.test(pSms) && !/\b(?:a faire|a prevoir|devis|rdv|rendez)\b/.test(pSms)) {
+      const entretiens = phrases.entretiens.filter((e) => e.type === 'vidange' || e.type === 'plaquettes' || e.type === 'pneus')
+        .filter((e) => !(e.type === 'vidange' && this.entretien(cible).electrique))
+        .map((e) => ({ type: e.type, date: aujourdhui, km: e.km ?? '', ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou }));
+      if (entretiens.length) {
+        if (r.etat === 'applique' && !vuePenseBetes(this.cockpit.etat(), cible, aujourdhui).some((x) => x.texte === texte.replace(/\s+/g, ' ').trim())) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
+        const noms = entretiens.map((e) => (e.type === 'vidange' ? 'la vidange' : `${e.type === 'pneus' ? 'les pneus' : 'les plaquettes'}${e.ou === 'avant' ? ' avant' : e.ou === 'arriere' ? ' arrière' : ''}`));
+        const question = `Le garage a fini : noter ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} au ${aujourdhui.split('-').reverse().join('/')} ?`;
+        return { ...r, explication: `Votre texte est gardé dans vos notes. ${question}`, proposition: { question, entretiens } };
+      }
+    }
     // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
     const dernierKm = cible ? vueKilometrage(etat, cible, aujourdhui).dernier?.km ?? null : null;
     // Sans date lisible (« vidange faite au printan »), ou pour un contrôle technique dit sans date (« ct ok » : valable, pas « passé aujourd'hui ») : on ne propose pas « aujourd'hui ».
@@ -1973,7 +1987,7 @@ export class ApplicationCommune {
       const possibles = [...(deja.some((t) => /^(vidange|plaquettes|pneus)/.test(t)) ? ['verifier-garage'] : []), ...(deja.some((t) => t === 'ct') ? ['verifier-ct'] : [])];
       return possibles.filter((k) => !encore.includes(k)).map((k) => [
         'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`,
-        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique désormais connue' : 'historique d’entretien désormais connu'} · ${vue.resume}`)}`, 'END:VEVENT',
+        `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k === 'verifier-ct' ? 'date du contrôle technique désormais connue' : 'Faire vérifier au garage (historique désormais connu)'} · ${vue.resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });
     // Contre-visite passée (ou contrôle complet refait) : le rappel « Contre-visite » mis au calendrier avant est annulé sous le même identifiant,

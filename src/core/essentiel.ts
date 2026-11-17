@@ -270,7 +270,7 @@ function autreEssieuInconnu(l: LigneEssentiel, origine: string, neSaitPas: Set<s
   // Comme un « Je ne sais pas » : le rappel « à faire vérifier » dans deux semaines (ce que la confirmation annonce), pas la date de l'essieu connu
   // ni un « aujourd'hui » au calendrier dont l'alarme est déjà passée.
   const { dateControle: _d, joursEstimes: _j, aCeRythme: _r, approx: _a, ...reste } = l;
-  return { ...reste, sansReponse: true, statut: 'bientot', quand: 'À faire contrôler', restant: null, detail: `${l.detail} ${nom} : usure inconnue, ${sujet === 'pneus' ? 'faites-les mesurer' : 'faites-les contrôler'}.` };
+  return { ...reste, sansReponse: true, statut: 'bientot', quand: 'À faire contrôler', restant: `${m[1] === 'avant' ? 'l’avant' : 'l’arrière'} : usure inconnue`, detail: `${l.detail} ${nom} : usure inconnue, ${sujet === 'pneus' ? 'faites-les mesurer' : 'faites-les contrôler'}.` };
 }
 
 /** Rappel de contrôle depuis un point de départ (remplacement ou mesure) : jamais « dépassé », seulement « à faire contrôler ». */
