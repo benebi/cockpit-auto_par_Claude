@@ -144,3 +144,5 @@ body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-cla
   #contenu-principal { overflow-wrap: break-word; }
   .barre-mobile button > span:not(.rond) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* Une confirmation affichée en bas ne cache jamais la dernière ligne : la page réserve sa hauteur, on peut faire défiler dessous. */
+#contenu-principal::after { content: ''; display: block; height: var(--toasts-haut, 0px); }
