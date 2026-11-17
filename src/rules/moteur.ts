@@ -228,7 +228,8 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       echeances.push({ libelle: 'Prochain contrôle technique', date: prochain, joursRestants: restants });
       if (restants <= R.ct_periodique.rappelJoursAvant) {
         actions.push({
-          id: 'ct-periodique', titre: restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’au ${dateFr(prochain)})` : `Faire le contrôle technique au plus tard le ${dateFr(prochain)}`,
+          // Contrôle donné au mois : la fin de validité n'a pas de jour sûr, elle se dit au mois (« jusqu’en février 2027 »).
+          id: 'ct-periodique', titre: (() => { const moisV = new Date(Date.parse(`${prochain}T00:00:00Z`) + 86_400_000).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }); return ct.periodiqueAuMois && !ct.dateValidite ? (restants < 0 ? `Repasser le contrôle technique (valable jusqu’en ${moisV} au plus tard)` : `Faire le contrôle technique en ${moisV} au plus tard`) : restants < 0 ? `Repasser le contrôle technique (il était valable jusqu’au ${dateFr(prochain)})` : `Faire le contrôle technique au plus tard le ${dateFr(prochain)}`; })(),
           pourquoi: `Dernier contrôle périodique connu ${ct.periodiqueAuMois ? `vers ${new Date(`${ct.dateControlePeriodique}T00:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })}` : `le ${dateFr(ct.dateControlePeriodique)}`}. ${regime.explication}${restants < 0 && sanction ? ` ${sanction}` : ''}`,
           fermeture: 'Un procès-verbal de contrôle technique plus récent.', gravite: 'legal', nature: 'regle_officielle',
           source: regime.source, echeance: prochain, joursRestants: restants, effort: 3,

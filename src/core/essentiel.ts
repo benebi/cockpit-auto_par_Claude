@@ -376,7 +376,17 @@ export function vueEssentiel(
       const complet = /complet à refaire\)$/.test(e.libelle);
       const statut: StatutEssentiel = e.joursRestants < 0 ? 'depasse' : e.joursRestants <= 60 || contreVisite ? 'bientot' : 'ok';
       const ctAuMois = !!d.ct.dernier && assertionsDe(etat, vehiculeId, 'ct.date').some((a) => a.valeur.type === 'date' && a.valeur.date === d.ct.dernier && estApprox(etat, a.lotId));
-      lignes.push({
+      // Dernier contrôle donné au mois (« février 2025 ») : compté du 1er par prudence, la fin de validité tombe un jour de février 2027.
+      // Pendant ce mois-là, c'est « à repasser ce mois-ci », pas un retard affirmé.
+      const lendemain = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+      const finMoisPossible = new Date(Date.UTC(Number(lendemain.slice(0, 4)), Number(lendemain.slice(5, 7)), 0)).toISOString().slice(0, 10);
+      if (ctAuMois && !contreVisite && !complet && e.joursRestants < 0 && aujourdhui <= finMoisPossible) {
+        lignes.push({
+          ...base, statut: 'bientot', quand: `En ${moisFr(lendemain)} au plus tard`, restant: 'ce mois-ci', joursEstimes: 0,
+          ...(d.ct.dernier ? { dernierControle: d.ct.dernier, dernierAuMois: true } : {}),
+          detail: `Dernier contrôle vers ${moisFr(d.ct.dernier!)}, sans le jour : il reste valable jusqu’à un jour de ${moisFr(lendemain)}. Passez-le ce mois-ci (le jour est sur le procès-verbal).`,
+        });
+      } else lignes.push({
         ...base, statut,
         quand: e.joursRestants < 0 ? (complet ? 'Contrôle complet à refaire' : 'À refaire maintenant') : `${contreVisite ? 'Contre-visite jusqu’au' : 'Jusqu’au'} ${jourFr(e.date)}`.replace(/^Jusqu’au 1er .+$/, (t) => (d.ct.declare && !d.ct.lu ? `En ${moisFr(e.date)} au plus tard` : t)),
         // Dite au mois et ce mois-là : « ce mois-ci », pas un nombre de jours jusqu'à une fin de mois que personne n'a dite.
@@ -479,7 +489,9 @@ export function vueEssentiel(
         : null;
       // L'autre essieu changé depuis : la ligne le dit (« arrière changées le … »), plutôt que « arrière non mesuré ».
       const poseDite = poseAutre?.date && !poseAutre.origine ? `${autreEssieu === 'avant' ? 'avant changées' : 'arrière changées'} ${poseAutre.approx ? `vers ${moisFr(poseAutre.date)}` : `le ${jourFr(poseAutre.date)}`}` : null;
-      lignes.push(parPoseAutre && (parPoseAutre.joursEstimes ?? Infinity) < (parMesure.joursEstimes ?? Infinity) ? parPoseAutre
+      // Le plus urgent d'abord : un essieu « à faire contrôler » (repère dépassé, sans nombre de jours) passe avant un essieu mesuré bon.
+      const rangP = (l: LigneEssentiel) => ({ depasse: 0, bientot: 1, ok: 2, inconnu: 3 })[l.statut];
+      lignes.push(parPoseAutre && (rangP(parPoseAutre) < rangP(parMesure) || (rangP(parPoseAutre) === rangP(parMesure) && (parPoseAutre.joursEstimes ?? Infinity) < (parMesure.joursEstimes ?? Infinity))) ? parPoseAutre
         : poseDite ? { ...parMesure, detail: parMesure.detail.replace(/ \((?:avant|arrière) non mesuré\)([^:]*?) ?:/, (_x, suite: string) => `${suite} ; ${poseDite} :`) } : parMesure);
     } else if (controlees && (!change || (controlees.date ?? '') > (change.depart.date ?? ''))) {
       // « plaquettes ok » à la révision : un contrôle sans mesure. Le prochain part de ce jour-là ; le dernier changement reste dit.
@@ -554,12 +566,15 @@ export function vueEssentiel(
       const autreEssieu = essieuPire === 'avant' ? 'arriere' : essieuPire === 'arriere' ? 'avant' : null;
       const poseAutre = !autres.length && autreEssieu ? dernierRemplacement(etat, vehiculeId, (t) => estRemplacementPneus(t) && (autreEssieu === 'avant' ? /avant/i.test(t) : /arri[èe]re/i.test(t))) : null;
       if (poseAutre?.date && autreEssieu) {
-        const dire = `${autreEssieu === 'avant' ? 'Avant' : 'Arrière'} changés ${poseAutre.approx ? `vers ${moisFr(poseAutre.date)}` : `le ${jourFr(poseAutre.date)}`}${poseAutre.km !== null ? ` à ${kmFr(poseAutre.km)}` : ''}`;
+        // « Les 4 » changés ensemble : redit tel quel, jamais « Arrière changés » (personne n'a dit l'arrière seul).
+        const memeEssieu = dernierRemplacement(etat, vehiculeId, (t) => estRemplacementPneus(t) && (essieuPire === 'avant' ? /avant/i.test(t) || !/arri[èe]re/i.test(t) : /arri[èe]re/i.test(t) || !/avant/i.test(t)));
+        const quatre = !!memeEssieu && memeEssieu.date === poseAutre.date;
+        const dire = `${quatre ? 'Les 4' : autreEssieu === 'avant' ? 'Avant' : 'Arrière'} changés ${poseAutre.approx ? `vers ${moisFr(poseAutre.date)}` : `le ${jourFr(poseAutre.date)}`}${poseAutre.km !== null ? ` à ${kmFr(poseAutre.km)}` : ''}`;
         const parPose = ligneControle(base, poseAutre, dire, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
         const rang = (l: LigneEssentiel) => ({ depasse: 0, bientot: 1, ok: 2, inconnu: 3 })[l.statut];
         const premier = rang(parPose) < rang(parMesure) || (rang(parPose) === rang(parMesure) && (parPose.dateControle ?? '9999') < (parMesure.dateControle ?? '9999')) ? parPose : parMesure;
         const autre = premier === parPose ? parMesure : parPose;
-        lignes.push({ ...premier, detail: `${premier.detail} ${autre === parPose ? `${dire}.` : `${mmFr(pire.profondeur!.mm)} ${position(essieuPire)}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}.`}` });
+        lignes.push({ ...premier, detail: `${premier.detail} ${autre === parPose ? `${dire}.` : `${mmFr(pire.profondeur!.mm)} ${position(essieuPire)}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}.`}` });
       } else lignes.push(parMesure);
     } else if (change) {
       lignes.push(autreEssieuInconnu(ligneControle(base, change.depart, change.origine, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves), change.origine, neSaitPas, 'pneus'));

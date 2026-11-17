@@ -2817,3 +2817,41 @@ describe('trente-huitième essai : location longue durée, et garage qui fait to
     expect(ligne('ct').quand).toBe('Contrôle complet à refaire');
   });
 });
+
+describe('trente-neuvième essai : deux voitures, électrique et cas limites', () => {
+  const voiture = (marque: string, modele: string, energie: string, km: string, mec: string) => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid39-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque, modele, energie, km, miseEnCirculation: mec } as never);
+    return { app, vehiculeId, ligne: (c: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === c)!, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('relevé du jour noté deux fois (création, puis mesure « à 48 000 ») : la correction s’applique vraiment', () => {
+    const { app, vehiculeId } = voiture('Tesla', 'Model 3', 'EL', '48000', '2021-03-01');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'avant', mm: '8', date: '2026-11-16', km: '48000' } as never);
+    const id = (app.tableauDeBord(vehiculeId).kilometrage.releves.at(-1) as { assertionId: string }).assertionId;
+    app.corriger(id, '47000');
+    expect(app.tableauDeBord(vehiculeId).kilometrage.dernier!.km).toBe(47000);
+  });
+  it('« Les 4 » changés, puis l’avant mesuré : la ligne dit « Les 4 changés », jamais « Arrière changés »', () => {
+    const { app, vehiculeId, ligne } = voiture('Tesla', 'Model 3', 'EL', '48000', '2021-03-01');
+    app.declarerEntretien(vehiculeId, { type: 'pneus', ou: 'tous', date: '2026-02-01', km: '35000', approx: true, remplace: true } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'avant', mm: '3,5', date: '2026-11-16' } as never);
+    expect(ligne('pneus').detail).toMatch(/^Les 4 changés vers février 2026/);
+    expect(ligne('pneus').detail).toMatch(/3,5 mm à l’avant, mesuré le 16 nov\. 2026 : à suivre de près/);
+  });
+  it('plaquettes changées en 2020, avant mesuré bon : l’arrière jamais contrôlé reste « À faire contrôler »', () => {
+    const { app, vehiculeId, ligne, le } = voiture('Renault', 'Captur', 'ES', '34120', '2020-06-15');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes', ou: 'tous', date: '2020-06-15', km: '0', remplace: true } as never);
+    le('2027-01-16');
+    app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', ou: 'avant', mm: '7', date: '2027-01-16' } as never);
+    expect(ligne('plaquettes')).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler' });
+  });
+  it('contrôle « vers février 2025 », le 16 février 2027 : à repasser ce mois-ci, pas un retard affirmé', () => {
+    const { app, vehiculeId, ligne, le } = voiture('Tesla', 'Model 3', 'EL', '48000', '2021-03-01');
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-02-01', approx: true, remplace: true } as never);
+    le('2027-02-16');
+    expect(ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'En février 2027 au plus tard', restant: 'ce mois-ci' });
+    le('2027-03-02');
+    expect(ligne('ct').statut).toBe('depasse');
+  });
+});
