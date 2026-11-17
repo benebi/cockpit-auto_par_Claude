@@ -173,3 +173,6 @@
     .app::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; height: calc(96px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to bottom, transparent, var(--fond) 55%); pointer-events: none; }
   }
 }
+
+/* Pliable fermé (moins de 300 px) en texte agrandi : le titre de la chose à faire ne coupe pas « recommandations » (B, cartes plus rembourrées). */
+@media (max-width: 300px) { :root[data-direction] main .action-principale h2.titre-action { font-size: 1.125rem; } }
