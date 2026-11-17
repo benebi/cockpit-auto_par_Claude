@@ -63,4 +63,26 @@ describe('sens de la page : aperçu avant toute seconde lecture complète', () =
     await lirePhoto(photo, jamais as never, { redressee: true, lirePage });
     expect(appels.some((a) => a.includes('couchée'))).toBe(false);
   });
+  it('photo sans texte (habitacle, siège) : aucune ligne repérée, aucun quart de tour essayé', async () => {
+    const appels: string[] = [];
+    const lirePage: LecteurDePage = async (g, options) => {
+      appels.push(`${options?.apercu ? 'apercu' : 'page'}${g.largeur > g.hauteur ? ' couchée' : ''}`);
+      return { ...page('', 0), lignesVues: 0 };
+    };
+    await lirePhoto(photo, jamais as never, { redressee: true, lirePage });
+    expect(appels.some((a) => a.includes('couchée'))).toBe(false);
+  });
+
+  it('page couchée : des lignes repérées mais illisibles à l’endroit, le quart de tour est essayé', async () => {
+    const appels: string[] = [];
+    const lirePage: LecteurDePage = async (g, options) => {
+      const couchee = g.largeur > g.hauteur;
+      appels.push(`${options?.apercu ? 'apercu' : 'page'}${couchee ? ' couchée' : ''}`);
+      if (!couchee) return { ...page('5', 0.05), lignesVues: 34 };
+      return page('FACTURE du 10/09/2026\nImmatriculation GH-482-KT\nTotal TTC 89,00 €\n', 0.93);
+    };
+    const lu = await lirePhoto(photo, jamais as never, { redressee: true, lirePage });
+    expect(appels).toContain('page couchée');
+    expect(lu.texte).toContain('GH-482-KT');
+  });
 });

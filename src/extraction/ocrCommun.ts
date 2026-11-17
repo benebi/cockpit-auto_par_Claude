@@ -9,6 +9,8 @@ export interface PageOcr {
    * Sous `LISIBILITE_MIN`, la photo est trop floue : mieux vaut proposer de la reprendre que montrer une lecture pauvre.
    */
   lisibilite?: number;
+  /** Lignes de texte repérées sur la page, lues ou non, quand le moteur les compte (PP-OCR). */
+  lignesVues?: number;
   largeur: number;
   hauteur: number;
 }
