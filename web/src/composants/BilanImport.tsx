@@ -71,8 +71,14 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
     if (idLu.current !== idSeul) setLus(null);
     idLu.current = idSeul;
     // Une étiquette d'atelier n'est jamais appliquée d'office : ses lectures proposées font la phrase, et « Oui, c'est ça » les confirme.
-    const proposees = seul?.r?.type === 'etiquette_entretien';
-    if (idSeul) api.document(idSeul).then((d) => setLus(d.assertions.filter((a) => a.active || (proposees && a.statut === 'proposee')))).catch(() => setLus([]));
+    // De même pour un papier dont rien n'a été retenu d'office (facture en allemand, en francs suisses, en miles) :
+    // la phrase se fait sur ce qui est proposé, au lieu d'un « Rien à valider » démenti par la page « À valider ».
+    const etiquette = seul?.r?.type === 'etiquette_entretien';
+    if (idSeul) api.document(idSeul).then((d) => {
+      const rienRetenu = !d.assertions.some((a) => a.active && !a.predicat.startsWith('vehicule.'));
+      const proposees = etiquette || rienRetenu;
+      setLus(d.assertions.filter((a) => a.active || (proposees && a.statut === 'proposee')));
+    }).catch(() => setLus([]));
   }, [idSeul, version]);
   // Photo trop floue pour être lue : on le dit, et on propose de la reprendre plutôt que de laisser un document vide.
   const floue = seul?.etat === 'floue';
@@ -163,7 +169,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
       {phrase && seul?.r?.type === 'facture' && seul.r.vehiculeId && lus && <ComplementFacture key={seul.r.documentId} documentId={seul.r.documentId} vehiculeId={seul.r.vehiculeId} lus={lus} surLot={(l) => { lotComplement.current = l; }} />}
       <div className="suite-doc-actions">
         <button type="button" className="bouton primaire grand" onClick={async () => {
-          const aConfirmer = phrase && seul?.r?.type === 'etiquette_entretien' ? (lus ?? []).filter((x) => x.statut === 'proposee') : [];
+          const aConfirmer = phrase ? (lus ?? []).filter((x) => x.statut === 'proposee' && !x.active) : [];
           for (const x of aConfirmer) await api.confirmer(x.id).catch(() => undefined);
           if (aConfirmer.length) rafraichir();
           fermer();
@@ -173,7 +179,7 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
       <div className="suite-doc-liens">
         {seul?.r && seul.etat === 'range' && !phrase && <button type="button" className="lien petit second" onClick={() => ouvrirDocument(seul.r!.documentId)}>Voir ou corriger ce qui a été lu</button>}
         {seul?.r && seul.etat === 'a_voir' && <button type="button" className="lien petit second" onClick={() => { fermer(); aller('validation'); }}>Regarder maintenant</button>}
-        {seul?.r && !seul.r.doublon && seul.etat !== 'retire' && <button type="button" className="lien petit second" onClick={async () => { if (lotComplement.current) await api.annulerLot(lotComplement.current).catch(() => undefined); lotComplement.current = null; void retirer([seul.r!.documentId]); }}>Mauvais document ? Retirer</button>}
+        {seul?.r && !seul.r.doublon && seul.etat !== 'retire' && <button type="button" className="lien petit second" onClick={async () => { if (lotComplement.current) await api.annulerLot(lotComplement.current).catch(() => undefined); lotComplement.current = null; void retirer([seul.r!.documentId]); }}>Mauvais document ? Retirer</button>}
         {!seul && importes.length > 1 && <button type="button" className="lien petit second" onClick={() => void retirer(importes)}>Retirer tout cet import</button>}
       </div>
     </div>
