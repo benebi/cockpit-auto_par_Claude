@@ -8,6 +8,10 @@ import { useApp } from '../contexte';
 const FEMININS = new Set(['carte_grise', 'facture', 'attestation_assurance', 'texte_libre']);
 import { libelleType } from '../importation';
 import { ChoixTypeDocument } from './ChoixTypeDocument';
+import { dateLongue } from './dates';
+
+/** Code carburant de la carte grise (case P.3), dit en clair. */
+const CARBURANTS: Record<string, string> = { ES: 'Essence', GO: 'Diesel', EL: 'Électrique', EH: 'Hybride', EE: 'Hybride rechargeable', HE: 'Hybride', GP: 'GPL', EG: 'Essence et GPL', FE: 'Superéthanol', GN: 'Gaz naturel' };
 
 /** Les marques les plus vendues en France : de quoi répondre d'un geste. */
 const MARQUES_COURANTES = ['Renault', 'Peugeot', 'Citroën', 'Dacia', 'Toyota', 'Volkswagen'];
@@ -185,7 +189,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
   return (
     <form className="suite-doc" onSubmit={(e) => { e.preventDefault(); void creer(); }}>
       <span className="suite-doc-icone"><Car size={34} /></span>
-      <h2 id="titre-import">{v.plaque ? 'Votre voiture est trouvée' : 'Ajoutons votre voiture'}</h2>
+      <h2 id="titre-import">{v.plaque ? 'C’est bien votre voiture ?' : 'Ajoutons votre voiture'}</h2>
       {inconnu ? (
         <>
           <p className="suite-doc-texte" style={{ margin: 0 }}>
@@ -216,13 +220,25 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
         />
       </label>
       {v.plaque && <p className="petit second" style={{ margin: 0 }}>Vérifiez la plaque : touchez-la pour la corriger.</p>}
-      {(v.marque || v.modele || v.vin) && (
-        <p className="suite-doc-texte">{nom(v)}{v.vin ? <span className="petit second">{nom(v) ? " · " : ""}VIN {v.vin}</span> : null}</p>
+      {(nom(v) || v.energie || v.miseEnCirculation) && (
+        <dl className="suite-doc-lu">
+          {nom(v) && <div><dt>Voiture</dt><dd>{nom(v)}</dd></div>}
+          {v.energie && <div><dt>Carburant</dt><dd>{CARBURANTS[v.energie.toUpperCase()] ?? v.energie}</dd></div>}
+          {v.miseEnCirculation && <div><dt>Mise en circulation</dt><dd>{dateLongue(v.miseEnCirculation)}</dd></div>}
+        </dl>
       )}
+      {/* Ce que la carte grise dit du contrôle technique : la date imprimée, sinon ce que l'âge de la voiture permet de savoir. */}
+      {v.ct && (
+        <div className="suite-doc-ct">
+          <strong>{v.ct.sorte === 'lue' ? `Contrôle technique avant le ${dateLongue(v.ct.date!)}` : v.ct.sorte === 'premier' ? `Premier contrôle technique avant le ${dateLongue(v.ct.date!)}` : 'Déjà contrôlée'}</strong>
+          <span>{v.ct.sorte === 'lue' ? 'Date imprimée sur la carte grise.' : v.ct.sorte === 'premier' ? 'Moins de 4 ans : elle n’a encore jamais été contrôlée.' : 'Plus de 4 ans : la date du dernier contrôle n’est pas sur la carte grise. Ensuite, scannez le procès-verbal ou lisez la vignette du pare-brise.'}</span>
+        </div>
+      )}
+      <p className="petit second" style={{ margin: 0 }}>Rien n’est encore enregistré.</p>
       {erreur && <p className="petit" style={{ color: 'var(--danger)', margin: 0 }}>{erreur}</p>}
       <div className="suite-doc-actions">
         <button type="submit" className="bouton primaire grand" disabled={enCours} data-focus-initial>
-          {enCours ? <Loader2 size={18} className="tourne" /> : <CheckCircle2 size={18} />} Créer ma voiture
+          {enCours ? <Loader2 size={18} className="tourne" /> : <CheckCircle2 size={18} />} Oui, enregistrer
         </button>
       </div>
       {aLaMain.length > 0 && (
@@ -235,13 +251,8 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           ))}
         </div>
       )}
-      <label className="suite-doc-option petit">
-        <input type="checkbox" checked={etude} onChange={(e) => setEtude(e.target.checked)} />
-        Je l’étudie avant de l’acheter (achat d’occasion)
-      </label>
       <div className="suite-doc-liens">
-        <button type="button" className="lien petit second" onClick={() => void retirer()}>Lecture ratée ? Retirer ce document</button>
-        <button type="button" className="lien petit second" onClick={() => void nePasCreer()}>Garder le document sans voiture</button>
+        <button type="button" className="lien petit second" onClick={() => void retirer()}>Ce n’est pas ça ? Ne rien enregistrer</button>
       </div>
     </form>
   );

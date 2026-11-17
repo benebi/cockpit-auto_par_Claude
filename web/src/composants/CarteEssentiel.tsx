@@ -117,7 +117,7 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
   return (
     <section className="carte carte-essentiel" aria-labelledby="titre-essentiel">
       <div className="carte-titre">
-        <h2 id="titre-essentiel">L’essentiel</h2>
+        <h2 id="titre-essentiel">Vos prochains rendez-vous</h2>
         <span className="petit muet">{aFaire ? [enRetard ? `${enRetard} en retard` : '', aFaire - enRetard ? `${aFaire - enRetard} à prévoir` : ''].filter(Boolean).join(', ') : // Sans relevé récent, « à jour » ne vaut que pour les dates : chez qui roule beaucoup, les kilomètres peuvent dire autre chose.
           essentiel.lignes.every((l) => l.statut === 'ok') ? (essentiel.kmSur || essentiel.kmRecent ? 'Tout est à jour' : 'À jour d’après les dates : indiquez le compteur') : essentiel.lignes.every((l) => l.statut === 'inconnu') ? 'Une minute pour tout savoir' : ''}</span>
       </div>
@@ -139,7 +139,8 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
               {l.restant && <span className={`badge ${l.statut === 'depasse' ? 'danger' : l.statut === 'bientot' || (l.cle === 'ct' && /^Dû au plus tard/.test(l.quand)) ? 'attention' : ''}`}>{l.restant}</span>}
               {/* Réponse « Je ne sais pas » : son texte (« À faire contrôler », « Date à vérifier ») dit déjà quoi faire, sans pastille « À prévoir » répétée sous l'en-tête. */}
               {!l.restant && l.statut !== 'ok' && l.statut !== 'inconnu' && !(l.sansReponse && l.statut === 'bientot') && <span className={`badge ${l.statut === 'depasse' ? 'danger' : 'attention'}`}>{ETATS[l.statut]}</span>}
-              <ChevronRight size={18} className="essentiel-fleche" aria-hidden="true" />
+              {/* Planche du 17/11 : « Fait » d'un geste ; la feuille s'ouvre sur la date et le kilométrage. */}
+              {l.statut === 'inconnu' ? <ChevronRight size={18} className="essentiel-fleche" aria-hidden="true" /> : <span className="essentiel-fait" aria-hidden="true">Fait</span>}
             </button>
           </li>
         ))}
@@ -563,7 +564,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours} onClick={(e) => { if (etape && etape.n > 1 && Date.now() - ouverteLe.current < 500) e.preventDefault(); }}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'Enregistrer'}
         </button>
-        {ligne.statut === 'inconnu' && ligne.cle === 'ct' && (
+        {/* Premier contrôle dont la date est passée (« déjà passé ? ») : la ligne est orange, mais la question reste ouverte. */}
+        {(ligne.statut === 'inconnu' || ligne.restant === 'déjà passé ?') && ligne.cle === 'ct' && (
           <>
             {essentiel.voiture && !essentiel.voiture.miseEnCirculation && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => setVersVoiture((n) => n + 1)}>Jamais passé : voiture de moins de 4 ans</button>}
             {/^Dû au plus tard/.test(ligne.quand) && <button className="bouton feuille-bouton" type="button" disabled={enCours} onClick={() => void neSaitPas('ct-jamais')}>Pas encore passé</button>}
@@ -598,5 +600,42 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
       )}
       {usure && <p className="petit muet essentiel-source">{essentiel.source}</p>}
     </Feuille>
+  );
+}
+
+/**
+ * Le rythme du rappel de vidange, réglable hors de la feuille (page Réglages) :
+ * mêmes choix que dans la feuille de la vidange, enregistrés pour la voiture donnée.
+ */
+export function ReglageVidange({ vehiculeId }: { vehiculeId: string }) {
+  const { rafraichir } = useApp();
+  const [repere, setRepere] = useState<{ mois: number | null; km: number | null; personnel: boolean } | null | undefined>(undefined);
+  const [kmAutre, setKmAutre] = useState('');
+  const [erreur, setErreur] = useState('');
+  const charger = () => api.cockpit(vehiculeId).then((d) => setRepere(d.essentiel?.lignes.find((l) => l.cle === 'vidange')?.repere ?? null)).catch(() => setRepere(null));
+  useEffect(() => { void charger(); }, [vehiculeId]);
+  const regler = async (mois: number | null, km: number | null) => {
+    try {
+      await api.definirIntervalle(vehiculeId, 'vidange', mois ? String(mois) : '', km ? String(km) : '');
+      setErreur('');
+      await charger();
+      rafraichir();
+    } catch (err) { setErreur((err as Error).message); }
+  };
+  if (repere === undefined) return null;
+  // Voiture électrique ou vidange sans rythme connu : rien à régler.
+  if (!repere) return <p className="petit muet">Pas de rappel de vidange pour cette voiture.</p>;
+  return (
+    <div className="feuille-formulaire reglage-vidange">
+      <Segments nom="Tous les combien de kilomètres" valeur={String(repere.km ?? '')} changer={(v) => void regler(repere.mois, Number(v))} choix={KM_VIDANGE.map((k) => [String(k), `${kmFr(k)} km`])} />
+      <Segments nom="Ou tous les combien de temps" valeur={String(repere.mois ?? '')} changer={(v) => void regler(Number(v), repere.km)} choix={MOIS_VIDANGE.map((m) => [String(m), m === 12 ? 'ou 1 an' : 'ou 2 ans'])} />
+      <form className="essentiel-rappel-autre" onSubmit={(e) => { e.preventDefault(); const n = Number(kmAutre.replace(/\D/g, '')); if (n > 0) { void regler(repere.mois, n); setKmAutre(''); } }}>
+        <label className="champ-etiquete">Autre valeur (km)
+          <input className="champ" inputMode="numeric" value={kmAutre} placeholder="Ex. 25 000" onChange={(e) => setKmAutre(e.target.value)} />
+        </label>
+        <button className="bouton" type="submit" disabled={!/\d/.test(kmAutre)}>Appliquer</button>
+      </form>
+      {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
+    </div>
   );
 }

@@ -13,9 +13,7 @@ import { CarteEssentiel } from '../composants/CarteEssentiel';
 import { InviteInstaller } from '../composants/InviteInstaller';
 import { RappelSauvegarde } from '../composants/RappelSauvegarde';
 import { CartePenseBetes } from '../composants/CartePenseBetes';
-import { CarteContraventions } from '../composants/CarteContraventions';
 import { demanderReleveCompteur } from '../releveCompteur';
-import { CarteStationnement } from '../composants/CarteStationnement';
 
 export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: { vehiculeId: string; aller: (page: string) => void; vehicule?: Vehicule; plusieurs?: boolean }) {
   const { version, rafraichir, notifier } = useApp();
@@ -76,14 +74,15 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const tuileCt = (enRetard ?? bientotKm)?.cle === 'ct';
   const dejaDit = (a: Action) => essentielAffiche && ((/^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0)) || (tuileCt && /^ct-/.test(a.id)));
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
-  const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
+  // Les contraventions ne sont plus suivies (Ben, 17/11/2026) : un ancien avis enregistré ne s'affiche plus.
+  const amendes = true;
   // Tant qu'un des quatre entretiens est à faire ou en retard, le relevé du compteur ne prend pas la carte « À faire en premier » : la tuile du haut le propose déjà.
   const entretienPresse = essentielAffiche && d.essentiel!.lignes.some((l) => (l.statut === 'depasse' || l.statut === 'bientot') && !l.sansReponse);
   const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !(entretienPresse && a.id === 'kilometrage') && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
   // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
   const echeances = d.echeances
     .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange|Faire contrôler les (pneus|plaquettes))/.test(e.libelle))
-    .filter((e) => !actif('contraventions') || !/^Amende /.test(e.libelle));
+    .filter((e) => !/^Amende /.test(e.libelle));
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
   // Contrôle donné au mois (« mai 2025 ») : redit au mois, jamais comme le 1er.
   const ctLigne = d.essentiel?.lignes.find((l) => l.cle === 'ct');
@@ -92,8 +91,10 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   // il attend, replié, dans « autres choses à voir ». La place est à ce qui est à faire sur la voiture.
   // Mode simple : un papier manquant ou un compteur jamais indiqué (la tuile du haut le propose déjà) ne prend pas la grande carte.
   const papierManquant = (a: Action) => profil === 'simple' && LOCAL && (/^ajouter-/.test(a.id) || (a.id === 'kilometrage' && !k.dernier));
-  const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && !papierManquant(a));
-  const autres = [...[d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && papierManquant(a)), ...d.autres.filter(utile)];
+  // Planche du 17/11 : en mode simple, l'accueil est la liste des rendez-vous ; une carte d'action ne s'y ajoute que pour la sécurité ou un retard.
+  const pressant = (a: Action) => !(profil === 'simple' && LOCAL && essentielAffiche) || a.gravite === 'securite' || (a.joursRestants !== undefined && a.joursRestants < 0);
+  const [prioritaire, ...suivantes] = [d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && !papierManquant(a) && pressant(a));
+  const autres = [...[d.prioritaire, ...d.suivantes].filter((a): a is Action => !!a && utile(a) && (papierManquant(a) || !pressant(a))), ...d.autres.filter(utile)];
   const aVoir = [...suivantes, ...autres];
   return (
     <div className="pile">
@@ -151,7 +152,6 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
         </div>
       ))}
 
-      {amendes && <CarteContraventions vehiculeId={vehiculeId} />}
       {prioritaire ? (
         <div className="grille deux" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', alignItems: 'start' }}>
           <CarteAction action={prioritaire} principale />
@@ -176,8 +176,6 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
         </details>
       )}
 
-      {actif('contraventions') && !amendes && <CarteContraventions vehiculeId={vehiculeId} />}
-      <CarteStationnement vehiculeId={vehiculeId} />
 
       <div className="grille g4 cache-barre">
         <div className="carte kpi">

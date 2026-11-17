@@ -335,7 +335,9 @@ function lirePhrasesEnPartie(texte: string, aujourdhui: string): PhrasesEntretie
   const t0 = texte.replace(/\b(vidange)\s+(?:et|\+|avec)\s+(?:les\s+|des\s+)?filtres?\b/gi, '$1');
   if (AILLEURS.test(corriger(aplatir(t0)))) return null;
   const morceaux = t0.split(/\s*(?:[,;:!]|\.(?=\s)|\bet\b|\bmais\b)\s*/i).map((x) => x.trim()).filter(Boolean);
-  const bloque = (x: string) => { const a = corriger(aplatir(x)); return PAS_FAIT.test(a) || PAS_SUR.test(a) || AUTRES_ORGANES.test(a) || /€/.test(a); };
+  // « il a regardé les plaquettes, ça va » : un avis, pas un changement. Mis de côté (il est noté comme contrôle bon), le reste est lu.
+  const AVIS_BON = /\b(?:regarde\w*|verifie\w*|controle\w*|vue?s?)\b.*\b(?:ca va|ok|bon(?:ne)?s?|nickel|ras)\b/;
+  const bloque = (x: string) => { const a = corriger(aplatir(x)); return PAS_FAIT.test(a) || PAS_SUR.test(a) || AUTRES_ORGANES.test(a) || /€/.test(a) || (/\b(?:plaquettes?|pneus?|freins?)\b/.test(a) && AVIS_BON.test(a)); };
   // Seuls certains morceaux se mettent de côté sans changer le sens du reste : un autre organe (« les disques sont limite »),
   // un aparté (« ah j'avais oublié »), un avis sur un sujet (« les plaquettes, pas besoin de les changer »).
   // « ct passé hier, à repasser », « mais pas le filtre », « ct demain » : le morceau parle du reste, ou d'autre chose à venir. Rien n'est lu.
@@ -344,7 +346,7 @@ function lirePhrasesEnPartie(texte: string, aujourdhui: string): PhrasesEntretie
     const a = corriger(aplatir(x));
     if (/^(?:pas|ni|sans|sauf)\b/.test(a)) return false;
     if (!SUJET_PRINCIPAL.test(a)) return (AUTRES_ORGANES.test(a) && !/\b(?:pas|ni|sauf)\b/.test(a)) || /^(?:(?:ah|bon|alors|au fait|tiens|oh)(?: oui)? )?(?:j ?avais|j ai) oubli\w*$/.test(a);
-    return /\b(?:pas besoin|rien a (?:changer|faire|signaler)|ok|bon(?:ne)?s?|nickel|ras)\b/.test(a) && !/\b(?:a changer|a faire|a prevoir|bientot|demain)\b/.test(a.replace(/\bpas besoin de (?:les? )?changer\b/, ''));
+    return /\b(?:pas besoin|rien a (?:changer|faire|signaler)|ok|bon(?:ne)?s?|nickel|ras|ca va)\b/.test(a) && !/\b(?:a changer|a faire|a prevoir|bientot|demain)\b/.test(a.replace(/\bpas besoin de (?:les? )?changer\b/, ''));
   };
   if (morceaux.some((x) => bloque(x) && !ecartable(x))) return null;
   const gardes = morceaux.filter((x) => !bloque(x));
@@ -541,7 +543,10 @@ export function rendezVousPasse(texte: string, aujourdhui: string): boolean {
 
 function dateDuRendezVous(texte: string, aujourdhui: string): string | null {
   // « rdv reporté à lundi 14h », « rdv lundi 23 (reporté) » : la date dite est la nouvelle, comme « décalé à ». « rdv de jeudi reporté », sans nouvelle date, reste sans rappel.
-  const t = corriger(aplatir(texte)).replace(/\b(?:reporte|repousse|decale)e?s? (?=(?:a|au|pour|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|le \d)\b)|\(\s*(?:reporte|repousse|decale)e?s?\s*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const t0 = corriger(aplatir(texte)).replace(/\b(?:reporte|repousse|decale)e?s? (?=(?:a|au|pour|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|le \d)\b)|\(\s*(?:reporte|repousse|decale)e?s?\s*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  // SMS du garage (« votre KUGA est attendu le 03/12/2026 à 8h30 pour révision annuelle. Merci de confirmer… ») : seule la phrase du rendez-vous compte.
+  const sms = /\battendue?s? (le [^.!?]{0,40}?)(?: pour ([^.!?]{0,60}))?(?:[.!]|$)/.exec(t0);
+  const t = sms ? `rdv ${sms[1]}${sms[2] ? ` pour ${sms[2]}` : ''}`.trim() : t0;
   if (t.length > 140 || /\?/.test(t) || !MOTS_RENDEZ_VOUS.test(t) || /\b(pas|annulee?s?|reportee?s?|peut[- ]etre|faut|faudra|faudrait|prendre|penser|ou|faite?s?|passee?s?|effectuee?s?)\b/.test(t)) return null;
   const jour = (n: number) => iso(new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + n * 86_400_000));
   if (/\bapres[- ]demain\b/.test(t)) return jour(2);

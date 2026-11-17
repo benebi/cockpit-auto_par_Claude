@@ -48,12 +48,12 @@ describe('un an d’usage, deux voitures', () => {
     expect(ligne(a, 'ct')).toEqual({ statut: 'ok', quand: 'Jusqu’au 28 févr. 2027', restant: 'dans 14 mois' });
     expect(ligne(b, 'vidange')).toEqual({ statut: 'bientot', quand: 'Au prochain passage au garage', restant: '' });
     expect(ligne(b, 'ct').quand).toBe('En avril 2026 au plus tard');
-    // Les alertes : quatre puis deux semaines avant, sans jargon dans le titre.
+    // Les alertes : un mois puis une semaine avant, sans jargon dans le titre.
     expect(alertes()).toEqual(expect.arrayContaining([
-      '2026-03-04 Prochain contrôle technique · RENAULT CLIO · en avril 2026',
-      '2026-03-18 Prochain contrôle technique · RENAULT CLIO · en avril 2026',
-      '2026-06-12 Vidange · DACIA DUSTER · à 70 000 km ou avant le 10 juillet 2026',
-      '2026-06-26 Vidange · DACIA DUSTER · à 70 000 km ou avant le 10 juillet 2026',
+      '2026-03-02 Prochain contrôle technique · RENAULT CLIO · en avril 2026',
+      '2026-03-25 Prochain contrôle technique · RENAULT CLIO · en avril 2026',
+      '2026-06-10 Vidange · DACIA DUSTER · à 70 000 km ou avant le 10 juillet 2026',
+      '2026-07-03 Vidange · DACIA DUSTER · à 70 000 km ou avant le 10 juillet 2026',
     ]));
     coherent();
   });
@@ -94,7 +94,7 @@ describe('un an d’usage, deux voitures', () => {
     expect(ligne(a, 'vidange')).toEqual({ statut: 'ok', quand: 'Vers 84 800 km ou juillet 2027', restant: 'dans 12 mois' });
     // Les anciennes alertes ont disparu, les nouvelles sont là.
     expect(alertes().some((x) => /Vidange .* 10 juillet 2026/.test(x))).toBe(false);
-    expect(alertes()).toEqual(expect.arrayContaining(['2027-06-12 Vidange · DACIA DUSTER · à 84 800 km ou avant le 10 juillet 2027']));
+    expect(alertes()).toEqual(expect.arrayContaining(['2027-06-10 Vidange · DACIA DUSTER · à 84 800 km ou avant le 10 juillet 2027']));
     coherent();
   });
 
@@ -114,8 +114,8 @@ describe('un an d’usage, deux voitures', () => {
     expect(ligne(a, 'pneus')).toMatchObject({ statut: 'bientot' });
     expect(ligne(a, 'pneus').quand).toMatch(/^Contrôle .*janvier 2027$/);
     expect(alertes()).toEqual(expect.arrayContaining([
-      '2026-12-13 Faire contrôler les pneus · DACIA DUSTER · à 82 000 km ou vers le 10 janvier 2027',
-      '2026-12-27 Faire contrôler les pneus · DACIA DUSTER · à 82 000 km ou vers le 10 janvier 2027',
+      '2026-12-11 Faire contrôler les pneus · DACIA DUSTER · à 82 000 km ou vers le 10 janvier 2027',
+      '2027-01-03 Faire contrôler les pneus · DACIA DUSTER · à 82 000 km ou vers le 10 janvier 2027',
     ]));
     coherent();
     // Mesure refaite : le rappel repart d’aujourd’hui.

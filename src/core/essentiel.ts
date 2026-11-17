@@ -518,7 +518,9 @@ export function vueEssentiel(
       const regle = proche ? { ...R.plaquettes, controleKm: s!.km, controleMois: s!.mois } : R.plaquettes;
       const avance = restantUsure !== null && restantUsure < regle.controleKm ? Math.max(500, Math.floor(restantUsure / 500) * 500) : null;
       const usureDite = avance !== null ? ` (usure depuis la pose : ${mmFr(conseil)} vers ${kmFr(Math.floor((kmMesure! + restantUsure!) / 100) * 100)})` : '';
-      const parMesure = ligneControle(base, { date: pire.date, km: kmMesure }, `${texte}${mesureLe(pire.date)} : ${proche || avance !== null ? 'à suivre' : 'bon'}, à changer à ${mmFr(conseil)}${usureDite}`, avance !== null ? { ...regle, controleKm: avance } : regle, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
+      // Mesure à suivre, puis « vues, bonnes » au garage plus tard : le contrôle rapproché repart de ce coup d'œil (la mesure reste dite).
+      const revues = proche && !!vuesTous?.date && !!pire.date && vuesTous.date > pire.date ? vuesTous : null;
+      const parMesure = ligneControle(base, revues ? { date: revues.date, km: revues.km } : { date: pire.date, km: kmMesure }, `${texte}${mesureLe(pire.date)} : ${proche || avance !== null ? 'à suivre' : 'bon'}, à changer à ${mmFr(conseil)}${usureDite}${revues ? ` ; vues bonnes le ${jourFr(revues.date!)}` : ''}`, avance !== null ? { ...regle, controleKm: avance } : regle, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
       // Un seul essieu mesuré, l'autre changé à une date connue (« avant changées en septembre 2025 », « arrière 6 mm ») :
       // le contrôle de l'essieu non mesuré court toujours. Le plus proche des deux est celui que la ligne annonce.
       const autreEssieu = essieuxMesures.size === 1 && !essieuxMesures.has('tous') ? (essieuxMesures.has('avant') ? 'arriere' : 'avant') : null;
