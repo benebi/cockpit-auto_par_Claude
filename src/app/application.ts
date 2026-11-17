@@ -1506,7 +1506,14 @@ export class ApplicationCommune {
       // Plaquettes ou pneus « à faire contrôler » (repère passé, mesure proche du minimum) n'ont plus de date : sans rien au calendrier,
       // le rappel promis disparaîtrait. Il part demain matin, une fois, « dès que possible ». « Je ne sais pas » n'en crée pas.
       const aControler = aControlerSansDate(vue).map((libelle) => ({ libelle, date: demain, joursRestants: 1, aControler: true as const }));
-      return [...vue.echeances, ...aControler].map((e) => ('auMois' in e && e.auMois && e.date < aujourdhui && e.date.slice(0, 7) === aujourdhui.slice(0, 7) ? { ...e, date: demain, ceMois: e.date }
+      // « Je ne sais pas » (voiture sans carnet) : aucune date n'est inventée, mais un rappel deux semaines après la réponse
+      // dit de faire vérifier au garage ce qui est inconnu (revenant chaque mois, trois fois). Sans lui, personne ne relancerait.
+      const inconnus = (vue.essentiel?.lignes ?? []).filter((l) => l.sansReponse && (l.cle === 'vidange' || l.cle === 'plaquettes' || l.cle === 'pneus'));
+      const repondu = assertionsDe(this.cockpit.etat(), id, 'entretien.historique_inconnu').map((a) => a.dateEffet ?? aujourdhui).sort().at(-1) ?? aujourdhui;
+      const dateInconnus = new Date(Date.parse(`${repondu}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10);
+      const noms = inconnus.map((l) => l.libelle.toLowerCase());
+      const aVerifier = inconnus.length && dateInconnus >= aujourdhui ? [{ libelle: `Faire vérifier au garage : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} (historique inconnu)`, date: dateInconnus, joursRestants: 14, aControler: true as const }] : [];
+      return [...vue.echeances, ...aControler, ...aVerifier].map((e) => ('auMois' in e && e.auMois && e.date < aujourdhui && e.date.slice(0, 7) === aujourdhui.slice(0, 7) ? { ...e, date: demain, ceMois: e.date }
         : e.date < aujourdhui && entretien(e) ? { ...e, date: demain, enRetard: e.date } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         // Identifiant stable d'un téléchargement à l'autre (sans la date) : réimporté, le rappel de vidange remplace l'ancien au lieu de s'y ajouter.

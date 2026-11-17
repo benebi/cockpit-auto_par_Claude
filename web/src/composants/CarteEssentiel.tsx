@@ -28,8 +28,9 @@ type Echeances = { libelle: string; date: string; joursRestants: number }[];
 function dansLeCalendrier(echeances: Echeances, essentiel?: Essentiel): { cle: 'vidange' | 'ct' | 'plaquettes' | 'pneus'; nom: string }[] {
   // Un entretien en retard reste au calendrier (dès le lendemain, « en retard ») : il ne disparaît pas avec sa date.
   // Plaquettes ou pneus « à faire contrôler » sans date : le fichier les met aussi (dès demain), le message doit les nommer.
-  const aControler = (cle: string) => (essentiel?.lignes ?? []).some((l) => l.cle === cle && l.quand === 'À faire contrôler' && !l.sansReponse);
-  const a = (re: RegExp) => echeances.some((e) => re.test(e.libelle)) || (/plaquettes/.test(re.source) && aControler('plaquettes')) || (/pneus/.test(re.source) && aControler('pneus'));
+  // « Je ne sais pas » aussi : le fichier porte un rappel « faire vérifier au garage » deux semaines après la réponse.
+  const aControler = (cle: string) => (essentiel?.lignes ?? []).some((l) => l.cle === cle && (l.quand === 'À faire contrôler' || l.sansReponse));
+  const a = (re: RegExp) => echeances.some((e) => re.test(e.libelle)) || (/plaquettes/.test(re.source) && aControler('plaquettes')) || (/pneus/.test(re.source) && aControler('pneus')) || (/vidange/.test(re.source) && aControler('vidange'));
   return [
     ...(a(/contrôle technique|contre-visite/i) ? [{ cle: 'ct' as const, nom: 'contrôle technique' }] : []),
     ...(a(/^vidange/i) ? [{ cle: 'vidange' as const, nom: 'vidange' }] : []),

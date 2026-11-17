@@ -1930,5 +1930,13 @@ describe('vingt et unième essai : première voiture, sans carnet', () => {
     app.declarerEntretien(vehiculeId, { type: 'energie', energie: 'ES' });
     expect((app.historique(vehiculeId) as { titre: string }[]).map((e) => e.titre)).toContain('Énergie : essence');
   });
+
+  it('trois « je ne sais pas » : aucune date inventée, un rappel au calendrier dans deux semaines pour faire vérifier', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-ines-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Citroen', modele: 'C3', energie: 'ES', km: '98000', miseEnCirculation: '2014-01-01' } as never);
+    for (const type of ['vidange-inconnu', 'plaquettes-inconnu', 'pneus-inconnu']) app.declarerEntretien(vehiculeId, { type });
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics).toMatch(/DTSTART;VALUE=DATE:20261130[\s\S]*?SUMMARY:Faire vérifier au garage : vidange\\, plaquettes de frein et pneus \(historique inconnu\)/);
+  });
 });
 
