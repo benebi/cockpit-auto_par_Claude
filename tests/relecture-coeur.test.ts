@@ -1971,3 +1971,58 @@ describe('vingt-deuxième essai : notes dictées, contre-visite', () => {
     expect(lirePhrasesEntretien('hier changé disques et plaquettes avant au garage, 152600 km', J)?.entretiens).toEqual([{ type: 'plaquettes', date: '2026-11-15', km: '152600', ou: 'avant' }]);
   });
 });
+
+describe('vingt-troisième essai : pneus hiver et été, rendez-vous', () => {
+  const app0 = () => {
+    let now = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-claire-')), () => now);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Skoda', modele: 'Octavia', energie: 'GO', km: '118000', miseEnCirculation: '2018-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { now = new Date(`${d}T10:00:00`); } };
+  };
+  const pneus = (app: Application, id: string) => app.tableauDeBord(id).essentiel!.lignes.find((x) => x.cle === 'pneus')!;
+
+  it('« le 2/11 » n’est pas 2 mm, et la mesure du jeu démonté ne compte pas', () => {
+    const { app, vehiculeId } = app0();
+    app.noter('Pneus hiver montés le 2/11, achetés en 2023, 6 mm. Les pneus été démontés étaient à 3,5 mm', vehiculeId);
+    expect(pneus(app, vehiculeId).detail).toMatch(/^6 mm au plus bas/);
+  });
+
+  it('pneus été remontés, hiver démontés à 5 mm : « Pneus été montés », et la mesure de l’hiver ne vaut plus', () => {
+    const { app, vehiculeId, le } = app0();
+    app.noter('Pneus hiver montés le 2/11, 6 mm', vehiculeId);
+    le('2027-04-15');
+    app.noter('pneus été remontés ce matin, 125 200 km. pneus hiver démontés à 5 mm', vehiculeId);
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/Pneus été montés/);
+    expect(pneus(app, vehiculeId).detail).not.toMatch(/mm au plus bas/);
+  });
+
+  it('« rdv samedi 9h pour la vidange » se ferme quand la vidange est notée faite', () => {
+    const { app, vehiculeId, le } = app0();
+    app.noter('rdv centre auto samedi 9h pour la vidange', vehiculeId);
+    le('2026-11-21');
+    app.noter('vidange faite ce matin, 118 400 km', vehiculeId);
+    expect(app.tableauDeBord(vehiculeId).echeances.map((e) => e.libelle).join(' | ')).not.toMatch(/rdv/);
+  });
+
+  it('vignette « 04/2027 » choisie au mois : redite « en avril 2027 au plus tard »', () => {
+    const { app, vehiculeId } = app0();
+    app.declarerEntretien(vehiculeId, { type: 'ct-validite', date: '2027-04-01', approx: true });
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/Contrôle technique à refaire en avril 2027 au plus tard/);
+  });
+});
+
+describe('vingt-troisième essai : moto et voiture', () => {
+  it('pneus changés en juin 2026 (sans essieu), puis « avant : mai 2024 » : l’arrière garde juin 2026', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-yann-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Yamaha', modele: 'MT-07', energie: 'ES', km: '18000', miseEnCirculation: '2018-03-15' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-06-15', km: '16500', ou: 'inconnu', remplace: true });
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2024-05-15', km: '', ou: 'avant', remplace: true });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'pneus')!.detail).toMatch(/Avant changés le 15 mai 2024, arrière le 15 juin 2026/);
+  });
+  it('pneus « il y a 1 an » : le contrôle de ce mois-ci est au calendrier', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-yann-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '2008', energie: 'ES', km: '52000', miseEnCirculation: '2020-03-15' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2025-11-16', km: '', ou: 'inconnu', approx: true, remplace: true });
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toMatch(/pneus/i);
+  });
+});

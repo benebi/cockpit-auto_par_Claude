@@ -31,7 +31,7 @@ import { vueEntretien } from '../core/composants.js';
 import { ressembleASymptome } from '../core/symptome.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
 import { vuePneus } from '../core/pneus.js';
-import { compteurDit, contreVisiteDite, dateMesureDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
+import { MOTS_RENDEZ_VOUS, compteurDit, contreVisiteDite, dateMesureDite, intervalleVidangeDit, kmParAnDit, dateRefusee, heureDite, heureFr, lirePhrasesEntretien, rendezVous, rendezVousPasse, type PhraseEntretien } from '../core/phraseEntretien.js';
 import { vueFreins } from '../core/freins.js';
 import { vueCritair } from '../core/critair.js';
 import { vueContraventions } from '../core/contraventions.js';
@@ -923,6 +923,29 @@ export class ApplicationCommune {
   }
 
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>): string {
+    const lot = this.declarerEntretienSeul(vehiculeId, corps);
+    this.fermerRendezVous(vehiculeId, String(corps.type ?? ''));
+    return lot;
+  }
+
+  /**
+   * « rdv centre auto samedi 9h pour la vidange », puis « vidange faite ce matin » : le rendez-vous est passé et l'entretien fait,
+   * le pense-bête se ferme seul (jour du rendez-vous ou après, dans les quinze jours). Rien d'autre n'est touché.
+   */
+  private fermerRendezVous(vehiculeId: string, type: string): void {
+    const sujet = ({ vidange: /vidange|revision/, plaquettes: /plaquette|frein/, pneus: /pneu/, ct: /\bct\b|controle tech|contre[- ]visite/, 'ct-contre-visite': /contre[- ]visite|\bct\b|controle tech/ } as Record<string, RegExp>)[type];
+    if (!sujet) return;
+    const aujourdhui = this.cockpit.aujourdhui();
+    const il15 = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) - 15 * 86_400_000).toISOString().slice(0, 10);
+    for (const p of vuePenseBetes(this.cockpit.etat(), vehiculeId, aujourdhui)) {
+      if (p.origine !== 'note' || p.fait || !p.date || p.date > aujourdhui || p.date < il15) continue;
+      const t = p.texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ');
+      if (!sujet.test(t) || !MOTS_RENDEZ_VOUS.test(t)) continue;
+      try { this.cockpit.marquerPenseBeteFait(vehiculeId, p.id); } catch { /* déjà fermé */ }
+    }
+  }
+
+  private declarerEntretienSeul(vehiculeId: string, corps: Record<string, unknown>): string {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
     if (['mise-en-circulation', 'utilitaire', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
@@ -979,7 +1002,10 @@ export class ApplicationCommune {
       const mise = /\d{4}-\d{2}-\d{2}/.exec(String(identite(this.cockpit.etat(), vehiculeId, true)['vehicule.date_premiere_immatriculation']?.valeur ?? ''))?.[0];
       if (mise && limite < mise) throw new ErreurUtilisateur(`Date à vérifier : la voiture a été mise en circulation le ${mise.split('-').reverse().join('/')}.`);
       if (limite > max) throw new ErreurUtilisateur(`Date trop lointaine : pour ce véhicule, un contrôle est valable ${regime.periodiciteMois / 12} ans au plus. Vérifiez l’année.`);
-      return this.cockpit.declarerEntretien(vehiculeId, `Contrôle technique valable jusqu’au ${limite.split('-').reverse().join('/')}`, aujourdhui, null, [{ predicat: 'ct.date_validite', valeur: { type: 'date', date: limite } }]);
+      // Vignette lue au mois (« 04/2027 ») : redite au mois, le 1er n'est qu'une prudence pour le rappel.
+      const MOIS_V = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+      const auMois = corps.approx === true && limite.endsWith('-01');
+      return this.cockpit.declarerEntretien(vehiculeId, auMois ? `Contrôle technique à refaire en ${MOIS_V[Number(limite.slice(5, 7)) - 1]} ${limite.slice(0, 4)} au plus tard (vignette au mois, rappel dès le 1er)` : `Contrôle technique valable jusqu’au ${limite.split('-').reverse().join('/')}`, aujourdhui, null, [{ predicat: 'ct.date_validite', valeur: { type: 'date', date: limite } }]);
     }
     // En mode serveur, le téléphone peut avoir un jour d'avance sur l'horloge de l'application (fuseau) : demain est toléré.
     const demain = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -1159,7 +1185,18 @@ export class ApplicationCommune {
       for (const lot of new Set(remplacees.map((a) => a.lotId))) {
         // Seulement une réponse donnée ici, et entièrement couverte par la nouvelle (jamais un document, jamais « avant » qui effacerait « arrière »).
         const siennes = [...etat.assertions.values()].filter((a) => a.lotId === lot && (a.predicat === 'operation.realisee' || a.predicat === 'ct.date'));
-        if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
+        if (etat.lots.get(lot)?.explication.startsWith('Déclaré par vous') && siennes.every(meme)) {
+          // « Pneus changés en juin 2026 » sans essieu, puis « avant : mai 2024 » : deux dates éloignées, ce sont deux changements.
+          // L'autre essieu garde la première réponse, au lieu de disparaître.
+          const ancien = siennes.find((a) => a.predicat === 'operation.realisee');
+          const libelleAncien = ancien?.valeur.type === 'operation' ? ancien.valeur.libelle : '';
+          const nouvelEssieu = (String(corps.type) === 'pneus' || String(corps.type) === 'plaquettes') && (ou === 'avant' || ou === 'arriere') ? ou : null;
+          const autre = nouvelEssieu === 'avant' ? 'arriere' : nouvelEssieu === 'arriere' ? 'avant' : null;
+          const garder = autre && corps.approx !== true && ancien?.dateEffet && !/avant|arri[èe]re/i.test(libelleAncien) && !proche(ancien.dateEffet) && Math.abs(Date.parse(ancien.dateEffet) - Date.parse(date)) > 60 * 86_400_000 && !estOrigine(etat, lot);
+          const kmAncien = garder ? kmDuLotApp(etat, vehiculeId, lot) : null;
+          this.cockpit.annulerLot(lot, MOTIF_CORRIGE);
+          if (garder) this.declarerEntretienSeul(vehiculeId, { type: String(corps.type), date: ancien!.dateEffet, ou: autre, km: kmAncien !== null ? String(kmAncien) : '', ...(estApprox(etat, lot) ? { approx: true } : {}) });
+        }
       }
       // Contrôle « fait le 12/03/2026 » : la date limite donnée de mémoire au départ (« jusqu'en mars 2028 ») dit la même chose, moins bien.
       // Elle est remplacée, sinon l'historique garderait deux validités différentes.
@@ -1927,6 +1964,12 @@ function aControlerSansDate(vue: { essentiel?: { lignes: LigneEssentiel[] } | nu
   return (vue.essentiel?.lignes ?? []).filter((l) => (l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && !l.sansReponse && !l.dateControle && !l.dateChangement)
     .map((l) => (l.cle === 'pneus' ? 'Faire contrôler les pneus' : 'Faire contrôler les plaquettes de frein'))
     .filter((libelle) => !vue.echeances.some((e) => e.libelle === libelle));
+}
+
+/** Kilométrage déclaré dans un lot (le relevé qui l'accompagne), ou null. */
+function kmDuLotApp(etat: ReturnType<Cockpit['etat']>, vehiculeId: string, lotId: string): number | null {
+  const a = [...etat.assertions.values()].find((x) => x.lotId === lotId && x.vehiculeId === vehiculeId && x.predicat === 'odometre.releve' && x.valeur.type === 'nombre');
+  return a && a.valeur.type === 'nombre' ? a.valeur.nombre : null;
 }
 
 /** Kilométrage annuel moyen d'une voiture en France (ordre de grandeur), pour dater « à peu près » un kilométrage de carnet sans autre appui. */

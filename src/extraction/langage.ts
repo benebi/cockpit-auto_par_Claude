@@ -101,9 +101,12 @@ const POSITIONS: [RegExp, PositionPneu][] = [
 function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'valeur' | 'confiance'>): FaitExtrait[] {
   if (!/pneu|sculpture|profondeur|pression|gonfl/.test(texte)) return [];
   // Dates et kilométrages ne sont pas des mesures de pneu : on les efface avant de lire les nombres.
-  const t = texte.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b/g, (m) => ' '.repeat(m.length));
+  // « le 2/11 », « achetés en 2023 » non plus : sans quoi « 2/11 » donnerait 2 mm.
+  const t = texte.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:\d{1,3}(?:[ .]\d{3})+|\d{3,7})\s*km\b|\b\d{1,2}\/\d{1,2}\b|\b(?:19|20)\d{2}\b/g, (m) => ' '.repeat(m.length));
   const faits: FaitExtrait[] = [];
-  const saison = /hiver|neige/.test(t) ? 'hiver' : /4 saisons|quatre saisons|toutes saisons/.test(t) ? 'toutes_saisons' : /\bete\b/.test(t) ? 'ete' : null;
+  // Le jeu démonté (rangé jusqu'à la saison suivante) n'est pas celui qui roule : ni sa saison ni sa mesure ne comptent.
+  const sansDemonte = t.replace(/[^,.;]*\bdemont\w*[^,.;]*/g, ' ');
+  const saison = /hiver|neige/.test(sansDemonte) ? 'hiver' : /4 saisons|quatre saisons|toutes saisons/.test(sansDemonte) ? 'toutes_saisons' : /\bete\b/.test(sansDemonte) ? 'ete' : null;
   // « pneus à changer avant l'hiver », « penser à monter les pneus neige » : un projet, pas un montage fait. La phrase reste une note.
   const projet = /\b(a|à) (chang|mont|mettre|pos|install|pass)\w*|\b(prevoir|prévoir|penser|faut|faudra|faudrait|bientot|bientôt|avant l|pour l|rdv|rendez|prevue?s?|prévue?s?|dois|doit|vais|va)\b|\?/.test(t);
   if (saison && !projet && /mont|pose|chang|passe|install/.test(t)) {
@@ -125,6 +128,8 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
       const pneu = Math.max(segment.lastIndexOf('pneu'), segment.lastIndexOf('sculpture'), segment.lastIndexOf('profondeur'));
       if (autre >= 0 || pneu >= 0) surPneus = pneu > Math.max(...[...segment.matchAll(/plaquette|disque|frein/g)].map((x) => x.index!), -1);
       if (!surPneus) continue;
+      // « les pneus été démontés étaient à 3,5 mm » : la mesure du jeu rangé.
+      if (/\bdemont\w*|\brange\w*|\bstocke\w*/.test(segment.slice(Math.max(0, pneu)))) continue;
       derniere = POSITIONS.find(([r]) => r.test(segment))?.[1] ?? derniere;
       const unite = m[2]?.startsWith('b') ? 'bar' : m[2] === 'mm' ? 'mm' : pression && !profondeur ? 'bar' : profondeur && !pression ? 'mm' : null;
       const v = Number(m[1]!.replace(',', '.'));
