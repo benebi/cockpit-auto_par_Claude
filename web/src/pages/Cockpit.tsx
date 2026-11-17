@@ -97,6 +97,14 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
           </div>
         </div>
       )}
+      {d.usage === 'vendue' && (
+        // Vendue : l'historique reste là, rien ne sonne plus. Une erreur se défait d'un toucher.
+        <div className="carte">
+          <strong>Voiture vendue</strong>
+          <p className="second" style={{ margin: '4px 0 10px' }}>Son historique reste ici. Plus aucun rappel : ni à l’écran, ni au calendrier, ni en notification.</p>
+          <button type="button" className="bouton" onClick={async () => { await api.definirUsage(vehiculeId, 'possede'); notifier({ type: 'ok', titre: 'Remise dans votre garage', texte: 'Ses rappels reprennent.' }); rafraichir(); }}><Undo2 size={14} /> Je ne l’ai pas vendue</button>
+        </div>
+      )}
       {d.confirme && d.essentiel && d.usage !== 'etude' && <CarteEssentiel key={vehiculeId} vehiculeId={vehiculeId} essentiel={d.essentiel} echeances={d.echeances} {...(plusieurs && nom ? { voiture: nom } : {})} />}
       {/* Après le premier bénéfice seulement : une échéance connue, sur une voiture à vous. */}
       {LOCAL && !enDemo() && d.confirme && d.essentiel?.lignes.some((l) => l.statut !== 'inconnu') && <InviteInstaller />}
@@ -208,6 +216,16 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
       </div>
 
       {d.usage !== 'etude' && <CartePenseBetes vehiculeId={vehiculeId} kmEstime={kmEstime} />}
+      {d.confirme && d.usage === 'possede' && (
+        // Vendue : un toucher, et ses rappels s'arrêtent (l'historique reste). Annuler la remet.
+        <div style={{ textAlign: 'center' }}>
+          <button type="button" className="bouton discret petit" onClick={async () => {
+            const r = await api.definirUsage(vehiculeId, 'vendue') as { lotId?: string };
+            notifier({ type: 'ok', titre: 'Voiture vendue', texte: 'Son historique reste ; ses rappels s’arrêtent.', ...(r?.lotId ? { action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId!); rafraichir(); } } } : {}) });
+            rafraichir();
+          }}>J’ai vendu cette voiture</button>
+        </div>
+      )}
 
       <div className="grille g2">
         {/* Sur téléphone, replié : l'essentiel d'abord ; un toucher montre les derniers ajouts et permet de les retirer. */}

@@ -10,7 +10,7 @@ export interface Vehicule {
   vin: string | null;
   energie: string | null;
   premiereImmatriculation: string | null;
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
   /** Véhicule créé par la démonstration. */
   demo?: boolean;
 }
@@ -88,7 +88,7 @@ export interface TableauDeBord {
   enAttente: number;
   critair: Critair | null;
   assurance: Assurance | null;
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
 }
 
 export interface Assurance {
@@ -147,7 +147,7 @@ export interface Contravention {
 }
 
 export interface LigneBudget { id: string; categorie: 'entretien' | 'energie' | 'assurance'; libelle: string; centimes: number | null; mois: string | null; base: 'document' | 'historique' | 'non_chiffre'; explication: string; documentId: string | null }
-export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' }
+export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' | 'vendue' }
 
 export interface Possession {
   achat: { centimes: number; date: string | null; km: number | null; source: 'declaration' | 'depense' } | null;
@@ -413,7 +413,7 @@ export interface VehiculeGarage extends Vehicule {
 }
 
 export interface LigneComparaison {
-  id: string; marque: string | null; modele: string | null; plaque: string | null; energie: string | null; usage: 'possede' | 'etude';
+  id: string; marque: string | null; modele: string | null; plaque: string | null; energie: string | null; usage: 'possede' | 'etude' | 'vendue';
   critair: { classe: number | null; nonClasse: boolean } | null;
   ageAnnees: number | null;
   kilometrage: { km: number; date: string } | null;
@@ -504,7 +504,7 @@ export interface AnalyseEnergie {
 }
 
 export interface Achat {
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
   annonce: { centimes: number | null; km: number | null; date: string | null } | null;
   alertes: string[];
   points: { id: string; niveau: 'ok' | 'attention' | 'info'; titre: string; detail: string }[];
@@ -587,7 +587,7 @@ export const api = {
   dossier: (id: string) => requete<DocumentResume[]>(`/vehicules/${id}/dossier`),
   achat: (id: string) => requete<Achat>(`/vehicules/${id}/achat`),
   achats: () => requete<Candidat[]>('/achats'),
-  definirUsage: (id: string, usage: 'possede' | 'etude') => post(`/vehicules/${id}/usage`, { usage }),
+  definirUsage: (id: string, usage: 'possede' | 'etude' | 'vendue') => post(`/vehicules/${id}/usage`, { usage }),
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   comparer: (ids: string[]) => requete<LigneComparaison[]>(`/comparaison?ids=${ids.map(encodeURIComponent).join(',')}`),

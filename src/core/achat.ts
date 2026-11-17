@@ -9,7 +9,8 @@ import { ctExigeALaVente, profilCt, reglesCtParDefaut } from './reglesCt.js';
  * et les questions à lui poser. Aucune conclusion sur l'état mécanique n'est tirée.
  */
 
-export type Usage = 'possede' | 'etude';
+/** « vendue » : l’historique reste, les rappels s’arrêtent. */
+export type Usage = 'possede' | 'etude' | 'vendue';
 
 export interface Question {
   theme: 'documents' | 'kilometrage' | 'controle_technique' | 'entretien' | 'administratif';
@@ -32,7 +33,7 @@ const dateFr = (iso: string | null) => (iso ? iso.split('-').reverse().join('/')
 
 export function usageDe(etat: Etat, vehiculeId: string): Usage {
   const u = assertionsDe(etat, vehiculeId, 'vehicule.usage').sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe)).at(-1);
-  return u?.valeur.type === 'texte' && u.valeur.texte === 'etude' ? 'etude' : 'possede';
+  return u?.valeur.type === 'texte' && (u.valeur.texte === 'etude' || u.valeur.texte === 'vendue') ? u.valeur.texte : 'possede';
 }
 
 /** Travaux chiffrés par devis et non réalisés depuis (aucune facture postérieure sur le même organe). */

@@ -1884,7 +1884,7 @@ describe('vingtième essai à froid : contrôle donné au mois', () => {
     maintenant = new Date('2027-02-16T10:00:00');
     app.declarerEntretien(vehiculeId, { type: 'ct-contre-visite', date: '2027-01-01', approx: true });
     const h = JSON.stringify(app.historique(vehiculeId));
-    expect(h).toMatch(/Contre-visite favorable vers janvier 2027/);
+    expect(h).toMatch(/Contre-visite passée vers janvier 2027/);
     expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'ct')!.quand).toMatch(/2028/);
   });
 });
@@ -2185,5 +2185,58 @@ describe('vingt-sixième essai : gros rouleur, saisies fréquentes', () => {
     le('2027-05-18'); app.noter('compteur 114000 km', vehiculeId);
     const r = app.tableauDeBord(vehiculeId).kilometrage.rythmeJournalier!;
     expect(r * 365).toBeGreaterThan(28_000);
+  });
+});
+
+describe('vingt-septième essai : voiture vendue, contrôle « dès que possible », dossier sans document', () => {
+  const scenic = () => {
+    let maintenant = new Date('2027-03-08T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-patrick-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Scénic', energie: 'GO', km: '180000', miseEnCirculation: '2015-03-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-05-12', km: '168500' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2026-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('vendue : plus aucune échéance, ni rappel, ni alerte, ni agenda ; l’historique reste', () => {
+    const { app, vehiculeId } = scenic();
+    expect(app.tableauDeBord(vehiculeId).echeances.length).toBeGreaterThan(0);
+    const r = app.definirUsage(vehiculeId, 'vendue');
+    const t = app.tableauDeBord(vehiculeId);
+    expect(t.echeances).toEqual([]);
+    expect(t.prioritaire).toBeNull();
+    expect(t.essentiel).toBeNull();
+    expect(app.rappels(730).filter((x) => x.vehiculeId === vehiculeId)).toEqual([]);
+    expect(app.alertes().filter((x) => x.vehiculeId === vehiculeId)).toEqual([]);
+    expect(app.agenda()).not.toMatch(/BEGIN:VEVENT/);
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/Vidange faite/);
+    // Annuler : la voiture revient, ses rappels aussi.
+    (app as unknown as { cockpit: { annulerLot: (l: string) => void } }).cockpit.annulerLot(r);
+    expect(app.tableauDeBord(vehiculeId).echeances.length).toBeGreaterThan(0);
+  });
+  it('vendue puis « Je ne l’ai pas vendue » : les rappels reprennent', () => {
+    const { app, vehiculeId } = scenic();
+    app.definirUsage(vehiculeId, 'vendue');
+    app.definirUsage(vehiculeId, 'possede');
+    expect(app.tableauDeBord(vehiculeId).echeances.length).toBeGreaterThan(0);
+    expect(app.vehicules().find((v) => v.id === vehiculeId)!.usage).toBe('possede');
+  });
+  it('contrôle des pneus au repère passé : « dès que possible », jamais une date d’aujourd’hui qui glisse', () => {
+    const { app, vehiculeId } = scenic();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2024-02-17', km: '150000', ou: 'tous' } as never);
+    const p = app.rappels().find((x) => /pneus/.test(x.libelle))!;
+    expect(p.desQuePossible).toBe(true);
+  });
+  it('contre-visite déclarée : passée, sans résultat « Favorable » inventé', () => {
+    const { app, vehiculeId } = scenic();
+    app.declarerEntretien(vehiculeId, { type: 'ct-contre-visite', date: '2026-03-20' } as never);
+    const h = JSON.stringify(app.historique(vehiculeId));
+    expect(h).toMatch(/Contre-visite passée le 20\/03\/2026/);
+    expect(h).not.toMatch(/Résultat : Favorable/);
+  });
+  it('dossier fait de déclarations seules : pas de « concordent sur N documents »', () => {
+    const { app, vehiculeId } = scenic();
+    const c = app.controle(vehiculeId).points.find((x) => x.id === 'contradictions')!;
+    expect(c.titre).toBe('Aucun document à comparer');
+    expect(c.detail).not.toMatch(/concordent/);
   });
 });

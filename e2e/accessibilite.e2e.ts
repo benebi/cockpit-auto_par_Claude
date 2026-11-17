@@ -238,7 +238,9 @@ test('feuille « Noter » : une note enregistrée ne revient pas dans le champ l
   await dlg.getByRole('button', { name: 'Noter', exact: true }).click();
   // Enregistrée : la feuille se ferme d'elle-même.
   await expect(dlg).toBeHidden({ timeout: 15_000 });
-  await page.reload();
+  // La page peut encore naviguer après l'enregistrement (retour au cockpit) : on attend qu'elle se pose avant de recharger.
+  await page.waitForLoadState('networkidle');
+  await page.reload().catch(() => page.reload());
   dlg = await ouvrir();
   await expect(dlg.getByRole('textbox')).toHaveValue('');
 });
