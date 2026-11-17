@@ -90,12 +90,18 @@ function candidatsDeLaPage(page: PageOcr): Candidat[] {
     // Le libellé de la même ligne l'emporte sur celui du dessus (« ODO » à gauche du total, « TRIP » sur la ligne au-dessus).
     const surLaLigne = tous.filter((v) => v !== m && !/\d/.test(v.texte) && memeLigne(v));
     // Menu en tableau (« Kilométrage total ……… 30 509 km ») : le libellé est loin à gauche, sur la même rangée, sans autre
-    // nombre entre les deux ; le plus proche est pris.
-    const rangee = (v: Morceau) => Math.abs((v.y0 + v.y1) / 2 - (m.y0 + m.y1) / 2) < 0.25 * h && (v.y1 - v.y0) > 0.75 * h && (v.y1 - v.y0) < 1.6 * h;
-    const aGauche = tous.filter((v) => v !== m && !/\d/.test(v.texte) && rangee(v) && v.x1 <= m.x0)
-      .filter((v) => !tous.some((w) => /\d/.test(w.texte) && w !== m && rangee(w) && w.x0 >= v.x1 && w.x1 <= m.x0))
-      .sort((a, b) => b.x1 - a.x1).slice(0, 1);
+    // nombre entre les deux. La rangée tolère une photo penchée de 3°. Photo plus penchée, deux libellés possibles (celui de la
+    // rangée et celui d'à côté) : aucun n'est pris, et la valeur n'est que proposée (« 13 900 km » de l'entretien sinon affirmé).
+    const aGaucheSur = (marge: number) => {
+      const rangee = (v: Morceau) => Math.abs((v.y0 + v.y1) / 2 - (m.y0 + m.y1) / 2) < marge * h + 0.05 * Math.max(0, m.x0 - v.x1) && (v.y1 - v.y0) > 0.75 * h && (v.y1 - v.y0) < 1.6 * h;
+      return tous.filter((v) => v !== m && !/\d/.test(v.texte) && rangee(v) && v.x1 <= m.x0)
+        .filter((v) => !tous.some((w) => /\d/.test(w.texte) && w !== m && rangee(w) && w.x0 >= v.x1 && w.x1 <= m.x0));
+    };
     const auDessus = tous.filter((v) => v !== m && !/\d/.test(v.texte) && dessus(v));
+    const sansVoisin = !surLaLigne.length && !auDessus.length;
+    const proches = sansVoisin ? aGaucheSur(0.25) : [], large = sansVoisin ? aGaucheSur(0.75) : [];
+    const aGauche = proches.length === 1 && large.length === 1 ? proches : [];
+    const rangeeDouteuse = large.length > 0 && !aGauche.length;
     const libelles = surLaLigne.length ? surLaLigne : auDessus.length ? auDessus : aGauche;
     const contexteVoisins = libelles.map((v) => sansAccents(v.texte)).join(' | ');
     const uniteVoisine = tous.find((v) => v !== m && memeLigne(v) && v.x0 >= m.x1 - h && /^\s*(?:kms?|mi|miles?)\s*$/i.test(v.texte));
@@ -129,6 +135,7 @@ function candidatsDeLaPage(page: PageOcr): Candidat[] {
       // Une lettre collée devant les chiffres (« oDd73033 ») : un chiffre a pu être lu pour une lettre, le total est peut-être amputé.
       if (/[a-z]$/.test(avant) && !/odo\s*$/.test(avant)) base = Math.min(base, PROPOSE);
       if (valeur === 0) base = Math.min(base, 0.4);
+      if (rangeeDouteuse) base = Math.min(base, PROPOSE);
       // Milliers séparés par un espace, l'unité dans un morceau à part (« 16 609 » puis « MILES ») et aucun libellé : sur des
       // rouleaux, l'« espace » est un chiffre perdu (deux « 6 » de suite lus comme un seul dans un reflet).
       if (/^\d{1,2} \d{3}$/.test(brut) && !/\s(?:kms?|mi|miles?|mls)\b/.test(apres.slice(0, 8)) && !/^\s*(?:kms?|mi|miles?|mls)\b/.test(apres) && unite && !total) base = Math.min(base, PROPOSE);

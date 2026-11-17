@@ -198,6 +198,16 @@ describe('tableaux de bord variés (corpus compteurs-varies, 17/11)', () => {
     expect(r.candidats).not.toContain(233);
   });
 
+  it('menu photographié très penché : deux libellés possibles pour la rangée, rien n’est affirmé (ni l’entretien, ni le total)', () => {
+    // Cadres relevés sur la photo (var-menu-vehicule-2--nuit) : [texte, x0, y0, x1, y1].
+    const cadres: [string, number, number, number, number][] = [['Kilométrage total', 183, 255, 530, 348], ['193 634 km', 1166, 314, 1417, 394], ['Depuis le départ', 182, 360, 519, 450],
+      ['780 km', 1246, 426, 1409, 494], ['Prochain entretien', 177, 460, 549, 553], ['13 900 km / 139 j', 1050, 512, 1410, 608], ['Consommation moyenne', 168, 558, 675, 672], ['7.5 l/100 km', 1140, 625, 1400, 704]];
+    let texte = '';
+    const mots = cadres.map(([t, x0, y0, x1, y1]) => { const debut = texte.length; texte += `${t}\n`; return { debut, fin: debut + t.length, x0, y0, x1, y1, score: 0.98 }; });
+    const r = interpreterCompteur({ texte, mots, confiance: 0.97, largeur: 1600, hauteur: 900 });
+    expect(r.km).toBeNull();
+  });
+
   it('le libellé juste au-dessus l’emporte sur un libellé lointain de la même rangée (« Range » à gauche, « Odometer » dessus)', () => {
     const r = interpreterCompteur(page([['Odometer', 832, 150, 190], ['Range', 154, 196, 120], ['56 307 km', 832, 196, 300], ['244 km', 151, 240, 210]]));
     expect(r.km).toBe(56307);
