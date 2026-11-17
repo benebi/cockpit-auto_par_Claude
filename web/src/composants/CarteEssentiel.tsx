@@ -381,6 +381,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   };
 
   // « Je ne sais pas » est une vraie réponse : la ligne cesse de réclamer, sans inventer d’échéance.
+  // Vidange connue : le rappel « à faire vérifier » des pneus et plaquettes tombe le jour de la vidange (comme au calendrier), pas dans deux semaines.
+  const aLaVidange = essentiel.lignes.some((l) => l.cle === 'vidange' && l.statut !== 'inconnu' && !l.sansReponse);
   const neSaitPas = async (type = `${ligne.cle}-inconnu`) => {
     // Le kilométrage du carnet est tapé, seule la date manque : il n'est pas jeté, la date s'estime d'après les relevés.
     if (parKm && type === `${ligne.cle}-inconnu`) return enregistrer(null);
@@ -391,7 +393,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
       // Pendant les questions du départ, la suivante s'enchaîne : un simple « Noté », sans texte ni « Annuler » à lire.
       if (etape && type !== 'ct-jamais') notifier({ type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : noté` });
       else notifier({
-        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: type === 'ct-jamais' ? 'Il est en retard : prenez rendez-vous dans un centre de contrôle.' : ligne.cle === 'vidange' ? 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? `Aucune date d’entretien inventée, seulement un rappel dans deux semaines. ${essentiel.voiture?.deuxRoues ? 'Elle est sur la carte grise ou le dernier procès-verbal' : 'Elle est sur la vignette du pare-brise'} : indiquez-la quand vous l’aurez sous les yeux.` : ligne.cle === 'pneus' ? 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Faites-les mesurer au garage ou dans un centre de pneus.' : 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Faites-les contrôler à votre prochain passage au garage.',
+        type: 'ok', serie: 'essentiel', titre: `${ligne.libelle} : c’est noté`, texte: type === 'ct-jamais' ? 'Il est en retard : prenez rendez-vous dans un centre de contrôle.' : ligne.cle === 'vidange' ? 'Aucune date d’entretien inventée, seulement un rappel dans deux semaines. Par prudence, faites-la faire à votre prochain passage au garage.' : ligne.cle === 'ct' ? `Aucune date d’entretien inventée, seulement un rappel dans deux semaines. ${essentiel.voiture?.deuxRoues ? 'Elle est sur la carte grise ou le dernier procès-verbal' : 'Elle est sur la vignette du pare-brise'} : indiquez-la quand vous l’aurez sous les yeux.` : ligne.cle === 'pneus' ? `Aucune date d’entretien inventée, seulement un rappel ${aLaVidange ? 'à votre prochaine vidange' : 'dans deux semaines'}. Faites-les mesurer au garage ou dans un centre de pneus.` : `Aucune date d’entretien inventée, seulement un rappel ${aLaVidange ? 'à votre prochaine vidange' : 'dans deux semaines'}. Faites-les contrôler à votre prochain passage au garage.`,
         action: { libelle: 'Annuler', faire: async () => { await api.annulerLot(r.lotId); rafraichir(); } },
       });
       apres();
@@ -494,7 +496,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           // Avant les puces : une puce enregistre d'un toucher, la contre-visite doit déjà être dite.
           <label className="essentiel-case">
             <input type="checkbox" checked={cvDemandee} disabled={enCours} onChange={(e) => { setCvDemandee(e.target.checked); setErreur(''); setQuestionCv(''); setQuestionCvPassee(''); }} />
-            <span>Une contre-visite a été demandée <span className="muet">(le centre vous a demandé de revenir après réparation)</span></span>
+            <span>Une contre-visite a été demandée <span className="muet">(le centre vous a demandé de revenir après réparation ; « favorable avec défaillances mineures » n’en est pas une : ne cochez pas)</span></span>
           </label>
         )}
         {ligne.cle === 'ct' && !limite && (

@@ -453,7 +453,21 @@ export class ApplicationCommune {
   penseBeteFait(vehiculeId: string, noteId: string) {
     this.verifierVehicule(vehiculeId);
     try {
-      return this.cockpit.marquerPenseBeteFait(vehiculeId, noteId);
+      const texte = this.cockpit.etat().assertions.get(noteId)?.valeur;
+      const lotId = this.cockpit.marquerPenseBeteFait(vehiculeId, noteId);
+      // « Remettre les pneus été » fait : les pneus été roulent, et le changement suivant est rappelé (1er novembre, 1er avril).
+      const rappel = texte && texte.type === 'pense_bete' ? texte.texte : '';
+      if (rappel === 'Remettre les pneus été' || rappel === 'Remonter les pneus hiver') {
+        const ete = rappel === 'Remettre les pneus été';
+        this.cockpit.declarerMontageSaison(vehiculeId, ete ? 'ete' : 'hiver');
+        const auj = this.cockpit.aujourdhui();
+        const an = Number(auj.slice(0, 4));
+        const md = ete ? '11-01' : '04-01';
+        const date = auj.slice(5) < md ? `${an}-${md}` : `${an + 1}-${md}`;
+        const suite = ete ? 'Remonter les pneus hiver' : 'Remettre les pneus été';
+        if (!vuePenseBetes(this.cockpit.etat(), vehiculeId, auj).some((p) => !p.fait && p.texte === suite)) this.noterPenseBete(vehiculeId, suite, date, '');
+      }
+      return lotId;
     } catch (e) {
       throw new ErreurUtilisateur((e as Error).message);
     }
@@ -800,20 +814,31 @@ export class ApplicationCommune {
     // « pneus hiver montés », « remis les pneus été » : un changement de saison, pas une usure. La note est gardée, avec le rappel
     // de l'autre saison (fin de la période hiver : 1er avril ; début : 1er novembre), qui se coche ou se retire comme tout pense-bête.
     const saison = !lue && cible ? /\bpneus? (?:d |de |a |)(hiver|neige|ete)\b/.exec(plat(texte)) : null;
-    if (saison && cible && /\b(montee?s?|monte|mis|mise?s?|remise?s?|posee?s?|pose|installee?s?|chausse\w*|montage|passe\w*|change\w*)\b/.test(plat(texte)) && !/\?|\b(a (?:faire|monter|mettre|changer)|faut|faudra|prevoir|bientot|demain|rdv|rendez)\b/.test(plat(texte))) {
-      const hiver = saison[1] !== 'ete';
+    const MONTE = /\b(montee?s?|monte|remontee?s?|remonte|mis|mise?s?|remise?s?|posee?s?|pose|installee?s?|chausse\w*|montage|passe\w*|change\w*)\b/;
+    // « pneus hiver démontés » sans autre montage dit : ce sont les pneus été qui roulent désormais.
+    const demonte = saison && !MONTE.test(plat(texte)) && /\bdemont\w*/.test(plat(texte));
+    if (saison && cible && (MONTE.test(plat(texte)) || demonte) && !/\?|\b(a (?:faire|monter|mettre|changer|demonter)|faut|faudra|prevoir|bientot|demain|rdv|rendez)\b/.test(plat(texte))) {
+      const hiver = demonte ? saison[1] === 'ete' : saison[1] !== 'ete';
       // « pneus été montés le 05/04/2026 », noté en novembre : la saison suivante part du montage dit, pas d'aujourd'hui.
       // Déjà passée (le 1er novembre 2026 est derrière nous) : c'est maintenant, pas dans un an.
       const monteLe = dateMesureDite(texte, aujourdhui);
       const ref = monteLe && monteLe.date <= aujourdhui ? monteLe.date : aujourdhui;
       const an = Number(ref.slice(0, 4));
-      const suivante = hiver ? (ref < `${an}-04-01` ? `${an}-04-01` : `${an + 1}-04-01`) : (ref < `${an}-11-01` ? `${an}-11-01` : `${an + 1}-11-01`);
+      // « on remet les été mi-avril » : le moment dit pour le prochain changement remplace le 1er du mois.
+      const ditPour = /\b(?:remet\w*|remont\w*|repass\w*|rechang\w*|remettre|change\w*|mett\w*)\b[^.;]*?\b(debut|mi|fin|en|courant|vers) ?-?(?:le mois d |le mois de )?(mars|avril|mai|octobre|novembre|decembre)\b/.exec(plat(texte).replace(/^[^.;]*\b(?:montee?s?|monte|demontee?s?)\b[^.;]*/, ''));
+      const moisDit = ditPour ? String(['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'].indexOf(ditPour[2]!) + 1).padStart(2, '0') : null;
+      const jourDit = ditPour ? ({ mi: '15', fin: '25' } as Record<string, string>)[ditPour[1]!] ?? '01' : '01';
+      const mdFin = hiver ? (moisDit && ['03', '04', '05'].includes(moisDit) ? `${moisDit}-${jourDit}` : '04-01') : (moisDit && ['10', '11', '12'].includes(moisDit) ? `${moisDit}-${jourDit}` : '11-01');
+      const suivante = ref.slice(5) < mdFin ? `${an}-${mdFin}` : `${an + 1}-${mdFin}`;
       const date = suivante < aujourdhui ? aujourdhui : suivante;
       const r = this.cockpit.noter(texte, cible, true);
       const rappel = hiver ? 'Remettre les pneus été' : 'Remonter les pneus hiver';
       // Dit deux fois (« pneus hiver montés », puis « changé les pneus hiver ») : un seul rappel.
       const dejaLa = vuePenseBetes(this.cockpit.etat(), cible, aujourdhui).some((p) => !p.fait && p.texte === rappel && p.date === date);
       const lots = [r.lotId, ...(dejaLa ? [] : [this.noterPenseBete(cible, rappel, date, '')])].filter(Boolean) as string[];
+      // Le changement qui vient d'être fait était rappelé : ce rappel est fait.
+      const fait = hiver ? 'Remonter les pneus hiver' : 'Remettre les pneus été';
+      for (const p of vuePenseBetes(this.cockpit.etat(), cible, aujourdhui).filter((x) => !x.fait && x.texte === fait)) { try { this.cockpit.marquerPenseBeteFait(cible, p.id); } catch { /* déjà fermé */ } }
       return { ...r, lots, explication: `Ajouté à vos notes${dejaLa ? `. Le rappel « ${rappel} » du ${date.split('-').reverse().join('/')} est déjà prévu.` : `, avec un rappel « ${rappel} » le ${date.split('-').reverse().join('/')}.`}` };
     }
     // « contre-visite à refaire avant le 12 décembre » alors que le dernier contrôle, récent, est noté sans contre-visite :
@@ -1338,7 +1363,7 @@ export class ApplicationCommune {
       return this.cockpit.declarerEntretien(vehiculeId, `Contre-visite passée ${quandCv} (contrôle du ${jourFr(initial)})`, date, null, [
         { predicat: 'ct.date', valeur: { type: 'date', date } },
         { predicat: 'ct.nature', valeur: { type: 'texte', texte: 'contre_visite' } },
-        { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable_declare' } },
+        { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable_declare_cv' } },
       ]);
     }
     if (String(corps.type) === 'ct-validite') {
@@ -1447,6 +1472,18 @@ export class ApplicationCommune {
         if (typeof x.valeur !== 'number' || !a.dateEffet || Math.abs(Date.parse(a.dateEffet) - Date.parse(date)) > 31 * 86_400_000) continue;
         if (ou !== 'tous' && cote !== 'tous' && cote !== ou) continue;
         if (a.dateEffet <= date && x.valeur >= v * 5 && x.valeur - v >= 2) throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm, alors que ${quoi} mesuraient ${x.valeur.toLocaleString('fr-FR')} mm le ${a.dateEffet.split('-').reverse().join('/')} : une virgule mal placée ? Vérifiez la mesure.`);
+      }
+      // Une usure ne repousse pas : 3,2 mm puis 9,3 mm (chiffres inversés) sans changement noté entre les deux, on demande au lieu d'enregistrer.
+      const precedente = assertionsDe(this.cockpit.etat(), vehiculeId, predicat)
+        .map((a) => ({ a, x: a.valeur as { valeur?: number; position?: string; essieu?: string; element?: string; mesure?: string } }))
+        .filter(({ a, x }) => typeof x.valeur === 'number' && !!a.dateEffet && a.dateEffet <= date && (predicat === 'frein.mesure' ? x.element === 'plaquettes' : x.mesure === 'profondeur')
+          && (ou === 'tous' ? String(x.position ?? x.essieu ?? 'tous') === 'tous' : ['tous', ou].includes(String(x.position ?? x.essieu ?? 'tous').split('_')[0]!)))
+        .sort((p, q) => q.a.dateEffet!.localeCompare(p.a.dateEffet!))[0];
+      // Le même jour, ou corrigée dans la semaine, c'est une correction de la mesure : elle remplace, sans question.
+      if (precedente && !(corps.remplace === true && Date.parse(date) - Date.parse(precedente.a.dateEffet!) <= 7 * 86_400_000) && precedente.a.dateEffet! < date && v - precedente.x.valeur! >= 1.5) {
+        const rx = predicat === 'pneu.mesure' ? /pneu/i : /plaquette/i;
+        const change = assertionsDe(this.cockpit.etat(), vehiculeId, 'operation.realisee').some((a) => (a.dateEffet ?? '') >= precedente.a.dateEffet! && rx.test(texteValeur(a)) && !/contr[ôo]le|mesur/i.test(texteValeur(a)));
+        if (!change) throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm, alors que ${quoi} mesuraient ${precedente.x.valeur!.toLocaleString('fr-FR')} mm le ${precedente.a.dateEffet!.split('-').reverse().join('/')} : une usure ne remonte pas. ${predicat === 'pneu.mesure' ? 'Changés depuis ? Indiquez-le d’abord avec « Changés ».' : 'Changées depuis ? Indiquez-le d’abord avec « Changées ».'} Sinon, vérifiez la mesure.`);
       }
       // Pneus : 2 mm de moins en un mois sur un essieu, et justement la mesure de l'autre essieu : c'est sans doute lui (« arrière 2,5 » pour « avant 2,5 »).
       if (predicat === 'pneu.mesure' && (ou === 'avant' || ou === 'arriere')) {

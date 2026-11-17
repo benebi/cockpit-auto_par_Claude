@@ -29,7 +29,7 @@ test('changement de téléphone : la sauvegarde de l’ancien rend tout sur le n
   await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
   await choisirFichier(page, page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Choisir une photo ou un PDF|Choisir/ }).first(), texte('facture-vidange.txt'));
   await page.getByRole('dialog').getByRole('button', { name: 'Oui, c’est ça' }).click({ timeout: 60_000 });
-  const vidangeAvant = (await page.locator('.essentiel-ligne', { hasText: 'Vidange' }).innerText()).replace(/\s+/g, ' ');
+  const vidangeAvant = (await page.locator('.essentiel-ligne', { hasText: /^\s*Vidange/ }).innerText()).replace(/\s+/g, ' ');
 
   await page.goto('/#/journal');
   const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Enregistrer une sauvegarde/ }).click()]);
@@ -43,7 +43,7 @@ test('changement de téléphone : la sauvegarde de l’ancien rend tout sur le n
   await choisirFichier(p2, p2.getByRole('button', { name: /Restaurer (une|ma) sauvegarde/ }).first(), chemin);
   await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
   await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
-  expect((await p2.locator('.essentiel-ligne', { hasText: 'Vidange' }).innerText()).replace(/\s+/g, ' ')).toBe(vidangeAvant);
+  expect((await p2.locator('.essentiel-ligne', { hasText: /^\s*Vidange/ }).innerText()).replace(/\s+/g, ' ')).toBe(vidangeAvant);
   // Le document original est revenu lui aussi.
   await p2.goto('/#/historique');
   await expect(p2.getByText(/Vidange/).first()).toBeVisible();
@@ -124,7 +124,7 @@ test('changement de téléphone, parcours complet : deux voitures, réglage de v
   test.skip(info.project.name === 'iphone', 'Sur iPhone la sauvegarde passe par la feuille de partage (testée dans plateformes) : pas de fichier téléchargé ici.');
   test.setTimeout(180_000);
   await creerMaVoiture(page);
-  const ligne = (p: Page, nom: string) => p.locator('.essentiel-ligne', { hasText: nom });
+  const ligne = (p: Page, nom: string) => p.locator('.essentiel-ligne', { hasText: new RegExp(`^\\s*${nom}`) });
   // Le rappel de vidange réglé à la main, une mesure de plaquettes, un « Je ne sais pas » pour les pneus.
   await ligne(page, 'Vidange').click();
   const vidange = page.getByRole('dialog', { name: 'Vidange' });
@@ -300,7 +300,7 @@ test.describe('restaurer sur un téléphone qui n’est plus tout à fait neuf',
     await expect(p2.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
     await expect(p2.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
     await expect(p2.getByRole('combobox', { name: 'Véhicule' }).locator('option')).toHaveCount(1);
-    await expect(p2.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans environ 6 mois/);
+    await expect(p2.locator('.essentiel-ligne', { hasText: /^\s*Vidange/ })).toContainText(/dans environ 6 mois/);
     await autre.close();
   });
 
