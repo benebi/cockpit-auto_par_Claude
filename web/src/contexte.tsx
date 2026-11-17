@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 export type TypeToast = 'info' | 'ok' | 'attention' | 'danger';
@@ -125,8 +125,14 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     window.addEventListener('cockpit:notifier', surMessage);
     return () => window.removeEventListener('cockpit:notifier', surMessage);
   }, [notifier]);
+  // Valeur stable : une notification qui apparaît ou s'efface ne redessine pas tout l'écran (téléphone lent, e2e/rapidite).
+  const valeur = useMemo<Contexte>(() => ({
+    version, rafraichir, notifier, document,
+    ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }),
+    fermerDocument: () => setDocument(null),
+  }), [version, rafraichir, notifier, document]);
   return (
-    <Ctx.Provider value={{ version, rafraichir, notifier, document, ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }), fermerDocument: () => setDocument(null) }}>
+    <Ctx.Provider value={valeur}>
       {children}
       {/* Deux zones toujours présentes : les erreurs sont annoncées tout de suite (role=alert), le reste poliment. */}
       <div className="toasts" ref={pile}>
