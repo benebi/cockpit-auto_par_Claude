@@ -226,7 +226,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'usage') {
       const corps = await corpsJson();
-      if (corps.usage !== 'etude' && corps.usage !== 'possede') throw new ErreurUtilisateur('Statut inconnu.');
+      if (corps.usage !== 'etude' && corps.usage !== 'possede' && corps.usage !== 'vendue') throw new ErreurUtilisateur('Statut inconnu.');
       return json(200, { lotId: app.definirUsage(p[1], corps.usage) });
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'annonce') {

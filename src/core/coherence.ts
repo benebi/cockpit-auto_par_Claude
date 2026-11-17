@@ -44,10 +44,15 @@ export function controlerDossier(etat: Etat, vehiculeId: string, aujourdhui: str
   const lotsInternes = new Set([...etat.assertions.values()].filter((a) => INTERNES.test(a.predicat)).map((a) => a.lotId));
   const lots = etat.ordreLots.map((l) => etat.lots.get(l)!).filter((l) => l.vehiculeId === vehiculeId && l.etat !== 'annule' && !lotsInternes.has(l.id));
   const contradictions = lots.flatMap((l) => l.contradictions);
+  // Un document importé (photo, PDF), pas une déclaration tapée : seul lui se compare aux autres.
+  const docs = lots.filter((l) => etat.documents.get(l.documentId)?.type !== 'texte_libre');
   points.push(
     contradictions.length
       ? { id: 'contradictions', niveau: 'attention', titre: `${contradictions.length} contradiction${contradictions.length > 1 ? 's' : ''} entre documents`, detail: contradictions.join(' ; ') }
-      : { id: 'contradictions', niveau: 'ok', titre: 'Aucune contradiction entre documents', detail: `Plaque, VIN et kilométrages concordent sur ${lots.length} document${lots.length > 1 ? 's' : ''}.` },
+      : docs.length === 0
+        // Rien d'importé : il n'y a rien à confronter, et le dire « concordant » serait affirmer une vérification qui n'a pas eu lieu.
+        ? { id: 'contradictions', niveau: 'info', titre: 'Aucun document à comparer', detail: 'Tout vient de vos déclarations. Des factures ou un procès-verbal de contrôle permettraient de vérifier le dossier.' }
+        : { id: 'contradictions', niveau: 'ok', titre: 'Aucune contradiction entre documents', detail: `${id['vehicule.plaque'] && vin ? 'Plaque, VIN et kilométrages' : id['vehicule.plaque'] ? 'Plaque et kilométrages' : vin ? 'VIN et kilométrages' : 'Kilométrages'} concordent sur ${docs.length} document${docs.length > 1 ? 's' : ''} importé${docs.length > 1 ? 's' : ''}.` },
   );
 
   // 3. Kilométrage.

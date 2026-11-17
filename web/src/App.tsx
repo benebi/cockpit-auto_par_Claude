@@ -554,7 +554,7 @@ export function App() {
     api.vehicules().then((r) => {
       setVehicules(r.vehicules);
       setDemo(r.demo ?? null);
-      if (r.vehicules.length && !r.vehicules.some((v) => v.id === vehiculeId)) setVehiculeId(r.vehicules[0]!.id);
+      if (r.vehicules.length && !r.vehicules.some((v) => v.id === vehiculeId)) setVehiculeId((r.vehicules.find((v) => v.usage !== 'vendue') ?? r.vehicules[0]!).id);
     }).catch((e) => {
       if (e instanceof ErreurApi && e.code === 'corrompu') {
         void api.sante().then((s) => setSecours({ raison: s.raison ?? null })).catch(() => setSecours({ raison: null }));

@@ -229,12 +229,15 @@ export class ApplicationCommune {
     const dep = vueDepenses(etat, vehiculeId);
     const ener = vueEnergie(etat, vehiculeId);
     const ct = vueDernierCt(etat, vehiculeId);
+    // Voiture vendue : son historique reste consultable, mais plus aucun rappel, ni à l'écran, ni au calendrier, ni en notification.
+    const vendue = usageDe(etat, vehiculeId) === 'vendue';
     return {
       ...vue,
+      ...(vendue ? { prioritaire: null, suivantes: [], autres: [], echeances: [], essentiel: null } : {}),
       kilometrage: { ...vue.kilometrage, releves: vue.kilometrage.releves.map((r) => ({ date: r.date, km: r.km, nature: r.assertion.nature, assertionId: r.assertion.id })) },
       depenses: { totalCentimes: dep.totalCentimes, coutParKm: dep.coutParKm, parCategorie: dep.parCategorie.map((c) => ({ ...c, libelle: LIBELLES_CATEGORIES[c.categorie] ?? c.categorie })) },
       energie: { consommation: ener.consommation, coutParCentKm: ener.coutParCentKm, nbPleins: ener.pleins.length },
-      ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
+      ct: ct && { date: ct.date, resultat: ct.resultat, dateLimiteContreVisite: ct.dateLimiteContreVisite, ...(ct.estContreVisite ? { contreVisite: true, dateControle: ct.dateControlePeriodique } : {}), defauts: ct.defauts.map(({ assertion, ...d }) => ({ ...d, assertionId: assertion.id })) },
       enAttente: this.attente(vehiculeId).total,
       critair: this.critair(vehiculeId),
       usage: usageDe(etat, vehiculeId),
@@ -1006,10 +1009,11 @@ export class ApplicationCommune {
       // Donnée au mois (« janv. 2027 ») : redite au mois, le 1er retenu ne devient pas un jour dit.
       const MOIS_CV = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
       const quandCv = corps.approx === true && date.endsWith('-01') && date < aujourdhui ? `vers ${MOIS_CV[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : `le ${jourFr(date)}`;
-      return this.cockpit.declarerEntretien(vehiculeId, `Contre-visite favorable ${quandCv} (contrôle du ${jourFr(initial)})`, date, null, [
+      // Passée d'après vous : le résultat n'a été lu sur aucun procès-verbal, il ne se dit pas « Favorable ».
+      return this.cockpit.declarerEntretien(vehiculeId, `Contre-visite passée ${quandCv} (contrôle du ${jourFr(initial)})`, date, null, [
         { predicat: 'ct.date', valeur: { type: 'date', date } },
         { predicat: 'ct.nature', valeur: { type: 'texte', texte: 'contre_visite' } },
-        { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable' } },
+        { predicat: 'ct.resultat', valeur: { type: 'texte', texte: 'favorable_declare' } },
       ]);
     }
     if (String(corps.type) === 'ct-validite') {
@@ -1392,7 +1396,8 @@ export class ApplicationCommune {
 
   definirUsage(vehiculeId: string, usage: Usage) {
     this.verifierVehicule(vehiculeId);
-    return this.cockpit.declarerDemarche(vehiculeId, 'vehicule.usage', usage, usage === 'etude' ? "Véhicule mis à l’étude avant achat." : 'Véhicule acheté : il rejoint votre garage.');
+    const avant = usageDe(this.cockpit.etat(), vehiculeId);
+    return this.cockpit.declarerDemarche(vehiculeId, 'vehicule.usage', usage, usage === 'etude' ? "Véhicule mis à l’étude avant achat." : usage === 'vendue' ? 'Voiture vendue : son historique reste, ses rappels s’arrêtent.' : avant === 'vendue' ? 'Voiture remise dans votre garage : ses rappels reprennent.' : 'Véhicule acheté : il rejoint votre garage.');
   }
 
   annonce(vehiculeId: string, prix: string, km: string, source: string) {

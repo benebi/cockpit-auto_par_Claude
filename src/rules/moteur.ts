@@ -97,7 +97,7 @@ export interface VueCockpit {
   echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean; km?: number; /** En retard au compteur : de combien de kilomètres. */ retardKm?: number; retardKmEnviron?: boolean }[];
   kilometrage: VueKilometrage;
   couts: VueCouts;
-  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie: boolean }[];
+  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie: boolean; /** Venu d'un document importé (photo, PDF), pas d'une saisie. */ document?: boolean }[];
   manques: string[];
   alertes: string[];
   /** Vidange, contrôle technique, plaquettes, pneus : une réponse par ligne. */
@@ -663,7 +663,7 @@ export function calculerCockpit(etat: Etat, vehiculeId: string, aujourdhui: stri
       }
       // Une réponse donnée ici porte le nom de son sujet (« Vidange », pas « Entretien fait »), et aucun jour si elle a été donnée à peu près.
       const sujet = /^Déclaré par vous : (Vidange|Contrôle technique|Premier contrôle technique|Plaquettes de frein|Pneus|Mise en circulation|Énergie|Véhicule utilitaire|Voiture particulière)/.exec(l.explication)?.[1];
-      return { titre: sujet ?? e?.titre ?? 'Document', date: estProvisoire(etat, l.id) ? null : e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat, saisie };
+      return { titre: sujet ?? e?.titre ?? 'Document', date: estProvisoire(etat, l.id) ? null : e?.date ?? null, explication: l.explication, lotId: l.id, etat: l.etat, saisie, ...(etat.documents.get(l.documentId)?.type !== 'texte_libre' ? { document: true } : {}) };
     }),
     manques,
     alertes,
