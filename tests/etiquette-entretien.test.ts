@@ -51,3 +51,10 @@ describe('une lettre de relance n\'est pas une étiquette', () => {
     expect(classer(['Cher client,\nVotre prochaine révision est à prévoir avant le 15/03/2027.\nPrenez rendez-vous au 01 23 45 67 89.\nGarage du Centre']).type).toBe('inconnu');
   });
 });
+
+describe('« Votre prochaine vidange » en titre d’étiquette', () => {
+  it('reste une étiquette ; la même phrase dans une lettre reste à classer', () => {
+    expect(classer(['VOTRE PROCHAINE VIDANGE\nKm : 113 450\nDate : 03/2027\nGARAGE DE L\'EST (fictif)']).type).toBe('etiquette_entretien');
+    expect(classer(['Votre prochaine vidange est à prévoir avant le 15/03/2027 ou à 113 450 km.\nGarage du Centre']).type).toBe('inconnu');
+  });
+});
