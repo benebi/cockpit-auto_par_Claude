@@ -142,7 +142,7 @@ function SaisieRapide({ vehiculeId, autoFocus, apres, className = '', initial = 
       await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       // Le brouillon s'efface ici, pas seulement dans setTexte : la fiche peut déjà être fermée (composant démonté),
       // et le texte enregistré reviendrait alors dans le champ la fois suivante, collé devant la note suivante.
-      try { localStorage.removeItem(cle); } catch { /* stockage indisponible */ }
+      try { localStorage.removeItem(cleBrouillon(vehiculeId)); } catch { /* stockage indisponible */ }
       setTexte('');
       rafraichir();
       apres?.();
