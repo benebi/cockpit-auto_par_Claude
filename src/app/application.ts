@@ -1448,6 +1448,18 @@ export class ApplicationCommune {
         if (ou !== 'tous' && cote !== 'tous' && cote !== ou) continue;
         if (a.dateEffet <= date && x.valeur >= v * 5 && x.valeur - v >= 2) throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm, alors que ${quoi} mesuraient ${x.valeur.toLocaleString('fr-FR')} mm le ${a.dateEffet.split('-').reverse().join('/')} : une virgule mal placée ? Vérifiez la mesure.`);
       }
+      // Une usure ne repousse pas : 3,2 mm puis 9,3 mm (chiffres inversés) sans changement noté entre les deux, on demande au lieu d'enregistrer.
+      const precedente = assertionsDe(this.cockpit.etat(), vehiculeId, predicat)
+        .map((a) => ({ a, x: a.valeur as { valeur?: number; position?: string; essieu?: string; element?: string; mesure?: string } }))
+        .filter(({ a, x }) => typeof x.valeur === 'number' && !!a.dateEffet && a.dateEffet <= date && (predicat === 'frein.mesure' ? x.element === 'plaquettes' : x.mesure === 'profondeur')
+          && (ou === 'tous' ? String(x.position ?? x.essieu ?? 'tous') === 'tous' : ['tous', ou].includes(String(x.position ?? x.essieu ?? 'tous').split('_')[0]!)))
+        .sort((p, q) => q.a.dateEffet!.localeCompare(p.a.dateEffet!))[0];
+      // Le même jour, ou corrigée dans la semaine, c'est une correction de la mesure : elle remplace, sans question.
+      if (precedente && !(corps.remplace === true && Date.parse(date) - Date.parse(precedente.a.dateEffet!) <= 7 * 86_400_000) && precedente.a.dateEffet! < date && v - precedente.x.valeur! >= 1.5) {
+        const rx = predicat === 'pneu.mesure' ? /pneu/i : /plaquette/i;
+        const change = assertionsDe(this.cockpit.etat(), vehiculeId, 'operation.realisee').some((a) => (a.dateEffet ?? '') >= precedente.a.dateEffet! && rx.test(texteValeur(a)) && !/contr[ôo]le|mesur/i.test(texteValeur(a)));
+        if (!change) throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm, alors que ${quoi} mesuraient ${precedente.x.valeur!.toLocaleString('fr-FR')} mm le ${precedente.a.dateEffet!.split('-').reverse().join('/')} : une usure ne remonte pas. ${predicat === 'pneu.mesure' ? 'Changés depuis ? Indiquez-le d’abord avec « Changés ».' : 'Changées depuis ? Indiquez-le d’abord avec « Changées ».'} Sinon, vérifiez la mesure.`);
+      }
       // Pneus : 2 mm de moins en un mois sur un essieu, et justement la mesure de l'autre essieu : c'est sans doute lui (« arrière 2,5 » pour « avant 2,5 »).
       if (predicat === 'pneu.mesure' && (ou === 'avant' || ou === 'arriere')) {
         const autre = ou === 'avant' ? 'arriere' : 'avant';

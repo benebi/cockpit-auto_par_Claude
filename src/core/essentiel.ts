@@ -608,7 +608,20 @@ export function vueEssentiel(
       // Mesurée un autre jour, elle garde sa date : « mesuré le 16 déc. » ne vaut que pour la mesure du jour.
       const autreLe = autres[0]?.profondeur!.date && autres[0].profondeur!.date !== pire.profondeur!.date ? ` le ${jourFr(autres[0].profondeur!.date)}` : '';
       const autreDit = position_ && autres[0] ? `, ${mmFr(autres[0].profondeur!.mm)} ${position(autres[0].roue.split('_')[0]!)}${autreLe}` : '';
-      const parMesure = ligneControle(base, { date: pire.profondeur!.date, km: a ? kmDuLot(etat, vehiculeId, a.lotId) : null }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${autreLe ? '' : autreDit}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${autreLe ? autreDit : ''}${proche ? ' : à suivre de près' : ''}`, proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
+      // Deux mesures du même essieu avec leur compteur : l'usure mesurée dit quand on atteint le repère (3,9 puis 3,2 mm en 2 600 km : 3 mm dans 700 km).
+      // Le contrôle est avancé d'autant, jamais reculé par une remesure plus basse.
+      const kmCe = a ? kmDuLot(etat, vehiculeId, a.lotId) : null;
+      const precedente = kmCe === null || !pire.profondeur!.date ? null : assertionsDe(etat, vehiculeId, 'pneu.mesure')
+        .map((x) => ({ x, v: x.valeur as { valeur?: number; position?: string; mesure?: string } }))
+        .filter(({ x, v }) => v.mesure === 'profondeur' && typeof v.valeur === 'number' && v.valeur > pire.profondeur!.mm && !!x.dateEffet && x.dateEffet < pire.profondeur!.date! && (!montage || x.dateEffet >= montage)
+          && (String(v.position ?? 'tous') === 'tous' || String(v.position).startsWith(essieuPire)) && (!change?.depart?.date || x.dateEffet >= change.depart.date))
+        .map(({ x, v }) => ({ mm: v.valeur!, km: kmDuLot(etat, vehiculeId, x.lotId) }))
+        .filter((p) => p.km !== null && kmCe - p.km >= 1000).sort((p, q) => q.km! - p.km!)[0] ?? null;
+      const regleP = proche ? { ...R.pneus, controleKm: s!.km, controleMois: s!.mois } : R.pneus;
+      const restantP = precedente && R2 ? ((pire.profondeur!.mm - R2.conseilMm) * (kmCe! - precedente.km!)) / (precedente.mm - pire.profondeur!.mm) : null;
+      const avanceP = restantP !== null && restantP < regleP.controleKm ? Math.max(500, Math.floor(restantP / 500) * 500) : null;
+      const usureP = avanceP !== null ? ` (à cette usure, ${mmFr(R2!.conseilMm)} vers ${kmFr(Math.floor((kmCe! + restantP!) / 100) * 100)})` : '';
+      const parMesure = ligneControle(base, { date: pire.profondeur!.date, km: kmCe }, `${mmFr(pire.profondeur!.mm)}${position_ || ' au plus bas'}${autreLe ? '' : autreDit}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${autreLe ? autreDit : ''}${proche || avanceP !== null ? ' : à suivre de près' : ''}${usureP}`, avanceP !== null ? { ...regleP, controleKm: avanceP } : regleP, kmActuel, rythme, aujourdhui, R, estime, d.km.releves);
       // Un seul essieu mesuré, l'autre changé depuis (« avant changés en janvier », puis « arrière : 5 mm ») : l'autre essieu garde son propre rappel.
       // Le plus proche des deux est retenu, et l'autre est redit : une saisie n'efface pas l'autre.
       const autreEssieu = essieuPire === 'avant' ? 'arriere' : essieuPire === 'arriere' ? 'avant' : null;

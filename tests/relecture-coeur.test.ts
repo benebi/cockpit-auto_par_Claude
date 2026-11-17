@@ -3649,3 +3649,37 @@ describe('cinquante-huitième essai : voiture neuve en location longue durée, g
     expect(() => app.declarerEntretien(vehiculeId, { type: 'plaquettes-mesure', date: '2026-11-28', ou: 'avant', mm: 'la moitié' } as never)).toThrow(/Vues, bonnes/);
   });
 });
+
+describe('cinquante-neuvième essai : retour après quatorze mois, mécanicien amateur', () => {
+  it('« vidange faite chez mon garagiste en mai 2027, je sais plus le kilométrage » : proposée vers mai 2027', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid59-')), () => new Date('2028-01-20T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Citroen', modele: 'C4', energie: 'ES', km: '87000' } as never);
+    expect(app.noter('vidange faite chez mon garagiste en mai 2027, je sais plus le kilométrage', vehiculeId).explication).toMatch(/vidange faite vers mai 2027 \?$/);
+    expect(app.noter('vidange faite en mai 2027, km pas connu', vehiculeId).explication).toMatch(/vidange faite vers mai 2027 \?$/);
+  });
+});
+
+describe('cinquante-neuvième essai : mesures suivies de près', () => {
+  const golf = () => {
+    let m = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid59b-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Volkswagen', modele: 'Golf 7', energie: 'GO', km: '196000' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, pneus: () => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'pneus')! };
+  };
+  it('3,9 puis 3,2 mm en 2 600 km : le contrôle est avancé d’après l’usure mesurée, jamais reculé', () => {
+    const { app, vehiculeId, le, pneus } = golf();
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', km: '196000', ou: 'avant', mm: '3,9', remplace: true } as never);
+    const avant = pneus().quand;
+    le('2027-01-16');
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2027-01-16', km: '198600', ou: 'avant', mm: '3,2', remplace: true } as never);
+    expect(pneus().quand).toMatch(/^Contrôle vers 199.100 km/);
+    expect(pneus().detail).toMatch(/à cette usure, 3 mm vers 199.300 km/);
+    expect(avant).toMatch(/201.000 km/);
+  });
+  it('3,2 mm puis 9,3 mm deux mois plus tard, sans changement : on demande', () => {
+    const { app, vehiculeId, le } = golf();
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', km: '196000', ou: 'avant', mm: '3,2', remplace: true } as never);
+    le('2027-01-16');
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2027-01-16', km: '198600', ou: 'avant', mm: '9,3', remplace: true } as never)).toThrow(/une usure ne remonte pas/);
+  });
+});
