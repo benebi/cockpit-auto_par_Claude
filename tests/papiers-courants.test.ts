@@ -109,3 +109,29 @@ describe('second compteur sur la ligne : seulement une case qui suit, sans libel
     }
   });
 });
+
+describe('factures denses (corpus-denses.mjs)', () => {
+  const ops = (t: string) => extraire('facture', [t]).filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur.type === 'operation' ? f.valeur.libelle : ''));
+
+  it('l’historique imprimé sous la facture n’est ni fait ce jour ni à prévoir', () => {
+    const t = "FACTURE 26/0722-05 du 22/07/2026 DZ-118-RE Km : 98 760\nVidange huile 5W40 5 L  64,80\nFiltre à huile  17,40\nTOTAL TTC  154,80 €\nHistorique de votre véhicule\nDate  Km  Travaux\n14/06/2025  84 300  Plaquettes de frein avant, liquide de frein\n20/06/2023  58 410  Pneus avant (2)\n";
+    const lus = ops(t);
+    expect(lus.some((o) => /vidange|huile/i.test(o))).toBe(true);
+    expect(lus.some((o) => /plaquette|pneu|liquide/i.test(o))).toBe(false);
+    // Lignes d'historique sans leur titre (titre illisible) : écartées aussi.
+    expect(ops(t.replace('Historique de votre véhicule\n', '')).some((o) => /plaquette|pneu/i.test(o))).toBe(false);
+    // Le sens dangereux : une vraie ligne facturée reste comptée.
+    expect(ops(t.replace('Filtre à huile  17,40', 'Plaquettes de frein avant  42,00')).some((o) => /plaquette/i.test(o))).toBe(true);
+  });
+
+  it('une plaque finie par « A » devant le kilométrage n’est pas « à 22 140 km »', () => {
+    const km = (t: string) => extraire('facture', [t]).find((f) => f.predicat === 'odometre.releve')?.valeur;
+    expect(km("Facture 4730-261103-0019 le 03/11/2026 HD-551-GA 22 140 km\nBalais d'essuie-glace  29,90\nMontant TTC  97,80 €\n")).toMatchObject({ nombre: 22140 });
+    expect(km("Facture 12 du 03/11/2026\nProchaine révision à 22 140 km\nMontant TTC  97,80 €\n")).toBeUndefined();
+  });
+
+  it('montant en toutes lettres puis en chiffres entre parenthèses', () => {
+    const t = "Facture n° 2026-041 du 30/05/2026\nVidange moteur, remplacement du filtre à huile, déplacement.\nMontant : deux cent dix euros (210,00 €), TVA non applicable.\n";
+    expect(valeur('facture', 'cout.facture', [t])).toMatchObject({ centimes: 21000 });
+  });
+});
