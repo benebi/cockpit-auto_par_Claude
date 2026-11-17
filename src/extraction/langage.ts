@@ -77,7 +77,7 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
       ...base, predicat: 'energie.plein', confiance: 0.9,
       valeur: { type: 'plein', vecteur, quantite, unite: electrique ? 'kWh' : 'L', centimes, complet, lieu },
     });
-  } else if (centimes !== null && !/\bdevis\b/.test(t)) {
+  } else if (centimes !== null && !/\b(?:devis|refuse\w*|propose\w*|voulai\w*|veut|voudrai\w*|demande\w*)\b/.test(t)) {
     const categorie = CATEGORIES.find(([m]) => m.test(t))?.[1] ?? 'autre';
     faits.push({ ...base, predicat: 'cout.depense', confiance: 0.9, valeur: { type: 'montant', centimes, devise: 'EUR', categorie } });
   }
@@ -140,6 +140,10 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
     let surPneus = true;
     // Montage d'une saison dit dans la note : les mesures de l'autre jeu (« hiver 5,5 partout », rangé) ne sont pas celles des pneus qui roulent.
     let saisonMesure: string | null = null;
+    // « 7 mm AV, 4 mm AR », « 2,3 bar AV, 2,5 bar AR » : l'essieu est dit après chaque valeur. Il est lu après elle, pas avant
+    // (sinon « AV » de la première valeur irait à la seconde, et l'avant et l'arrière seraient inversés).
+    const POS_MOT = '(?:avant|arriere|av|ar)(?: (?:gauche|droit|g|d))?';
+    const essieuApres = new RegExp(`\\d(?:[.,]\\d+)?\\s*(?:mm|bars?|b)\\s*(?:a l\\W?\\s?|a |l\\W?)?${POS_MOT}\\b`).test(t) && !new RegExp(`\\b${POS_MOT}\\s*:?\\s*(?:a\\s+)?\\d`).test(t);
     for (const m of t.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*(mm|bars?|b)?\b/g)) {
       const segment = t.slice(fin, m.index);
       fin = m.index! + m[0].length;
@@ -152,7 +156,10 @@ function extrairePneus(texte: string, base: Omit<FaitExtrait, 'predicat' | 'vale
       if (!surPneus) continue;
       // « les pneus été démontés étaient à 3,5 mm » : la mesure du jeu rangé.
       if (/\bdemont\w*|\brange\w*|\bstocke\w*/.test(segment.slice(Math.max(0, pneu)))) continue;
-      derniere = POSITIONS.find(([r]) => r.test(segment))?.[1] ?? derniere;
+      if (essieuApres) {
+        const suite = t.slice(fin).split(/[,;/]|\d/)[0] ?? '';
+        derniere = POSITIONS.find(([r]) => r.test(suite))?.[1] ?? 'tous';
+      } else derniere = POSITIONS.find(([r]) => r.test(segment))?.[1] ?? derniere;
       const unite = m[2]?.startsWith('b') ? 'bar' : m[2] === 'mm' ? 'mm' : pression && !profondeur ? 'bar' : profondeur && !pression ? 'mm' : null;
       const v = Number(m[1]!.replace(',', '.'));
       if (!unite || !Number.isFinite(v)) continue;
@@ -193,11 +200,23 @@ function extraireFreins(texte: string, base: Omit<FaitExtrait, 'predicat' | 'val
     const cites = new Set((t.match(/plaquettes?|disques?/g) ?? []).map((x) => (x.startsWith('plaquette') ? 'plaquettes' : 'disques')));
     if (cites.size === 1) { element = [...cites][0] as 'plaquettes' | 'disques'; ou = essieu(t) ?? 'tous'; }
   }
+  // « 3 mm AV, 6 mm AR » : l'essieu dit après chaque valeur (comme pour les pneus).
+  const essieuApres = /\d(?:[.,]\d+)?\s*mm\s*(?:a l\W?\s?|a |l\W?)?(?:avant|arriere|av|ar)\b/.test(t) && !/\b(?:avant|arriere|av|ar)\s*:?\s*(?:a\s+)?\d/.test(t);
   for (const m of valeurs) {
     const segment = t.slice(fin, m.index);
     fin = m.index! + m[0].length;
     const v = Number(m[1]!.replace(',', '.'));
     const precedent = faits.at(-1);
+    if (essieuApres) {
+      const suite = t.slice(fin).split(/[,;/]|\d/)[0] ?? '';
+      const cite0 = segment.match(/plaquettes?|disques?/g)?.at(-1);
+      if (cite0) element = cite0.startsWith('plaquette') ? 'plaquettes' : 'disques';
+      if (/pneu|sculpture/.test(segment) && (!cite0 || segment.lastIndexOf('pneu') > segment.lastIndexOf(cite0))) { element = null; continue; }
+      if (!element) continue;
+      const plausible0 = element === 'plaquettes' ? v >= 0 && v <= 20 : v >= 5 && v <= 40;
+      if (plausible0) faits.push({ ...base, predicat: 'frein.mesure', confiance: 0.9, valeur: { type: 'frein', element, essieu: essieu(suite) ?? 'tous', valeur: v, unite: 'mm' } });
+      continue;
+    }
     if (/\bmin(i|imum)?\b/.test(segment) && precedent?.valeur.type === 'frein' && precedent.valeur.element === 'disques') {
       precedent.valeur.minimum = v;
       continue;

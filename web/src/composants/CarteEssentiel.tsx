@@ -442,13 +442,6 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {ligne.cle === 'ct' && (
           <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setErreur(''); if (v === 'limite') setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
         )}
-        {kmAvant && (
-          // Le compteur d’abord : une puce enregistre d’un toucher, le kilométrage doit déjà être là.
-          <label className="champ-etiquete">Compteur ce jour-là, si vous l’avez (km)
-            <input className="champ" inputMode="numeric" value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
-            {parKm && <span className="date-lisible">Sans date, touchez « Enregistrer » : elle sera estimée d’après vos relevés.</span>}
-          </label>
-        )}
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
             {/* Voiture de moins de deux ans : la réponse la plus probable vient en premier. */}
@@ -459,6 +452,13 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             {usure && mode === 'fait' && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
             {(ligne.statut === 'inconnu' || ligne.approx || ligne.origine) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx || ligne.origine ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
           </div>
+        )}
+        {kmAvant && (
+          // Après les puces : à 200 % de texte, les réponses restent visibles sans défiler. Un compteur tapé avant de toucher une puce est gardé.
+          <label className="champ-etiquete">Compteur ce jour-là, si vous l’avez (km)
+            <input className="champ" inputMode="numeric" value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+            {parKm && <span className="date-lisible">Touchez la réponse ci-dessus, le compteur sera gardé. Sans date, « Enregistrer » l’estime d’après vos relevés.</span>}
+          </label>
         )}
         {usure && mode !== 'fait' && (
           <div className="essentiel-quand-vite" role="group" aria-label={mode === 'ok' ? (feminin ? 'Vues quand' : 'Vus quand') : 'Mesuré quand'}>
@@ -511,7 +511,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           <label className="champ-etiquete">{limite ? 'Ou la date exacte' : question ? 'Ou la date exacte' : 'Date'}
             <input className="champ" type="date" lang="fr" required={!parKm && !(usure && mode !== 'fait')} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
               onInvalid={(e) => { e.preventDefault(); if (etape && etape.n > 1 && Date.now() - ouverteLe.current < 1000) return; setErreur(date ? 'Cette date est dans le futur : indiquez le jour où cela a été fait.' : limite ? 'Indiquez la date limite.' : 'Indiquez la date, ou touchez une réponse ci-dessus.'); }} />
-            {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : auMoisCt ? `En ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} (compté du 1er, par prudence)` : dateLongue(date)}</span>}
+            {date && date !== aujourdhui && <span className="date-lisible">{datePuce === date ? `À peu près : ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : auMoisCt ? `En ${new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} (${limite ? 'valable jusqu’à la fin du mois' : 'compté du 1er, par prudence'})` : dateLongue(date)}</span>}
             {date === aujourdhui && <span className="date-lisible">Aujourd’hui</span>}
           </label>
           {ligne.cle !== 'ct' && !kmAvant && (

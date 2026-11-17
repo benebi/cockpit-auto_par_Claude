@@ -564,7 +564,8 @@ export class ApplicationCommune {
   }
 
   noter(texteDit: string, vehiculeId?: string): ResultatImport {
-    const r = this.noterTexte(texteDit, vehiculeId);
+    // « vidange le 2026-06-18 » (date au format AAAA-MM-JJ, copiée d'un tableur) : lue comme le 18/06/2026.
+    const r = this.noterTexte(texteDit.replace(/\b((?:19|20)\d{2})-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])\b/g, '$3/$2/$1'), vehiculeId);
     // « garagiste dit plaquettes ar à changer bientôt » : l'avis passe la ligne « à changer bientôt » ; la réponse le dit, avec la date du rappel.
     const cible = r.vehiculeId ?? vehiculeId;
     if (!cible || r.etat !== 'applique' || /à changer bientôt/.test(r.explication)) return r;
@@ -775,8 +776,13 @@ export class ApplicationCommune {
     const saison = !lue && cible ? /\bpneus? (?:d |de |a |)(hiver|neige|ete)\b/.exec(plat(texte)) : null;
     if (saison && cible && /\b(montee?s?|monte|mis|mise?s?|remise?s?|posee?s?|pose|installee?s?|chausse\w*|montage|passe\w*|change\w*)\b/.test(plat(texte)) && !/\?|\b(a (?:faire|monter|mettre|changer)|faut|faudra|prevoir|bientot|demain|rdv|rendez)\b/.test(plat(texte))) {
       const hiver = saison[1] !== 'ete';
-      const an = Number(aujourdhui.slice(0, 4));
-      const date = hiver ? (aujourdhui < `${an}-04-01` ? `${an}-04-01` : `${an + 1}-04-01`) : (aujourdhui < `${an}-11-01` ? `${an}-11-01` : `${an + 1}-11-01`);
+      // « pneus été montés le 05/04/2026 », noté en novembre : la saison suivante part du montage dit, pas d'aujourd'hui.
+      // Déjà passée (le 1er novembre 2026 est derrière nous) : c'est maintenant, pas dans un an.
+      const monteLe = dateMesureDite(texte, aujourdhui);
+      const ref = monteLe && monteLe.date <= aujourdhui ? monteLe.date : aujourdhui;
+      const an = Number(ref.slice(0, 4));
+      const suivante = hiver ? (ref < `${an}-04-01` ? `${an}-04-01` : `${an + 1}-04-01`) : (ref < `${an}-11-01` ? `${an}-11-01` : `${an + 1}-11-01`);
+      const date = suivante < aujourdhui ? aujourdhui : suivante;
       const r = this.cockpit.noter(texte, cible, true);
       const rappel = hiver ? 'Remettre les pneus été' : 'Remonter les pneus hiver';
       // Dit deux fois (« pneus hiver montés », puis « changé les pneus hiver ») : un seul rappel.
@@ -871,6 +877,8 @@ export class ApplicationCommune {
       // Connue « vers mai », la note dit « en juin » : deux à-peu-près d'un mois différent, c'est une correction, pas « déjà à jour ».
       const connueAuMois = [...etat.assertions.values()].some((a) => a.vehiculeId === cible && a.dateEffet === derniere && estActive(etat, a) && estApprox(etat, a.lotId));
       if (e.approx && connueAuMois && derniere.slice(0, 7) !== e.date.slice(0, 7) && /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte))) return null;
+      // Une vidange plus ancienne déjà notée ce jour-là (le carnet ressaisi par une note) : déjà connue, pas doublée.
+      if (!e.approx && dates.includes(e.date)) return e.date;
       return derniere === e.date || (e.approx && (derniere >= e.date || ecart <= 45)) ? derniere : null;
     };
     const connus = lue ? lue.entretiens.map((e) => [e, dejaNote(e)] as const).filter(([, d]) => d) : [];
@@ -965,6 +973,18 @@ export class ApplicationCommune {
         // « 3mm jcrois », « peut-être 3 mm » : une mesure dont on n'est pas sûr ne devient pas un fait daté (elle déclencherait un « à changer »).
         // La note reste, et la mesure est proposée : un oui l'enregistre.
         const vDoute = mesure.valeur as { valeur?: number; position?: string; essieu?: string };
+        // « est-ce que je dois changer les pneus à 3 mm ? », « le garage veut changer les plaquettes à 5 mm c'est normal ? » :
+        // une question, pas une mesure. On y répond (obligatoire ou conseillé), rien n'est enregistré.
+        if (/\?|\best[- ]ce\b|\bc ?est normal\b/.test(plat(texte)) && /\b(dois|doit|faut|faudrait|normal|obligatoire|oblige|necessaire|vraiment)\b/.test(plat(texte)) && typeof vDoute.valeur === 'number') {
+          this.cockpit.annulerLot(r.lotId);
+          const lotNote = this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
+          const v = vDoute.valeur;
+          const mmQ = `${v.toLocaleString('fr-FR')} mm`;
+          const reponse = pneu
+            ? (v < 1.6 ? `À ${mmQ}, c’est sous le minimum légal de 1,6 mm : le changement est obligatoire.` : `Le minimum légal est de 1,6 mm. À ${mmQ}, le changement est ${v <= 3 ? 'conseillé (l’adhérence baisse sous la pluie), pas obligatoire' : 'inutile pour l’instant'}.`)
+            : (v <= 2 ? `À ${mmQ}, les plaquettes sont presque au métal : le changement est nécessaire.` : `Les plaquettes se changent en général vers 3 mm. À ${mmQ}, ${v > 3 ? 'rien ne presse : demandez à voir la mesure' : 'le changement est conseillé'}.`);
+          return { ...r, lotId: lotNote, lots: [lotNote], nbAppliques: 1, nbProposes: 0, explication: `Ajouté à vos notes. ${reponse} Rien n’est enregistré comme mesure.` };
+        }
         if (/\?|\b(j ?crois|je crois|je pense|j ?pense|il me semble|me semble|peut[- ]etre|ptet|ptetre|jsp|j ?sais pas|je sais plus|pas sur|pas sure|a peu pres|environ|apparemment|parait il|il parait)\b/.test(plat(texte)) && typeof vDoute.valeur === 'number') {
           this.cockpit.annulerLot(r.lotId);
           // Gardée comme note seule : relue comme un document, elle redonnerait la mesure.
@@ -1014,7 +1034,12 @@ export class ApplicationCommune {
         // « le garagiste dit… » : la phrase entière reste lisible dans vos notes, pas seulement les mesures qu'on en a tirées.
         const garde = texte.trim().length > 25 && /\b(garag\w*|mecan\w*|revision|controle|dit|conseill\w*)\b/i.test(texte.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
         if (garde) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
-        return { ...r, explication: [...(mesure.predicat === 'pneu.mesure' ? dits : [...dits].reverse()), ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : [])].join(' ') };
+        // Une longue note dictée d'un bloc : la vidange ou le contrôle technique qu'elle cite ne sont pas lus avec les mesures. On le dit,
+        // plutôt que de laisser croire que tout est noté.
+        const pt = texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const oublies = [...(/\bvidange\b/.test(pt) ? ['la vidange'] : []), ...(/\bct\b|controle technique|contre[- ]?visite/.test(pt) ? ['le contrôle technique'] : [])];
+        const oubli = oublies.length ? `${oublies.join(' et ').replace(/^./, (c) => c.toUpperCase())} ${oublies.length > 1 ? 'ne sont pas notés' : 'n’est pas noté' + (oublies[0] === 'la vidange' ? 'e' : '')} : redites-${oublies.length > 1 ? 'les' : oublies[0] === 'la vidange' ? 'la' : 'le'} en une phrase courte, par exemple « ${oublies[0] === 'la vidange' ? 'vidange faite aujourd’hui' : 'ct passé le 25 novembre'} ».` : '';
+        return { ...r, explication: [...(mesure.predicat === 'pneu.mesure' ? dits : [...dits].reverse()), ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : []), ...(oubli ? [oubli] : [])].join(' ') };
       }
     }
     // Un kilométrage ancien sans date (« vidange faite vers 150 000 km », compteur à 160 000) : ce n'était pas aujourd'hui, on ne le propose pas.
@@ -1382,8 +1407,9 @@ export class ApplicationCommune {
         break;
       case 'plaquettes-ok':
         // « Contrôlées, bonnes » sans mesure : un contrôle, comme « plaquettes ok » dans une note. Le rappel de contrôle repart de là.
-        texte = `Plaquettes de frein contrôlées ${quand}, bonnes`;
-        faits = [op('Contrôle des plaquettes de frein')];
+        // « Vues, bonnes » à l'arrière : le côté est gardé, l'autre n'est pas déclaré bon.
+        texte = `Plaquettes de frein${lieu} contrôlées ${quand}, bonnes`;
+        faits = [op(`Contrôle des plaquettes de frein${lieu}`)];
         break;
       case 'pneus':
         texte = origine ? `Pneus${lieu} d’origine, jamais changés depuis le ${date.split('-').reverse().join('/')}` : `Pneus${lieu} changés ${quand}`;

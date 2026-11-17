@@ -124,7 +124,7 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
       if (m[2]! > aujourdhui.slice(0, 4)) return 'invalide';
       return auPlus(`${m[2]}-${m[1] === 'debut' ? '01-15' : m[1] === 'fin' ? '12-15' : '07-01'}`);
     }
-    const SAISONS: [RegExp, string][] = [[/\b(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
+    const SAISONS: [RegExp, string][] = [[/\b(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(?<!pour )(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(?<!pour )(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(?<!pour )(?<!pour l )(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
     // « à refaire avant l'été » : une échéance à venir, pas la date de ce qui est dit. « changés juste avant l'été » : le mois d'avant.
     const avantSaison = /\bavant (?:l |le |cet )?(?:ete|printemps|automne|hiver)\b/.test(t);
     if (avantSaison && /\b(?:a (?:re)?faire|a changer|a prevoir|a revoir|prevoir|a surveiller|refaire)\b[^.]*\bavant (?:l |le |cet )?(?:ete|printemps|automne|hiver)\b/.test(t)) return null;
@@ -440,7 +440,8 @@ function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesE
       const avant = /\bavant\b/.test(x.replace(/\bavant[- ]hier\b/g, '').replace(/\bavant (?:l |le |la |les |cet |cette |d |de |noel\b|pacques\b|paques\b)\S*/g, ''));
       const arriere = /\barriere\b/.test(x);
       const km = lireKm(x) || (commune || lues.length <= 1 ? lireKm(t) : '');
-      entretiens.push({ type: sujet, date: d?.date ?? null, ...(d?.approx ? { approx: true } : {}), km: sujet === 'ct' ? '' : km, ou: sujet === 'plaquettes' || sujet === 'pneus' ? (avant && !arriere ? 'avant' : arriere && !avant ? 'arriere' : 'tous') : 'tous' });
+      // « CT fait aujourd'hui à 245 200 km » : le kilométrage dit est gardé (il sert de relevé), comme pour une vidange.
+      entretiens.push({ type: sujet, date: d?.date ?? null, ...(d?.approx ? { approx: true } : {}), km, ou: sujet === 'plaquettes' || sujet === 'pneus' ? (avant && !arriere ? 'avant' : arriere && !avant ? 'arriere' : 'tous') : 'tous' });
     }
   }
   if (!entretiens.length || new Set(entretiens.map((e) => e.type)).size !== entretiens.length) return null;

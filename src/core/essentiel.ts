@@ -250,7 +250,10 @@ function remplacementParEssieu(etat: Etat, vehiculeId: string, concerne: (libell
     return { depart: (av.date ?? '') <= (ar.date ?? '') ? av : ar, origine: `${cote('Avant changé' + e, av, avDit)}, ${cote('arrière', ar, arDit)}` };
   }
   const seul = av ?? ar;
-  return seul ? { depart: seul, origine: `${av ? 'Avant' : 'Arrière'} changé${e} ${dire(seul)} ; ${av ? 'arrière' : 'avant'} inconnu` } : null;
+  // L'autre essieu « Vu, bon » (sans changement) : il n'est plus inconnu, on dit quand il a été vu.
+  const autreVu = seul ? dernierRemplacement(etat, vehiculeId, (t) => controleSeul(t) && !/mesur|pression|gonfl/i.test(t) && (feminin ? /plaquette/i : /pneu/i).test(t) && (av ? /arri[èe]re/i : /avant/i).test(t)) : null;
+  const autreDit = autreVu?.date ? `${av ? 'arrière' : 'avant'} ${feminin ? 'vues bonnes' : 'vus bons'} le ${jourFr(autreVu.date)}` : `${av ? 'arrière' : 'avant'} inconnu`;
+  return seul ? { depart: seul, origine: `${av ? 'Avant' : 'Arrière'} changé${e} ${dire(seul)} ; ${autreDit}` } : null;
 }
 
 /**
