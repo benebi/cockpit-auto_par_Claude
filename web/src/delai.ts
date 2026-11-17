@@ -36,3 +36,9 @@ export function dateEcheance(e: { date: string; estimee?: boolean | undefined; a
   const d = `${jour === 1 ? '1er' : jour} ${mois}`;
   return e.estimee ? `vers le ${d}` : `le ${d}`;
 }
+
+/** « il y a 242 jours » écrit par le moteur devient « il y a 8 mois » : au-delà de deux mois, on ne compte plus en jours. */
+export const joursEnClair = (t: string) => t.replace(/il y a (\d+) jours/g, (x, n: string) => {
+  const j = Number(n);
+  return j < 60 ? x : j < 700 ? `il y a ${Math.round(j / 30.4)} mois` : `il y a ${Math.round(j / 365)} ans`;
+});

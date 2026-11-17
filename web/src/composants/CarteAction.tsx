@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useModules } from '../modules';
 import { ChevronDown } from 'lucide-react';
 import type { Action } from '../api';
+import { joursEnClair } from '../delai';
 import { BadgeGravite, Delai, LIBELLES_NATURE } from './communs';
 
 
@@ -13,7 +14,8 @@ import { BadgeGravite, Delai, LIBELLES_NATURE } from './communs';
 const debut = (t: string, max = 150) => `${t.slice(0, t.lastIndexOf(' ', max)).replace(/[\s,;:(]+$/u, '')}…`;
 
 export function CarteAction({ action, principale }: { action: Action; principale?: boolean }) {
-  const long = action.pourquoi.length > 170;
+  const pourquoi = joursEnClair(action.pourquoi);
+  const long = pourquoi.length > 170;
   const [deplie, setDeplie] = useState(false);
   // Mode simple : le badge de gravité redit souvent le titre (« À examiner » / « … à examiner ») ; seul « Sécurité » reste.
   const simple = useModules().profil === 'simple';
@@ -25,7 +27,7 @@ export function CarteAction({ action, principale }: { action: Action; principale
         {action.joursRestants !== undefined && action.echeance && <Delai jours={action.joursRestants} />}
       </div>
       <h2 className="titre-action">{action.titre}</h2>
-      <div className="raison">{long && !deplie ? debut(action.pourquoi) : action.pourquoi}</div>
+      <div className="raison">{long && !deplie ? debut(pourquoi) : pourquoi}</div>
       {long && <button className="lien-suite" onClick={() => setDeplie((x) => !x)} aria-expanded={deplie}>{deplie ? 'Réduire' : 'Lire la suite'}</button>}
       <details className="pourquoi-action">
         <summary>Pourquoi ? <ChevronDown size={14} aria-hidden="true" /></summary>
