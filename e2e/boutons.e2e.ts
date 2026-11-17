@@ -161,7 +161,7 @@ for (const cle of ['cockpit', 'garage', 'agenda']) {
     const selecteur = await selecteurOuChoix(page, page.getByRole('button', { name: /Charger un document/ }));
     if (selecteur) await selecteur.setFiles(texte('carte-grise.txt'));
     else await choisirFichier(page, fenetre.getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
-    await fenetre.getByRole('button', { name: 'Créer mon véhicule' }).click({ timeout: 60_000 });
+    await fenetre.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 60_000 });
     await expect(fenetre.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
     await fenetre.getByRole('button', { name: 'Aller à l’accueil' }).click();
     await expect(fenetre).toHaveCount(0);
