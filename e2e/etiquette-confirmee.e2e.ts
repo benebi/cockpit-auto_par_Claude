@@ -20,7 +20,7 @@ test('étiquette d’entretien : une phrase, confirmée d’un geste, et l’ess
   await expect(f).toContainText('Prochaine vidange à 103 120 km ou en mars 2027.');
   await f.getByRole('button', { name: 'Oui, c’est ça' }).click();
   await expect(f).toHaveCount(0);
-  await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/103\s?1\d0 km|mars 2027/);
+  await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/À 103\s120 km ou en mars 2027/);
   await page.goto('/#/validation');
   await expect(page.getByText('Rien à valider')).toBeVisible();
 });
