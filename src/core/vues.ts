@@ -41,6 +41,12 @@ export function vueKilometrage(etat: Etat, vehiculeId: string, aujourdhui: strin
   let rythme: number | null = null;
   // Deux relevés à quelques jours d'écart ne disent rien d'un rythme : un week-end de route ne fait pas 100 000 km par an.
   if (d && premier && joursEntre(premier.date, d.date) >= 14 && d.km >= premier.km) rythme = (d.km - premier.km) / joursEntre(premier.date, d.date);
+  // Par prudence, le rythme des six derniers mois l'emporte s'il est plus rapide (nouveau travail, plus d'autoroute) :
+  // sinon les rappels au kilométrage arriveraient après le dépassement. Il faut au moins deux mois de relevés pour le lire.
+  const sixMois = d ? recents.filter((r) => joursEntre(r.date, d.date) <= 183 && joursEntre(r.date, d.date) >= 60 && !approx(r)) : [];
+  const rythmeRecent = d && sixMois[0] && d.km >= sixMois[0].km ? (d.km - sixMois[0].km) / joursEntre(sixMois[0].date, d.date) : null;
+  // Un écart franc seulement (plus d'un tiers) : de petites variations ne doivent pas faire bouger toutes les dates.
+  if (rythme !== null && rythmeRecent !== null && rythmeRecent > rythme * 1.33) rythme = rythmeRecent;
   // « Je roule environ 25 000 km par an » : à défaut de deux relevés, ou dit après le dernier, c'est le rythme retenu.
   const declare = assertionsDe(etat, vehiculeId, 'usage.km_annuel').filter((a) => a.valeur.type === 'nombre').sort((x, y) => (x.dateEffet ?? '').localeCompare(y.dateEffet ?? '')).at(-1);
   const parAn = declare ? (declare.valeur as { nombre: number }).nombre : null;

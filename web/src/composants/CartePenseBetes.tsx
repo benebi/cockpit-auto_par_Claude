@@ -91,7 +91,8 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
   };
 
   const ouverts = liste.filter((p) => p.etat !== 'fait');
-  const termines = liste.filter((p) => p.etat === 'fait');
+  // Les plus récemment faites en haut.
+  const termines = liste.filter((p) => p.etat === 'fait').sort((a, b) => (b.fait?.le ?? '').localeCompare(a.fait?.le ?? ''));
   const montres = tout ? ouverts : ouverts.slice(0, VISIBLES);
   return (
     <div className="carte carte-notes">

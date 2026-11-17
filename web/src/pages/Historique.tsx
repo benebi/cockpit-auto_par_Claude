@@ -12,11 +12,13 @@ const ICONES: Record<string, ReactNode> = {
   ticket_energie: <Fuel size={17} />, releve_csv: <Fuel size={17} />, texte_libre: <MessageSquareText size={17} />, inconnu: <FileText size={17} />,
 };
 
-const FILTRES: { cle: string; libelle: string; types: string[] }[] = [
+// Ce qui a été dit à la main (une vidange déclarée, un contrôle « fait le ») compte aussi, pas seulement les documents.
+const FILTRES: { cle: string; libelle: string; types: string[]; titres?: RegExp }[] = [
   { cle: 'tout', libelle: 'Tout', types: [] },
-  { cle: 'entretien', libelle: 'Entretien et réparations', types: ['facture', 'devis'] },
-  { cle: 'ct', libelle: 'Contrôles techniques', types: ['pv_ct'] },
+  { cle: 'entretien', libelle: 'Entretien et réparations', types: ['facture', 'devis'], titres: /vidange|plaquettes|pneus|freins|entretien|courroie|révision/i },
+  { cle: 'ct', libelle: 'Contrôles techniques', types: ['pv_ct'], titres: /contrôle technique|contre-visite/i },
   { cle: 'energie', libelle: 'Énergie', types: ['ticket_energie', 'releve_csv'] },
+  { cle: 'compteur', libelle: 'Compteur', types: [], titres: /^Kilométrage/ },
   { cle: 'notes', libelle: 'Notes et observations', types: ['texte_libre'] },
   { cle: 'admin', libelle: 'Administratif', types: ['carte_grise', 'attestation_assurance', 'avis_contravention'] },
 ];
@@ -34,7 +36,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
   const visibles = useMemo(() => {
     const f = FILTRES.find((x) => x.cle === filtre)!;
     const q = recherche.trim().toLowerCase();
-    return (evts ?? []).filter((e) => (!f.types.length || f.types.includes(e.type)) && (!q || JSON.stringify(e.assertions.map((a) => a.valeur)).toLowerCase().includes(q) || e.titre.toLowerCase().includes(q)));
+    return (evts ?? []).filter((e) => ((!f.types.length && !f.titres) || f.types.includes(e.type) || !!f.titres?.test(e.titre)) && (f.cle === 'compteur' || f.cle === 'tout' || !/^Kilométrage/.test(e.titre)) && (!q || JSON.stringify(e.assertions.map((a) => a.valeur)).toLowerCase().includes(q) || e.titre.toLowerCase().includes(q)));
   }, [evts, filtre, recherche]);
 
   if (!evts) return <div className="vide">Chargement…</div>;

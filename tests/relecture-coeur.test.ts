@@ -2145,3 +2145,45 @@ describe('vingt-cinquième essai : senior et occasion récente', () => {
     expect(app.noter('contre visite faite en mai 2027 cest bon', vehiculeId).explication).toMatch(/Contre-visite de mai 2027 notée/);
   });
 });
+
+describe('vingt-sixième essai : gros rouleur, saisies fréquentes', () => {
+  const p3008 = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-helene-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '3008', energie: 'ES', km: '98000', miseEnCirculation: '2021-03-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('« vidange faite hier à 106300, garage dit plaquettes av 8mm ar 7mm » : la vidange n’est pas perdue', () => {
+    const { app, vehiculeId, le } = p3008();
+    le('2027-02-25');
+    const r = app.noter('vidange faite hier à 106300, garage dit plaquettes av 8mm ar 7mm', vehiculeId);
+    expect(r.explication).toMatch(/vidange/i);
+    expect(JSON.stringify(app.historique(vehiculeId))).toMatch(/Vidange faite/);
+  });
+  it('« CT fait le 28 mars, contre visite pour un feu stop, repassé le 10 avril ok » : contre-visite passée, validité depuis le 28 mars', () => {
+    const { app, vehiculeId, le } = p3008();
+    le('2027-05-18');
+    const r = app.noter('CT fait le 28 mars, contre visite pour un feu stop, repassé le 10 avril ok', vehiculeId);
+    expect(r.explication).toMatch(/Contre-visite du 10\/04\/2027 notée/);
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'ct')!.quand).toMatch(/27 mars 2029/);
+  });
+  it('pneus à 4 mm à l’avant : contrôle rapproché, pas dans 20 000 km', () => {
+    const { app, vehiculeId } = p3008();
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', mm: '4', ou: 'avant' });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'pneus')!.detail).toMatch(/5.000 km ou 6 mois/);
+  });
+  it('pneus « il y a 1 an » à 84 000 km, puis la vraie date (15/09/2025, 84 000 km) : la correction passe', () => {
+    const { app, vehiculeId } = p3008();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2025-11-16', km: '84000', ou: 'tous', approx: true, remplace: true });
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2025-09-15', km: '84000', ou: 'tous', remplace: true })).not.toThrow();
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'pneus')!.detail).toMatch(/15 sept/);
+  });
+  it('rythme : 9 000 km en 8 mois, puis 33 000 km/an depuis six mois : le rythme récent est retenu', () => {
+    const { app, vehiculeId, le } = p3008();
+    app.noter('compteur 98000 km', vehiculeId);
+    le('2027-02-16'); app.noter('compteur 106000 km', vehiculeId);
+    le('2027-05-18'); app.noter('compteur 114000 km', vehiculeId);
+    const r = app.tableauDeBord(vehiculeId).kilometrage.rythmeJournalier!;
+    expect(r * 365).toBeGreaterThan(28_000);
+  });
+});

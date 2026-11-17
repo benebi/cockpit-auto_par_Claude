@@ -522,7 +522,10 @@ export class ApplicationCommune {
     const etat = this.cockpit.etat();
     const aujourdhui = this.cockpit.aujourdhui();
     const cible = vehiculeId ?? (etat.vehicules.size === 1 ? [...etat.vehicules.keys()][0] : undefined);
-    const comprise = cible && etat.vehicules.has(cible) ? lirePhrasesEntretien(texte, aujourdhui) : null;
+    // « vidange faite hier à 106300, garage dit plaquettes av 8mm ar 7mm » : les mesures ne doivent pas faire perdre la vidange.
+    // La phrase est relue sans ses morceaux de mesures (en mm) ; les mesures, elles, restent lues avec la note.
+    const sansMesures = texte.split(/[,;.](?!\d)/).filter((x) => !/\d\s*mm\b/i.test(x)).join(', ');
+    const comprise = cible && etat.vehicules.has(cible) ? lirePhrasesEntretien(texte, aujourdhui) ?? (sansMesures.trim() && sansMesures !== texte ? lirePhrasesEntretien(sansMesures, aujourdhui) : null) : null;
     // La même note retapée le même jour (proposition perdue en rechargeant la page) : l'ancienne est remplacée, pas doublée.
     // Seulement une note seule (rien d'autre n'est parti avec elle) : la nouvelle redonne la même proposition.
     if (cible && etat.vehicules.has(cible)) {
@@ -1065,7 +1068,9 @@ export class ApplicationCommune {
     if (km === false) throw new ErreurUtilisateur('Kilométrage invalide : par exemple 85 000.');
     if (km !== null) {
       // Deux relevés le même jour : le plus élevé est le bon (le premier a été corrigé depuis).
-      const tous = vueKilometrage(this.cockpit.etat(), vehiculeId, aujourdhui).releves;
+      // Une réponse « à peu près » que celle-ci vient corriger (« il y a 1 an » à 84 000 km, puis le 15/09/2025 à 84 000) : son relevé ne compte pas.
+      const etatKm = this.cockpit.etat();
+      const tous = vueKilometrage(etatKm, vehiculeId, aujourdhui).releves.filter((r) => !(corps.remplace === true && estApprox(etatKm, r.assertion.lotId) && r.km === km));
       for (const r of tous.filter((x) => !tous.some((y) => y.date === x.date && y.km > x.km))) {
         // Le même compteur deux mois plus tard (ou plus) : la voiture n'aurait pas roulé, c'est souvent l'année qui est fausse (15/10/2025 pour 15/10/2026).
         const memeKmPlusTard = r.date > date && r.km === km && Date.parse(r.date) - Date.parse(date) > 60 * 86_400_000;

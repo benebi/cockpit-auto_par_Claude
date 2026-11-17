@@ -212,11 +212,11 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
       <div className="grille g2">
         {/* Sur téléphone, replié : l'essentiel d'abord ; un toucher montre les derniers ajouts et permet de les retirer. */}
         <details className="carte repli derniers-ajouts" open={!LOCAL}>
-          <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{d.dernieres.slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant'}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
+          <summary><span><span className="ligne" style={{ gap: 6 }}><Clock size={16} /> Derniers ajouts</span><span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{ajoutsUtiles(d.dernieres).slice(0, 2).map((x) => x.titre).join(' · ') || 'Rien pour l’instant'}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           {d.enAttente > 0 && actif('validation') && <button className="lien petit montre-barre" style={{ marginBottom: 10, textAlign: 'left' }} onClick={() => aller('validation')}><Inbox size={13} /> {d.enAttente} lecture{d.enAttente > 1 ? 's' : ''} à vérifier, quand vous voulez</button>}
           <div style={{ textAlign: 'right', marginTop: 8 }}><button className="bouton discret petit" onClick={() => aller('historique')}>Tout l'historique</button></div>
           <ul className="liste">
-            {d.dernieres.slice(0, 5).map((x) => (
+            {ajoutsUtiles(d.dernieres).slice(0, 5).map((x) => (
               <li key={x.lotId}>
                 <div className="ligne-espacee">
                   <strong>{x.titre}{x.date ? ` · ${dateFr(x.date)}` : ''}</strong>
@@ -249,4 +249,10 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
       </div>
     </div>
   );
+}
+
+/** Relevés du compteur notés chaque semaine : seul le plus récent reste dans « Derniers ajouts », pour que la vidange ou le contrôle ne disparaissent pas en une semaine (les autres sont dans l’historique). */
+function ajoutsUtiles<T extends { titre: string }>(liste: T[]): T[] {
+  const premier = liste.findIndex((x) => /^Kilométrage/.test(x.titre));
+  return liste.filter((x, i) => !/^Kilométrage/.test(x.titre) || i === premier);
 }
