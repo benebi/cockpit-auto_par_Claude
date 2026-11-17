@@ -273,6 +273,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const environ = essentiel.kmPropose !== null && !essentiel.kmSur ? `Environ ${kmFr(Math.round(essentiel.kmPropose / 100) * 100)} ?` : 'Facultatif';
   const [km, setKm] = useState(question ? '' : propose);
   const [kmTouche, setKmTouche] = useState(false);
+  // Question d'un toucher : le compteur facultatif se déplie au-dessus des réponses, sur une seule ligne tant qu'il n'est pas demandé.
+  const [kmOuvert, setKmOuvert] = useState(false);
   const [mm, setMm] = useState('');
   const [kmAutre, setKmAutre] = useState('');
   const [enCours, setEnCours] = useState(false);
@@ -304,7 +306,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   // dans la foulée sur « Enregistrer » ne compte pas, sinon il affiche une erreur avant même que la question soit lue.
   const ouverteLe = useRef(Date.now());
   // La même fiche passe d'une question à la suivante sans être recréée : l'heure d'ouverture repart à chaque question.
-  useEffect(() => { ouverteLe.current = Date.now(); }, [ligne.cle, etape?.n]);
+  useEffect(() => { ouverteLe.current = Date.now(); setKmOuvert(false); }, [ligne.cle, etape?.n]);
   // Un toucher qui arrive avec l'ouverture de la question (celui de la réponse précédente) n'est pas une saisie oubliée : pas d'erreur rouge.
   const [questionCv, setQuestionCv] = useState('');
   const [questionCvPassee, setQuestionCvPassee] = useState('');
@@ -441,6 +443,15 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {ligne.cle === 'ct' && (
           <Segments nom="Ce que vous indiquez" valeur={ctMode} changer={(v) => { setCtMode(v); setErreur(''); if (v === 'limite') setDate(''); }} choix={[['limite', 'Valable jusqu’au'], ['passe', 'Fait le']]} />
         )}
+        {kmAvant && (kmOuvert || km ? (
+          // Avant les puces : une puce enregistre d'un toucher, le kilométrage doit déjà être là. Replié, il ne coûte qu'une ligne (texte agrandi).
+          <label className="champ-etiquete">Compteur ce jour-là (km)
+            <input className="champ" inputMode="numeric" autoFocus={kmOuvert && !km} value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+            <span className="date-lisible">{parKm ? 'Touchez la réponse ci-dessous, ou « Enregistrer » : la date sera estimée d’après vos relevés.' : 'Puis touchez la réponse ci-dessous.'}</span>
+          </label>
+        ) : (
+          <button type="button" className="bouton discret petit" style={{ alignSelf: 'flex-start' }} disabled={enCours} onClick={() => setKmOuvert(true)}>+ Le compteur ce jour-là, si vous l’avez</button>
+        ))}
         {mode === 'fait' && ligne.cle !== 'ct' && (
           <div className="essentiel-quand-vite" role="group" aria-label="C’était quand, à peu près">
             {/* Voiture de moins de deux ans : la réponse la plus probable vient en premier. */}
@@ -452,13 +463,6 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             {usure && mode === 'fait' && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
             {(ligne.statut === 'inconnu' || ligne.approx || ligne.origine) && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void neSaitPas()}>{ligne.approx || ligne.origine ? 'Finalement, je ne sais pas' : 'Je ne sais pas'}</button>}
           </div>
-        )}
-        {kmAvant && (
-          // Après les puces : à 200 % de texte, les réponses restent visibles sans défiler. Un compteur tapé avant de toucher une puce est gardé.
-          <label className="champ-etiquete">Compteur ce jour-là, si vous l’avez (km)
-            <input className="champ" inputMode="numeric" value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
-            {parKm && <span className="date-lisible">Touchez la réponse ci-dessus, le compteur sera gardé. Sans date, « Enregistrer » l’estime d’après vos relevés.</span>}
-          </label>
         )}
         {usure && mode !== 'fait' && (
           <div className="essentiel-quand-vite" role="group" aria-label={mode === 'ok' ? (feminin ? 'Vues quand' : 'Vus quand') : 'Mesuré quand'}>

@@ -576,6 +576,17 @@ export class ApplicationCommune {
   }
 
   private noterTexte(texteDit: string, vehiculeId?: string): ResultatImport {
+    // « correction km vidange 233540 et pas 233450 » : une note ne corrige pas une saisie en silence. Elle est gardée, et la réponse dit comment corriger.
+    const platCorr = texteDit.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const sujetCorr = /^\s*(?:correction|corrige[rz]?|erreur|je me suis trompee?|faute de frappe)\b/.test(platCorr) ? /\b(vidange|plaquettes?|pneus?|ct|controle technique)\b/.exec(platCorr)?.[1] : undefined;
+    if (sujetCorr) {
+      const cibleCorr = vehiculeId ?? (this.vehicules().length === 1 ? this.vehicules()[0]!.id : undefined);
+      if (cibleCorr) {
+        const lotId = this.cockpit.noterPenseBete(cibleCorr, texteDit.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
+        const fiche = /^vidange/.test(sujetCorr) ? 'Vidange' : /^plaquette/.test(sujetCorr) ? 'Plaquettes de frein' : /^pneu/.test(sujetCorr) ? 'Pneus' : 'Contrôle technique';
+        return { documentId: '', lotId, lots: [lotId], doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cibleCorr, explication: `Ajouté à vos notes, sans rien changer. Pour corriger, ouvrez « ${fiche} » dans L’essentiel et ressaisissez-la avec la bonne valeur : la nouvelle saisie du même jour remplace l’ancienne.`, contradictions: [], nbAppliques: 0, nbProposes: 0 };
+      }
+    }
     // « prochaine vidange 245 000 » (écrit par le garage sur l'étiquette) : gardé comme l'étiquette lue en photo, et le reste de la phrase est lu à part.
     const annonceDite = /\bprochaine\s+vidange\s*(?:a|à|:|vers|au|pr[ée]vue\s+[àa])?\s*(\d{2,3}(?:[\s.\u202f\u00a0]\d{3})|\d{4,6})\s*(?:km\b)?/i.exec(texteDit);
     const cibleAnnonce = vehiculeId ?? (this.vehicules().length === 1 ? this.vehicules()[0]!.id : undefined);
@@ -969,7 +980,7 @@ export class ApplicationCommune {
       // « vidange faite, il a dit plaquettes ok » : le contrôle dit bon compte aussi, comme dans une note sans entretien.
       const bons = phrases.entretiens.some((e) => e.type === 'plaquettes' || e.type === 'pneus') ? [] : this.noterControlesBons(cible, texte, mesures, aujourdhui);
       // Une note qui dit plus que l'entretien (prix, garage, conseil) : le texte reste lisible dans vos notes, au lieu d'être jeté sans le dire.
-      const garde = texte.trim().length > 60 || /\b(dit|conseill\w*|norauto|midas|speedy|feu vert|point s|euromaster)\b|\d ?(?:€|eur\b|euros?\b)/i.test(plat(texte));
+      const garde = texte.trim().length > 60 || /\b(dit|conseill\w*|norauto|midas|speedy|feu vert|point s|euromaster|filtres?|huile)\b|\b\d{1,2} ?w ?\d{2}\b|\d ?(?:€|eur\b|euros?\b)/i.test(plat(texte));
       if (garde) this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
       return { documentId: '', lotId: lots[0]!, lots, doublon: false, type: 'texte_libre', etat: 'applique', vehiculeId: cible, explication: [explication, ditMesures, ...bons, ...(garde ? ['Votre texte est gardé dans vos notes.'] : [])].filter(Boolean).join(' '), contradictions: [], nbAppliques: lots.length, nbProposes: 0 };
     }
@@ -2020,7 +2031,18 @@ export class ApplicationCommune {
         `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel retiré : ${k.slice(7)} · ${resume}`)}`, 'END:VEVENT',
       ].map(plier).join('\r\n'));
     });
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, ...annules, ...cvAnnules, ...notesAnnulees, 'END:VCALENDAR', ''].join('\r\n');
+    // Pneus ou plaquettes passés de « à contrôler » à « à changer » (ou l'inverse) : l'ancien rappel, sous un autre identifiant, est annulé,
+    // sinon les deux restent dans l'agenda du téléphone après réimport.
+    const usureAnnulees = ids.flatMap((id) => {
+      const resume = this.tableauDeBord(id).resume;
+      return [['pneus', 'Faire contrôler les pneus', 'Faire contrôler les pneus à la prochaine révision', 'Changer les pneus'], ['plaquettes', 'Faire contrôler les plaquettes de frein', 'Faire contrôler les plaquettes de frein à la prochaine révision', 'Changer les plaquettes de frein']]
+        .flatMap(([, ...sujets]) => (sujets.some((k) => emis.has(`${id}|${k}`)) ? sujets.filter((k) => !emis.has(`${id}|${k}`)) : []))
+        .map((k) => [
+          'BEGIN:VEVENT', `UID:${sha256Hex(`${id}|${k}|0`).slice(0, 24)}@cockpit-auto.local`, `DTSTAMP:${horodatage}`, `SEQUENCE:${sequence}`,
+          `DTSTART;VALUE=DATE:${compact(aujourdhui)}`, 'STATUS:CANCELLED', `SUMMARY:${echapper(`Rappel remplacé : ${k} · ${resume}`)}`, 'END:VEVENT',
+        ].map(plier).join('\r\n'));
+    });
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cockpit automobile//FR', 'CALSCALE:GREGORIAN', ...evts, ...annules, ...cvAnnules, ...notesAnnulees, ...usureAnnulees, 'END:VCALENDAR', ''].join('\r\n');
   }
 
   private verifierVehicule(vehiculeId: string) {
