@@ -2,7 +2,7 @@ import type { MotOcr } from '../core/types.js';
 import type { ImageRgba } from '../plateforme/png.js';
 import { ETIQUETTE_CLE, fusionnerLectures, pageDepuisResultat, type ModeLecture, type PageOcr, type ResultatTesseract } from './ocrCommun.js';
 import { nettoyerLecture, repererPlaques, repererVins } from './reperage.js';
-import { demiTour, effacerFilets, imagePourOcr, qualitePhoto, redresserPhoto, versGris, zoomer, type Gris, type PhotoRedressee, type VersOrigine } from './pretraitement.js';
+import { demiTour, effacerFilets, tourner, imagePourOcr, qualitePhoto, redresserPhoto, versGris, zoomer, type Gris, type PhotoRedressee, type VersOrigine } from './pretraitement.js';
 
 /** Moteur de reconnaissance propre à la plateforme (tesseract.js sous Node ou dans le navigateur). */
 export type Reconnaisseur = (image: Gris, mode: ModeLecture) => Promise<ResultatTesseract>;
@@ -26,6 +26,8 @@ export type LecteurDePage = (g: Gris, options?: { apercu?: number; sansAplanir?:
 
 /** En dessous de cette confiance, ou avec si peu de texte, la page est peut-être à l'envers : on essaie l'autre sens. */
 const CONFIANCE_PAGE_SURE = 0.8;
+/** Sous cette confiance (ou presque sans texte), même après le demi-tour, la page n'a pas été lue. */
+const CONFIANCE_PAGE_MANQUEE = 0.3;
 /** Lignes lues pour l'aperçu de la page retournée. */
 const LIGNES_APERCU = 6;
 
@@ -50,6 +52,23 @@ async function lireAvecMoteurDePage(photo: ImageRgba, r: PhotoRedressee, lirePag
         page = autre;
         retournee = true;
         vers = (x, y) => { const p = t.vers(x, y); return r.versOrigine(p.x, p.y); };
+      }
+    }
+  }
+  // Presque rien de lu, même retournée : la page est peut-être couchée d'un quart de tour, que l'inclinaison n'a pas vu
+  // (photo sombre dans l'habitacle, feuille non détourée). Les deux quarts de tour sont essayés en aperçu, puis lus en
+  // entier si l'un d'eux rend nettement plus. Seulement sur une page manquée : une page lue ne paie rien de plus.
+  if (page.confiance < CONFIANCE_PAGE_MANQUEE || page.texte.length < 40) {
+    for (const deg of [90, -90]) {
+      const t = tourner(r.image, deg);
+      const couchee = eclaircir(versGris(t.image));
+      if (poids(await lirePage(couchee, { apercu: LIGNES_APERCU })) <= Math.max(poids(page), 1) * 1.5) continue;
+      const autre = await lirePage(couchee);
+      if (poids(autre) > poids(page)) {
+        page = autre;
+        retournee = true;
+        vers = (x, y) => { const p = t.vers(x, y); return r.versOrigine(p.x, p.y); };
+        break;
       }
     }
   }

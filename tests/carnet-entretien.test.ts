@@ -40,6 +40,16 @@ describe('page de carnet d’entretien : la dernière révision ou vidange lisib
     expect(r.op?.confiance).toBeLessThan(0.6);
     expect(r.km?.valeur).toMatchObject({ nombre: 74205 });
   });
+  it('historique d’une appli : date et kilométrage d’abord, l’opération dessous ; « Rendez-vous » du menu n’en fait pas une lettre', () => {
+    const r = lire(`20:11  5G 55 %\nMon véhicule\nRenault Captur\nHistorique d'entretien\n08/09/2026  61 204 km\nVidange + filtre à huile\n14/03/2026  54 870 km\nPneus avant\n02/09/2025  45 112 km\nRévision constructeur\nProchain entretien conseillé : 09/2027 ou 76 000 km\nAccueil  Rendez-vous  Véhicule  Compte`);
+    expect(r.type).toBe('carnet_entretien');
+    expect(r.op?.valeur).toMatchObject({ libelle: 'Vidange (carnet)' });
+    expect(r.op?.dateEffet).toBe('2026-09-08');
+    // Pas le kilométrage des pneus, rattaché par erreur à la vidange du dessus.
+    expect(r.km?.valeur).toMatchObject({ nombre: 61204 });
+    expect(r.km?.confiance).toBeLessThan(0.6);
+  });
+
   it('« Km  89410  Date » : un mot après le nombre n’en fait pas un code postal ; « 35000 RENNES » en est un', () => {
     const r = lire(`CARNET D'ENTRETIEN\nRévision des 90 000 km  Km  89410  Date  17/04/2025\nGARAGE\n35000 RENNES`);
     expect(r.km?.valeur).toMatchObject({ nombre: 89410 });

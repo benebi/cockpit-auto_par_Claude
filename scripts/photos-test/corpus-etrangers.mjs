@@ -50,9 +50,9 @@ const DOCS = [
       <p class="p">Véhicule déposé au garage partenaire le plus proche. Diagnostic et réparation non compris.</p>`),
   },
   {
-    // Facture allemande : ni « facture » ni « TVA ». Non reconnue plutôt que mal lue.
-    id: 'et-rechnung', type: 'inconnu',
-    attendu: {},
+    // Facture allemande : lue en mots français depuis le 17/11 (frontaliers), tout seulement proposé.
+    id: 'et-rechnung', type: 'facture',
+    attendu: { date: '2026-05-14', montant: 12555, km: 64210, operations: 'filtre_huile+vidange' },
     html: page('', `
       <p><b style="font-size:24px">AUTOHAUS AM RHEIN GMBH</b><br>Rheinstraße 5 - 79539 LÖRRACH</p>
       <h2>RECHNUNG Nr. 2026-04417</h2>
