@@ -426,11 +426,11 @@ describe('page de carnet d’entretien : la dernière révision, proposée puis 
     const attente = app.cockpit.enAttente().assertions.filter((a) => a.vehiculeId === id);
     const revision = attente.find((a) => /Révision \(carnet\)/.test(a.valeur));
     expect(revision).toBeDefined();
-    const km = attente.find((a) => /89\s?410/.test(a.valeur.replace(/[  ]/g, ' ')));
+    const km = attente.find((a) => /89\s?410/.test(a.valeur.replace(/[\u00a0\u202f]/g, ' ')));
     expect(km).toBeDefined();
     app.cockpit.confirmerAssertion(revision!.id);
     app.cockpit.confirmerAssertion(km!.id);
     expect(ligne().statut).toBe('ok');
-    expect(ligne().quand.replace(/[  ]/g, ' ')).toBe('Vers 104 400 km ou avril 2027');
+    expect(ligne().quand.replace(/[\u00a0\u202f]/g, ' ')).toBe('Vers 104 400 km ou avril 2027');
   });
 });
