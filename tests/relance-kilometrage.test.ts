@@ -20,6 +20,7 @@ describe('relance du kilométrage', () => {
 
   it('relevé de 51 jours, aucune échéance en kilomètres proche : on ne demande rien', () => {
     maintenant = new Date('2026-12-12T10:00:00Z'); // dernier relevé de la démo : 22/10/2026
+    app.definirIntervalle(id, 'vidange', '12', '20000'); // à 64 km par jour, 15 000 km tomberaient dans moins d’un mois : « à prévoir », à juste titre
     expect(app.tableauDeBord(id).kilometrage.dernier!.ageJours).toBe(51);
     expect(app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!.statut).toBe('ok');
     expect(relance()).toBe(false);

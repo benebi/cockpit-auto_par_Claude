@@ -114,8 +114,8 @@ describe('un an d’usage, deux voitures', () => {
     expect(ligne(a, 'pneus')).toMatchObject({ statut: 'bientot' });
     expect(ligne(a, 'pneus').quand).toMatch(/^Contrôle .*janvier 2027$/);
     expect(alertes()).toEqual(expect.arrayContaining([
-      '2026-12-13 Faire contrôler les pneus · DACIA DUSTER · vers le 10 janvier 2027',
-      '2026-12-27 Faire contrôler les pneus · DACIA DUSTER · vers le 10 janvier 2027',
+      '2026-12-13 Faire contrôler les pneus · DACIA DUSTER · à 82 000 km ou vers le 10 janvier 2027',
+      '2026-12-27 Faire contrôler les pneus · DACIA DUSTER · à 82 000 km ou vers le 10 janvier 2027',
     ]));
     coherent();
     // Mesure refaite : le rappel repart d’aujourd’hui.

@@ -146,7 +146,8 @@ function echeance(cible: Repere, kmActuel: number | null, rythme: number | null,
   const kmSuppose = estime && km !== null && km < 0 && kmReleve !== null && cible.km !== null && kmReleve < cible.km && !(jours !== null && jours < 0)
     && kmActuel !== null && -km < 0.25 * (kmActuel - kmReleve) && (!rythme || (kmActuel - kmReleve) / rythme <= 60);
   const statut: StatutEssentiel = kmSuppose ? 'bientot' : (jours !== null && jours < 0) || (km !== null && km < 0) ? 'depasse'
-    : (jours !== null && jours <= R.bientotJours) || (km !== null && km <= R.bientotKm) ? 'bientot' : 'ok';
+    // Gros rouleur (5 000 km par mois) : 3 200 km, c'est trois semaines. Les kilomètres restants à moins d'un mois de route comptent aussi.
+    : (jours !== null && jours <= R.bientotJours) || (km !== null && (km <= R.bientotKm || (!!rythme && rythme > 0 && km / rythme <= 30))) ? 'bientot' : 'ok';
   // Une échéance en kilomètres s'arrondit vers le bas : 112 050 km se dit « vers 112 000 km », jamais plus tard que le calcul.
   const ou = [cible.km !== null ? `vers ${kmFr(cible.km >= 1000 ? Math.floor(cible.km / 100) * 100 : cible.km)}` : '', cible.date ? `${cible.km !== null ? '' : 'en '}${moisFr(cible.date)}` : ''].filter(Boolean).join(' ou ');
   // Ce qui arrive en premier : les kilomètres sont convertis en jours d’après le rythme observé, quand il est connu.
@@ -263,6 +264,9 @@ function autreEssieuInconnu(l: LigneEssentiel, origine: string, neSaitPas: Set<s
 
 /** Rappel de contrôle depuis un point de départ (remplacement ou mesure) : jamais « dépassé », seulement « à faire contrôler ». */
 function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Repere, origine: string, r: { controleKm: number; controleMois: number }, kmActuel: number | null, rythme: number | null, aujourdhui: string, R: ReglesEssentiel, estime = false, releves: { date: string; km: number }[] = []): LigneEssentiel {
+  // Mesure notée sans compteur, mais le compteur du même jour est connu : c'est lui, pas une estimation.
+  const memeJour = depart.km === null && depart.date && !depart.approx ? releves.filter((x) => x.date === depart.date).map((x) => x.km) : [];
+  if (memeJour.length) depart = { ...depart, km: Math.max(...memeJour) };
   const departEstime = kmDeDepartEstime(depart, r.controleKm, r.controleMois, kmActuel, rythme, aujourdhui, releves);
   const kmReleve = releves.length ? Math.max(...releves.map((x) => x.km)) : null;
   const kmDepart = depart.km ?? departEstime;
@@ -328,7 +332,8 @@ export function vueEssentiel(
       const derniere = neuve && v.derniere.date ? `Jamais faite : voiture neuve du ${jourFr(v.derniere.date)}` : `Dernière : ${[v.derniere.date ? (approx ? `vers ${moisFr(v.derniere.date)}` : `le ${jourFr(v.derniere.date)}`) : '', v.derniere.km !== null ? `à ${kmFr(v.derniere.km)}` : ''].filter(Boolean).join(' ')}`;
       lignes.push({
         ...base, statut: e.ou ? e.statut : 'inconnu',
-        quand: !e.ou ? 'À renseigner' : e.statut === 'depasse' ? 'À faire maintenant' : e.ou.charAt(0).toUpperCase() + e.ou.slice(1),
+        // Échéance écrite par l'atelier : redite telle quelle (« À 103 120 km ou en mars 2027 »), sans l'arrondir ni la dire « vers ».
+        quand: !e.ou ? 'À renseigner' : e.statut === 'depasse' ? 'À faire maintenant' : annonce ? annonce.dit.charAt(0).toUpperCase() + annonce.dit.slice(1) : e.ou.charAt(0).toUpperCase() + e.ou.slice(1),
         restant: e.restant,
         joursEstimes: e.ou ? e.joursEstimes : null,
         detail: `${derniere}. ${annonce ? `Annoncé par l’atelier : ${annonce.dit}.` : `${repere.personnel ? 'Votre rappel' : 'Conseil habituel'} : tous les ${rappel}.`}` + (departEstime !== null && !annonce ? ' Compteur de ce jour-là estimé : indiquez-le.' : '') + (estime && cible.km !== null && /km/.test(e.restant ?? '') ? ' Compteur estimé d’après votre rythme : mettez-le à jour pour une réponse sûre.' : ''),

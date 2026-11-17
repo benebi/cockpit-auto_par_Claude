@@ -127,7 +127,7 @@ describe('troisième essai à froid : corrections', () => {
     const libelles = v.app.tableauDeBord(v.id).echeances.map((e) => e.libelle);
     expect(libelles).toEqual(expect.arrayContaining(['Faire contrôler les plaquettes de frein', 'Faire contrôler les pneus']));
     const ics = v.app.agenda(v.id).replace(/\r\n /g, '');
-    expect(ics).toMatch(/SUMMARY:Faire contrôler les pneus · [^\r\n]+ · vers le 15 novembre 2027/);
+    expect(ics).toMatch(/SUMMARY:Faire contrôler les pneus · [^\r\n]+ · à 80 000 km ou vers le 15 novembre 2027/);
     expect(ics).toMatch(/SUMMARY:Faire contrôler les plaquettes de frein/);
     // Le contrôle technique, déjà dépassé : pas d’événement au passé, mais il ne disparaît pas non plus. Il revient demain matin, « en retard ».
     expect(ics).not.toMatch(/DTSTART;VALUE=DATE:20260619/);

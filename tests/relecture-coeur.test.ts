@@ -2559,7 +2559,7 @@ describe('étiquette de l’atelier : la prochaine vidange annoncée l’emporte
     const { app, vehiculeId } = avecEtiquette();
     const l = vidange(app, vehiculeId);
     expect(l.detail).toMatch(/Annoncé par l’atelier : à 113.450 km ou en mars 2027\./);
-    expect(l.quand).toMatch(/113.450 km|mars 2027/);
+    expect(l.quand).toMatch(/^À 113.450 km ou en mars 2027$/);
   });
   it('une vidange faite après l’étiquette reprend le repère général', () => {
     const { app, vehiculeId, le } = avecEtiquette();
@@ -2619,5 +2619,55 @@ describe('trente-quatrième essai : un essieu renseigné, l’autre resté incon
 describe('trente-quatrième essai : note de contrôle tapée vite', () => {
   it('« ct fait contre visite feux arriere 70k » : contrôle du jour avec contre-visite, proposé', () => {
     expect(contreVisiteDite('ct fait contre visite feux arriere 70k', '2027-02-16')).toEqual({ controle: '2027-02-16', contreVisite: null });
+  });
+});
+
+describe('trente-cinquième essai : repère d’usure passé', () => {
+  it('pneus d’origine au-delà des kilomètres, date du repère dans trois semaines : l’échéance est aujourd’hui, comme sur le cockpit', () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-antoine-')), () => new Date('2027-03-01T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Clio', energie: 'ES', km: '21300', miseEnCirculation: '2026-03-20' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus', origine: true, remplace: true } as never);
+    const vue = app.tableauDeBord(vehiculeId);
+    expect(vue.essentiel!.lignes.find((x) => x.cle === 'pneus')!.quand).toBe('À faire contrôler');
+    expect(vue.echeances.find((x) => /pneus/i.test(x.libelle))).toMatchObject({ date: '2027-03-01', joursRestants: 0 });
+  });
+});
+
+describe('trente-cinquième essai : VTC qui roule 5 000 km par mois', () => {
+  const vtc = (debut: string, km = '191800') => {
+    let maintenant = new Date(`${debut}T10:00:00`);
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-fatou-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'C-HR', energie: 'EH', km, miseEnCirculation: '2021-06-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('« je suis VTC, ct tous les ans » : l’appli dit qu’elle compte 2 ans et comment indiquer la date limite', () => {
+    const { app, vehiculeId } = vtc('2026-12-16');
+    expect(app.noter('je suis VTC, ct tous les ans', vehiculeId).explication).toMatch(/tous les 2 ans.*date limite écrite sur la vignette/);
+    expect(app.noter('vidange faite', vehiculeId).explication).not.toMatch(/tous les 2 ans/);
+  });
+  it('« arrière 2,5 » un mois après 4,8 à l’arrière et 3 à l’avant : l’essieu est redemandé', () => {
+    const { app, vehiculeId, le } = vtc('2026-12-16');
+    app.noter('pneus avant 3 mm arriere 4,8', vehiculeId);
+    le('2027-01-16');
+    expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'arriere', mm: '2,5', date: '2027-01-16' } as never)).toThrow(/est-ce plutôt l’avant/);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'avant', mm: '2,5', date: '2027-01-16' } as never);
+  });
+  it('mesure notée sans compteur, compteur du jour connu : le contrôle part de ce compteur, pas d’une estimation', () => {
+    const { app, vehiculeId, le } = vtc('2026-12-16');
+    le('2027-01-16');
+    app.noter('197000 km', vehiculeId);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', ou: 'tous', mm: '6', date: '2027-01-16' } as never);
+    const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'pneus')!;
+    expect(l.detail).not.toMatch(/estimé/);
+    expect(l.quand).toMatch(/217.000 km/);
+  });
+  it('vidange à 3 200 km quand on en fait 170 par jour : « à prévoir », pas « tout va bien »', () => {
+    const { app, vehiculeId, le } = vtc('2027-01-10', '195500');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2027-01-10', km: '195500' } as never);
+    le('2027-02-10'); app.noter('200800 km', vehiculeId);
+    le('2027-03-16'); app.noter('207300 km', vehiculeId);
+    const l = app.tableauDeBord(vehiculeId).essentiel!.lignes.find((x) => x.cle === 'vidange')!;
+    expect(l.restant).toMatch(/3.200 km/);
+    expect(l.statut).toBe('bientot');
   });
 });

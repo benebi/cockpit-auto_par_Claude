@@ -253,6 +253,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   // Première question : l'essieu est proposé sans être imposé. Non touché, la réponse reste « essieu non précisé ».
   const [ouTouche, setOuTouche] = useState(false);
   const sansOu = usure && unToucher && mode === 'fait' && !ouTouche;
+  // Pneus déjà mesurés différemment à l'avant et à l'arrière : « Les 4 » n'est pas coché d'office, une mesure d'un seul essieu ne s'applique pas aux quatre par mégarde.
+  const ouADire = ligne.cle === 'pneus' && mode === 'mesure' && !ouTouche && /à l’avant/.test(ligne.detail ?? '') && /à l’arrière/.test(ligne.detail ?? '');
   const kmAvant = unToucher && mode === 'fait' && ligne.cle !== 'ct';
   // Contrôle technique sans date connue : une seule question, la date limite écrite sur le timbre de la carte grise.
   const [ctMode, setCtMode] = useState<'limite' | 'passe'>(ligne.cle === 'ct' && !/Dernier contrôle/.test(ligne.detail) ? 'limite' : 'passe');
@@ -338,6 +340,10 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
       setErreur('Cette date est déjà passée. Est-ce le jour où le contrôle a été fait ?');
       return;
     }
+    if (ouADire) {
+      setErreur('Où avez-vous mesuré : avant, arrière ou les 4 ?');
+      return;
+    }
     setEnCours(true);
     setErreur('');
     try {
@@ -408,7 +414,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {usure && (
           <>
             <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés'], ...(ligne.cle === 'plaquettes' ? [['ok', 'Vues, bonnes'] as ['ok', string]] : [])]} />
-            {mode !== 'ok' && <Segments nom="Où" valeur={sansOu ? ('' as typeof ou) : ou} changer={(v) => { setOu(v); setOuTouche(true); }} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />}
+            {mode !== 'ok' && <Segments nom="Où" valeur={sansOu || ouADire ? ('' as typeof ou) : ou} changer={(v) => { setOu(v); setOuTouche(true); }} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />}
           </>
         )}
         {usure && mode === 'mesure' && (
