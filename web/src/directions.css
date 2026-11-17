@@ -29,6 +29,10 @@
     /* Chiffres plus grands que dans le thème d'origine : les deux tuiles passent l'une sous l'autre plus tôt,
        jamais un mot ni un nombre coupé (« Plaquet / tes », « 96 / 044 »). */
     main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(8.5em, 100%), 1fr)); }
+    /* Mode avancé, trois tuiles : un mot (« Plaquettes ») en valeur reste moins gros qu'un nombre, et les tuiles
+       passent sur une colonne en texte agrandi plutôt que de le couper. */
+    main .carte-voiture-chiffres:not(.deux) { grid-template-columns: repeat(auto-fit, minmax(min(7.5em, 100%), 1fr)); }
+    main .carte-voiture-chiffres strong.chiffre-texte { font-size: 1.0625rem; }
     /* Garage : le badge « À l'étude » passe sous le nom quand la place manque. */
     .carte-vehicule .ligne-espacee { flex-wrap: wrap; row-gap: 6px; }
   }
