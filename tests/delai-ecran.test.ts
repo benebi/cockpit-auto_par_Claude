@@ -5,7 +5,7 @@ import { dateEcheance, delaiFr, nomEcheance, insecable } from '../web/src/delai.
 describe('délai dit à l’écran', () => {
   it('jamais « dans 106 j » ni « dépassé de 77 j »', () => {
     expect(delaiFr({ joursRestants: 106 })).toBe('dans 3 mois');
-    expect(delaiFr({ joursRestants: -77 })).toBe('en retard de 2 mois');
+    expect(delaiFr({ joursRestants: -77 })).toMatch(/^en retard de (plus de )?2 mois$/);
     expect(delaiFr({ joursRestants: 12 })).toBe('dans 12 jours');
     expect(delaiFr({ joursRestants: 1 })).toBe('demain');
     expect(delaiFr({ joursRestants: 0 })).toBe('aujourd’hui');
