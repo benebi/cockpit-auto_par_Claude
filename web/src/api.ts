@@ -402,6 +402,8 @@ export interface Freins {
 
 export interface VehiculeGarage extends Vehicule {
   resume: string;
+  /** Rang d'urgence, plus petit = plus urgent. */
+  urgence?: number;
   kilometrage: { date: string; km: number; ageJours: number; nature: string } | null;
   prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null; retardKm?: number; retardKmEnviron?: boolean } | null;
   nbActions: number;

@@ -103,6 +103,8 @@ export interface VueCt {
   estContreVisite: boolean;
   /** Date du dernier contrôle périodique (hors contre-visite), base de la prochaine échéance. */
   dateControlePeriodique: string;
+  /** Contrôle périodique donné au mois seulement (« mars 2025 ») : redit au mois, jamais comme un jour précis. */
+  periodiqueAuMois?: boolean;
 }
 
 /** Dernier contrôle technique connu, avec ses défaillances et leur éventuelle clôture prouvée. */
@@ -133,6 +135,7 @@ export function vueDernierCt(etat: Etat, vehiculeId: string): VueCt | null {
     dateValidite: validite?.valeur.type === 'date' ? validite.valeur.date : null,
     estContreVisite: lotsCv.has(dernier.lotId),
     dateControlePeriodique: periodique.valeur.type === 'date' ? periodique.valeur.date : dernier.valeur.date,
+    ...(DECLARATION_APPROX.test(etat.lots.get(periodique.lotId)?.explication ?? '') ? { periodiqueAuMois: true } : {}),
   };
 }
 

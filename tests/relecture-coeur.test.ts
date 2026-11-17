@@ -2485,3 +2485,86 @@ describe('trente-deuxième essai : mécanicien amateur, mesures précises', () =
     expect(() => app.declarerEntretien(vehiculeId, { type: 'pneus-mesure', date: '2026-11-16', mm: '3,2', ou: 'avant' } as never)).not.toThrow();
   });
 });
+
+describe('trente-troisième essai : petit budget, dates floues, obligation', () => {
+  const twingo = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-hugo-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Twingo', energie: 'ES', km: '212000', miseEnCirculation: '2004-03-01' } as never);
+    return { app, vehiculeId };
+  };
+  it('« vidange y a 1 an et demi jcrois » : vers mai 2025, gardé au mois', () => {
+    const { app, vehiculeId } = twingo();
+    const r = app.noter('vidange y a 1 an et demi jcrois', vehiculeId);
+    expect(r.proposition?.question).toMatch(/vidange faite vers mai 2025/);
+    expect(r.proposition?.entretiens[0]).toMatchObject({ type: 'vidange', approx: true });
+  });
+  it('contrôle donné au mois : « Dernier contrôle périodique connu vers mars 2025 », pas le 01/03', () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-hugo-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Twingo', energie: 'ES', km: '212000', miseEnCirculation: '2004-03-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'ct', date: '2025-03-01', approx: true } as never);
+    maintenant = new Date('2027-02-20T10:00:00');
+    const d = app.tableauDeBord(vehiculeId) as unknown as { prioritaire: { pourquoi?: string } | null; suivantes: { pourquoi?: string }[]; autres: { pourquoi?: string }[] };
+    const textes = [d.prioritaire, ...d.suivantes, ...d.autres].map((a) => a?.pourquoi ?? '').join(' ');
+    expect(textes).toMatch(/Dernier contrôle périodique connu vers mars 2025\./);
+  });
+});
+
+describe('trente-troisième essai : trois voitures dans la famille', () => {
+  const famille = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-claire-')), () => maintenant);
+    const { vehiculeId: c3 } = app.creerVehicule({ marque: 'Citroen', modele: 'C3', energie: 'ES', km: '62000', miseEnCirculation: '2018-04-01' } as never);
+    const { vehiculeId: yaris } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '38500', miseEnCirculation: '2020-09-10' } as never);
+    const { vehiculeId: megane } = app.creerVehicule({ marque: 'Renault', modele: 'Megane', energie: 'GO', km: '148000', miseEnCirculation: '2012-06-01' } as never);
+    return { app, c3, yaris, megane, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  it('un compteur tapé sur la mauvaise voiture : le message propose l’autre, et le ranger avec elle change son compteur, pas celui d’origine', () => {
+    const { app, c3, yaris } = famille();
+    const r = app.noter('63 400 km', yaris);
+    expect(r.explication).toMatch(/peut-être le compteur de la CITROEN C3/);
+    app.cockpit.rattacherLot(r.lotId!, c3);
+    expect(app.tableauDeBord(c3).kilometrage.dernier?.km).toBe(63_400);
+    expect(app.tableauDeBord(yaris).kilometrage.dernier?.km).toBe(38_500);
+  });
+  it('garage : la voiture en retard passe devant celle à qui il manque seulement un papier', () => {
+    const { app, yaris, megane } = famille();
+    app.declarerEntretien(megane, { type: 'vidange', date: '2024-02-01', approx: true } as never);
+    const g = app.garage();
+    const rang = (id: string) => g.find((v) => v.id === id)!.urgence;
+    expect(rang(megane)).toBeLessThan(rang(yaris));
+    expect(g.find((v) => v.id === megane)!.enRetard?.map((l) => l.libelle)).toContain('Vidange');
+  });
+  it('contrôle défavorable donné au mois : « contrôle d’octobre 2026 », pas « du 01/10/2026 »', () => {
+    const { app, megane } = famille();
+    app.declarerEntretien(megane, { type: 'ct-defavorable', date: '2026-10-01', approx: true } as never);
+    const d = app.tableauDeBord(megane) as unknown as { prioritaire: { pourquoi?: string } | null; suivantes: { pourquoi?: string }[] };
+    const textes = [d.prioritaire, ...d.suivantes].map((a) => a?.pourquoi ?? '').join(' ');
+    expect(textes).toMatch(/Contrôle d’octobre 2026 défavorable/);
+    expect(textes).not.toMatch(/01\/10\/2026/);
+  });
+});
+
+describe('étiquette de l’atelier : la prochaine vidange annoncée l’emporte sur le repère général', () => {
+  const avecEtiquette = () => {
+    let maintenant = new Date('2026-11-16T10:00:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-etiquette-')), () => maintenant);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Peugeot', modele: '308', energie: 'GO', km: '99000', miseEnCirculation: '2018-01-01' } as never);
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2026-03-14', km: '98450' } as never);
+    app.cockpit.declarerEntretien(vehiculeId, 'Étiquette : prochaine vidange', '2026-03-14', null, [{ predicat: 'entretien.prochain_annonce', valeur: { type: 'echeance_entretien', composant: 'vidange', libelle: 'Prochaine vidange', km: 113_450, date: '2027-03-01', precision: 'mois' } as never }]);
+    return { app, vehiculeId, le: (d: string) => { maintenant = new Date(`${d}T10:00:00`); } };
+  };
+  const vidange = (app: Application, id: string) => app.tableauDeBord(id).essentiel!.lignes.find((l) => l.cle === 'vidange')!;
+  it('l’échéance de l’étiquette remplace « 15 000 km ou 1 an »', () => {
+    const { app, vehiculeId } = avecEtiquette();
+    const l = vidange(app, vehiculeId);
+    expect(l.detail).toMatch(/Annoncé par l’atelier : à 113.450 km ou en mars 2027\./);
+    expect(l.quand).toMatch(/113.450 km|mars 2027/);
+  });
+  it('une vidange faite après l’étiquette reprend le repère général', () => {
+    const { app, vehiculeId, le } = avecEtiquette();
+    le('2027-02-10');
+    app.declarerEntretien(vehiculeId, { type: 'vidange', date: '2027-02-10', km: '112000' } as never);
+    expect(vidange(app, vehiculeId).detail).not.toMatch(/Annoncé par l’atelier/);
+  });
+});

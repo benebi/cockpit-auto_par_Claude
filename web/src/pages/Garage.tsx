@@ -35,7 +35,7 @@ export function PageGarage({ choisir, importer, photographier }: { choisir: (id:
 
   const ordre = { securite: 0, legal: 1, financier: 2, donnees: 3, confort: 4 } as const;
   // Les voitures vendues en dernier : leur historique reste, elles n'ont plus rien d'urgent.
-  const tries = [...liste].sort((a, b) => Number(a.usage === 'vendue') - Number(b.usage === 'vendue') || (a.prioritaire ? ordre[a.prioritaire.gravite] : 9) - (b.prioritaire ? ordre[b.prioritaire.gravite] : 9));
+  const tries = [...liste].sort((a, b) => Number(a.usage === 'vendue') - Number(b.usage === 'vendue') || (a.urgence ?? 9e9) - (b.urgence ?? 9e9) || (a.prioritaire ? ordre[a.prioritaire.gravite] : 9) - (b.prioritaire ? ordre[b.prioritaire.gravite] : 9));
   const total = liste.filter((v) => v.usage !== 'etude').reduce((s, v) => s + v.depenses12Mois, 0);
 
   return (

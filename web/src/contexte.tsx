@@ -17,6 +17,8 @@ interface Contexte {
   version: number;
   rafraichir: () => void;
   notifier: (t: Omit<Toast, 'id'>) => void;
+  /** Retire les « Annuler » encore affichés (changement de voiture) : ils déferaient la saisie d'une autre voiture. */
+  oublierAnnuler: () => void;
   ouvrirDocument: (documentId: string, assertionId?: string) => void;
   document: { id: string; assertionId?: string } | null;
   fermerDocument: () => void;
@@ -105,6 +107,8 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     observateur.observe(window.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['role'] });
     return () => observateur.disconnect();
   }, []);
+  // Ceux qui viennent d'apparaître restent (« Voiture créée · Annuler » arrive en même temps que la nouvelle voiture).
+  const oublierAnnuler = useCallback(() => { const avant = Date.now() - 1500; setToasts((l) => l.filter((x) => !x.action || x.id >= avant)); }, []);
   // Hauteur occupée par les notifications : une feuille ouverte s'arrête dessous, son bouton Fermer n'est jamais recouvert
   // (texte agrandi dans les réglages du téléphone, où une notification prend trois ou quatre lignes).
   const pile = useRef<HTMLDivElement>(null);
@@ -127,7 +131,7 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('cockpit:notifier', surMessage);
   }, [notifier]);
   return (
-    <Ctx.Provider value={{ version, rafraichir, notifier, document, ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }), fermerDocument: () => setDocument(null) }}>
+    <Ctx.Provider value={{ version, rafraichir, notifier, oublierAnnuler, document, ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }), fermerDocument: () => setDocument(null) }}>
       {children}
       {/* Deux zones toujours présentes : les erreurs sont annoncées tout de suite (role=alert), le reste poliment. */}
       <div className="toasts" ref={pile}>

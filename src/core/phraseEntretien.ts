@@ -82,8 +82,10 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
   if (/\bavant[- ]hier\b/.test(t)) return precise(jour(aujourdhui, 2));
   if (/\bhier\b/.test(t)) return precise(jour(aujourdhui, 1));
   if (/\b(aujourd ?hui|auj|ajd|ojd|aujd|ce jour|ce matin|cet apres[- ]midi|cet aprem|ce midi|ce soir|tout a l heure|a l instant)\b/.test(t)) return precise(aujourdhui);
-  if ((m = t.match(new RegExp(`\\b(?:environ |a peu pres |vers )?(?:il y a|y a|ya|voila|ca fait) (?:environ |a peu pres )?(\\d{1,3}|${Object.keys(NOMBRES).join('|')}) (jours?|semaines?|mois|ans?|annees?)\\b`)))) {
+  if ((m = t.match(new RegExp(`\\b(?:environ |a peu pres |vers )?(?:il y a|y a|ya|voila|ca fait) (?:environ |a peu pres )?(\\d{1,3}|${Object.keys(NOMBRES).join('|')}) (jours?|semaines?|mois|ans?|annees?)( et demie?)?\\b`)))) {
     const n = NOMBRES[m[1]!] ?? Number(m[1]);
+    // « il y a 1 an et demi » : dix-huit mois, pas un an.
+    if (m[3] && /^(an|annee)/.test(m[2]!)) return { date: moisAvant(aujourdhui, 12 * n + 6), approx: true };
     const flou = /environ|a peu pres/.test(m[0]!);
     const d = m[2]!.startsWith('jour') ? jour(aujourdhui, n) : m[2]!.startsWith('semaine') ? jour(aujourdhui, 7 * n) : moisAvant(aujourdhui, m[2] === 'mois' ? n : 12 * n);
     // « il y a 2 ans » ne dit pas le jour : à confirmer. « il y a 3 jours », « il y a 2 semaines » le disent assez.
@@ -198,6 +200,8 @@ const oral = (t: string) => t
 /** Sans accents ni majuscules ; les fautes et abréviations courantes des quatre sujets sont ramenées à leur forme simple. */
 const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
 const corriger = (t: string) => oral(t)
+  // « 1 an et demi » : dix-huit mois, dit avant que « et » ne coupe la phrase en deux.
+  .replace(/\b(\d{1,2}|un|deux|trois|quatre|cinq) (?:ans?|annees?) et demie?\b/g, (_x, n: string) => `${12 * ({ un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5 }[n] ?? Number(n)) + 6} mois`)
   // Le style des SMS et courriels de garage : « à effectuer avant le », « réalisé le ».
   .replace(/\ba (?:effectuer|realiser)\b/g, 'a faire').replace(/\b(?:realisee?|effectue)\b/g, 'fait')
   // « j'ai fait changer l'huile aujourd'hui », « changé l'huile moteur » : une vidange faite, dite avec ses mots.
