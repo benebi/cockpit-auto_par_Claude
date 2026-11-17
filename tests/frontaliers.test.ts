@@ -58,4 +58,14 @@ describe('papiers de frontaliers : lus en mots français, jamais appliqués d’
     const faits = extraire('facture', ['GARAGE X\nFacture n° 1\nPlaquettes de frein avant  1  89,00\nTotal TTC  89,00 €\nLiquide de frein contrôlé, correct.\n']);
     expect(faits.filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur as { libelle: string }).libelle)).toEqual(['Plaquettes de frein avant']);
   });
+  it('libellés en clair : « inkl. Motoröl » traduit, prix en livres ôtés, atelier nommé par sa forme de société', () => {
+    const libelles = (t: string) => extraire('facture', [t]).filter((f) => f.predicat === 'operation.realisee').map((f) => (f.valeur as { libelle: string }).libelle);
+    expect(libelles(ALLEMANDE)).toContain('Vidange avec huile moteur 5W-30');
+    expect(libelles(ANGLAISE)).toEqual(['Vidange 5W-30', 'Filtre à huile']);
+    const atelier = extraire('facture', [ALLEMANDE]).find((f) => f.predicat === 'atelier.nom')!;
+    expect(atelier.valeur).toMatchObject({ texte: 'Autohaus Saarblick GmbH' });
+    expect(ALLEMANDE.slice(atelier.preuve!.debut, atelier.preuve!.fin)).toBe('Autohaus Saarblick GmbH');
+    expect(atelier.confiance).toBeLessThan(0.6);
+    expect(extraire('facture', [ANGLAISE]).find((f) => f.predicat === 'atelier.nom')?.valeur).toMatchObject({ texte: 'Dover Road Motors Ltd' });
+  });
 });

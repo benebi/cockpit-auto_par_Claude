@@ -354,7 +354,8 @@ function libelleOperation(ligne: string): string {
   let libelle = ligne
     .replace(/[|_—]+/g, ' ')
     .replace(/^\W*(?:(?:\d{5,}|\d{4}(?=\s+\p{Lu}{3})|[A-Z]{1,3}\d{2,4}|MO\d?)\s+)?/u, '')
-    .replace(/(?:\s+\d{1,4}(?:[.,]\d{1,2})?\s*(?:€|eur|h|%)?)+\s*$/i, '')
+    // Quantité, prix et taux en fin de ligne, la devise devant (« £64.00 », « CHF 119.00 ») ou derrière.
+    .replace(/(?:\s+(?:£|\$|chf\s?|sfr\.?\s?)?\d{1,4}(?:[.,]\d{1,2})?\s*(?:€|eur|h|%)?)+\s*$/i, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
   for (const [abrege, entier] of ABREVIATIONS) libelle = libelle.replace(abrege, entier);
@@ -1321,18 +1322,29 @@ export function chiffresRepares(page: string): string {
  * une déduction. Une somme en francs suisses ou en livres n'est pas un montant en euros, des miles pas des kilomètres :
  * rien n'est dit plutôt qu'une valeur fausse.
  */
+/** Raison sociale d'un atelier étranger sur l'une des trois premières lignes, jusqu'à sa forme de société. */
+const ATELIER_ETRANGER = /^(?:[^\n]*\n){0,2}[ \t]*((?:\p{Lu}[\p{L}'&.-]*[ \t]){1,5}(?:GmbH|AG|KG|Ltd\.?|Limited|S\.?r\.?l\.?|S\.?p\.?A\.?|B\.?V\.?))(?![\p{L}])/u;
+
 export function extraire(type: TypeDocument, pagesLues: string[], aujourdhui?: string): FaitExtrait[] {
   const langue = langueDe(pagesLues.join('\n'));
   if (!langue) return extraireEnFrancais(type, pagesLues, aujourdhui);
   const traduites = pagesLues.map((p) => traduire(p, langue));
   const texte = pagesLues.join('\n');
-  return extraireEnFrancais(type, traduites.map((t) => t.texte), aujourdhui)
+  const faits = extraireEnFrancais(type, traduites.map((t) => t.texte), aujourdhui)
     .filter((f) => !(f.valeur.type === 'montant' && AUTRE_DEVISE.test(texte)) && !(f.predicat.startsWith('odometre.') && EN_MILES.test(texte)))
     .map((f) => {
       const p = f.preuve, t = p ? traduites[p.page - 1] : undefined;
       const origine = p && t ? (() => { const debut = t.versOrigine(p.debut), fin = Math.max(debut, t.versOrigine(p.fin)); return { ...p, debut, fin, extrait: (pagesLues[p.page - 1] ?? '').slice(debut, fin).trim() || p.extrait }; })() : p;
       return { ...f, preuve: origine, confiance: Math.min(f.confiance, CONFIANCE_REPAREE) };
     });
+  // « Autohaus Saarblick GmbH », « Dover Road Motors Ltd » : l'atelier se nomme par sa forme de société, en tête de page.
+  // Cherché sur le texte d'origine : sa preuve n'a pas à être remise en place.
+  if ((type === 'facture' || type === 'devis') && !faits.some((f) => f.predicat === 'atelier.nom')) {
+    const nom = chercher(pagesLues.slice(0, 1), ATELIER_ETRANGER);
+    const date = faits.find((f) => f.predicat === 'document.date');
+    if (nom?.groupes[0]) faits.push(fait('atelier.nom', { type: 'texte', texte: nom.groupes[0].trim() }, nom, CONFIANCE_REPAREE, date?.valeur.type === 'date' ? date.valeur.date : null));
+  }
+  return faits;
 }
 
 function extraireEnFrancais(type: TypeDocument, pagesLues: string[], aujourdhui?: string): FaitExtrait[] {
