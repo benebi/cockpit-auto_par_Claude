@@ -1404,6 +1404,9 @@ const A_VENIR_CARNET = /prochaine?s?\b|\bnext\b|pr[ée]conis|[àa]\s+(?:faire|pr
 function extraireCarnetEntretien(pages: string[]): FaitExtrait[] {
   const lignes = chercherTout(pages, /(?:^|\n)([^\n]+)/);
   type Entree = { date: string; km: number | null; sorte: 'vidange' | 'revision' | 'visite'; t: Trouvaille };
+  // Le plus souvent l'opération précède ou accompagne la date (« Visite n° 3 — Vidange » au-dessus de « Date : … ») ; dans
+  // une appli, la date et le kilométrage viennent d'abord et l'opération dessous (« 08/09/2026  61 204 km », « Vidange »).
+  const lire = (dessous: boolean): Entree[] => {
   const entrees: Entree[] = [];
   let debutBloc = 0;
   lignes.forEach((t, i) => {
@@ -1418,7 +1421,10 @@ function extraireCarnetEntretien(pages: string[]): FaitExtrait[] {
       haut -= 1;
       if ((lignes[haut]!.groupes[0] ?? '').replace(/[^\p{L}\d]/gu, '').length > 3) pris += 1;
     }
-    const bloc = lignes.slice(haut, i + 1).map((x) => x.groupes[0] ?? '');
+    const suivante = lignes[i + 1]?.groupes[0] ?? '';
+    const bloc = dessous
+      ? [ligne, ...(suivante && !new RegExp(DATE_LONGUE).test(suivante) && !A_VENIR_CARNET.test(suivante) ? [suivante] : [])]
+      : lignes.slice(haut, i + 1).map((x) => x.groupes[0] ?? '');
     debutBloc = i + 1;
     const operation = [...bloc].reverse().find((l) => OPERATION_CARNET.test(l) && !A_VENIR_CARNET.test(l));
     if (!operation) return;
@@ -1429,13 +1435,18 @@ function extraireCarnetEntretien(pages: string[]): FaitExtrait[] {
       // Code postal du tampon (« 35000 RENNES ») ; échéance ronde du plan d'entretien mal lue (« 60 000 »).
       .map((m) => ({ n: Number(m[1]!.replace(/\D/g, '')), i: m.index! })).filter(({ n }) => n >= 1000 && n <= 999_999 && n % 5000 !== 0);
     const surLaLigne = kmsDe(ligne), avantDate = surLaLigne.filter((k) => k.i < d!.index!);
-    const choisi = avantDate.at(-1) ?? surLaLigne[0] ?? bloc.slice(0, -1).reverse().map((l) => kmsDe(l).at(-1)).find((k) => k);
+    const choisi = avantDate.at(-1) ?? surLaLigne[0] ?? (dessous ? undefined : bloc.slice(0, -1).reverse().map((l) => kmsDe(l).at(-1)).find((k) => k));
     const kms = choisi ? [choisi.n] : [];
     // « Visite » ou « inspection » seule : un contrôle, pas une révision (qui vaut vidange pour le rappel).
     const mots = bloc.join(' ');
     const sorte = /v[il]d[a-z]{1,3}ge|\bhuile\b|\boil\b/i.test(mots) ? 'vidange' : /r[ée]v[a-zé]{2,5}on|(?<!d['’ ]\s?)\bentretien\b|\bservice\b/i.test(mots.replace(/carnet\s+d.?\s?entretien/gi, '')) ? 'revision' : 'visite';
     entrees.push({ date, km: kms[0] ?? null, sorte, t });
   });
+  return entrees;
+  };
+  // La lecture qui rattache une opération au plus grand nombre de dates l'emporte ; à égalité, l'opération au-dessus.
+  const avant = lire(false), dessous = lire(true);
+  const entrees = dessous.length > avant.length ? dessous : avant;
   if (!entrees.length) return detecterVehicule(pages);
   // La dernière révision ou vidange ; une simple visite seulement s'il n'y a rien d'autre.
   const parDate = [...entrees].sort((a, b) => b.date.localeCompare(a.date));

@@ -181,7 +181,7 @@ export function estEtiquetteEntretien(texte: string): boolean {
  * moins une date au jour. Ni facture, ni devis, ni lettre (« Madame, Monsieur », « vous ») : ceux-là restent à classer.
  */
 const TITRE_CARNET = /carnet\s+d.?\s?entretien|carnet\s+de\s+(?:service|garantie\s+et\s+d.?entretien)|entretien\s+p[ée]riodique|suivi\s+d.?\s?entretien|historique\s+d.?\s?entretien|plan\s+d.?\s?entretien|service\s+(?:record|history|book)|maintenance\s+record/;
-const PAS_UN_CARNET = /\btotal\b|\bt\.?v\.?a\b|\bttc\b|\bht\b|factur|\bdevis\b|net\s+[àa]\s+payer|proces[- ]?verbal|\bch[eè]re?s?\s+(?:client|madame|monsieur)|\bmadame\b|\bmonsieur\b|\bbonjour\b|cordialement|salutations|\bvous\b/;
+const PAS_UN_CARNET = /\btotal\b|\bt\.?v\.?a\b|\bttc\b|\bht\b|factur|\bdevis\b|net\s+[àa]\s+payer|proces[- ]?verbal|\bch[eè]re?s?\s+(?:client|madame|monsieur)|\bmadame\b|\bmonsieur\b|\bbonjour\b|cordialement|salutations|(?<!rendez-)\bvous\b/;
 export function estCarnetEntretien(texte: string): boolean {
   return TITRE_CARNET.test(texte) && !PAS_UN_CARNET.test(texte) && /\d{1,2}\s?[/.-]\s?\d{1,2}\s?[/.-]\s?(?:19|20)\d{2}/.test(texte);
 }
