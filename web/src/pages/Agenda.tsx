@@ -38,7 +38,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
   };
 
   if (!rappels) return <div className="vide chargement" role="status">Chargement…</div>;
-  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Photographiez la carte grise, le contrôle technique ou l'attestation d'assurance : les dates viendront ici." />;
+  if (!rappels.length) return <Vide icone={<CalendarDays size={28} />} titre="Aucune échéance connue" texte="Photographiez la carte grise, le contrôle technique ou l’attestation d’assurance : les dates viendront ici." />;
 
   const courant = mois ?? aujourdhui.slice(0, 7);
   const [a, m] = courant.split('-').map(Number) as [number, number];
@@ -70,7 +70,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
           <h2 style={{ textTransform: 'capitalize' }} aria-live="polite">{nomMois(courant)}</h2>
           <div className="ligne" style={{ gap: 4 }}>
             <button className="bouton discret petit fleche-mois" onClick={() => deplacer(-1)} aria-label="Mois précédent"><ChevronLeft size={16} /></button>
-            <button className="bouton petit" onClick={() => setMois(null)} disabled={courant === aujourdhui.slice(0, 7)}>Aujourd'hui</button>
+            <button className="bouton petit" onClick={() => setMois(null)} disabled={courant === aujourdhui.slice(0, 7)}>Aujourd’hui</button>
             <button className="bouton discret petit fleche-mois" onClick={() => deplacer(1)} aria-label="Mois suivant"><ChevronRight size={16} /></button>
           </div>
         </div>
@@ -110,7 +110,7 @@ export function PageAgenda({ vehicules, choisir }: { vehicules: Vehicule[]; choi
                 <span className="chiffre" style={{ minWidth: 92 }}>{r.desQuePossible ? 'Maintenant' : r.auMois ? nomMois(r.date.slice(0, 7)) : dateFr(r.date)}</span>
                 <span style={{ flex: '1 1 180px', minWidth: 0 }}>{nomEcheance(r.libelle)}</span>
                 <span className="badge ligne" style={{ gap: 5 }}><i className="pastille-vehicule" style={{ background: couleur(r.vehiculeId) }} />{plaque(r.vehiculeId)}</span>
-                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.desQuePossible ? 'dès que possible' : r.auMois && r.date.slice(0, 7) === aujourdhui.slice(0, 7) ? 'ce mois-ci' : r.joursRestants < 0 ? (r.retardKm ? `en retard ${r.retardKmEnviron ? 'd’environ' : 'de'} ${r.retardKm.toLocaleString('fr-FR')} km` : `dépassée de ${-r.joursRestants} j`) : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
+                <span className={`badge ${r.joursRestants < 0 ? 'attention' : ''}`}>{r.desQuePossible ? 'dès que possible' : r.auMois && r.date.slice(0, 7) === aujourdhui.slice(0, 7) ? 'ce mois-ci' : r.auMois && r.joursRestants < 0 ? `en retard depuis ${nomMois(r.date.slice(0, 7))}` : r.joursRestants < 0 ? (r.retardKm ? `en retard ${r.retardKmEnviron ? 'd’environ' : 'de'} ${r.retardKm.toLocaleString('fr-FR')} km` : (-r.joursRestants < 60 ? `dépassée de ${-r.joursRestants} j` : `en retard de ${-r.joursRestants < 730 ? `${Math.floor(-r.joursRestants / 30.4)} mois` : `${Math.floor(-r.joursRestants / 365)} ans`}`)) : r.joursRestants === 0 ? "aujourd'hui" : `dans ${r.joursRestants} j`}</span>
               </button>
             </li>
           ))}
@@ -137,7 +137,7 @@ function CarteNotifications() {
               : "4 puis 2 semaines avant chaque échéance, même appli fermée. Rien ne passe par Internet.")
             : p === 'denied'
             ? "Bloquées par le navigateur : autorisez-les dans ses réglages, puis revenez ici."
-            : "Une semaine avant chaque échéance, puis une fois dépassée, à l'ouverture de l'appli. Rien ne passe par Internet."}
+            : "Une semaine avant chaque échéance, puis une fois dépassée, à l’ouverture de l’appli. Rien ne passe par Internet."}
         </p>
       </div>
       {actives ? (

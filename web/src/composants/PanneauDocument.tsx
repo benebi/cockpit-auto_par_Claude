@@ -42,7 +42,7 @@ function LigneInformation({ a, choisie, choisir, apresAction }: { a: AssertionVu
   const corriger = async () => {
     try {
       await api.corriger(a.id, valeur);
-      notifier({ type: 'ok', titre: 'Correction enregistrée', texte: "L'ancienne valeur reste visible dans le journal." });
+      notifier({ type: 'ok', titre: 'Correction enregistrée', texte: "L’ancienne valeur reste visible dans le journal." });
       setEdition(false);
       apresAction();
     } catch (e) {
@@ -220,7 +220,7 @@ export function PanneauDocument() {
                       } catch (e) {
                         notifier({ type: 'danger', titre: 'Effacement impossible', texte: (e as Error).message });
                       }
-                    }}><Trash2 size={14} /> Confirmer l'effacement</button>
+                    }}><Trash2 size={14} /> Confirmer l’effacement</button>
                     <button className="bouton petit" onClick={() => setConfirmerEffacement(false)}>Garder le document</button>
                   </div>
                 ) : (
@@ -242,7 +242,7 @@ export function PanneauDocument() {
             </div>
           </div>
           <div className="ligne panneau-actions">
-            {doc?.original && <a className="bouton petit" href={`/api/coffre/${doc.original}`} target="_blank" rel="noreferrer">Ouvrir l'original</a>}
+            {doc?.original && <a className="bouton petit" href={`/api/coffre/${doc.original}`} target="_blank" rel="noreferrer">Ouvrir l’original</a>}
             <button className="bouton discret panneau-fermer" onClick={fermerDocument} aria-label="Fermer"><X size={18} aria-hidden="true" /></button>
           </div>
         </div>

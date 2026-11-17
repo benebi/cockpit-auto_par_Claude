@@ -12,7 +12,7 @@ export function BlocAssurance({ a }: { a: Assurance | null }) {
     return (
       <div className="bloc-assurance">
         <ShieldAlert size={22} color="var(--texte-3)" />
-        <div><strong>Assurance</strong><div className="petit muet">Aucune attestation connue. Déposez-la pour suivre l'échéance du contrat.</div></div>
+        <div><strong>Assurance</strong><div className="petit muet">Aucune attestation connue. Déposez-la pour suivre l’échéance du contrat.</div></div>
       </div>
     );
   }
@@ -26,7 +26,7 @@ export function BlocAssurance({ a }: { a: Assurance | null }) {
           {a.statut === 'expiree' ? `Attestation expirée le ${dateFr(a.fin)} : ajoutez celle en cours.` : simple ? `Valable jusqu’au ${dateFr(a.fin)}.` : `Attestation valable du ${dateFr(a.debut)} au ${dateFr(a.fin)}.`}
         </div>}
         {!simple && <div className="petit muet">{[a.contrat && `Contrat ${a.contrat}`, a.cotisationCentimes !== null && `cotisation indiquée ${euros(a.cotisationCentimes, 0)}`].filter(Boolean).join(' · ')}</div>}
-        {a.documentId && <button className="bouton discret petit" style={{ paddingLeft: 0 }} onClick={() => ouvrirDocument(a.documentId!, a.assertionId)}><FileText size={13} /> Voir l'attestation</button>}
+        {a.documentId && <button className="bouton discret petit" style={{ paddingLeft: 0 }} onClick={() => ouvrirDocument(a.documentId!, a.assertionId)}><FileText size={13} /> Voir l’attestation</button>}
       </div>
     </div>
   );

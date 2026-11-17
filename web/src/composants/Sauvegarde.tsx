@@ -363,7 +363,7 @@ export function Instantanes() {
       <p className="petit second" style={{ marginTop: 0 }}>
         Une copie complète est prise chaque jour où vous modifiez quelque chose, {LOCAL ? 'sur cet appareil' : 'dans le dossier de données de cet ordinateur'} ; les 7 dernières sont gardées. Rien ne sort de l'appareil. Un effacement définitif les supprime toutes, puis en refait une sans le document effacé.
       </p>
-      {liste && !liste.length && <p className="petit muet" style={{ margin: 0 }}>Aucun instantané pour l'instant : le premier sera pris à la prochaine modification.</p>}
+      {liste && !liste.length && <p className="petit muet" style={{ margin: 0 }}>Aucun instantané pour l’instant : le premier sera pris à la prochaine modification.</p>}
       {liste && liste.length > 0 && (
         <ul className="liste">
           {liste.map((i) => (

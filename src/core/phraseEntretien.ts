@@ -98,7 +98,12 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
   // À peu près : la semaine dernière, le mois dernier, l'an dernier, « en mars », « début novembre ».
   if (/\b(la )?semaine (derniere|passee)\b/.test(t)) return environ(jour(aujourdhui, 7));
   if (/\ble mois (dernier|passe)\b/.test(t)) return environ(moisAvant(aujourdhui, 1));
-  if (/\b(l an dernier|l annee (derniere|passee)|l an passe)\b/.test(t)) return environ(moisAvant(aujourdhui, 12));
+  if (/\b(l an dernier|l annee (derniere|passee)|l an passe)\b/.test(t)) {
+    // « l'année dernière en mars » : mars de l'an dernier, pas « il y a un an ».
+    const mn = t.match(new RegExp(`\\b(?:en|debut|fin|mi) (${RE_MOIS})\\b`));
+    if (mn) return environ(iso(new Date(Date.UTC(Number(aujourdhui.slice(0, 4)) - 1, MOIS.indexOf(mn[1]!), 15))));
+    return environ(moisAvant(aujourdhui, 12));
+  }
   if (courte && (m = t.match(new RegExp(`\\b(?:(debut|mi|fin|courant|en)[- ])?(${RE_MOIS})(?: (\\d{4}))?\\b`))) && (m[1] || m[3])) {
     const mois = MOIS.indexOf(m[2]!) + 1;
     const anCourant = Number(aujourdhui.slice(0, 4));
@@ -165,9 +170,31 @@ function lireDateFuture(t: string, aujourdhui: string): DateLue | null | 'invali
   return null;
 }
 
+/**
+ * La dictée vocale (« alors euh la vidange elle a été faite au mois de mai à 38000 kilomètres ») ramenée à la phrase écrite
+ * (« la vidange faite en mai à 38000 km ») : les mots de remplissage s'effacent, les tournures parlées prennent leur forme courte.
+ */
+const oral = (t: string) => t
+  .replace(/\b(?:euh+|heu+|hum+|bah|alors|donc|voila|hein|en fait|du coup|bon ben)\b/g, ' ')
+  .replace(/\bau mois d(?:e |  ?)(?=[a-z])/g, 'en ')
+  .replace(/\bau mois d (?=(?:avril|aout|octobre)\b)/g, 'en ')
+  .replace(/\b(?:elle|il|ils|elles|ca|c|on) (?:a|ont|l a|les a|l ont|les ont) (?:ete )?(faite?s?|changee?s?|passee?s?|remplacee?s?)\b/g, '$1')
+  .replace(/\b(?:a|ont) ete (faite?s?|changee?s?|passee?s?|remplacee?s?)\b/g, '$1')
+  .replace(/\b(?:je|on|j) (?:l|les) ai (faite?s?|changee?s?|passee?s?|remplacee?s?)\b/g, '$1')
+  // « ils ont dit que les plaquettes c'était bon encore » (le garage, à la révision) : un avis sur l'usure, dit simplement.
+  .replace(/\b(?:ils|il|elle|on) (?:m |nous )?(?:ont|a) dit que (?:les )?(plaquettes?|pneus?) (?:c etait|c est|etaient|sont|etait) (?:encore )?(?:bon(?:ne)?s?|ok|correcte?s?)(?: encore)?\b/g, '$1 bonnes')
+  .replace(/\b(plaquettes?|pneus?) (?:c etait|c est|etaient|etait) (?:encore )?(?:bon(?:ne)?s?|ok|correcte?s?)(?: encore)?\b/g, '$1 bonnes')
+  // « la vidange c'était en mai » : faite en mai.
+  .replace(/\b(vidange|ct|controle technique) (?:c etait|c est|ca a ete|elle etait|il etait)\b/g, '$1 faite')
+  .replace(/\bkilometres?\b/g, 'km')
+  .replace(/\bmillimetres?\b/g, 'mm')
+  // « changé disques et plaquettes avant » : le verbe devant, comme à l'écrit « plaquettes avant changées ».
+  .replace(/\b(change|changees?|remplace|remplacees?|fait changer|fait remplacer) (?:les )?(?:disques? et )?(plaquettes?|pneus?)( avant| arriere)?\b(?! avant[- ]hier| hier)/g, (_, _v: string, sujet: string, ou = '') => `${sujet}${ou} changees`)
+  .replace(/\s+/g, ' ').trim();
+
 /** Sans accents ni majuscules ; les fautes et abréviations courantes des quatre sujets sont ramenées à leur forme simple. */
 const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
-const corriger = (t: string) => t
+const corriger = (t: string) => oral(t)
   .replace(/\b(vidanges?|videnges?|vidnages?|vidages?|vidanje|vindange|vidang|vidange moteur|changement d huile|huile moteur changee?|huile changee?)\b/g, (x) => (/huile.*changee?$/.test(x) ? 'vidange faite' : 'vidange'))
   .replace(/\bc\.?t\.?(?= |$)|\bcontr?o?l?l?es? ?te(?:ch|hc|c)\w*\b/g, 'ct')
   .replace(/\bplaquet+es?\b|\bplaquetes?\b|\bplaqettes?\b|\bplakett?es?\b|\bplaquettes de freins?\b|\bplaquettes freins?\b/g, 'plaquettes')
@@ -249,6 +276,17 @@ function lireKm(t: string): string {
  * Null si la phrase ne dit rien de tel, ou si un doute sérieux subsiste (voir l'en-tête).
  */
 export function lirePhrasesEntretien(texte: string, aujourdhui: string): PhrasesEntretien | null {
+  // « je crois bien », « il me semble » (fréquents à la dictée) : la phrase reste lue, mais rien ne s'applique sans un « oui ».
+  const HESITE = /\b(?:je crois bien(?: que)?|je crois(?: que)?|il me semble(?: que)?|si je me souviens bien|si je me rappelle bien)\b/gi;
+  if (HESITE.test(texte)) {
+    const r = lirePhrasesEntretienStrict(texte.replace(HESITE, ' '), aujourdhui);
+    // Seulement si la phrase dit quand : « je crois que la vidange est faite » ne devient pas « faite aujourd'hui ? ».
+    return r && r.entretiens.every((e) => e.date) ? { ...r, doute: true } : null;
+  }
+  return lirePhrasesEntretienStrict(texte, aujourdhui);
+}
+
+function lirePhrasesEntretienStrict(texte: string, aujourdhui: string): PhrasesEntretien | null {
   let t = corriger(aplatir(texte));
   if (t.length > 160) return null;
   // « sans contre-visite », « pas de contre-visite » : un contrôle favorable, pas une négation.
@@ -317,6 +355,8 @@ export function lirePhrasesEntretien(texte: string, aujourdhui: string): Phrases
       const d = (dates[i] as DateLue | null) ?? commune;
       // « pneus avant mesurés à 3 mm » dans une révision : c'est une mesure, lue à part ; le reste de la phrase compte quand même.
       if (!dit && (sujet === 'pneus' || sujet === 'plaquettes') && /\d(?:[.,]\d+)? ?mm\b/.test(x)) continue;
+      // « les plaquettes c'était bon encore » à côté d'une vidange : un avis, pas un changement ; la vidange compte quand même.
+      if (!dit && (sujet === 'pneus' || sujet === 'plaquettes') && entretiens.length && /\b(bon(?:ne)?s?|ok|ras|correcte?s?|nickel|encore bien)\b/.test(x)) continue;
       if (!dit && !suivant) {
         // Sans verbe : « vidange hier », « ct le 3/11 ». Très probablement fait, à confirmer ; jamais pour plaquettes ou pneus (mesure ? usure ?).
         if ((sujet !== 'vidange' && sujet !== 'ct') || !d || voisins.includes(sujet)) return null;

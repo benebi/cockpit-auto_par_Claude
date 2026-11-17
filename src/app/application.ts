@@ -396,7 +396,8 @@ export class ApplicationCommune {
     const plat = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
     // Ce qui est réglé ne se redit pas au garage : « crevé réparé », un entretien noté (« ct ok jusqu’au 12/2027 »),
     // ni un bruit de freins remarqué avant le changement des plaquettes.
-    const regle = /\b(reparee?s?|regle|reglee?s?|resolue?|changee?s?|remplacee?s?|faite?|refaite?s?|ok|plus de)\b/;
+    // « ça fait un bruit » n'est pas « fait » : le verbe suivi d'un bruit, d'un à-coup, se dit au garage.
+    const regle = /\b(reparee?s?|regle|reglee?s?|resolue?|changee?s?|remplacee?s?|faite?(?! (?:un|une|des|du|de|comme|bizarre|mal)\b)|refaite?s?|ok|plus de)\b/;
     const ORGANES: [RegExp, RegExp][] = [[/\b(frein\w*|plaquettes?|disques?)\b/, /plaquette|frein|disque/i], [/\bpneus?\b|\bcreve/, /pneu/i], [/\b(huile|vidange)\b/, /vidange|huile/i]];
     const operations = assertionsDe(etat, vehiculeId, 'operation.realisee').filter((a) => a.dateEffet).map((a) => ({ libelle: texteValeur(a), date: a.dateEffet! }));
     const traite = (texte: string, le: string | null) => ORGANES.some(([mot, op]) => mot.test(plat(texte)) && operations.some((o) => op.test(o.libelle) && (!le || o.date >= le)));
@@ -834,7 +835,7 @@ export class ApplicationCommune {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       // « en octobre », « juillet 2023 » : un mois nommé sans jour. La date est gardée et redite au mois, jamais comme un jour précis.
       const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
-      const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct' && e.type !== 'ct-validite' && MOIS_DIT.test(plat(texte)) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
+      const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct-validite' && MOIS_DIT.test(plat(texte)) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
       const dire = (e: PhraseEntretien) => {
         // Une date dite au mois (« en octobre ») est redite au mois : le 15 n'a jamais été dit.
         const quand = e.date ? (auMoisDit(e) ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}` : `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}`) : 'aujourd’hui';
@@ -846,7 +847,7 @@ export class ApplicationCommune {
       const question = phrases.ecartCt && phrases.entretiens.length === 1
         ? `Un contrôle passé le ${jourFr(phrases.entretiens[0]!.date!)} est valable jusqu’au ${jourFr(phrases.ecartCt.attendue)}, pas le ${jourFr(phrases.ecartCt.dite)}. Vérifiez la vignette du pare-brise. Noter le contrôle du ${jourFr(phrases.entretiens[0]!.date!)} ?`
         : `${phrases.avantHier ? '« Avant hier » se lit de deux façons. Si c’était avant-hier, avant et arrière : ' : ''}${phrases.avantHier ? 'mettre' : 'Mettre'} à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
-      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) ? { approx: true } : {}) })) } };
+      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.type === 'ct' && auMoisDit(e) ? `${e.date!.slice(0, 8)}01` : e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) ? { approx: true } : {}) })) } };
     }
     if (!phrases && cible && r.etat === 'applique' && r.lotId) {
       const p = plat(texte);
@@ -854,9 +855,10 @@ export class ApplicationCommune {
       const ajouts: string[] = [];
       // « plaquettes ok », « freins contrôlés » à la révision : un contrôle sans mesure, daté du jour dit. Le rappel de contrôle repart de là.
       const ok = /\b(plaquettes?|freins?)\b[^,.;]{0,20}\b(ok|bonne?s?|bons?|controlee?s?|verifiee?s?|ras|nickel)\b/.test(p) && !/\d ?mm\b|\b(a changer|a remplacer|usee?s?|bruit|pas|limite)\b/.test(p) && !faits.some((a) => a.predicat === 'frein.mesure');
-      if (ok) {
+      // Daté seulement au mois (« en mai ») : le jour n'est pas connu, rien n'est posé comme un contrôle du jour.
+      if (ok && !dateMesureDite(texte, aujourdhui)?.approx) {
         const d = dateMesureDite(texte, aujourdhui);
-        const date = d && !d.approx && d.date <= aujourdhui ? d.date : aujourdhui;
+        const date = d && d.date <= aujourdhui ? d.date : aujourdhui;
         const km = faits.find((a) => a.predicat === 'odometre.releve' && a.dateEffet === date)?.valeur;
         this.cockpit.declarerEntretien(cible, 'Plaquettes de frein contrôlées', date, km?.type === 'nombre' ? km.nombre : null, [{ predicat: 'operation.realisee', valeur: { type: 'operation', libelle: 'Contrôle des plaquettes de frein' } as Valeur }]);
         const l = this.tableauDeBord(cible).essentiel?.lignes.find((x) => x.cle === 'plaquettes');
@@ -1109,6 +1111,10 @@ export class ApplicationCommune {
       case 'pneus-inconnu': {
         // « Je ne sais pas » : aucune date ni kilométrage, seulement la réponse elle-même.
         const cle = String(corps.type).split('-')[0]!;
+        // « Arrière » choisi, puis « je ne sais pas » : seul l'arrière est inconnu, l'avant déjà dit reste.
+        const essieu = (cle === 'pneus' || cle === 'plaquettes') && (corps.ou === 'avant' || corps.ou === 'arriere') ? corps.ou : null;
+        const autreEssieu = essieu === 'avant' ? 'arriere' : essieu === 'arriere' ? 'avant' : null;
+        const AXE = { avant: /\bavant\b/i, arriere: /\barri[èe]re\b/i };
         // « Finalement je ne sais pas » : une réponse donnée à peu près sur ce sujet est retirée, elle n'était qu'une estimation.
         if (corps.remplace === true && cle !== 'ct') {
           const etat = this.cockpit.etat();
@@ -1117,11 +1123,18 @@ export class ApplicationCommune {
             // Seulement une réponse donnée tout à l'heure : une estimation ancienne reste, elle dit au moins que l'entretien a plus de tant de mois
             // (« je ne sais pas » ne fait pas disparaître un retard connu).
             const donneeAujourdhui = [...etat.assertions.values()].some((a) => a.lotId === l.id && a.enregistreeLe.slice(0, 10) === aujourdhui);
-            if (l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication) && donneeAujourdhui) this.cockpit.annulerLot(l.id, MOTIF_CORRIGE);
+            if (!(l.vehiculeId === vehiculeId && l.etat === 'applique' && estProvisoire(etat, l.id) && motif.test(l.explication) && donneeAujourdhui)) continue;
+            // La réponse de l'autre essieu n'est pas touchée.
+            if (autreEssieu && AXE[autreEssieu].test(l.explication) && !AXE[essieu!].test(l.explication)) continue;
+            const op = [...etat.assertions.values()].find((a) => a.lotId === l.id && a.predicat === 'operation.realisee' && a.dateEffet);
+            const lesDeux = autreEssieu && !AXE.avant.test(l.explication) && !AXE.arriere.test(l.explication);
+            this.cockpit.annulerLot(l.id, MOTIF_CORRIGE);
+            // « Les 4 » donnés tout à l'heure : l'autre essieu garde la réponse.
+            if (lesDeux && op?.dateEffet && !estOrigine(etat, l.id)) this.declarerEntretien(vehiculeId, { type: cle, date: op.dateEffet, ou: autreEssieu, km: '', ...(estApprox(etat, l.id) ? { approx: true } : {}) });
           }
         }
         const nomCle = { vidange: 'dernière vidange', plaquettes: 'dernier changement des plaquettes', pneus: 'dernier changement des pneus', ct: 'date limite du contrôle technique' }[cle]!;
-        return this.cockpit.declarerEntretien(vehiculeId, `Historique inconnu : ${nomCle}`, aujourdhui, null, [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte', texte: cle } }]);
+        return this.cockpit.declarerEntretien(vehiculeId, `Historique inconnu : ${nomCle}${essieu ? (essieu === 'avant' ? ' avant' : ' arrière') : ''}`, aujourdhui, null, [{ predicat: 'entretien.historique_inconnu', valeur: { type: 'texte', texte: essieu ? `${cle}-${essieu}` : cle } }]);
       }
       default:
         throw new ErreurUtilisateur('Entretien inconnu.');
@@ -1501,7 +1514,14 @@ export class ApplicationCommune {
       // Plaquettes ou pneus « à faire contrôler » (repère passé, mesure proche du minimum) n'ont plus de date : sans rien au calendrier,
       // le rappel promis disparaîtrait. Il part demain matin, une fois, « dès que possible ». « Je ne sais pas » n'en crée pas.
       const aControler = aControlerSansDate(vue).map((libelle) => ({ libelle, date: demain, joursRestants: 1, aControler: true as const }));
-      return [...vue.echeances, ...aControler].map((e) => ('auMois' in e && e.auMois && e.date < aujourdhui && e.date.slice(0, 7) === aujourdhui.slice(0, 7) ? { ...e, date: demain, ceMois: e.date }
+      // « Je ne sais pas » (voiture sans carnet) : aucune date n'est inventée, mais un rappel deux semaines après la réponse
+      // dit de faire vérifier au garage ce qui est inconnu (revenant chaque mois, trois fois). Sans lui, personne ne relancerait.
+      const inconnus = (vue.essentiel?.lignes ?? []).filter((l) => l.sansReponse && (l.cle === 'vidange' || l.cle === 'plaquettes' || l.cle === 'pneus'));
+      const repondu = assertionsDe(this.cockpit.etat(), id, 'entretien.historique_inconnu').map((a) => a.dateEffet ?? aujourdhui).sort().at(-1) ?? aujourdhui;
+      const dateInconnus = new Date(Date.parse(`${repondu}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10);
+      const noms = inconnus.map((l) => l.libelle.toLowerCase());
+      const aVerifier = inconnus.length && dateInconnus >= aujourdhui ? [{ libelle: `Faire vérifier au garage : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} (historique inconnu)`, date: dateInconnus, joursRestants: 14, aControler: true as const }] : [];
+      return [...vue.echeances, ...aControler, ...aVerifier].map((e) => ('auMois' in e && e.auMois && e.date < aujourdhui && e.date.slice(0, 7) === aujourdhui.slice(0, 7) ? { ...e, date: demain, ceMois: e.date }
         : e.date < aujourdhui && entretien(e) ? { ...e, date: demain, enRetard: e.date } : e)).filter((e) => e.date >= aujourdhui).map((e) => {
         const fin = new Date(Date.parse(`${e.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         // Identifiant stable d'un téléchargement à l'autre (sans la date) : réimporté, le rappel de vidange remplace l'ancien au lieu de s'y ajouter.

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export const SERIES = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)', 'var(--serie-5)', 'var(--serie-6)', 'var(--serie-7)'];
 
@@ -15,6 +15,26 @@ function pasLisible(max: number): number {
   const brut = max / 4;
   const p = 10 ** Math.floor(Math.log10(brut));
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((v) => v >= brut) ?? brut;
+}
+
+/**
+ * Largeur réelle du graphique, en pixels : le dessin se fait à l'échelle 1, pour que les graduations restent à la taille
+ * du texte de l'appli sur un téléphone (à 640 unités réduites dans 280 px, elles tombaient sous 5 px).
+ */
+function useLargeur(): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement>(null);
+  const [largeur, setLargeur] = useState(640);
+  useLayoutEffect(() => {
+    const e = ref.current;
+    if (!e) return;
+    const mesurer = () => { const l = Math.round(e.clientWidth); if (l > 0) setLargeur(l); };
+    mesurer();
+    if (typeof ResizeObserver === 'undefined') return;
+    const o = new ResizeObserver(mesurer);
+    o.observe(e);
+    return () => o.disconnect();
+  }, []);
+  return [ref, largeur];
 }
 
 function Infobulle({ texte, x, y }: { texte: ReactNode; x: number; y: number }) {
@@ -34,7 +54,7 @@ export function BarresEmpilees({
   hauteur?: number;
 }) {
   const [survol, setSurvol] = useState<{ texte: ReactNode; x: number; y: number } | null>(null);
-  const largeur = 640;
+  const [cadre, largeur] = useLargeur();
   const marge = { g: 56, d: 8, h: 10, b: 26 };
   const totaux = periodes.map((p) => series.reduce((s, x) => s + valeurs(p, x.cle), 0));
   const pas = pasLisible(Math.max(...totaux, 0));
@@ -44,8 +64,10 @@ export function BarresEmpilees({
   const bw = Math.min(56, bande * 0.62);
   const Y = (v: number) => marge.h + h - (v / max) * h;
   const graduations = Array.from({ length: Math.round(max / pas) + 1 }, (_, i) => i * pas);
+  // Écran étroit : une période sur deux (ou trois) sous l'axe, pour que les années ne se chevauchent pas.
+  const unSur = Math.max(1, Math.ceil(40 / bande));
   return (
-    <>
+    <div ref={cadre}>
       <svg className="graphique" viewBox={`0 0 ${largeur} ${hauteur}`} width="100%" role="img" aria-label="Graphique en barres empilées">
         {graduations.map((g) => (
           <g key={g}>
@@ -70,13 +92,13 @@ export function BarresEmpilees({
                 cumul += v;
                 return rect;
               })}
-              <text x={x + bw / 2} y={hauteur - 8} textAnchor="middle">{libellePeriode(p)}</text>
+              {(periodes.length - 1 - i) % unSur === 0 && <text x={x + bw / 2} y={hauteur - 8} textAnchor="middle">{libellePeriode(p)}</text>}
             </g>
           );
         })}
       </svg>
       {survol && <Infobulle {...survol} />}
-    </>
+    </div>
   );
 }
 
@@ -97,8 +119,8 @@ export function Courbe({
   signales?: Set<number>;
 }) {
   const [survol, setSurvol] = useState<{ texte: ReactNode; x: number; y: number } | null>(null);
+  const [cadre, largeur] = useLargeur();
   if (points.length === 0) return <div className="vide">Pas encore de données.</div>;
-  const largeur = 640;
   const marge = { g: 64, d: 14, h: 12, b: 26 };
   const tous = [...points, ...pointsEstimes];
   const xs = tous.map((p) => p.x);
@@ -112,11 +134,13 @@ export function Courbe({
   const X = (v: number) => marge.g + ((v - xmin) / (xmax - xmin)) * (largeur - marge.g - marge.d);
   const Y = (v: number) => marge.h + (1 - (v - ymin) / (ymax - ymin)) * (hauteur - marge.h - marge.b);
   const graduations = Array.from({ length: Math.round((ymax - ymin) / pas) + 1 }, (_, i) => ymin + i * pas);
-  const ticksX = Array.from({ length: 5 }, (_, i) => xmin + ((xmax - xmin) * i) / 4);
+  // Écran étroit : trois repères sous l'axe au lieu de cinq, lisibles sans se chevaucher.
+  const nTicks = largeur < 420 ? 3 : 5;
+  const ticksX = Array.from({ length: nTicks }, (_, i) => xmin + ((xmax - xmin) * i) / (nTicks - 1));
   const chemin = points.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(' ');
   const dernier = points.at(-1)!;
   return (
-    <>
+    <div ref={cadre}>
       <svg className="graphique" viewBox={`0 0 ${largeur} ${hauteur}`} width="100%" role="img" aria-label="Courbe">
         {graduations.map((g) => (
           <g key={g}>
@@ -124,13 +148,7 @@ export function Courbe({
             <text x={marge.g - 8} y={Y(g) + 4} textAnchor="end">{format(g)}</text>
           </g>
         ))}
-        {ticksX.map((t, i) => <text key={i} x={X(t)} y={hauteur - 8} textAnchor={i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}>{formatX(t)}</text>)}
-        {reference && (
-          <g className="reference">
-            <line x1={marge.g} x2={largeur - marge.d} y1={Y(reference.y)} y2={Y(reference.y)} stroke="var(--texte-3)" strokeWidth={1.25} strokeDasharray="5 4" />
-            <text x={largeur - marge.d - 4} y={Y(reference.y) - 5} textAnchor="end">{reference.libelle}</text>
-          </g>
-        )}
+        {ticksX.map((t, i) => <text key={i} x={X(t)} y={hauteur - 8} textAnchor={i === 0 ? 'start' : i === nTicks - 1 ? 'end' : 'middle'}>{formatX(t)}</text>)}
         <path d={chemin} fill="none" stroke={couleur} strokeWidth={2} strokeLinejoin="round" />
         {pointsEstimes.map((p, i) => (
           <g key={`e${i}`}>
@@ -146,9 +164,16 @@ export function Courbe({
               onMouseMove={(e) => setSurvol({ texte: p.etiquette, x: e.clientX, y: e.clientY })} onMouseLeave={() => setSurvol(null)} />
           </g>
         ))}
+        {/* Repère dessiné en dernier : son libellé (avec son liseré) reste lisible par-dessus la courbe et ses points. */}
+        {reference && (
+          <g className="reference">
+            <line x1={marge.g} x2={largeur - marge.d} y1={Y(reference.y)} y2={Y(reference.y)} stroke="var(--texte-3)" strokeWidth={1.25} strokeDasharray="5 4" />
+            <text x={largeur - marge.d - 4} y={Y(reference.y) - 5} textAnchor="end">{reference.libelle}</text>
+          </g>
+        )}
       </svg>
       {survol && <Infobulle {...survol} />}
-    </>
+    </div>
   );
 }
 
