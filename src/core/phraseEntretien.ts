@@ -124,6 +124,11 @@ function lireDate(t: string, aujourdhui: string, courte = true): DateLue | null 
       if (m[2]! > aujourdhui.slice(0, 4)) return 'invalide';
       return auPlus(`${m[2]}-${m[1] === 'debut' ? '01-15' : m[1] === 'fin' ? '12-15' : '07-01'}`);
     }
+    // « au printemps 2024 » : la saison de l'année dite, pas celle de cette année.
+    if ((m = t.match(/\b(printemps|ete|automne|hiver) (?:de |d )?(20\d{2})\b/))) {
+      const jm = { printemps: '04-15', ete: '07-15', automne: '10-15', hiver: '01-15' }[m[1] as 'printemps']!;
+      return `${m[2]}-${jm}` > aujourdhui ? (m[2]! > aujourdhui.slice(0, 4) ? 'invalide' : auPlus(`${m[2]}-${jm}`)) : auPlus(`${m[2]}-${jm}`);
+    }
     // « pour l'hiver », « avant l'hiver », « d'ici l'été » : un projet, pas une saison passée.
     const SAISONS: [RegExp, string][] = [[/\b(?<!\b(?:pour|d ici|jusqu a|des|a partir de) )(?<!(?<!juste )\bavant )(au|ce|du) printemps\b|\bprintemps (dernier|passe)\b/, '04-15'], [/\b(?<!\b(?:pour|d ici|jusqu a|des|a partir de)(?: l)? )(?<!(?<!juste )\bavant(?: l)? )(cet|l|en|d) ete\b|\bete (dernier|passe)\b/, '07-15'], [/\b(?<!\b(?:pour|d ici|jusqu a|des|a partir de)(?: l)? )(?<!(?<!juste )\bavant(?: l)? )(cet|l|en|a l) automne\b|\bautomne (dernier|passe)\b/, '10-15'], [/\b(?<!\b(?:pour|d ici|jusqu a|des|a partir de)(?: l)? )(?<!(?<!juste )\bavant(?: l)? )(cet|l|en) hiver\b|\bhiver (dernier|passe)\b/, '01-15']];
     // « à refaire avant l'été » : une échéance à venir, pas la date de ce qui est dit. « changés juste avant l'été » : le mois d'avant.
@@ -221,6 +226,10 @@ const corriger = (t: string) => oral(t)
   .replace(/\b(pneux?|pnues?|pneumatiques?|pneus)\b/g, 'pneus')
   // Mois abrégés, seulement là où ils ne peuvent être que des mois (« 3 nov », « fin sept », « en oct »).
   .replace(/\b(\d{1,2}|1er|debut|fin|mi|en) (janv|fevr?|avr|juil|sept|oct|nov|dec)\b\.?/g, (_, a: string, m: string) => `${a} ${({ janv: 'janvier', fev: 'fevrier', fevr: 'fevrier', avr: 'avril', juil: 'juillet', sept: 'septembre', oct: 'octobre', nov: 'novembre', dec: 'decembre' } as Record<string, string>)[m]}`)
+  // « pneus av neufs janv » : le mois abrégé juste après ce qui a été fait.
+  .replace(/\b(neufs?|neuves?|changes?|changees?|faite?s?|poses?|posees?|montes?) (janv|fevr?|avr|juil|sept|oct|nov|dec)\b\.?/g, (_, a: string, m: string) => `${a} en ${({ janv: 'janvier', fev: 'fevrier', fevr: 'fevrier', avr: 'avril', juil: 'juillet', sept: 'septembre', oct: 'octobre', nov: 'novembre', dec: 'decembre' } as Record<string, string>)[m]}`)
+  // Dicté : « les pneus de devant », « ceux de derrière ».
+  .replace(/\bde (devant|derriere)\b/g, (_, x: string) => (x === 'devant' ? 'avant' : 'arriere'))
   .replace(/\b(avant|av|avt) et (arriere|ar|arr)\b|\b(arriere|ar|arr) et (avant|av|avt)\b/g, 'avant arriere')
   .replace(/\bkms\b/g, 'km')
   .replace(/\bjusqua\b/g, 'jusqu a')
@@ -620,7 +629,8 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
 /** « j'ai 72500 au compteur », « compteur 72 500 », « 72500 km au compteur » : un relevé, rien d'autre. */
 export function compteurDit(texte: string): number | null {
   // « 125k » : cent vingt-cinq mille.
-  const t = aplatir(texte).replace(/\b(\d{2,3}) ?k\b/g, '$1000');
+  // « 186 3OO » (la lettre O pour un zéro), « 186.300 » (le point des milliers) : le compteur tapé vite, entre deux rendez-vous.
+  const t = aplatir(texte).replace(/\b(?=[\do]*\d)[\do]{2,3} ?[\do]{3}\b/g, (x) => x.replace(/o/g, '0')).replace(/\b(\d{2,3})\.(\d{3})\b/g, '$1 $2').replace(/\b(\d{2,3}) ?k\b/g, '$1000');
   // Un nombre seul (« 124500 », « km 127000 », « j'en suis à 126 000 ») : à cinq chiffres ou plus, c'est le compteur.
   const seul = t.match(/^(?:j en suis a |je suis a |km |kilometres? |on est a )?(\d{2,3} ?\d{3})(?: ?km| ?kilometres?)?$/);
   // « 124 500 km » tout court garde son chemin habituel (la fiche du compteur l'envoie ainsi, avec ses propres questions).
