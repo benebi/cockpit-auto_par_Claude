@@ -198,6 +198,8 @@ const oral = (t: string) => t
 /** Sans accents ni majuscules ; les fautes et abréviations courantes des quatre sujets sont ramenées à leur forme simple. */
 const aplatir = (texte: string) => texte.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
 const corriger = (t: string) => oral(t)
+  // Le style des SMS et courriels de garage : « à effectuer avant le », « réalisé le ».
+  .replace(/\ba (?:effectuer|realiser)\b/g, 'a faire').replace(/\b(?:realisee?|effectue)\b/g, 'fait')
   // « j'ai fait changer l'huile aujourd'hui », « changé l'huile moteur » : une vidange faite, dite avec ses mots.
   .replace(/\b(?:j ai |on a |j )?(?:fait )?(?:changer|change|changee|vidanger) (?:l |de l )?huile(?: moteur)?\b/g, 'vidange faite')
   .replace(/\b(vidanges?|videnges?|vidnages?|vidages?|vidanje|vindange|vidang|vidange moteur|changement d huile|huile moteur changee?|huile changee?)\b/g, (x) => (/huile.*changee?$/.test(x) ? 'vidange faite' : 'vidange'))
@@ -527,7 +529,7 @@ export function contreVisiteDite(texte: string, aujourdhui: string): { controle:
   const avant = t.slice(0, i);
   const apres = t.slice(i + 'contrevisite'.length);
   // « ct pas bon le 2 novembre, contre visite à faire » : le contrôle est daté, la contre-visite reste à passer.
-  if (/^[ ,.;:-]*(?:est |reste )?a (?:faire|passer|prendre|repasser)\b/.test(apres) && /\bct\b/.test(avant) && !/\?/.test(t)) {
+  if (/^[ ,.;:-]*(?:est |reste )?(?:a (?:faire|passer|prendre|repasser)\b|avant (?:le|du)\b)/.test(apres) && /\bct\b/.test(avant) && !/\?/.test(t)) {
     const d = lireDate(avant, aujourdhui);
     if (d && d !== 'invalide' && !d.approx && d.date <= aujourdhui) return { controle: d.date, contreVisite: null };
   }

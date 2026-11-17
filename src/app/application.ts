@@ -918,14 +918,24 @@ export class ApplicationCommune {
         const d = dateMesureDite(texte, aujourdhui);
         const date = d && d.date <= aujourdhui ? d.date : aujourdhui;
         const km = faits.find((a) => a.predicat === 'odometre.releve' && a.dateEffet === date)?.valeur;
-        this.cockpit.declarerEntretien(cible, 'Plaquettes de frein contrôlées', date, km?.type === 'nombre' ? km.nombre : null, [{ predicat: 'operation.realisee', valeur: { type: 'operation', libelle: 'Contrôle des plaquettes de frein' } as Valeur }]);
+        // « plaquettes AV OK » : le côté dit est gardé, l'autre n'est pas déclaré bon.
+        const cote = p.match(/\b(?:plaquettes?|freins?) (av|avant|ar|arriere)\b/)?.[1];
+        const dit = cote ? (cote.startsWith('av') ? ' avant' : ' arrière') : '';
+        this.cockpit.declarerEntretien(cible, `Plaquettes de frein${dit} contrôlées`, date, km?.type === 'nombre' ? km.nombre : null, [{ predicat: 'operation.realisee', valeur: { type: 'operation', libelle: `Contrôle des plaquettes de frein${dit}` } as Valeur }]);
         const l = this.tableauDeBord(cible).essentiel?.lignes.find((x) => x.cle === 'plaquettes');
-        ajouts.push(`Plaquettes : contrôle noté${l ? `, ${l.quand.charAt(0).toLowerCase()}${l.quand.slice(1)}` : ''}.`);
+        ajouts.push(`Plaquettes${dit} : contrôle noté${l ? `, ${l.quand.charAt(0).toLowerCase()}${l.quand.slice(1)}` : ''}.`);
       }
       // Une note de révision dont seuls la dépense ou les kilomètres ont été repris : le texte reste lisible dans vos notes.
       if (faits.length && !faits.some((a) => a.predicat === 'observation.symptome' || a.predicat === 'pense_bete.note') && texte.trim().length > 25 && /\b(revision|entretien|liquide|freins?|plaquettes?|courroie|filtres?|pneus?|vidange|garage|controle)\b/.test(p)) {
         this.cockpit.noterPenseBete(cible, texte.replace(/\s+/g, ' ').trim().slice(0, LONGUEUR_NOTE), null, null);
         ajouts.push('Votre texte est gardé dans vos notes.');
+      }
+      // SMS du garage à la sortie d'atelier (« votre véhicule est prêt… révision ») : la révision vient d'être faite. Proposé d'un toucher, jamais appliqué seul.
+      const sortieAtelier = /\b(?:est|sera) (?:prete?|disponible)\b|\bpeut etre recupere/.test(p) && /\b(?:revision|vidange)\b/.test(p) && !/\b(?:a faire|a prevoir|devis|rdv|rendez)\b/.test(p);
+      const vidangeLigne = sortieAtelier ? this.tableauDeBord(cible).essentiel?.lignes.find((x) => x.cle === 'vidange') : null;
+      if (vidangeLigne && !this.entretien(cible).electrique) {
+        const question = `Le garage a fait la révision : noter la vidange au ${jourFr(aujourdhui)} ?`;
+        return { ...r, explication: `${r.explication.replace(/\s*$/, '')} ${[...ajouts, question].join(' ')}`.trim(), proposition: { question, entretiens: [{ type: 'vidange', date: aujourdhui, km: '', ou: 'tous' }] } };
       }
       if (ajouts.length) return { ...r, explication: `${r.explication.replace(/\s*$/, '')} ${ajouts.join(' ')}`.trim() };
     }
@@ -1138,6 +1148,17 @@ export class ApplicationCommune {
       // Arrondi vers le bas : 1,59 mm ne devient jamais 1,6 mm (le minimum légal), une usure n'est jamais embellie.
       return Math.floor(n * 10 + 1e-9) / 10;
     };
+    // « 0,6 » pour 6 mm : une usure de plusieurs millimètres en moins d'un mois n'existe pas, c'est une virgule mal placée. Rien n'est enregistré.
+    const vraisemblable = (predicat: 'pneu.mesure' | 'frein.mesure', v: number, quoi: string) => {
+      for (const a of assertionsDe(this.cockpit.etat(), vehiculeId, predicat)) {
+        const x = a.valeur as { valeur?: number; position?: string; essieu?: string; element?: string; mesure?: string };
+        if ((predicat === 'frein.mesure' && x.element !== 'plaquettes') || (predicat === 'pneu.mesure' && x.mesure !== 'profondeur')) continue;
+        const cote = String(x.position ?? x.essieu ?? 'tous').split('_')[0]!;
+        if (typeof x.valeur !== 'number' || !a.dateEffet || Math.abs(Date.parse(a.dateEffet) - Date.parse(date)) > 31 * 86_400_000) continue;
+        if (ou !== 'tous' && cote !== 'tous' && cote !== ou) continue;
+        if (a.dateEffet <= date && x.valeur >= v * 5 && x.valeur - v >= 2) throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm, alors que ${quoi} mesuraient ${x.valeur.toLocaleString('fr-FR')} mm le ${a.dateEffet.split('-').reverse().join('/')} : une virgule mal placée ? Vérifiez la mesure.`);
+      }
+    };
     const op = (libelle: string) => ({ predicat: 'operation.realisee', valeur: { type: 'operation' as const, libelle } });
     // « Il y a 6 mois » touché d'un doigt : la réponse est gardée comme elle a été donnée, au mois près, jamais comme un jour précis.
     const approx = (corps.approx === true || parKm !== null) && date < aujourdhui && ['vidange', 'plaquettes', 'pneus', 'ct'].includes(String(corps.type));
@@ -1160,6 +1181,7 @@ export class ApplicationCommune {
         const v = mm(20);
         // Une plaquette neuve fait une dizaine de millimètres (garniture) : au-delà de 14, c'est sans doute l'épaisseur du disque, lue sur la même facture.
         if (v > 14) throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm, c’est plus qu’une plaquette neuve (environ 10 à 12 mm) : c’est peut-être l’épaisseur du disque. Indiquez celle de la plaquette.`);
+        vraisemblable('frein.mesure', v, 'les plaquettes');
         texte = `Plaquettes de frein${lieu} : ${v.toLocaleString('fr-FR')} mm mesurés ${quand}`;
         faits = [{ predicat: 'frein.mesure', valeur: { type: 'frein', element: 'plaquettes', essieu: ou, valeur: v, unite: 'mm' } }];
         break;
@@ -1175,6 +1197,7 @@ export class ApplicationCommune {
         break;
       case 'pneus-mesure': {
         const v = mm(10);
+        vraisemblable('pneu.mesure', v, 'les pneus');
         texte = `Pneus${lieu} : ${v.toLocaleString('fr-FR')} mm de profondeur mesurés ${quand}`;
         faits = [{ predicat: 'pneu.mesure', valeur: { type: 'pneu', mesure: 'profondeur', position: ou, valeur: v, unite: 'mm' } }];
         break;

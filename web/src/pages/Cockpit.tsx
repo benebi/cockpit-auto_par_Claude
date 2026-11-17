@@ -59,7 +59,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const avant = bientotKmSeul && typeof bientotKmSeul.joursEstimes === 'number'
     ? d.essentiel!.lignes.filter((l) => l !== bientotKmSeul && l.statut === 'bientot' && !l.sansReponse && typeof l.joursEstimes === 'number' && l.joursEstimes < bientotKmSeul.joursEstimes!).sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]
     : undefined;
-  const bientotKm = avant ?? bientotKmSeul;
+  // « À faire en premier » désigne déjà l'un des quatre (contre-visite à passer, obligation légale) : la tuile dit le même, pas une autre urgence.
+  const premierBientot = bientotKmSeul && clePremier ? d.essentiel!.lignes.find((l) => l.cle === clePremier && l.statut === 'bientot' && !l.sansReponse) : undefined;
+  const bientotKm = premierBientot ?? avant ?? bientotKmSeul;
   const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
