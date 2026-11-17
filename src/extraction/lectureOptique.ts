@@ -35,12 +35,12 @@ const LIGNES_APERCU = 6;
  */
 async function lireAvecMoteurDePage(photo: ImageRgba, r: PhotoRedressee, lirePage: LecteurDePage): Promise<LecturePhoto> {
   const poids = (p: PageOcr) => p.confiance * Math.sqrt(p.texte.length + 1);
-  let page = await lirePage(versGris(r.image));
+  let page = await lirePage(eclaircir(versGris(r.image)));
   let vers: VersOrigine = r.versOrigine;
   let retournee = false;
   if (page.confiance < CONFIANCE_PAGE_SURE || page.texte.length < 40) {
     const t = demiTour(r.image);
-    const envers = versGris(t.image);
+    const envers = eclaircir(versGris(t.image));
     // Aperçu de la page retournée (ses 6 lignes les plus larges, lues une fois) avant de la lire en entier : une photo
     // floue mais à l'endroit ne rend presque rien à l'envers, et sa seconde lecture complète doublait l'attente pour rien.
     // Mesuré sur 200 photos : à l'endroit, l'aperçu retourné pèse au plus 0,53 fois la page ; à l'envers, au moins 2,7 fois.
@@ -57,6 +57,36 @@ async function lireAvecMoteurDePage(photo: ImageRgba, r: PhotoRedressee, lirePag
     texte: nettoyerLecture(page.texte), confiance: confianceSelonLisibilite(page), ...(page.lisibilite !== undefined ? { lisibilite: page.lisibilite } : {}), mots: page.mots.map((m) => replacer(m, vers, photo)), largeur: photo.largeur, hauteur: photo.hauteur,
     corrections: { feuille: !!r.feuille, angle: r.angle, retournee },
   };
+}
+
+/**
+ * Photo prise dans le noir (papier sous 50 de clarté) : les niveaux du texte et du papier tiennent dans une vingtaine de
+ * valeurs, sous le bruit du capteur. Un léger lissage puis un étirement de ces niveaux sur toute l'échelle rendent au
+ * moteur une page qu'il sait lire. Une photo plus claire est rendue telle quelle.
+ */
+export function eclaircir(g: Gris): Gris {
+  const compte = new Uint32Array(256);
+  for (let i = 0; i < g.px.length; i += 7) compte[g.px[i]!]!++;
+  const n = compte.reduce((a, b) => a + b, 0);
+  const centile = (q: number) => { let vus = 0; for (let v = 0; v < 256; v++) { vus += compte[v]!; if (vus >= n * q) return v; } return 255; };
+  const haut = centile(0.9);
+  if (haut >= CLARTE_PAPIER_MIN) return g;
+  const bas = centile(0.01), clair = centile(0.995);
+  if (clair - bas < 4) return g;
+  // Moyenne 3 × 3 calculée sur place : une image intégrale de la photo entière pèserait des dizaines de mégaoctets.
+  const { largeur: l, hauteur: h } = g;
+  const px = new Uint8Array(g.px.length);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
+    for (let x = 0; x < l; x++) {
+      const x0 = Math.max(0, x - 1), x1 = Math.min(l - 1, x + 1);
+      let somme = 0;
+      for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) somme += g.px[yy * l + xx]!;
+      const moyenne = somme / ((x1 - x0 + 1) * (y1 - y0 + 1));
+      px[y * l + x] = Math.max(0, Math.min(255, Math.round(((moyenne - bas) * 255) / (clair - bas))));
+    }
+  }
+  return { largeur: l, hauteur: h, px };
 }
 
 /**
