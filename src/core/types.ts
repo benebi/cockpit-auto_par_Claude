@@ -125,6 +125,8 @@ export interface MotOcr {
   y1: number;
   /** Assurance du moteur sur ce morceau de ligne (0 à 1), quand il la donne (PP-OCR). */
   score?: number;
+  /** Positions, dans le morceau, des caractères dont le moteur est peu sûr (PP-OCR) : un chiffre mal lu s'y trouve. */
+  doutes?: number[];
 }
 
 export interface DocumentRecu {

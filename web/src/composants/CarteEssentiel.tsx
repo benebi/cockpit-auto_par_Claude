@@ -325,6 +325,11 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     e?.preventDefault();
     // Une mesure sans date est une mesure du jour : on ne la refuse pas pour un champ laissé vide.
     const date = vite?.date ?? (dateSaisie || (usure && mode !== 'fait' ? aujourdhui : ''));
+    // « 032027 » tapé dans la date donne l'an 27 : une année impossible se dit telle quelle, avant toute autre question.
+    if (date && date < '1950-01-01') {
+      setErreur(`Année ${Number(date.slice(0, 4))} impossible : vérifiez l’année (quatre chiffres, par exemple ${aujourdhui.slice(0, 4)}).`);
+      return;
+    }
     // Une date limite déjà passée est souvent la date du contrôle lui-même : un toucher de plus pour confirmer, rien n’est affirmé à tort.
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
     // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.
@@ -351,7 +356,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     setEnCours(true);
     setErreur('');
     try {
-      const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : ligne.cle === 'ct' && cvDemandee && nature !== 'cv-passee' ? 'ct-defavorable' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : ligne.cle === 'plaquettes' && mode === 'ok' ? 'plaquettes-ok' : ligne.cle;
+      const type = nature === 'contre-visite' ? 'ct-contre-visite' : limite ? 'ct-validite' : ligne.cle === 'ct' && cvDemandee && nature !== 'cv-passee' ? 'ct-defavorable' : usure && mode === 'mesure' ? `${ligne.cle}-mesure` : (ligne.cle === 'plaquettes' || ligne.cle === 'pneus') && mode === 'ok' ? `${ligne.cle}-ok` : ligne.cle;
       const r = await api.entretienFait(vehiculeId, { type, date, remplace: true, ...(parKm && !vite && !date ? { dateParKm: true } : {}), ...(nature === 'nouveau' ? { nouveau: true } : {}), ...(nature === 'cv-passee' ? { cvPassee: true } : {}), ...(nature === 'cv-inconnue' ? { cvInconnue: true } : {}), km: ligne.cle === 'ct' ? '' : vite && !kmTouche ? (date === aujourdhui ? propose : '') : km, ...(usure ? { ou: sansOu ? 'inconnu' : vite?.origine && !ouTouche ? 'tous' : ou } : {}), ...(mode === 'mesure' ? { mm } : {}), ...((mode === 'fait' && (vite ? vite.approx : (datePuce === date || (auMoisCt && !limite)) && date !== aujourdhui)) || (limite && auMoisCt && !vite) ? { approx: true } : {}), ...(vite?.origine ? { origine: true } : {}) });
       // La réponse utile tout de suite : la nouvelle échéance, telle que la carte l’affichera.
       const suite = (await api.cockpit(vehiculeId).catch(() => null))?.essentiel?.lignes.find((l) => l.cle === ligne.cle);
@@ -422,7 +427,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {titreAction && <h3>{titreAction}</h3>}
         {usure && (
           <>
-            <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés'], ...(ligne.cle === 'plaquettes' ? [['ok', 'Vues, bonnes'] as ['ok', string]] : [])]} />
+            <Segments nom="Ce que vous indiquez" valeur={mode} changer={setMode} choix={[['fait', feminin ? 'Changées' : 'Changés'], ['mesure', feminin ? 'Mesurées' : 'Mesurés'], ['ok', feminin ? 'Vues, bonnes' : 'Vus, bons']]} />
             <Segments nom="Où" valeur={sansOu || ouADire ? ('' as typeof ou) : ou} changer={(v) => { setOu(v); setOuTouche(true); }} choix={[['avant', 'Avant'], ['arriere', 'Arrière'], ['tous', ligne.cle === 'pneus' ? 'Les 4' : 'Avant et arrière']]} />
           </>
         )}
@@ -453,7 +458,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </div>
         )}
         {usure && mode !== 'fait' && (
-          <div className="essentiel-quand-vite" role="group" aria-label={mode === 'ok' ? 'Vues quand' : 'Mesuré quand'}>
+          <div className="essentiel-quand-vite" role="group" aria-label={mode === 'ok' ? (feminin ? 'Vues quand' : 'Vus quand') : 'Mesuré quand'}>
             {([[aujourdhui, 'Aujourd’hui'], [hier(), 'Hier']] as const).map(([jour, libelle]) => (
               <button key={libelle} type="button" className="puce-choix" disabled={enCours} aria-pressed={date === jour} onClick={() => changerDate(jour)}>{libelle}</button>
             ))}

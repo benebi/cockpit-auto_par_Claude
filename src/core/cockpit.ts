@@ -148,7 +148,7 @@ export class Cockpit {
       // Une lecture optique est moins sûre qu'un texte numérique : la confiance est abaissée
       // selon la qualité de l'OCR, ce qui fait basculer les valeurs douteuses en « à vérifier ».
       const facteur = Math.min(1, (entree.confianceOcr ?? 0.5) / 0.95) * 0.97;
-      faits = selonLesMots(faits, entree.mots).map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
+      faits = selonLesMots(faits, entree.mots, undefined, entree.pages).map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
     }
     return this.appliquer(document, faits, entree.methode, entree.vehiculeId, entree.vehiculeSuggere);
   }
@@ -173,7 +173,7 @@ export class Cockpit {
     const ocr = doc.confianceOcr !== undefined;
     if (ocr) {
       const facteur = Math.min(1, doc.confianceOcr! / 0.95) * 0.97;
-      faits = selonLesMots(faits, doc.mots).map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
+      faits = selonLesMots(faits, doc.mots, undefined, doc.pages).map((f) => ({ ...f, confiance: Math.round(f.confiance * facteur * 1000) / 1000 }));
     }
     const r = this.appliquer(document, faits, ocr ? 'ocr' : 'texte_pdf', vehiculeId);
     return nouveauVehicule && r.vehiculeId ? { ...r, vehicule: this.resumeVehicule(r.vehiculeId, true) } : r;
@@ -301,7 +301,7 @@ export class Cockpit {
         const nouveau = f.valeur.nombre;
         for (const r of km.releves) {
           if ((r.date < f.dateEffet && r.km > nouveau) || (r.date > f.dateEffet && r.km < nouveau)) {
-            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, c’est ${r.km > nouveau ? 'moins' : 'plus'} que les ${r.km.toLocaleString('fr-FR')} km relevés le ${jourFr(r.date)}. Vérifiez le chiffre.`);
+            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, c’est ${r.km > nouveau ? 'moins' : 'plus'} que les ${r.km.toLocaleString('fr-FR')} km relevés le ${jourFr(r.date)}. Vérifiez le kilométrage et la date du document (une année mal lue donne le même écart).`);
             break;
           }
           // Le même jour, un compteur ne recule pas de plus de quelques kilomètres : c'est une faute de frappe,

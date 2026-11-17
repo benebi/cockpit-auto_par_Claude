@@ -1,4 +1,4 @@
-import type { MotOcr, TypeDocument } from '../core/types.js';
+import type { MotOcr, TypeDocument, Valeur } from '../core/types.js';
 import { extraireCsvEnergie, extraireLangageNaturel, mesuresConstatees } from './langage.js';
 import { detecterVehicule } from './reperage.js';
 import {
@@ -1009,6 +1009,20 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
       faits.push(fait(favorable ? 'ct.date_validite' : 'ct.date_limite_contre_visite', { type: 'date', date: candidates[0]!.date }, candidates[0]!.t, parPaire ? CONFIANCE_REPAREE : 0.8, dateCt));
     }
   }
+  // « Contre-visite à effectuer avant le 0/os/z026 » : la date imprimée est illisible, mais la loi la fixe à deux mois du
+  // contrôle (la veille de l'anniversaire, comme sur les procès-verbaux). Seulement proposée, seulement si le libellé est lu
+  // et qu'aucune date n'y est lue : une date lue mais impossible reste une erreur de lecture, on s'abstient.
+  const limiteIllisible = /\bco\w{0,3}e[- ]?visite\b[^\n]{0,40}?(?:avant|limite|plus\s+tard)\b[^\n\d]{0,12}[\dOoSsZz/]/i;
+  if (dateCt && defavorable && !cv && !dateLimite && !faits.some((f) => f.predicat === 'ct.date_limite_contre_visite') && limiteIllisible.test(pages.join('\n'))) {
+    const [a, m, j] = dateCt.split('-').map(Number) as [number, number, number];
+    const x = new Date(Date.UTC(a, m - 1 + 2, j));
+    if (x.getUTCDate() === j) {
+      const t = chercher(pages, /(co\w{0,3}e[- ]?visite[^\n]*)/i);
+      // « avant le 32/13/2026 » : une date entière lue, mais impossible ; ce n'est pas un libellé sans date, on s'abstient.
+      // La date proposée est calculée, pas lue : elle le dit (nature « calcul »).
+      if (t && !/\d{1,2}\s?[/.-]\s?\d{1,2}\s?[/.-]\s?\d{4}/.test(t.groupes[0] ?? '')) faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: new Date(x.getTime() - 864e5).toISOString().slice(0, 10) }, t, CONFIANCE_REPAREE, dateCt, 'calcul'));
+    }
+  }
   // Un procès-verbal périodique est valable un, deux, trois (deux-roues) ou cinq ans, jusqu'à la veille de la date anniversaire (ou ce jour-là).
   // Quand une date du document est exactement la validité d'un contrôle daté à un chiffre près de celui retenu
   // (« 21/07/2024 » pour un contrôle lu « 22/01/2022 » au lieu de « 22/07/2022 »), ce chiffre est probablement mal lu :
@@ -1232,6 +1246,34 @@ const DATES_DU_DOCUMENT = new Set(['document.date', 'ct.date']);
 const CONFIANCE_REPAREE = 0.55;
 const enChiffres = (s: string) => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
 
+/**
+ * Un seul chiffre mal lu (« 3 410 » pour « 8 410 », « 2028 » pour « 2026 ») ne baisse guère l'assurance du morceau de ligne,
+ * mais le moteur doute de ce chiffre-là (`doutes`, voir paddle.ts) : la valeur n'est alors que proposée.
+ */
+function chiffreDouteux(m: MotOcr, p: { debut: number; fin: number }, texte: string | undefined, valeur: Valeur): boolean {
+  if (!m.doutes?.length || !texte) return false;
+  // Seuls les chiffres de la valeur elle-même comptent : pas ceux du libellé ni d'un nombre voisin pris dans la même preuve.
+  const voulus = chiffresDeLaValeur(valeur);
+  if (!voulus.length) return false;
+  const debut = Math.max(m.debut, p.debut), fin = Math.min(m.fin, p.fin);
+  for (const t of texte.slice(debut, fin).matchAll(/\d(?:[\d .,/\u00a0\u202f-]*\d)?/g)) {
+    const chiffres = t[0].replace(/\D/g, '');
+    if (!voulus.some((v) => v === chiffres || (chiffres.length >= 3 && v.includes(chiffres)) || (v.length >= 3 && chiffres.includes(v)))) continue;
+    for (let i = debut + t.index!; i < debut + t.index! + t[0].length; i++) {
+      if (/\d/.test(texte[i] ?? '') && m.doutes.includes(i - m.debut)) return true;
+    }
+  }
+  return false;
+}
+/** Les chiffres sous lesquels une valeur peut être écrite : « 03/11/2028 » ou « 03/11/28 » pour le 2028-11-03, « 226,80 » pour 22 680 centimes. */
+function chiffresDeLaValeur(v: Valeur): string[] {
+  if (v.type === 'date') { const [a, mo, j] = v.date.split('-') as [string, string, string]; return [j + mo + a, j + mo + a.slice(2), String(Number(j)) + mo + a]; }
+  if (v.type === 'nombre') return [String(Math.round(v.nombre))];
+  if (v.type === 'montant') return [String(v.centimes), String(Math.round(v.centimes / 100))];
+  if (v.type === 'texte') { const d = v.texte.replace(/\D/g, ''); return d ? [d] : []; }
+  return [];
+}
+
 /** Assurance du moteur sous laquelle un morceau de ligne n'est pas sûr : sa valeur est proposée, jamais appliquée d'office. */
 export const SCORE_MOT_SUR = 0.85;
 
@@ -1240,13 +1282,13 @@ export const SCORE_MOT_SUR = 0.85;
  * page par ailleurs bien lue) : seulement proposées. La confiance moyenne de la page ne voit pas un chiffre douteux ;
  * l'assurance du morceau, si. Sans assurance par morceau (tesseract, texte numérique), rien ne change.
  */
-export function selonLesMots(faits: FaitExtrait[], mots: MotOcr[][] | undefined, seuil = SCORE_MOT_SUR): FaitExtrait[] {
+export function selonLesMots(faits: FaitExtrait[], mots: MotOcr[][] | undefined, seuil = SCORE_MOT_SUR, pages?: string[]): FaitExtrait[] {
   if (!mots?.length) return faits;
   return faits.map((f) => {
     const p = f.preuve;
     const page = p ? mots[p.page - 1] : undefined;
     if (!p || !page) return f;
-    const douteux = page.some((m) => m.score !== undefined && m.score < seuil && m.debut < p.fin && m.fin > p.debut);
+    const douteux = page.some((m) => m.debut < p.fin && m.fin > p.debut && ((m.score !== undefined && m.score < seuil) || chiffreDouteux(m, p, pages?.[p.page - 1], f.valeur)));
     return douteux && f.confiance > CONFIANCE_REPAREE ? { ...f, confiance: CONFIANCE_REPAREE } : f;
   });
 }
@@ -1370,8 +1412,13 @@ function extraireCarnetEntretien(pages: string[]): FaitExtrait[] {
     const date = d ? lireDate(d[1]) : null;
     if (!date || A_VENIR_CARNET.test(ligne)) { if (date) debutBloc = i + 1; return; }
     // Le bloc de l'entrée : sa ligne et les deux d'avant (« Visite n° 3 — Vidange », « Km au compteur : 74 205 »), sans
-    // remonter au-delà de l'entrée précédente.
-    const bloc = lignes.slice(Math.max(debutBloc, i - 2), i + 1).map((x) => x.groupes[0] ?? '');
+    // remonter au-delà de l'entrée précédente. Un bout de tampon isolé (« AN », « (fictif) ») ne compte pas parmi les deux.
+    let haut = i;
+    for (let pris = 0; haut > debutBloc && pris < 2; ) {
+      haut -= 1;
+      if ((lignes[haut]!.groupes[0] ?? '').replace(/[^\p{L}\d]/gu, '').length > 3) pris += 1;
+    }
+    const bloc = lignes.slice(haut, i + 1).map((x) => x.groupes[0] ?? '');
     debutBloc = i + 1;
     const operation = [...bloc].reverse().find((l) => OPERATION_CARNET.test(l) && !A_VENIR_CARNET.test(l));
     if (!operation) return;

@@ -351,12 +351,17 @@ function nombresProches(page: PageOcr, km: number): number[] {
   return proches;
 }
 
+/** Nombres entiers d'une page relue (« 2 72 » recollé), sans décimales ni heure. */
+function nombresSurPage(page: PageOcr): number[] {
+  return (page.texte.replace(/\d{1,2}:\d{2}/g, ' ').replace(/(\d)[.,]\d(?!\d)/g, '$1').match(/\d+(?: \d+)*/g) ?? []).map((x) => Number(x.replace(/\D/g, ''))).filter(Number.isFinite);
+}
+
 /** Segments allumés de chaque chiffre sur un afficheur à sept segments (a à g). */
 const SEGMENTS = [0b1111110, 0b0110000, 0b1101101, 0b1111001, 0b0110011, 0b1011011, 0b1011111, 0b1110000, 0b1111111, 0b1111011];
 /** `lu` est-il `vrai` vu avec des segments éteints en plus (chiffres de tête fantômes compris) ? */
-export function fantomeDe(lu: number, vrai: number): boolean {
+export function fantomeDe(lu: number, vrai: number, memeLongueur = false): boolean {
   const a = String(lu), b = String(vrai);
-  if (a === b || a.length < b.length) return false;
+  if (a === b || a.length < b.length || (memeLongueur && a.length !== b.length)) return false;
   const tete = a.slice(0, a.length - b.length);
   if (!/^[18]*$/.test(tete)) return false;
   const queue = a.slice(a.length - b.length);
@@ -440,6 +445,15 @@ export async function lireCompteurImage(photo: ImageRgba, lirePage: LecteurDePag
       const candidats = autre === undefined ? [l.km] : fantomeDe(l.km, autre) && !teteRelue ? [autre, l.km] : [l.km, autre];
       l = { ...l, km: null, confiance: Math.min(l.confiance, PROPOSE), candidats: [...new Set([...candidats, ...l.candidats])].slice(0, 3), raison: 'ambigu' };
     }
+  }
+  // Rien de sûr, mais la meilleure proposition porte la marque des segments éteints (deux « 8 » ou plus : « 888 » pour 272 sur
+  // le petit total d'une voiture neuve) : relue en deux tons, la valeur aux segments en moins passe devant, toujours proposée.
+  const tete = l.candidats[0];
+  if (l.km === null && tete !== undefined && qualite !== 'floue' && (String(tete).match(/8/g) ?? []).length >= 2) {
+    const t = String(tete);
+    const relus = nombresSurPage(await lirePage(deuxTons(g), LECTURE_COMPTEUR))
+      .filter((v) => v !== tete && String(v).length === t.length && fantomeDe(tete, v, true));
+    if (relus.length) l = { ...l, candidats: [...new Set([relus[0]!, ...l.candidats])].slice(0, 3) };
   }
   // « 888 », « 88888 » : les segments éteints d'un afficheur lus en entier. Utiles à la relecture (qui retrouve le vrai total),
   // jamais montrés comme proposition.

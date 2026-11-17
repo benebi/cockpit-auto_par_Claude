@@ -119,7 +119,10 @@ function delaiApprox(moisEcart: number): string {
 export function retardFr(jours: number): string {
   // Un retard ne s'arrondit jamais vers le haut : 77 jours font « 2 mois », pas 3.
   const j = Math.abs(jours);
-  return `en retard de ${j < 60 ? `${j} jour${j > 1 ? 's' : ''}` : j < 730 ? `${Math.floor(j / 30.4)} mois` : `${Math.floor(j / 365)} ans`}`;
+  // Mais 211 jours ne font pas « 6 mois » tout court : au-delà d'une semaine de plus, c'est « plus de 6 mois » (sous un an).
+  const mois = j / 30.4;
+  const ans = j / 365;
+  return `en retard de ${j < 60 ? `${j} jour${j > 1 ? 's' : ''}` : j < 730 ? `${j < 365 && mois - Math.floor(mois) >= 0.25 ? 'plus de ' : ''}${Math.floor(mois)} mois` : `${Math.floor(ans)} ans`}`;
 }
 
 interface Repere { km: number | null; date: string | null; approx?: boolean; origine?: boolean }
@@ -281,7 +284,8 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     // Repère passé : un conseil, pas une obligation (la ligne reste orange), mais depuis combien de temps se dit, sinon rien ne distingue un mois de deux ans.
     // D'origine et repère largement dépassé (« il y a 41 000 km ») : aucun danger affirmé, seulement à faire regarder à la prochaine révision.
-    restant: atteint && depart.origine && kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
+    // Pneus d'origine : leur âge compte (caoutchouc durci), le contrôle reste à faire, pas renvoyé à une révision.
+    restant: atteint && depart.origine && base.cle === 'pneus' && !!depart.date && ajouterMois(depart.date, 72) < aujourdhui ? 'jamais changés : à faire vérifier' : atteint && depart.origine && kmDepart !== null && kmActuel !== null && kmActuel - kmDepart >= 2 * r.controleKm ? 'à faire regarder à la prochaine révision' : atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'repère dépassé d’environ ' : 'repère dépassé de ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
     ...(!atteint && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
@@ -446,7 +450,9 @@ export function vueEssentiel(
       // 2 mm, c'est déjà le minimum : le métal n'est plus loin, à changer maintenant.
       const sousMinimum = pire.valeur <= R.plaquettes.minimumMm;
       const debut = (pire.date && premiereMesureAChanger(etat, vehiculeId, 'frein.mesure', conseil, change?.depart.date ?? null)) || pire.date;
-      const urgent = sousMinimum || (!!debut && ajouterMois(debut, 1) < aujourdhui);
+      // Bruit au freinage noté depuis (« ça grince quand je freine ») avec des plaquettes déjà au repère : le témoin d'usure frotte peut-être, c'est maintenant.
+      const bruitFrein = assertionsDe(etat, vehiculeId, 'observation.symptome').some((a) => (a.dateEffet ?? '') >= ajouterMois(aujourdhui, -2) && /\b(grinc|couin|siffl|frott|crisse|bruit|racl)/i.test(texteValeur(a)) && /frein|plaquette/i.test(texteValeur(a)));
+      const urgent = sousMinimum || bruitFrein || (!!debut && ajouterMois(debut, 1) < aujourdhui);
       lignes.push({
         ...base, statut: urgent ? 'depasse' : 'bientot', quand: urgent ? 'À changer maintenant' : 'À changer', restant: null,
         ...(pire.date ? { dateChangement: sousMinimum ? pire.date : ajouterMois(debut!, 1) } : {}),
@@ -455,9 +461,15 @@ export function vueEssentiel(
       });
     } else if (pire && pire.valeur < conseil + (R.plaquettes.margeMm ?? 0)) {
       // Juste au-dessus du repère : pas d’alarme, mais pas non plus deux ans de tranquillité annoncés.
+      // Mesuré ce mois-ci : demander de « faire mesurer » juste après une mesure n'a pas de sens ; on dit quand remesurer (deux mois après).
+      const recente = !!pire.date && joursEntre(pire.date, aujourdhui) <= 31;
+      const remesurer = recente ? ajouterMois(pire.date!, 2) : null;
+      // L'autre essieu mesuré se redit (« 6 mm à l’avant »).
+      const autre = mesures.filter((m) => m.essieu !== pire.essieu && m.essieu !== 'tous' && pire.essieu !== 'tous').sort((a, b) => a.valeur - b.valeur)[0];
       lignes.push({
-        ...base, statut: 'bientot', quand: 'À faire contrôler', restant: null,
-        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''} : proche du repère de ${mmFr(conseil)}. Faites mesurer au prochain passage au garage.`.replace(/ ,/, ','),
+        ...base, statut: 'bientot', quand: remesurer ? `À remesurer en ${moisFr(remesurer)}` : 'À faire contrôler', restant: null,
+        ...(remesurer ? { dateControle: remesurer } : {}),
+        detail: `${mmFr(pire.valeur)} ${position(pire.essieu)}${pire.date ? `, mesuré le ${jourFr(pire.date)}` : ''}${autre ? ` (${mmFr(autre.valeur)} ${position(autre.essieu)})` : ''} : proche du repère de ${mmFr(conseil)}. ${remesurer ? 'Faites-les remesurer dans deux mois, ou plus tôt si vous roulez beaucoup.' : 'Faites mesurer au prochain passage au garage.'}`.replace(/ ,/, ','),
       });
     } else if (pire) {
       // Un seul essieu mesuré : l'autre n'est pas déclaré bon pour autant.
@@ -520,6 +532,7 @@ export function vueEssentiel(
     const roues = (d.pneus?.roues ?? []).filter((r) => r.profondeur && (!montage || !r.profondeur.date || r.profondeur.date >= montage));
     const pire = [...roues].sort((a, b) => a.profondeur!.mm - b.profondeur!.mm)[0];
     const change = remplacementParEssieu(etat, vehiculeId, estRemplacementPneus, false);
+    const pneusControles = dernierRemplacement(etat, vehiculeId, (t) => /pneu/i.test(t) && controleSeul(t) && !/mesur|pression|gonfl/i.test(t));
     const R2 = d.pneus?.regles;
     if (pire && R2 && pire.profondeur!.mm <= R2.conseilMm) {
       // Sous le minimum légal, ou mesurés « à changer » il y a plus d'un mois : c'est maintenant, comme au calendrier.
@@ -579,6 +592,9 @@ export function vueEssentiel(
         const autre = premier === parPose ? parMesure : parPose;
         lignes.push({ ...premier, detail: `${premier.detail} ${autre === parPose ? `${dire}.` : `${mmFr(pire.profondeur!.mm)} ${position(essieuPire)}${pire.profondeur!.date ? `, mesuré le ${jourFr(pire.profondeur!.date)}` : ''}${proche ? ' : à suivre de près' : ''}.`}` });
       } else lignes.push(parMesure);
+    } else if (pneusControles && (!change || (pneusControles.date ?? '') > (change.depart.date ?? ''))) {
+      // « Vus, bons » (contrôle sans mesure, à la révision) : le prochain contrôle part de ce jour-là ; le dernier changement reste dit.
+      lignes.push(ligneControle(base, pneusControles, `Contrôlés le ${jourFr(pneusControles.date!)}${pneusControles.km !== null ? ` à ${kmFr(pneusControles.km)}` : ''}, jugés bons${change ? `. ${change.origine}` : ''}`, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves));
     } else if (change) {
       lignes.push(autreEssieuInconnu(ligneControle(base, change.depart, change.origine, R.pneus, kmActuel, rythme, aujourdhui, R, estime, d.km.releves), change.origine, neSaitPas, 'pneus'));
     } else {
@@ -593,6 +609,28 @@ export function vueEssentiel(
       if (ans >= 10 && l.statut === 'ok') Object.assign(l, { statut: 'bientot', quand: 'À changer (plus de 10 ans)' });
       if (ans >= 6 && !/caoutchouc/.test(l.detail)) l.detail = `${l.detail} Pneus de plus de ${Math.floor(ans)} ans : le caoutchouc durcit, faites-les vérifier.`;
     }
+  }
+
+  // « le garagiste dit plaquettes ar à changer bientôt » : un avis de changement noté depuis le dernier remplacement ne laisse pas la ligne « à jour ».
+  // Rien n'est daté au jour près : un mois après l'avis, comme pour une mesure « à changer ».
+  for (const [cle, sujet] of [['plaquettes', /\bplaquettes?\b|\bfreins?\b/], ['pneus', /\bpneus?\b/]] as const) {
+    const l = lignes.find((x) => x.cle === cle);
+    if (!l || l.statut === 'depasse' || /^À changer/.test(l.quand)) continue;
+    const dernierChange = dernierRemplacement(etat, vehiculeId, (t) => (cle === 'pneus' ? /pneu/i : /plaquette/i).test(t) && !controleSeul(t))?.date ?? '';
+    const avis = [...assertionsDe(etat, vehiculeId, 'observation.symptome'), ...assertionsDe(etat, vehiculeId, 'pense_bete.note')]
+      .filter((a) => a.dateEffet && a.dateEffet > dernierChange && a.dateEffet >= ajouterMois(aujourdhui, -3))
+      .map((a) => ({ date: a.dateEffet!, t: texteValeur(a).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') }))
+      // Une mesure dite dans la note (« 3mm jcrois ») passe par sa propre question : l'avis seul ne décide pas à sa place.
+      .filter(({ t }) => sujet.test(t) && !/\d ?mm\b/.test(t) && /\b(?:a|sont a|faut|faudra|faudrait|doivent etre|seront a) ?(?:changer|remplacer|prevoir)\b|\b(?:usee?s?|limite|naze|mortes?)\b/.test(t) && !/\b(?:pas|rien|aucun\w*) (?:besoin )?(?:de |a )?(?:changer|remplacer)\b|\bpas (?:encore )?usee?s?\b|\b(?:changee?s?|remplacee?s?|neu(?:f|ve)s?) (?:hier|aujourd|ce matin|le|la semaine)/.test(t))
+      .sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+    if (!avis) continue;
+    const essieu = /\b(?:av|avant)\b/.test(avis.t) ? 'avant' : /\b(?:ar|arr|arriere)\b/.test(avis.t) ? 'arrière' : '';
+    const fem = cle === 'plaquettes';
+    Object.assign(l, {
+      statut: 'bientot', quand: 'À changer bientôt', restant: null, sansReponse: undefined, dateControle: undefined, joursEstimes: undefined,
+      dateChangement: ajouterMois(avis.date, 1), aChangerDit: `${essieu ? `${essieu}, ` : ''}signalé${fem ? 'es' : 's'} le ${jourFr(avis.date)}`,
+      detail: `Signalé${fem ? 'es' : 's'} à changer${essieu ? ` à l’${essieu === 'avant' ? 'avant' : 'arrière'}` : ''} dans votre note du ${jourFr(avis.date)}. Prévoyez le changement ; une fois fait, indiquez-le ici.`,
+    });
   }
 
   // Ce qui vient en premier parmi les lignes à jour : seulement si l’échéance se compte (date, ou kilomètres avec un rythme connu).

@@ -139,7 +139,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
               <li key={x.id} style={{ padding: '12px 0' }}>
                 <div className="ligne-liste-sous">{x.libelle} · {nom(x.vehiculeId)}</div>
                 <div className="ligne-liste-titre" style={{ marginTop: 2 }}>{x.valeur}</div>
-                {x.extrait && <div className="muet petit" style={{ marginTop: 2 }}>Lu : « {x.extrait} »</div>}
+                {x.extrait && <div className="muet petit" style={{ marginTop: 2 }}>{x.nature === 'calcul' ? 'Calculé, pas lu, d’après' : 'Lu :'} « {x.extrait} »</div>}
                 <div className="actions-validation">
                   <button className="bouton primaire" onClick={() => faire(() => api.confirmer(x.id), 'Information confirmée')}><Check size={15} /> Confirmer</button>
                   <button className="bouton" onClick={() => void ignorer([x.id])}><EyeOff size={15} /> Ignorer</button>

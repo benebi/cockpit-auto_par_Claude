@@ -191,6 +191,7 @@ function replacer(m: MotOcr, vers: VersOrigine, photo: ImageRgba): MotOcr {
     x0: borne(Math.min(...xs), photo.largeur), y0: borne(Math.min(...ys), photo.hauteur),
     x1: borne(Math.max(...xs), photo.largeur), y1: borne(Math.max(...ys), photo.hauteur),
     ...(m.score !== undefined ? { score: Math.round(m.score * 1000) / 1000 } : {}),
+    ...(m.doutes ? { doutes: m.doutes } : {}),
   };
 }
 
