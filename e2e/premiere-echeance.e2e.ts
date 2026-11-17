@@ -15,7 +15,7 @@ test('un procès-verbal de contrôle technique : l’échéance du contrôle s�
   await page.getByRole('dialog').getByRole('button', { name: 'Créer ma voiture' }).click({ timeout: 60_000 }); touchers++;
   const pret = page.getByRole('dialog');
   await expect(pret.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
-  const connu = pret.locator('.suite-doc-connu');
+  const connu = pret.locator('.suite-doc-connu:not(.suite-doc-marque)');
   await expect(connu).toContainText('Contrôle technique');
   // Selon le jour du test, le contrôle lu est encore valable (« Jusqu’au … ») ou déjà à refaire : dans les deux cas c'est dit.
   await expect(connu).toContainText(/Jusqu’au \d{1,2} \S+ \d{4}|À refaire maintenant|Contrôle complet à refaire/);
@@ -38,6 +38,6 @@ test('une carte grise seule n’apprend aucune échéance sûre… ou seulement 
   await expect(pret.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
   await page.waitForTimeout(600);
   // Jamais d'entretien annoncé sans facture.
-  for (const absent of ['Vidange', 'Plaquettes', 'Pneus']) await expect(pret.locator('.suite-doc-connu').getByText(absent)).toHaveCount(0);
+  for (const absent of ['Vidange', 'Plaquettes', 'Pneus']) await expect(pret.locator('.suite-doc-connu:not(.suite-doc-marque)').getByText(absent)).toHaveCount(0);
   await expect(pret.getByRole('button', { name: /Régler mes rappels/ })).toBeVisible();
 });

@@ -536,7 +536,9 @@ export class ApplicationCommune {
     const sansNegation = (x: string) => x.replace(/\b(?:rien|pas|aucun\w*|nul\w*) (?:besoin )?(?:de |a )?(?:changer|remplacer|faire|signaler)\b|\bpas de (?:souci|probleme)\b/g, ' ');
     const MAUVAIS = /\d ?mm\b|\b(a changer|a remplacer|usee?s?|bruit|pas|limite)\b/;
     const morceaux = p.split(/[,;.]|\b(?:et|mais)\b/);
-    const jugeBon = (sujet: RegExp, dit: RegExp) => morceaux.some((m) => sujet.test(m) && dit.test(m) && !MAUVAIS.test(sansNegation(m))) || (toutBon(sujet) && !MAUVAIS.test(sansNegation(p)));
+    // « pneus et plaquettes vérifiés hier, bons » : le jugement porte sur les deux sujets dits ensemble.
+    const paire = p.match(/\b((?:pneus?|plaquettes?|freins?)(?: (?:av|avant|ar|arriere))?) et ((?:les )?(?:pneus?|plaquettes?|freins?))\b[^.;]{0,30}?\b(?:ok|bons?|bonnes?|controle\w*|verifie\w*|regarde\w*|ras|nickel)\b[^.;]*/)?.[0] ?? '';
+    const jugeBon = (sujet: RegExp, dit: RegExp) => morceaux.some((m) => sujet.test(m) && dit.test(m) && !MAUVAIS.test(sansNegation(m))) || (toutBon(sujet) && !MAUVAIS.test(sansNegation(p))) || (sujet.test(paire) && !MAUVAIS.test(sansNegation(paire)));
     const ok = jugeBon(/\b(plaquettes?|freins?)\b/, /\b(plaquettes?|freins?)\b[^,.;]{0,20}\b(ok|bonne?s?|bons?|controlee?s?|verifiee?s?|ras|nickel)\b/) && !faits.some((a) => a.predicat === 'frein.mesure');
     // Daté seulement au mois (« en mai ») : le jour n'est pas connu, rien n'est posé comme un contrôle du jour.
     if (ok && !dateMesureDite(texte, aujourdhui)?.approx) {
@@ -1147,7 +1149,12 @@ export class ApplicationCommune {
       const horsRythme = kmDitNote > 0 && releveCible && kmDitNote - releveCible.km > 3000 + 100 * releveCible.ageJours;
       const autreVoiture = horsRythme ? this.vehicules().find((v) => v.id !== cible && (() => { const der = vueKilometrage(etat, v.id, aujourdhui).dernier; return !!der && Math.abs(kmDitNote - der.km) <= 3000 + 100 * der.ageJours; })()) : undefined;
       const avertir = horsRythme ? `${kmDitNote.toLocaleString('fr-FR')} km, c’est ${(kmDitNote - releveCible!.km).toLocaleString('fr-FR')} km de plus que le dernier relevé de cette voiture${autreVoiture ? ` : peut-être la ${[autreVoiture.marque, autreVoiture.modele].filter(Boolean).join(' ')} ?` : '.'} ` : '';
-      return { ...r, explication: `Ajouté à vos notes. ${avertir}${question}`, proposition: { question: `${avertir}${question}`, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.type === 'ct' && auMoisDit(e) ? `${e.date!.slice(0, 8)}01` : e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) || (e.approx && e.date && e.type !== 'ct-validite') ? { approx: true } : {}) })) } };
+      // « révision faite » (pas une simple vidange) : le garage y regarde freins et pneus. Proposé avec, d'un seul oui, sinon leur rappel sonne pour rien après chaque révision.
+      const vid = phrases.entretiens.length === 1 && phrases.entretiens[0]!.type === 'vidange' ? phrases.entretiens[0]! : null;
+      const revisionVue = !!vid && /\brevision\b/.test(plat(texte)) && !/\b(pneus?|plaquettes?|freins?|disques?)\b/.test(plat(texte)) && !phrases.ecartCt && !phrases.avantHier;
+      const vusRevision = revisionVue ? (['plaquettes-ok', 'pneus-ok'] as const).map((type) => ({ type, date: vid!.date ?? aujourdhui, km: vid!.km, ou: 'tous', ...(vid!.approx ? { approx: true } : {}) })) : [];
+      const questionR = revisionVue ? question.replace(/ \?$/, ', freins et pneus vus bons à la révision ?') : question;
+      return { ...r, explication: `Ajouté à vos notes. ${avertir}${questionR}`, proposition: { question: `${avertir}${questionR}`, entretiens: [...phrases.entretiens.map((e) => ({ type: e.type, date: e.type === 'ct' && auMoisDit(e) ? `${e.date!.slice(0, 8)}01` : e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) || (e.approx && e.date && e.type !== 'ct-validite') ? { approx: true } : {}) })), ...vusRevision] } };
     }
     if (!phrases && cible && r.etat === 'applique' && r.lotId) {
       const p = plat(texte);
@@ -1190,6 +1197,14 @@ export class ApplicationCommune {
       const NOMS: Record<string, string> = { ES: 'essence', GO: 'diesel', EH: 'hybride', EL: 'électrique' };
       if (!NOMS[energie]) throw new ErreurUtilisateur('Énergie inconnue.');
       return poser('vehicule.energie', { type: 'texte', texte: energie }, `Énergie : ${NOMS[energie]}`);
+    }
+    if (String(corps.type) === 'marque') {
+      // Facture sans marque : dite d'un geste sur « C'est prêt ». Une marque lue sur un document n'est pas remplacée.
+      const marque = String(corps.marque ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+      if (!marque || marque.length > 40 || !/\p{L}/u.test(marque)) throw new ErreurUtilisateur('Indiquez la marque de la voiture.');
+      const a = id['vehicule.marque']?.assertion;
+      if (a && a.methode !== 'humain') throw new ErreurUtilisateur('La marque a été lue sur un document.');
+      return poser('vehicule.marque', { type: 'texte', texte: marque }, `Marque : ${marque}`);
     }
     if (String(corps.type) === 'deux-roues') {
       // « Moto ou scooter » décoché par erreur à la création : il se remet ici (contrôle technique des deux-roues, témoin d'usure).
@@ -1276,7 +1291,7 @@ export class ApplicationCommune {
   private declarerEntretienSeul(vehiculeId: string, corps: Record<string, unknown>): string {
     this.verifierVehicule(vehiculeId);
     const aujourdhui = this.cockpit.aujourdhui();
-    if (['mise-en-circulation', 'utilitaire', 'deux-roues', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
+    if (['mise-en-circulation', 'utilitaire', 'deux-roues', 'marque', 'energie'].includes(String(corps.type))) return this.preciserVoiture(vehiculeId, corps);
     // « Fait le » moins de deux mois après un contrôle défavorable : c'est sa contre-visite, qui ne repousse pas la validité.
     // (Sauf « Non, un nouveau contrôle », dit sur la fiche.) Sans cela, le contrôle d'origine serait remplacé et la validité fausse.
     if (String(corps.type) === 'ct' && corps.nouveau !== true && corps.cvPassee !== true && /^\d{4}-\d{2}-\d{2}$/.test(String(corps.date ?? ''))) {
@@ -1412,6 +1427,8 @@ export class ApplicationCommune {
     const mm = (max: number) => {
       // « 4mm partout », « environ 4 », « 4 mm a peu pres » : le nombre seul compte, les mots autour ne changent rien à la mesure.
       // Dicté : « trois millimètres », « deux virgule cinq » : en chiffres d'abord.
+      // « la moitié », « 50 % » : l'usure dite par le garage, pas une épaisseur. On dit quoi toucher.
+      if (/moiti|\d+ ?%|\bpourcent/i.test(String(corps.mm ?? ''))) throw new ErreurUtilisateur('« La moitié » n’est pas une épaisseur : touchez plutôt « Vues, bonnes », ou demandez au garage l’épaisseur en millimètres.');
       const brut = chiffresDits(String(corps.mm ?? '').trim()).replace(/\b(\d+) virgule (\d+)\b/i, '$1,$2');
       const seul = /^\D{0,20}?(\d+(?:[.,]\d+)?)\s*(?:mm|millim\w*)?\b[^\d]{0,30}$/i.exec(brut);
       const n = Number((seul ? seul[1]! : brut).replace(',', '.').replace(/\s|mm/gi, ''));

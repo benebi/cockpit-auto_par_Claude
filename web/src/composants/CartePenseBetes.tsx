@@ -69,7 +69,9 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
       const mots = new Set(plat(texte).split(/[^a-z0-9]+/));
       const autreNommee = !date && !kmCible && (await api.vehicules().catch(() => null))?.vehicules.some((v) => v.id !== vehiculeId && plat(String(v.modele ?? '')).split(/[^a-z0-9]+/).some((m) => (m.length >= 3 || (m.length === 2 && /[a-z]/.test(m) && /\d/.test(m))) && !/^\d+$/.test(m) && mots.has(m)));
       if (autreNommee || (!date && !kmCible && (/\bpneus?\b.*\b(hiver|neige|ete|été)\b/i.test(texte) || /^\s*(?:correction|corrige|erreur|je me suis tromp|faute de frappe)/i.test(plat(texte))))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
-      else if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null || kmParAnDit(texte) !== null || intervalleVidangeDit(texte) !== null || /\b(pneus?|plaquettes?|freins?)\b.*\d(?:[.,]\d+)? ?mm\b|\bcontre[- ]?visite\b/i.test(texte))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
+      else if (!date && !kmCible && (lirePhrasesEntretien(texte, new Date().toLocaleDateString('sv-SE')) || rendezVousDit(texte, new Date().toLocaleDateString('sv-SE')) || compteurDit(texte) !== null || kmParAnDit(texte) !== null || intervalleVidangeDit(texte) !== null || /\b(pneus?|plaquettes?|freins?)\b.*\d(?:[.,]\d+)? ?mm\b|\bcontre[- ]?visite\b/i.test(texte)
+        // « révision faite hier… plaquettes et pneus vérifiés OK » : un entretien dit, même mêlé de contrôles ; compris comme avec « Écrire une note ».
+        || /\b(revision|vidange)\b[^.]*\bfaite?s?\b|\bfaite?s?\b[^.]*\b(revision|vidange)\b|\b(pneus?|plaquettes?|freins?)\b[^.;]{0,30}\b(ok|bons?|bonnes?|verifie\w*|controle\w*)\b/.test(plat(texte)))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       else {
         await api.noterPenseBete(vehiculeId, texte, date, kmCible);
         notifier({ type: 'ok', titre: 'Note ajoutée', ...(date ? { texte: `Elle apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });

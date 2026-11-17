@@ -9,6 +9,9 @@ const FEMININS = new Set(['carte_grise', 'facture', 'attestation_assurance', 'te
 import { libelleType } from '../importation';
 import { ChoixTypeDocument } from './ChoixTypeDocument';
 
+/** Les marques les plus vendues en France : de quoi répondre d'un geste. */
+const MARQUES_COURANTES = ['Renault', 'Peugeot', 'Citroën', 'Dacia', 'Toyota', 'Volkswagen'];
+
 const nom = (v: Pick<ResumeVehicule, 'marque' | 'modele'>) => [v.marque, v.modele].filter(Boolean).join(' ');
 
 /**
@@ -113,6 +116,20 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
     fermer();
   };
 
+  const nommer = async (marque: string) => {
+    if (!cree) return;
+    setEnCours(true);
+    try {
+      await api.entretienFait(cree.id, { type: 'marque', marque });
+      setCree({ ...cree, marque: marque.toUpperCase() });
+      rafraichir();
+    } catch (e) {
+      setErreur((e as Error).message);
+    } finally {
+      setEnCours(false);
+    }
+  };
+
   if (cree) {
     const titre = nom(cree) || 'Votre voiture';
     return (
@@ -128,6 +145,15 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           {' '}{etude ? 'Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.'
             : connues?.length ? '' : 'Encore une minute : dites quand ont été faits la vidange, le contrôle technique, les plaquettes et les pneus, et l’appli vous préviendra.'}
         </p>
+        {!cree.marque && (
+          // Facture sans marque ni modèle : la marque se dit d'un geste, si l'on veut. Rien n'attend la réponse.
+          <div className="suite-doc-connu suite-doc-marque" role="group" aria-label="Marque de la voiture">
+            <span className="petit second">Quelle voiture ? (facultatif)</span>
+            <div className="puces-choix">
+              {MARQUES_COURANTES.map((m) => <button key={m} type="button" className="puce-choix" disabled={enCours} onClick={() => void nommer(m)}>{m}</button>)}
+            </div>
+          </div>
+        )}
         {!etude && !!connues?.length && (
           <div className="suite-doc-connu">
             <span className="petit second">Déjà noté grâce à ce document</span>

@@ -67,7 +67,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   // Un simple contrôle conseillé (repère dépassé) ne passe jamais devant une contre-visite ou un contrôle technique.
   const plusTot = !!premierBientot && !!autreAvant && autreAvant !== premierBientot && !(premierBientot.cle === 'ct' && /^repère dépassé|prochaine révision/.test(autreAvant.restant ?? '')) && typeof autreAvant.joursEstimes === 'number' && typeof premierBientot.joursEstimes === 'number' && autreAvant.joursEstimes + 14 < premierBientot.joursEstimes;
   const bientotKm = (plusTot ? undefined : premierBientot) ?? avant ?? bientotKmSeul;
-  const dejaDit = (a: Action) => essentielAffiche && /^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0);
+  // Un contrôle technique en retard (ou une contre-visite) que la tuile du haut dit déjà : une seule fois sur l'accueil, pas en plus dans « À faire en premier ».
+  const tuileCt = (enRetard ?? bientotKm)?.cle === 'ct';
+  const dejaDit = (a: Action) => essentielAffiche && ((/^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0)) || (tuileCt && /^ct-/.test(a.id)));
   // Une amende est dite une seule fois : la carte « Contraventions » (montant, dates, boutons) prend la place de la carte d'action qui la résumait.
   const amendes = actif('contraventions') && [d.prioritaire, ...d.suivantes, ...d.autres].some((a) => a?.id.startsWith('contravention-'));
   // Tant qu'un des quatre entretiens est à faire ou en retard, le relevé du compteur ne prend pas la carte « À faire en premier » : la tuile du haut le propose déjà.

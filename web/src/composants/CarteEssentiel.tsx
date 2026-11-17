@@ -268,7 +268,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   const date = dateSaisie;
   // Une mesure n’est pas forcément du jour (« le garagiste m’a dit 4 mm » la semaine dernière) : rien n’est prérempli, « Aujourd’hui » se touche.
   // « Vues, bonnes » : les deux essieux d'office (on les regarde ensemble), un seul si on le choisit.
-  const setMode = (m: 'fait' | 'mesure' | 'ok') => { setModeBrut(m); if (question) setDate(''); if (m === 'ok' && !ouTouche) setOu('tous'); };
+  const setMode = (m: 'fait' | 'mesure' | 'ok') => { setModeBrut(m); setErreur(''); if (question) setDate(''); if (m === 'ok' && !ouTouche) setOu('tous'); };
   // Le kilométrage du jour est proposé ; pour une date passée, on ne devine pas : le champ se vide tant qu’il n’a pas été touché.
   const propose = essentiel.kmPropose !== null && essentiel.kmSur ? kmFr(essentiel.kmPropose) : '';
   const environ = essentiel.kmPropose !== null && !essentiel.kmSur ? `Environ ${kmFr(Math.round(essentiel.kmPropose / 100) * 100)} ?` : 'Facultatif';
@@ -458,7 +458,8 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             {/* Voiture de moins de deux ans : la réponse la plus probable vient en premier. */}
             {ligne.cle === 'vidange' && unToucher && voitureNeuve && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'jamais faite, voiture neuve', origine: true })}>Jamais faite : voiture neuve</button>}
             {/* Pneus et plaquettes durent des années : « en 2019, je crois » se dit sans inventer un jour précis. */}
-            {(usure ? [...QUAND, [36, 'Il y a 3 ans'], [60, 'Il y a 5 ans']] as [number, string][] : QUAND).map(([mois, libelle]) => (
+            {/* Pas de « Il y a 3 ans » pour une voiture de 19 mois : seules les dates après la mise en circulation sont proposées. */}
+            {(usure ? [...QUAND, [36, 'Il y a 3 ans'], [60, 'Il y a 5 ans']] as [number, string][] : QUAND).filter(([mois]) => mois <= 0 || !essentiel.voiture?.miseEnCirculation || ilYA(mois) >= essentiel.voiture.miseEnCirculation).map(([mois, libelle]) => (
               <button key={mois} type="button" className="puce-choix" aria-pressed={date === ilYA(mois)} onClick={() => (question && unToucher ? void enregistrer(null, { date: ilYA(mois), dit: libelle.toLowerCase().replace(/^il y a /, 'il y a environ '), approx: mois > 0 }) : changerDate(ilYA(mois), mois > 0))} disabled={enCours}>{libelle}</button>
             ))}
             {usure && mode === 'fait' && essentiel.voiture?.miseEnCirculation && <button type="button" className="puce-choix" disabled={enCours} onClick={() => void enregistrer(null, { date: essentiel.voiture!.miseEnCirculation!, dit: 'd’origine, jamais changé' + (feminin ? 'es' : 's'), origine: true })}>D’origine</button>}
