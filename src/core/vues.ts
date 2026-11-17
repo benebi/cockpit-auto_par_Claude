@@ -162,6 +162,8 @@ export function chronologie(etat: Etat, vehiculeId: string): EvenementChronologi
     const as = [...etat.assertions.values()].filter((a) => a.lotId === lotId && a.statut !== 'retiree' && a.statut !== 'corrigee');
     const date =
       as.find((a) => a.predicat === 'ct.date' || a.predicat === 'document.date')?.dateEffet ??
+      // Une mesure ou une intervention datée du jour, avec le compteur du dernier relevé (pris la veille) : la date est celle de l'entretien.
+      as.find((a) => a.predicat !== 'odometre.releve' && a.dateEffet)?.dateEffet ??
       as.map((a) => a.dateEffet).filter((d): d is string => !!d).sort()[0] ??
       null;
     const details = as

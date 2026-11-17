@@ -835,7 +835,7 @@ export class ApplicationCommune {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       // « en octobre », « juillet 2023 » : un mois nommé sans jour. La date est gardée et redite au mois, jamais comme un jour précis.
       const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
-      const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct' && e.type !== 'ct-validite' && MOIS_DIT.test(plat(texte)) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
+      const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct-validite' && MOIS_DIT.test(plat(texte)) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
       const dire = (e: PhraseEntretien) => {
         // Une date dite au mois (« en octobre ») est redite au mois : le 15 n'a jamais été dit.
         const quand = e.date ? (auMoisDit(e) ? `vers ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][Number(e.date.slice(5, 7)) - 1]} ${e.date.slice(0, 4)}` : `${e.approx ? 'vers le' : 'le'} ${jourFr(e.date)}`) : 'aujourd’hui';
@@ -847,7 +847,7 @@ export class ApplicationCommune {
       const question = phrases.ecartCt && phrases.entretiens.length === 1
         ? `Un contrôle passé le ${jourFr(phrases.entretiens[0]!.date!)} est valable jusqu’au ${jourFr(phrases.ecartCt.attendue)}, pas le ${jourFr(phrases.ecartCt.dite)}. Vérifiez la vignette du pare-brise. Noter le contrôle du ${jourFr(phrases.entretiens[0]!.date!)} ?`
         : `${phrases.avantHier ? '« Avant hier » se lit de deux façons. Si c’était avant-hier, avant et arrière : ' : ''}${phrases.avantHier ? 'mettre' : 'Mettre'} à jour vos rappels : ${phrases.entretiens.map(dire).join(', ')} ?`;
-      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) ? { approx: true } : {}) })) } };
+      return { ...r, explication: `Ajouté à vos notes. ${question}`, proposition: { question, entretiens: phrases.entretiens.map((e) => ({ type: e.type, date: e.type === 'ct' && auMoisDit(e) ? `${e.date!.slice(0, 8)}01` : e.date ?? aujourdhui, km: e.km, ou: e.ou === 'tous' && (e.type === 'plaquettes' || e.type === 'pneus') ? 'inconnu' : e.ou, ...(auMoisDit(e) ? { approx: true } : {}) })) } };
     }
     if (!phrases && cible && r.etat === 'applique' && r.lotId) {
       const p = plat(texte);
@@ -855,9 +855,10 @@ export class ApplicationCommune {
       const ajouts: string[] = [];
       // « plaquettes ok », « freins contrôlés » à la révision : un contrôle sans mesure, daté du jour dit. Le rappel de contrôle repart de là.
       const ok = /\b(plaquettes?|freins?)\b[^,.;]{0,20}\b(ok|bonne?s?|bons?|controlee?s?|verifiee?s?|ras|nickel)\b/.test(p) && !/\d ?mm\b|\b(a changer|a remplacer|usee?s?|bruit|pas|limite)\b/.test(p) && !faits.some((a) => a.predicat === 'frein.mesure');
-      if (ok) {
+      // Daté seulement au mois (« en mai ») : le jour n'est pas connu, rien n'est posé comme un contrôle du jour.
+      if (ok && !dateMesureDite(texte, aujourdhui)?.approx) {
         const d = dateMesureDite(texte, aujourdhui);
-        const date = d && !d.approx && d.date <= aujourdhui ? d.date : aujourdhui;
+        const date = d && d.date <= aujourdhui ? d.date : aujourdhui;
         const km = faits.find((a) => a.predicat === 'odometre.releve' && a.dateEffet === date)?.valeur;
         this.cockpit.declarerEntretien(cible, 'Plaquettes de frein contrôlées', date, km?.type === 'nombre' ? km.nombre : null, [{ predicat: 'operation.realisee', valeur: { type: 'operation', libelle: 'Contrôle des plaquettes de frein' } as Valeur }]);
         const l = this.tableauDeBord(cible).essentiel?.lignes.find((x) => x.cle === 'plaquettes');

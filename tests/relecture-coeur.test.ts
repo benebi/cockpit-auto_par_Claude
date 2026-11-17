@@ -341,7 +341,7 @@ describe('cinquième essai à froid', () => {
     expect(app.tableauDeBord(vehiculeId).dernieres[0]!.explication).toBe('Déclaré par vous : Vidange faite vers novembre 2025.');
     le('2026-12-07');
     expect(ligne('vidange').statut).toBe('depasse');
-    expect(ligne('vidange').restant).toBe('en retard d’environ 1 mois');
+    expect(ligne('vidange').restant).toBe('en retard : prévue le mois dernier');
     expect(app.tableauDeBord(vehiculeId).echeances.find((e) => /^Vidange/.test(e.libelle))!.estimee).toBe(true);
   });
 
@@ -1940,3 +1940,34 @@ describe('vingt et unième essai : première voiture, sans carnet', () => {
   });
 });
 
+
+describe('vingt-deuxième essai : notes dictées, contre-visite', () => {
+  const app0 = () => {
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-paul-')), () => new Date('2026-11-16T10:00:00'));
+    const { vehiculeId } = app.creerVehicule({ marque: 'Toyota', modele: 'Yaris', energie: 'EH', km: '41000', miseEnCirculation: '2019-03-01' } as never);
+    return { app, vehiculeId };
+  };
+  it('une dictée avec « euh », « au mois de mai », « kilomètres » et « je crois bien » propose la vidange, sans contrôle des plaquettes daté du jour', () => {
+    const { app, vehiculeId } = app0();
+    const r = app.noter('alors euh la vidange elle a été faite chez toyota au mois de mai je crois bien que c’était à 38000 kilomètres et ils ont dit que les plaquettes c’était bon encore', vehiculeId);
+    expect(r.proposition?.entretiens).toEqual([{ type: 'vidange', date: '2026-05-15', km: '38000', ou: 'tous', approx: true }]);
+    expect(r.explication).not.toMatch(/Plaquettes : contrôle noté/);
+  });
+  it('« contrôle technique fait en mars 2025 » : le 1er, redit « vers mars 2025 »', () => {
+    const { app, vehiculeId } = app0();
+    const r = app.noter('euh contrôle technique fait en mars 2025 tout était bon', vehiculeId);
+    expect(r.proposition?.entretiens).toEqual([{ type: 'ct', date: '2025-03-01', km: '', ou: 'tous', approx: true }]);
+    app.declarerEntretien(vehiculeId, { ...r.proposition!.entretiens[0]!, remplace: true });
+    expect(app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === 'ct')!.detail).toMatch(/Dernier contrôle vers mars 2025/);
+  });
+  it('« l’année dernière au mois de mars » : mars de l’an dernier', () => {
+    expect(lirePhrasesEntretien('et le contrôle technique euh je l’ai passé l’année dernière au mois de mars', J)?.entretiens[0]).toMatchObject({ type: 'ct', date: '2025-03-15' });
+  });
+  it('« plaquettes avant 6 millimètres » est une mesure', () => {
+    const { app, vehiculeId } = app0();
+    expect(app.noter('le garagiste il m’a dit plaquettes avant 6 millimètres', vehiculeId).explication).toMatch(/^Plaquettes de frein : 6 mm noté/);
+  });
+  it('« hier changé disques et plaquettes avant au garage, 152600 km » : plaquettes avant changées', () => {
+    expect(lirePhrasesEntretien('hier changé disques et plaquettes avant au garage, 152600 km', J)?.entretiens).toEqual([{ type: 'plaquettes', date: '2026-11-15', km: '152600', ou: 'avant' }]);
+  });
+});

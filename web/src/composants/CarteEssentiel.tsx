@@ -287,6 +287,9 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
   };
   // Contrôle donné au mois (année puis mois) : redit au mois, pas comme un « vendredi 1er janvier » jamais dit.
   const auMoisCt = ligne.cle === 'ct' && !!anVignette && !!moisVignette && date === `${anVignette}-${String(moisVignette).padStart(2, '0')}-01`;
+  // Question suivante ouverte sous le doigt (la réponse précédente s'enregistre d'un toucher) : un second toucher arrivé
+  // dans la foulée sur « Enregistrer » ne compte pas, sinon il affiche une erreur avant même que la question soit lue.
+  const ouverteLe = useRef(Date.now());
   const [questionCv, setQuestionCv] = useState('');
   const [questionCvPassee, setQuestionCvPassee] = useState('');
   /** « Vidange à 135 000 km » lu sur le carnet, sans date : le kilométrage suffit, la date s’estime d’après les relevés. */
@@ -312,7 +315,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
     // Jamais confirmée par le même bouton : un double toucher sur « Enregistrer » déclarerait le contrôle périmé.
     // Une date « Fait le » peu après le dernier contrôle connu : c'est peut-être sa contre-visite, qui ne repousse pas la validité.
     if (ligne.cle === 'ct' && !limite && !cvDemandee && !vite && !nature && ligne.dernierControle && date > ligne.dernierControle && Date.parse(date) - Date.parse(ligne.dernierControle) <= 62 * 86_400_000) {
-      setErreur(`Vous aviez noté un contrôle le ${dateLongue(ligne.dernierControle).toLowerCase()}. Est-ce sa contre-visite ?`);
+      setErreur(`Vous aviez noté un contrôle ${ligne.dernierAuMois ? `vers ${new Date(`${ligne.dernierControle}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : `le ${dateLongue(ligne.dernierControle).toLowerCase()}`}. Est-ce sa contre-visite ?`);
       setQuestionCv(date);
       return;
     }
@@ -509,7 +512,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             <button type="button" className="bouton discret" disabled={enCours} onClick={() => void enregistrer(null, undefined, true)}>Non, il est périmé depuis</button>
           </div>
         )}
-        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours}>
+        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours} onClick={(e) => { if (Date.now() - ouverteLe.current < 700) e.preventDefault(); }}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} {usure && mode === 'mesure' ? 'Enregistrer la mesure' : 'Enregistrer'}
         </button>
         {ligne.statut === 'inconnu' && ligne.cle === 'ct' && (

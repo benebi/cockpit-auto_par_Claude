@@ -58,6 +58,7 @@ export interface LigneEssentiel {
   origine?: true;
   /** Contrôle technique : date du dernier contrôle périodique connu. */
   dernierControle?: string;
+  dernierAuMois?: true;
 }
 export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; energie?: string | null; vin?: string } }
 
