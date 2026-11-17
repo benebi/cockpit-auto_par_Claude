@@ -246,7 +246,7 @@ export class Cockpit {
         const nouveau = f.valeur.nombre;
         for (const r of km.releves) {
           if ((r.date < f.dateEffet && r.km > nouveau) || (r.date > f.dateEffet && r.km < nouveau)) {
-            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, mais ${r.km.toLocaleString('fr-FR')} km le ${jourFr(r.date)}. Vérifiez le chiffre.`);
+            contradictions.push(`Kilométrage incohérent : ${nouveau.toLocaleString('fr-FR')} km le ${jourFr(f.dateEffet)}, mais ${r.km.toLocaleString('fr-FR')} km le ${jourFr(r.date)}. Vérifiez le kilométrage et la date du document (une année mal lue donne le même écart).`);
             break;
           }
         }
