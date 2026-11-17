@@ -101,7 +101,12 @@ function kilometrage(pages: string[], dateDoc: string | null): FaitExtrait[] {
     const finNombre = avant.length + brut.lastIndexOf(t.groupes[0] ?? '') + (t.groupes[0] ?? '').length;
     const reste = ligne.slice(finNombre).replace(/^[ \t]*kms?\b/i, (x) => ' '.repeat(x.length));
     // Seule une case séparée par un grand blanc compte : « 9 1 200 km » est un nombre coupé, pas deux compteurs.
-    const autres = [...reste.matchAll(new RegExp(`(?:\\s{2,}|\\t|\\|)[ \\t]*(${NOMBRE_KM})(?:[ \\t]*kms?)?[ \\t]*(?=\\s{2,}|\\t|\\||$)`, 'gi'))]
+    // Les cases suivent le nombre sans libellé entre elles : « Kilométrage  84 500   Prochain entretien  99 500 » ou
+    // « Réf  20260 » plus loin sur la ligne sont autre chose qu'un second compteur.
+    const caseSuivante = new RegExp(`(?:\\s{2,}|\\t|\\|)[ \\t]*(${NOMBRE_KM})(?:[ \\t]*kms?)?[ \\t]*(?=\\s{2,}|\\t|\\||$)`, 'iy');
+    const suivantes: RegExpExecArray[] = [];
+    for (let m = caseSuivante.exec(reste); m; m = caseSuivante.exec(reste)) suivantes.push(m);
+    const autres = suivantes
       .map((m) => ({ km: lireEntier(m[1]) ?? 0, debut: debutLigne + finNombre + (m.index ?? 0), fin: debutLigne + finNombre + (m.index ?? 0) + m[0].length }))
       .filter((x) => x.km >= 1000);
     if (autres.length) {

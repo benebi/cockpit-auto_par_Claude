@@ -98,3 +98,14 @@ describe('procès-verbaux de réseaux (corpus-reseaux.mjs)', () => {
     expect(valeur('pv_ct', 'ct.date_validite', [t])).toEqual({ type: 'date', date: '2028-03-03' });
   });
 });
+
+describe('second compteur sur la ligne : seulement une case qui suit, sans libellé', () => {
+  const km = (t: string) => extraire('facture', [t], '2026-11-17').find((f) => f.predicat === 'odometre.releve');
+  it('« Prochain entretien  99 500 km » plus loin sur la ligne ne remplace pas le relevé', () => {
+    for (const ligne of ['Kilométrage  84 500 km    Prochain entretien  99 500 km', 'Kilométrage  84 500    Prochaine vidange  99500', 'Kilométrage : 84 500 km      Immat AB-123-CD     Réf  20260']) {
+      const f = km(`GARAGE\nFacture du 12/03/2026\n${ligne}\nVidange  89,00\nTotal TTC 89,00 €`);
+      expect(f?.valeur, ligne).toEqual({ type: 'nombre', nombre: 84500, unite: 'km' });
+      expect(f!.confiance, ligne).toBeGreaterThanOrEqual(0.9);
+    }
+  });
+});
