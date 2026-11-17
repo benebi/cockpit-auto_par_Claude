@@ -57,6 +57,8 @@ export interface LigneEssentiel {
   origine?: true;
   /** Contrôle technique : date du dernier contrôle périodique connu (hors contre-visite). Une date saisie peu après est peut-être sa contre-visite. */
   dernierControle?: string;
+  /** Le dernier contrôle n'a été donné qu'au mois (« en mars 2025 ») : redit au mois, jamais comme un jour. */
+  dernierAuMois?: boolean;
 }
 
 export interface VueEssentiel {
@@ -106,6 +108,8 @@ export function dureeFr(jours: number): string {
 /** Délai compté depuis une date approximative : jamais de jours, seulement des mois « environ ». */
 function delaiApprox(moisEcart: number): string {
   if (moisEcart === 0) return 'ce mois-ci';
+  // Prévue le mois dernier, donnée au mois près : le retard va de quelques jours à un mois, il ne se chiffre pas.
+  if (moisEcart === -1) return 'en retard : prévue le mois dernier';
   const mois = Math.abs(moisEcart);
   const t = mois < 24 ? `${mois} mois` : `${Math.floor(mois / 12)} ans`;
   return moisEcart < 0 ? `en retard d’environ ${t}` : `dans environ ${t}`;
@@ -229,7 +233,7 @@ function ligneControle(base: Pick<LigneEssentiel, 'cle' | 'libelle'>, depart: Re
     ...base, statut: e.statut === 'ok' ? 'ok' : 'bientot',
     quand: atteint ? 'À faire contrôler' : `Contrôle ${e.ou}`,
     // Repère passé : un conseil, pas une obligation (la ligne reste orange), mais depuis combien de temps se dit, sinon rien ne distingue un mois de deux ans.
-    restant: atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, 'contrôle conseillé il y a ') : null) : e.restant,
+    restant: atteint ? (e.restant && /^en retard/.test(e.restant) ? e.restant.replace(/^en retard d(?:e|’environ) /, (x) => (/environ/.test(x) || departEstime !== null || depart.approx) && /km/.test(e.restant!) ? 'contrôle conseillé il y a environ ' : 'contrôle conseillé il y a ') : null) : e.restant,
     joursEstimes: atteint ? null : e.joursEstimes,
     ...(!atteint && e.aCeRythme ? { aCeRythme: e.aCeRythme } : {}),
     // La date reste connue tant qu’elle est à venir, même quand la ligne dit déjà « à faire contrôler » : le rappel programmé ne disparaît pas au moment de sonner.
@@ -302,14 +306,15 @@ export function vueEssentiel(
       // Contre-visite non passée dans le délai : le contrôle n'est plus valable, c'est un contrôle complet qui est à refaire.
       const complet = /complet à refaire\)$/.test(e.libelle);
       const statut: StatutEssentiel = e.joursRestants < 0 ? 'depasse' : e.joursRestants <= 60 || contreVisite ? 'bientot' : 'ok';
+      const ctAuMois = !!d.ct.dernier && assertionsDe(etat, vehiculeId, 'ct.date').some((a) => a.valeur.type === 'date' && a.valeur.date === d.ct.dernier && estApprox(etat, a.lotId));
       lignes.push({
         ...base, statut,
         quand: e.joursRestants < 0 ? (complet ? 'Contrôle complet à refaire' : 'À refaire maintenant') : `${contreVisite ? 'Contre-visite jusqu’au' : 'Jusqu’au'} ${jourFr(e.date)}`.replace(/^Jusqu’au 1er .+$/, (t) => (d.ct.declare && !d.ct.lu ? `En ${moisFr(e.date)} au plus tard` : t)),
         // Dite au mois et ce mois-là : « ce mois-ci », pas un nombre de jours jusqu'à une fin de mois que personne n'a dite.
         restant: e.joursRestants < 0 ? retardFr(e.joursRestants) : e.auMois && e.date <= aujourdhui ? 'ce mois-ci' : dureeFr(e.joursRestants),
         joursEstimes: e.joursRestants,
-        ...(d.ct.dernier ? { dernierControle: d.ct.dernier } : {}),
-        detail: (complet ? `Délai de contre-visite dépassé le ${jourFr(e.date)} : un contrôle complet est à refaire. ` : e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle le ${jourFr(d.ct.dernier)}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
+        ...(d.ct.dernier ? { dernierControle: d.ct.dernier, ...(ctAuMois ? { dernierAuMois: true } : {}) } : {}),
+        detail: (complet ? `Délai de contre-visite dépassé le ${jourFr(e.date)} : un contrôle complet est à refaire. ` : e.joursRestants < 0 ? `${contreVisite ? 'Contre-visite à passer au plus tard le' : 'Valable jusqu’au'} ${jourFr(e.date)}. ` : '') + (d.ct.dernier ? `Dernier contrôle ${ctAuMois ? `vers ${moisFr(d.ct.dernier)}` : `le ${jourFr(d.ct.dernier)}`}.` : d.ct.lu ? 'Date limite lue sur votre carte grise.' : d.ct.declare ? 'Date limite indiquée par vous.' : 'Premier contrôle, calculé depuis la première immatriculation.'),
       });
     } else if (d.ct.premierDu && neSaitPas.has('ct-jamais')) {
       // « Pas encore passé » : la date limite du premier contrôle est derrière nous, c'est un retard.

@@ -208,7 +208,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
         </div>
       </div>
 
-      {d.usage !== 'etude' && <CartePenseBetes vehiculeId={vehiculeId} />}
+      {d.usage !== 'etude' && <CartePenseBetes vehiculeId={vehiculeId} kmEstime={kmEstime} />}
 
       <div className="grille g2">
         {/* Sur téléphone, replié : l'essentiel d'abord ; un toucher montre les derniers ajouts et permet de les retirer. */}
