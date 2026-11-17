@@ -523,7 +523,10 @@ export class ApplicationCommune {
    * « L'essentiel ». Sans date, rien n'est deviné : la phrase reste une note, et on dit comment la compléter.
    */
   noter(texteDit: string, vehiculeId?: string): ResultatImport {
-    const r = this.noterSurPlace(texteDit, vehiculeId);
+    const r0 = this.noterSurPlace(texteDit, vehiculeId);
+    // Taxi, VTC, contrôle « tous les ans » : l'appli compte le cas général (tous les 2 ans) et ne lit pas l'usage dans une note. Elle le dit, et dit quoi faire.
+    const annuel = /\b(?:vtc|taxis?|ambulances?|auto[- ]?[ée]coles?)\b/i.test(texteDit) || /\b(?:ct|contr[ôo]les? techniques?)\b[^.]{0,30}\b(?:tous les ans|chaque ann[ée]e|annuel)/i.test(texteDit);
+    const r = annuel && !/tous les 2 ans/.test(r0.explication) ? { ...r0, explication: `${r0.explication} Le contrôle technique est compté ici tous les 2 ans. S’il est annuel pour votre voiture (taxi, VTC…), indiquez dans « Contrôle technique » la date limite écrite sur la vignette : les rappels suivront cette date.` } : r0;
     // Un compteur « incohérent » qui va bien à une autre de vos voitures : c'est sans doute elle, on le dit (le choix de la voiture est dans « À vérifier »).
     if (r.etat === 'en_attente' && r.vehiculeId && r.contradictions.some((c) => /^Kilométrage incohérent/.test(c)) && !/peut-être le compteur de la/.test(r.explication)) {
       const km = [...this.cockpit.etat().assertions.values()].find((a) => a.lotId === r.lotId && a.predicat === 'odometre.releve')?.valeur;
@@ -911,7 +914,7 @@ export class ApplicationCommune {
     if (phrases && cible && r.etat === 'applique') {
       // Un point reste flou (date absente ou approximative, « révision », phrase sans verbe) : la question est posée, rien n'est supposé.
       // « en octobre », « juillet 2023 » : un mois nommé sans jour. La date est gardée et redite au mois, jamais comme un jour précis.
-      const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
+      const MOIS_DIT = /\b(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|printemps|ete|automne|hiver)\b/;
       // « il y a un an et demi » ne dit pas le jour non plus : redit et gardé au mois.
       const auMoisDit = (e: PhraseEntretien) => !!e.approx && !!e.date && e.type !== 'ct-validite' && (MOIS_DIT.test(plat(texte)) || /\b(?:il y a|y a|ya|ca fait|voila) (?:environ |a peu pres )?(?:\d{1,3}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|dix-huit) (?:mois|ans?|annees?)\b/.test(plat(texte))) && !/\b\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(plat(texte));
       const dire = (e: PhraseEntretien) => {
@@ -1011,7 +1014,17 @@ export class ApplicationCommune {
   }
 
   declarerEntretien(vehiculeId: string, corps: Record<string, unknown>): string {
-    const lot = this.declarerEntretienSeul(vehiculeId, corps);
+    // Une vraie réponse remplace un « Je ne sais pas » du même sujet : il quitte l'historique (« Annuler » le rend).
+    const type = String(corps.type ?? '');
+    const sujet = /-inconnu$|^ct-jamais$/.test(type) ? null : (/^(vidange|plaquettes|pneus|ct)\b/.exec(type)?.[1] ?? null);
+    const etat = this.cockpit.etat();
+    const inconnus = sujet ? [...new Set(assertionsDe(etat, vehiculeId, 'entretien.historique_inconnu')
+      .filter((a) => { const t = texteValeur(a); const ou = corps.ou === 'avant' || corps.ou === 'arriere' ? corps.ou : null; return (t === sujet && !ou) || (t.startsWith(`${sujet}-`) && t !== 'ct-jamais' && (!ou || t === `${sujet}-${ou}`)); })
+      .filter((a) => [...etat.assertions.values()].every((x) => x.lotId !== a.lotId || x.predicat === 'entretien.historique_inconnu'))
+      .map((a) => a.lotId))] : [];
+    for (const l of inconnus) this.cockpit.annulerLot(l, MOTIF_CORRIGE);
+    let lot: string;
+    try { lot = this.declarerEntretienSeul(vehiculeId, corps); } catch (err) { for (const l of inconnus) this.cockpit.retablirLot(l); throw err; }
     this.fermerRendezVous(vehiculeId, String(corps.type ?? ''));
     return lot;
   }
@@ -1179,6 +1192,19 @@ export class ApplicationCommune {
         if (typeof x.valeur !== 'number' || !a.dateEffet || Math.abs(Date.parse(a.dateEffet) - Date.parse(date)) > 31 * 86_400_000) continue;
         if (ou !== 'tous' && cote !== 'tous' && cote !== ou) continue;
         if (a.dateEffet <= date && x.valeur >= v * 5 && x.valeur - v >= 2) throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm, alors que ${quoi} mesuraient ${x.valeur.toLocaleString('fr-FR')} mm le ${a.dateEffet.split('-').reverse().join('/')} : une virgule mal placée ? Vérifiez la mesure.`);
+      }
+      // Pneus : 2 mm de moins en un mois sur un essieu, et justement la mesure de l'autre essieu : c'est sans doute lui (« arrière 2,5 » pour « avant 2,5 »).
+      if (predicat === 'pneu.mesure' && (ou === 'avant' || ou === 'arriere')) {
+        const autre = ou === 'avant' ? 'arriere' : 'avant';
+        const profondeurs = assertionsDe(this.cockpit.etat(), vehiculeId, predicat)
+          .map((a) => ({ a, x: a.valeur as { valeur?: number; position?: string; mesure?: string } }))
+          .filter(({ a, x }) => x.mesure === 'profondeur' && typeof x.valeur === 'number' && !!a.dateEffet && a.dateEffet <= date && Date.parse(date) - Date.parse(a.dateEffet) <= 62 * 86_400_000)
+          .sort((p, q) => q.a.dateEffet!.localeCompare(p.a.dateEffet!));
+        const meme = profondeurs.find(({ x }) => String(x.position ?? '').startsWith(ou));
+        const oppose = profondeurs.find(({ x }) => String(x.position ?? '').startsWith(autre));
+        if (meme && oppose && meme.x.valeur! - v >= 2 && Date.parse(date) - Date.parse(meme.a.dateEffet!) <= 31 * 86_400_000 && Math.abs(oppose.x.valeur! - v) <= 0.5) {
+          throw new ErreurUtilisateur(`${v.toLocaleString('fr-FR')} mm à l’${nom(ou)}, alors que l’${nom(ou)} mesurait ${meme.x.valeur!.toLocaleString('fr-FR')} mm le ${meme.a.dateEffet!.split('-').reverse().join('/')} et l’${nom(autre)} ${oppose.x.valeur!.toLocaleString('fr-FR')} mm : est-ce plutôt l’${nom(autre)} ? Vérifiez l’essieu.`);
+        }
       }
     };
     const op = (libelle: string) => ({ predicat: 'operation.realisee', valeur: { type: 'operation' as const, libelle } });
