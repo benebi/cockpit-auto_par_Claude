@@ -79,7 +79,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
   // Contrôle donné au mois (« mai 2025 ») : redit au mois, jamais comme le 1er.
   const ctLigne = d.essentiel?.lignes.find((l) => l.cle === 'ct');
-  const ctAuMois = !!ctAMontrer && !!ctLigne?.dernierAuMois && ctLigne.dernierControle === ctAMontrer.date;
+  const ctAuMois = !!ctAMontrer && ((!!ctLigne?.dernierAuMois && ctLigne.dernierControle === ctAMontrer.date) || (!!ctAMontrer.periodiqueAuMois && !ctAMontrer.contreVisite));
   // Mode simple : un papier qui manque (attestation, carte grise) ne prend jamais la grande carte « à faire en premier » ;
   // il attend, replié, dans « autres choses à voir ». La place est à ce qui est à faire sur la voiture.
   // Mode simple : un papier manquant ou un compteur jamais indiqué (la tuile du haut le propose déjà) ne prend pas la grande carte.
@@ -218,7 +218,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
             {ctAMontrer && (
               <li>
                 <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.contreVisite && ctAMontrer.resultat?.startsWith('favorable') ? 'Contre-visite passée' : ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Fait' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
-                <div className="muet petit">{ctAMontrer.contreVisite && ctAMontrer.dateControle ? `Contrôle du ${dateFr(ctAMontrer.dateControle)}, contre-visite le ${dateFr(ctAMontrer.date)}` : ctAuMois ? `vers ${new Date(`${ctAMontrer.date}T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
+                <div className="muet petit">{ctAMontrer.contreVisite && ctAMontrer.dateControle ? `Contrôle ${(ctLigne?.dernierAuMois && ctLigne.dernierControle === ctAMontrer.dateControle) || ctAMontrer.periodiqueAuMois ? `vers ${new Date(`${ctAMontrer.dateControle}T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : `du ${dateFr(ctAMontrer.dateControle)}`}, contre-visite le ${dateFr(ctAMontrer.date)}` : `${ctAMontrer.resultat === 'contre_visite_passee' ? 'Contrôle ' : ''}${ctAuMois ? `vers ${new Date(`${ctAMontrer.date}T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : `${ctAMontrer.resultat === 'contre_visite_passee' ? 'du ' : ''}${dateFr(ctAMontrer.date)}`}${ctAMontrer.resultat === 'contre_visite_passee' ? ', contre-visite passée ensuite' : ''}`}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
             {echeances.length > 4 && <li><button className="bouton discret petit" onClick={() => aller('agenda')}>Voir les {d.echeances.length} échéances dans l’agenda</button></li>}
