@@ -12,7 +12,7 @@ interface Indice {
   titre?: true;
 }
 
-const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_csv' | 'etiquette_entretien'>, Indice[]> = {
+const INDICES: Record<Exclude<TypeDocument, 'inconnu' | 'texte_libre' | 'releve_csv' | 'etiquette_entretien' | 'carnet_entretien'>, Indice[]> = {
   carte_grise: [
     // « CERTIFICAT DTMMATRICULATION », « CERTFICAT D'MMATRICUATION », « CERTICAT MMARCLATION » : l'intitulé abîmé par une photo très floue.
     { motif: /certificat d.immatriculation|certif\w* d.imma\w*|\w*ficat d.immatricul\w*|\bcert\w{0,6}cat d.?[a-z]?m{1,2}atric\w*|\bcert\w{0,4}cat\s+(?:d.?\s?)?i?m{1,2}a[a-z]{2,6}ation\b/, poids: 0.6, titre: true },
@@ -158,6 +158,7 @@ export function classer(pages: string[]): { type: TypeDocument; confiance: numbe
   const [meilleur, second] = [scores[0]!, scores[1]!];
   const net = meilleur.confiance >= 0.9 || meilleur.confiance - second.confiance >= ECART_MIN;
   if (meilleur.confiance >= SEUIL_CLASSEMENT && net) return meilleur;
+  if (estCarnetEntretien(texte)) return { type: 'carnet_entretien', confiance: 0.7 };
   if (estEtiquetteEntretien(texte)) return { type: 'etiquette_entretien', confiance: 0.7 };
   return { type: 'inconnu', confiance: meilleur.confiance };
 }
@@ -173,4 +174,14 @@ const PAS_UNE_ETIQUETTE = /\btotal\b|\bt\.?v\.?a\b|\bttc\b|\bht\b|factur|\bdevis
 export function estEtiquetteEntretien(texte: string): boolean {
   const lignes = texte.split('\n').filter((l) => l.trim());
   return lignes.length <= 14 && TITRE_ETIQUETTE.test(texte) && !PAS_UNE_ETIQUETTE.test(texte) && /\d{2,3}[ .]?\d{3}\s*km|\bkm\s*[:.]?\s*\d{2,3}[ .]?\d{3}|\b\d{1,2}\s*[/.|il-]\s*(?:19|20)\d{2}\b|\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2}/.test(texte);
+}
+
+/**
+ * Page de carnet d'entretien : un titre de carnet (« CARNET D'ENTRETIEN », « ENTRETIEN PÉRIODIQUE », « SERVICE RECORD »…) et au
+ * moins une date au jour. Ni facture, ni devis, ni lettre (« Madame, Monsieur », « vous ») : ceux-là restent à classer.
+ */
+const TITRE_CARNET = /carnet\s+d.?\s?entretien|carnet\s+de\s+(?:service|garantie\s+et\s+d.?entretien)|entretien\s+p[ée]riodique|suivi\s+d.?\s?entretien|historique\s+d.?\s?entretien|plan\s+d.?\s?entretien|service\s+(?:record|history|book)|maintenance\s+record/;
+const PAS_UN_CARNET = /\btotal\b|\bt\.?v\.?a\b|\bttc\b|\bht\b|factur|\bdevis\b|net\s+[àa]\s+payer|proces[- ]?verbal|\bch[eè]re?s?\s+(?:client|madame|monsieur)|\bmadame\b|\bmonsieur\b|\bbonjour\b|cordialement|salutations|\bvous\b/;
+export function estCarnetEntretien(texte: string): boolean {
+  return TITRE_CARNET.test(texte) && !PAS_UN_CARNET.test(texte) && /\d{1,2}\s?[/.-]\s?\d{1,2}\s?[/.-]\s?(?:19|20)\d{2}/.test(texte);
 }

@@ -158,6 +158,7 @@ export const TITRES: Record<string, string> = {
   texte_libre: 'Note',
   ticket_energie: 'Ticket carburant ou recharge',
   etiquette_entretien: "Étiquette d'entretien",
+  carnet_entretien: "Carnet d'entretien",
   releve_csv: 'Relevé de pleins',
   inconnu: 'Document à classer',
 };

@@ -41,7 +41,7 @@ const DOCS = [
       <div class="p">CERTIFICAT QUALITÉ DE L'AIR (fictif)</div><div class="t" style="font-size:120px">2</div><div class="t">GA-604-XT</div><div class="p">Date de 1re immat. 02/03/2019</div></div>`),
   },
   {
-    id: 'et-carnet-entretien', type: 'inconnu', attendu: {},
+    id: 'et-carnet-entretien', type: 'carnet_entretien', attendu: { km: 89410, operations: 'vidange' },
     html: page('.eti{width:900px;background:#fbf6ea}', `<div class="eti"><div class="t">CARNET D'ENTRETIEN</div>
       <table style="width:100%;font-size:26px;border-collapse:collapse">
       <tr><td class="ligne">Révision des 60 000 km</td><td class="ligne">Km : 59 870</td><td class="ligne">Date : 22/04/2024</td></tr>

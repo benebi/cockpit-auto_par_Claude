@@ -643,9 +643,9 @@ const DOCS = [
       <p class="petit">Prestation : 55,00 € TTC. Prochain contrôle dans 3 ans.</p>`),
   },
   {
-    // Page de carnet d'entretien tamponnée : doit rester « non reconnue » (décision produit, voir la mémoire du projet).
-    id: 'reel-carnet-entretien', type: 'inconnu',
-    attendu: { plaque: 'EK-702-SV' },
+    // Page de carnet d'entretien tamponnée : la dernière révision est proposée (date, kilométrage), jamais affirmée.
+    id: 'reel-carnet-entretien', type: 'carnet_entretien',
+    attendu: { plaque: 'EK-702-SV', km: 89540, operations: 'vidange' },
     html: page(`body{font-family:'Liberation Serif',serif;font-size:18px} .case{border:2px solid #444;padding:12px;margin-bottom:14px}`, `
       <div class="c gras" style="font-size:24px">CARNET DE GARANTIE ET D'ENTRETIEN</div>
       <p>Véhicule : RENAULT CAPTUR - Immatriculation EK-702-SV - Mise en circulation 14/03/2017</p>

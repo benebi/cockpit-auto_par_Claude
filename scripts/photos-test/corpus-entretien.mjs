@@ -98,8 +98,8 @@ const DOCS = [
       <p>Aucune défaillance constatée.</p>`),
   },
   {
-    // Page de carnet d'entretien : plusieurs révisions tamponnées, aucune n'est « la » date du papier.
-    id: 'en-carnet-page', type: 'inconnu', attendu: {},
+    // Page de carnet d'entretien : plusieurs révisions tamponnées ; la dernière est proposée (date, kilométrage).
+    id: 'en-carnet-page', type: 'carnet_entretien', attendu: { km: 61300, operations: 'vidange' },
     html: page('', `
       <p><b style="font-size:22px">CARNET D'ENTRETIEN ET DE GARANTIE</b> - page 7</p>
       <table class="b"><tr><th>Date</th><th>Kilométrage</th><th>Opérations effectuées</th><th>Cachet et signature</th></tr>
@@ -108,8 +108,8 @@ const DOCS = [
       <tr><td>21/03/2025</td><td>61 300 km</td><td>Révision : vidange, filtre à huile, liquide de frein</td><td><span class="tampon">AUTO SERVICE 58</span></td></tr></table>`),
   },
   {
-    // Tampon seul sur une case du carnet : une révision, mais pas une facture.
-    id: 'en-carnet-tampon', type: 'inconnu', attendu: {},
+    // Tampon seul sur une case du carnet : une révision proposée, pas une facture.
+    id: 'en-carnet-tampon', type: 'carnet_entretien', attendu: { km: 60410, operations: 'vidange' },
     html: page('body{font-size:20px}', `
       <p><b>ENTRETIEN PÉRIODIQUE</b> - Révision des 60 000 km</p>
       <p>Effectuée le : 12/03/2026 &nbsp;&nbsp; Kilométrage : 60 410 km</p>
