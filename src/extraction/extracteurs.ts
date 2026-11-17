@@ -67,7 +67,7 @@ function identifiants(pages: string[], dateDoc: string | null): FaitExtrait[] {
 }
 
 const NOMBRE_KM = String.raw`\d{1,3}(?:[   .]\d{3})+|\d{1,7}`;
-const ETIQUETTE_KM = String.raw`(?:kilom[eé]{1,2}trage|\bkms?\b|\bcompteur\b)(?:[ \t]+(?:relev[ée]|inscrit|(?:au|du)[ \t]+comp[a-zé]{2,6}|au|du|compteur|v[ée]hicule))*`;
+const ETIQUETTE_KM = String.raw`(?:kilom[eé]{1,2}trage|\bkms?\b|\bcompteur\b)(?:[ \t]+(?:relev[ée]|lu\b|inscrit|(?:au|du)[ \t]+comp[a-zé]{2,6}|au|du|compteur|v[ée]hicule))*`;
 /** Lignes qui citent un kilométrage à venir ou une règle, pas le compteur du jour. */
 const KM_A_VENIR = /prochain|pr[ée]voir|garanti|tous les|[ée]ch[ée]ance|\bou\b/i;
 
@@ -263,8 +263,9 @@ const USURE_RELEVEE = /\b(?:pneus?|plaquettes?|disques?)\b[^\n]*\d\s*mm\b/i;
  * facture, mais rien n'a été remplacé.
  */
 // « CONTROLE DISQUES AV  0,00 » : un contrôle offert, pas un remplacement (il ne doit pas remettre l'échéance des disques à zéro).
-// Une pièce nommée après (« Contrôle freins, plaquettes AV  65,00 ») : c'est un remplacement, il reste compté.
-const NON_FAIT = /\baucune?\s+(?:vidange|remplacement|changement|intervention)|\bpas\s+de\s+(?:vidange|remplacement|changement)|^(?![^\n]*(?:remplac|chang|mont|vidange|huile|filtre|plaquette|disque|courroie|batterie|balai|liquide|bougie|pneus?\s+neufs?|\d\s+pneus))\W*(?:contr[ôo]le|v[ée]rif\w*)\b[^\n]{0,30}\b(?:pression|niveaux?)\b|^\W*(?:contr[ôo]le|v[ée]rif\w*)\s+(?:(?:de\s+l.|des?\s+|du\s+)?(?:usure|[ée]paisseur|[ée]tat)\s+)?(?:des?\s+|du\s+)?(?:disques?|plaquettes?|pneus?|pneumatiques?|amortisseurs?|freins?|batterie|courroie)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|\bkit\b|plaquette|disque|batterie|courroie|pneu|amortisseur|\d\s*ah\b))|\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
+// Une pièce nommée après (« Contrôle freins, plaquettes AV  65,00 ») : c'est un remplacement, il reste compté. Mais un contrôle
+// conclu « bon état », « conforme », « OK », « RAS » (« Contrôle des plaquettes et des disques : bon état ») n'a rien remplacé.
+const NON_FAIT = /\baucune?\s+(?:vidange|remplacement|changement|intervention)|\bpas\s+de\s+(?:vidange|remplacement|changement)|^(?![^\n]*(?:remplac|chang|mont|vidange|huile|filtre|plaquette|disque|courroie|batterie|balai|liquide|bougie|pneus?\s+neufs?|\d\s+pneus))\W*(?:contr[ôo]le|v[ée]rif\w*)\b[^\n]{0,30}\b(?:pression|niveaux?)\b|^\W*(?:contr[ôo]le|v[ée]rif\w*)\s+(?:(?:de\s+l.|des?\s+|du\s+)?(?:usure|[ée]paisseur|[ée]tat)\s+)?(?:des?\s+|du\s+)?(?:disques?|plaquettes?|pneus?|pneumatiques?|amortisseurs?|freins?|batterie|courroie)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]|\bkit\b|plaquette|disque|batterie|courroie|pneu|amortisseur|\d\s*ah\b))|^\W*(?:contr[ôo]le|con\w{1,3}le|v[ée]rif\w*)\b(?![^\n]*(?:remplac|chang|neu(?:f|ve)s?|mont[ée]|pos[ée]))[^\n]*(?:bon\s+[ée]?t?at\b|\bconformes?\b|\bok\b|\br\.?a\.?s\b|rien\s+[àa]\s+signaler)|\bacompte\b|\barrhes\b|refus[ée]e?s?(?![a-zà-ÿ])|\bnon\s+(?:effectu|r[ée]alis|remplac|chang|fait|mont)|report[ée]e?s?(?![a-zà-ÿ])|annul[ée]e?s?(?![a-zà-ÿ])/i;
 /** Constat sans prix : « Plaquettes : RAS », « Pneus AR usés à 50 % », « Devis remis pour 2 pneus ». Rien n'a été changé. */
 const CONSTAT = /:\s*(?:r\.?\s?a\.?\s?s\b|ok\b|bon(?:ne)?s?\s+[ée]tat|correct|conforme)|\bus[ée]e?s?\s+[àa]\s+\d|\busure\s*:?\s*(?:de\s+)?\d+\s?%|\d+\s?%\s*d.usure|\bdevis\b/i;
 /** Conseil du garage, sans prix : « Remplacement des pneus avant nécessaire », « Vidange conseillée dans 2 000 km », « Prévoir… », « Penser à… ». */
@@ -929,6 +930,8 @@ function extraireAttestationAssurance(pages: string[]): FaitExtrait[] {
     // « du 01/04/2025 à 0 h 00 au 31/03/2026 à 24 h 00 » : l'heure peut suivre chaque date.
     chercher(pages, new RegExp(String.raw`(?:valable|validit[ée]|p[ée]riode|garanti)[^\n]{0,40}?du\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})${HEURE}\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i')) ??
     chercher(pages, new RegExp(String.raw`\bdu\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})${HEURE}\s+au\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i'));
+  // « Période  01/01/2026 - 31/12/2026 » : les deux dates séparées d'un tiret, juste après le libellé.
+  periode ??= chercher(pages, new RegExp(String.raw`(?:valable|validit[ée]|p[ée]riode)[^\n\d]{0,25}?(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})${HEURE}\s*[-–—]\s*(?:au\s+)?(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`, 'i'));
   // Carte verte en cases : « 1. Valable du / Valid from   au / to » en en-tête, les deux dates seules en tête de la ligne du dessous.
   periode ??= chercher(pages, new RegExp(String.raw`valable\s+du\b(?![^\n]*\d{1,2}[/.-]\d{1,2}[/.-]\d{4})[^\n]*?\bau\b[^\n]*\n[ \t]*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})[ \t]+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?![\d/.-])`, 'i'));
   // Mémo en colonnes : « Date d'effet 15/09/2025    Date d'échéance 14/09/2026 », sur la même ligne ou la suivante.
