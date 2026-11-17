@@ -3352,8 +3352,43 @@ describe('cinquante et unième essai : livreur en électrique, contrôles « vus
     expect(app.noter('rdv garage reporté à lundi 14h', vehiculeId).explication).toMatch(/déplacé au lundi 23\/11\/2026 à 14 h/);
     (app as unknown as { cockpit: { annulerLot: (id: string) => void } }).cockpit.annulerLot(r.lotId!);
     const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
-    expect(ics).toMatch(/STATUS:CANCELLED\r\nSUMMARY:Rendez-vous retiré : rdv garage jeudi 9h pour vidange/);
-    expect(ics).toMatch(/STATUS:CANCELLED\r\nSUMMARY:Rendez-vous retiré : rdv norauto samedi 10h pour les pneus/);
+    expect(ics).toMatch(/STATUS:CANCELLED\r\nSUMMARY:Rappel retiré : rdv garage jeudi 9h pour vidange/);
+    expect(ics).toMatch(/STATUS:CANCELLED\r\nSUMMARY:Rappel retiré : rdv norauto samedi 10h pour les pneus/);
     expect(ics).toMatch(/DTSTART:20261123T140000/);
+  });
+});
+
+describe('cinquante-deuxième essai : Twingo d’occasion, contre-visite et « je ne sais pas »', () => {
+  const twingo = () => {
+    let m = new Date('2026-11-17T19:25:00');
+    const app = new Application(mkdtempSync(join(tmpdir(), 'cockpit-froid52-')), () => m);
+    const { vehiculeId } = app.creerVehicule({ marque: 'Renault', modele: 'Twingo 2', energie: 'ES', km: '132000', miseEnCirculation: '2012-05-01' } as never);
+    return { app, vehiculeId, le: (d: string) => { m = new Date(`${d}T10:00:00`); }, ligne: (k: string) => app.tableauDeBord(vehiculeId).essentiel!.lignes.find((l) => l.cle === k)! };
+  };
+  it('pneus avant connus, arrière « Je ne sais pas » : le rappel à vérifier dans deux semaines, pas un rappel du jour déjà passé', () => {
+    const { app, vehiculeId, ligne } = twingo();
+    app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2026-08-17', km: '', ou: 'avant', approx: true } as never);
+    app.declarerEntretien(vehiculeId, { type: 'pneus-inconnu', ou: 'arriere' } as never);
+    expect(ligne('pneus')).toMatchObject({ quand: 'À faire contrôler', sansReponse: true });
+    const ics = app.agenda(vehiculeId).replace(/\r\n /g, '');
+    expect(ics).toMatch(/DTSTART;VALUE=DATE:20261201\r\nDTEND;VALUE=DATE:20261202\r\nSUMMARY:Faire vérifier au garage : pneus/);
+    expect(ics).not.toMatch(/DTSTART;VALUE=DATE:20261117/);
+    expect(ics).not.toMatch(/Rappel retiré : historique/);
+  });
+  it('contre-visite dite dans une note : le reste du texte est gardé, la note qui la préparait est marquée faite', () => {
+    const { app, vehiculeId, le } = twingo();
+    app.declarerEntretien(vehiculeId, { type: 'ct-defavorable', date: '2026-10-02' } as never);
+    app.noterPenseBete(vehiculeId, 'feu stop gauche a changer pour la contre visite', '2026-12-02', '');
+    le('2026-11-30');
+    const r = app.noter('contre visite faite ajd, ok. feu stop changé 15€ chez norauto', vehiculeId);
+    expect(r.explication).toMatch(/jusqu’au 1er oct\. 2028\. La note « feu stop gauche a changer pour la contre visite » est marquée faite\. Votre texte est gardé dans vos notes\.$/);
+    expect(app.agenda(vehiculeId).replace(/\r\n /g, '')).toMatch(/Rappel retiré : feu stop gauche/);
+  });
+  it('« vidange faite ajd au garage, il a dit plaquettes ok et pneus arrière 4 mm » : les plaquettes contrôlées comptent, le texte est gardé', () => {
+    const { app, vehiculeId, le, ligne } = twingo();
+    le('2027-03-20');
+    const r = app.noter('vidange faite ajd au garage 133800km, il a dit plaquettes ok et pneus arriere 4 mm', vehiculeId);
+    expect(r.explication).toMatch(/Plaquettes : contrôle noté.*Votre texte est gardé dans vos notes\.$/);
+    expect(ligne('plaquettes').quand).toMatch(/^Contrôle vers 153\s800 km/);
   });
 });
