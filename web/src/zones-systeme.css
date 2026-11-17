@@ -60,3 +60,22 @@ main .ligne-liste-valeur { margin-left: auto; }
 @container (max-width: 18em) {
   .essentiel-mois { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* Mise en page large sur un téléphone tenu en paysage (915 px de large, 412 de haut) : la barre latérale et la barre
+   du haut gardent aussi leurs commandes hors de l'heure, de l'encoche (sur le côté en paysage) et de la barre de gestes.
+   La barre latérale défile quand la hauteur manque, au lieu de cacher le choix du thème sous la barre de gestes. */
+@media (min-width: 821px) {
+  .barre-laterale { height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding-top: calc(18px + env(safe-area-inset-top, 0px)); padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); padding-left: calc(12px + env(safe-area-inset-left, 0px)); }
+  .entete { padding-top: calc(14px + env(safe-area-inset-top, 0px)); padding-right: calc(28px + env(safe-area-inset-right, 0px)); }
+  .contenu { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding-right: calc(28px + env(safe-area-inset-right, 0px)); }
+}
+/* Écran très bas (paysage) : la barre du haut défile avec la page ; une bande de la couleur de l'appli reste sous l'heure,
+   pour que le contenu qui défile ne passe jamais sous l'heure et les icônes du téléphone. Elle prend aussi les touchers
+   de cette zone : un doigt posé sur l'heure ne déclenche rien dessous. */
+@media (max-height: 420px) {
+  body::after { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--surface); z-index: 25; }
+}
+@media (min-width: 821px) and (max-height: 420px) {
+  .voile-feuille { box-sizing: border-box; padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  .voile-feuille > .feuille { max-height: 100%; }
+}
