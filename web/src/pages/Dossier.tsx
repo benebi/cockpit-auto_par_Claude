@@ -54,7 +54,7 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
       {docs.length > 0 && (
         <div className="carte" style={{ paddingTop: 10 }}>
           <div className="carte-titre"><h2><FolderLock size={16} /> {docs.length} document{docs.length > 1 ? 's' : ''}</h2>
-            {!tactile && <button className="bouton discret petit" onClick={importerDossier} title="Tous les PDF, photos et CSV d'un dossier et de ses sous-dossiers"><FolderOpen size={14} /> Importer un dossier</button>}
+            {!tactile && <button className="bouton discret petit" onClick={importerDossier} title="Tous les PDF, photos et CSV d’un dossier et de ses sous-dossiers"><FolderOpen size={14} /> Importer un dossier</button>}
           </div>
           {groupes.map((g) => (
             <section key={g}>

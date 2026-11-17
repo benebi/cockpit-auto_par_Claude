@@ -38,7 +38,7 @@ export function CarteFreins({ vehiculeId }: { vehiculeId: string }) {
           })}
         </div>
       ) : (
-        <div className="petit muet">Aucune mesure. Lors d'un contrôle, notez par exemple « plaquettes avant 5 mm, disques avant 24 mm mini 22 mm » ou « liquide de frein 2 % d'eau ».</div>
+        <div className="petit muet">Aucune mesure. Lors d’un contrôle, notez par exemple « plaquettes avant 5 mm, disques avant 24 mm mini 22 mm » ou « liquide de frein 2 % d’eau ».</div>
       )}
       <div className="muet petit" style={{ marginTop: 10 }}>{f.regles.source} Ces repères ne remplacent pas l'avis d'un professionnel.</div>
     </div>

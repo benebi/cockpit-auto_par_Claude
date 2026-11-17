@@ -129,7 +129,7 @@ function CartePartageServeur({ vehiculeId }: { vehiculeId: string }) {
                 <div className="ligne" style={{ gap: 6, flexWrap: 'wrap' }}>
                   <button className="bouton" onClick={() => copier(p)}>{copie === p.id ? <><Check size={14} /> Copié</> : <><Copy size={14} /> Copier le lien</>}</button>
                   <a className="bouton" href={p.lien} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Aperçu</a>
-                  <button className="bouton danger" onClick={() => couper(p)}><Link2Off size={14} /> Couper l'accès</button>
+                  <button className="bouton danger" onClick={() => couper(p)}><Link2Off size={14} /> Couper l’accès</button>
                 </div>
               )}
             </li>

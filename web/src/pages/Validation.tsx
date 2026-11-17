@@ -117,7 +117,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
           )}
           {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.some((v) => v.confirme) && <div className="petit second" style={{ marginTop: 12 }}>{l.contradictions.length ? 'Le ranger quand même avec :' : 'C’est pour quel véhicule ?'}</div>}
           <div className="actions-validation">
-            {l.vehiculeAConfirmer && l.vehiculeId && <button className="bouton primaire" onClick={() => faire(() => api.confirmerVehicule(l.vehiculeId!), 'Véhicule confirmé')}><CheckCheck size={15} /> C'est bien mon véhicule</button>}
+            {l.vehiculeAConfirmer && l.vehiculeId && <button className="bouton primaire" onClick={() => faire(() => api.confirmerVehicule(l.vehiculeId!), 'Véhicule confirmé')}><CheckCheck size={15} /> C’est bien mon véhicule</button>}
             {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.filter((v) => v.confirme).map((v) => (
               <button key={v.id} className="bouton" onClick={() => faire(() => api.rattacherLot(l.id, v.id), 'Document rattaché')}><Link2 size={15} /> {nom(v.id)}</button>
             ))}

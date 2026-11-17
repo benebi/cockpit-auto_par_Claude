@@ -46,7 +46,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
             <div className="sous">{c.methode === 'plein_a_plein' ? 'Plein-à-plein' : 'Approximation (pas de charge complète)'} sur {kmFr(c.kmMesures)}</div>
           </div>
         ))}
-        <div className="carte kpi"><div className="etiquette">Coût de l'énergie</div><div className="valeur">{d.coutParCentKm !== null ? euros(d.coutParCentKm) : '—'}</div><div className="sous">pour 100 km</div></div>
+        <div className="carte kpi"><div className="etiquette">Coût de l’énergie</div><div className="valeur">{d.coutParCentKm !== null ? euros(d.coutParCentKm) : '—'}</div><div className="sous">pour 100 km</div></div>
         {d.totaux.map((t) => (
           <div key={t.unite} className="carte kpi cache-barre"><div className="etiquette">Total {t.unite === 'kWh' ? 'rechargé' : 'consommé'}</div><div className="valeur">{Math.round(t.quantite).toLocaleString('fr-FR')} {t.unite}</div><div className="sous">{euros(t.centimes, 0)}</div></div>
         ))}
@@ -88,7 +88,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
                 {u.alerte && (
                   <div className="encart-attention" role="note">
                     <AlertCircle size={16} />
-                    <div><strong>Deux dernières mesures au-dessus de l'habitude</strong> (au moins +{u.alerte.ecartPourcent} %). {an.explication}</div>
+                    <div><strong>Deux dernières mesures au-dessus de l’habitude</strong> (au moins +{u.alerte.ecartPourcent} %). {an.explication}</div>
                   </div>
                 )}
                 {u.prix && (
