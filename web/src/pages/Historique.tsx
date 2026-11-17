@@ -62,7 +62,7 @@ export function PageHistorique({ vehiculeId }: { vehiculeId: string }) {
             const entete = annee !== anneeCourante ? <h2 className="titre-mois">{annee}</h2> : null;
             anneeCourante = annee;
             // « D’origine » et « Je ne sais pas » sont des réponses : pas de « Remplacement… 0 km » déplié dessous.
-            const visiblesFaits = /^(D’origine|Je ne sais pas)/.test(e.titre) ? [] : faitsVisibles(e);
+            const visiblesFaits = /^(D’origine|Je ne sais pas)/.test(e.titre) || /vignette au mois/.test(e.details[0] ?? '') ? [] : faitsVisibles(e);
             const titre = titreEvenement(e.titre, visiblesFaits);
             const resume = resumeEvenement(e.type, visiblesFaits, titre) || (e.type === 'carte_grise' ? 'Identité du véhicule' : '');
             const limite = ouverts.has(e.lotId) ? visiblesFaits.length : 12;
