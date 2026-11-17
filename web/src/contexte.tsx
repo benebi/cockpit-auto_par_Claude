@@ -67,7 +67,8 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     const id = Date.now() + Math.random();
     // Deux notifications au plus : sur téléphone, une pile plus haute recouvre le haut des feuilles (bouton Fermer).
     // Réponses à la suite (les questions de l'essentiel) : une seule confirmation de la série reste à l'écran.
-    setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie)).slice(-1), { ...t, id }]);
+    // Un seul « Annuler » à l'écran : celui de la dernière action. L'ancien, resté visible, ferait défaire autre chose que ce qu'on croit.
+    setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie) && !(t.action && x.action)).slice(-1), { ...t, id }]);
   }, []);
   // Hauteur occupée par les notifications : une feuille ouverte s'arrête dessous, son bouton Fermer n'est jamais recouvert
   // (texte agrandi dans les réglages du téléphone, où une notification prend trois ou quatre lignes).

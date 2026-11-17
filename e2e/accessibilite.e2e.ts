@@ -244,3 +244,43 @@ test('feuille « Noter » : une note enregistrée ne revient pas dans le champ l
   dlg = await ouvrir();
   await expect(dlg.getByRole('textbox')).toHaveValue('');
 });
+
+test('double touche : la seconde touche ne déclenche pas le bouton apparu sous le doigt', async ({ page }) => {
+  // Essai à froid du 17/11 : une ligne retirée laissait remonter la suivante, un « Enregistrer » laissait place au « + » ;
+  // la seconde touche les déclenchait. Ici, le premier bouton se remplace par un autre au même endroit.
+  await entrerDemo(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { __b: number; __sansGardeDoubleTouche?: boolean };
+    delete w.__sansGardeDoubleTouche;
+    w.__b = 0;
+    const a = document.createElement('button');
+    a.textContent = 'A';
+    a.style.cssText = 'position:fixed;left:100px;top:200px;width:120px;height:48px;z-index:99999';
+    a.addEventListener('click', () => {
+      const b = document.createElement('button');
+      b.textContent = 'B';
+      b.style.cssText = a.style.cssText;
+      b.addEventListener('click', () => { w.__b += 1; });
+      a.replaceWith(b);
+    });
+    document.body.append(a);
+  });
+  await page.mouse.click(160, 224);
+  await page.waitForTimeout(100);
+  await page.mouse.click(160, 224);
+  expect(await page.evaluate(() => (window as unknown as { __b: number }).__b)).toBe(0);
+  // Une vraie touche, un peu plus tard, passe.
+  await page.waitForTimeout(500);
+  await page.mouse.click(160, 224);
+  expect(await page.evaluate(() => (window as unknown as { __b: number }).__b)).toBe(1);
+});
+
+test('retirer un ajout : le message nomme ce qui est retiré', async ({ page }) => {
+  await entrerDemo(page);
+  const ajouts = page.locator('details.derniers-ajouts');
+  if (!(await ajouts.evaluate((d) => (d as HTMLDetailsElement).open))) await ajouts.locator('summary').click();
+  const premier = ajouts.getByRole('button', { name: /^Retirer : Note/ }).first();
+  await premier.click();
+  await expect(page.locator('.toasts').getByText(/^Retiré : Note/)).toHaveCount(1);
+  await expect(page.locator('.toasts')).not.toContainText('Le document reste gardé');
+});

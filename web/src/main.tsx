@@ -7,6 +7,7 @@ import { BandeauMiseAJour, GardeOnglet } from './composants/Garde';
 import { enregistrerServiceWorker, prechargerMoteurLecture, rechargerSiModulePerime, suivreClavier } from './plateforme';
 import { redemanderProtectionAuDemarrage, surveillerInstallation } from './protection';
 import { intercepterTelechargements } from './telechargement';
+import { garderDoubleTouche } from './doubleTouche';
 import './styles.css';
 import './pages-mobile.css';
 import './correctifs-tactiles.css';
@@ -24,6 +25,7 @@ if (LOCAL) {
   prechargerMoteurLecture();
 }
 suivreClavier();
+garderDoubleTouche();
 if (import.meta.env.PROD || LOCAL) enregistrerServiceWorker(LOCAL ? '/sw.js?local=1' : '/sw.js');
 
 // Clavier virtuel : la hauteur réellement visible est exposée en CSS (--vv-hauteur, --vv-haut), pour que les fenêtres

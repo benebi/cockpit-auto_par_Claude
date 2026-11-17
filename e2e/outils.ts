@@ -12,6 +12,9 @@ export const texte = (nom: string) => path.join(FIXTURES, nom);
 export const test = base.extend<{ erreurs: string[] }>({
   erreurs: [async ({ page }, utiliser) => {
     const erreurs: string[] = [];
+    // Les tests touchent vite, et parfois au même endroit sur un bouton à peine apparu : ce n'est pas une double touche humaine.
+    // Le filtre des doubles touches est vérifié à part (accessibilite.e2e.ts), où il est remis en marche.
+    await page.addInitScript(() => { (window as unknown as { __sansGardeDoubleTouche?: boolean }).__sansGardeDoubleTouche = true; });
     page.on('pageerror', (e) => erreurs.push(`exception : ${e.message}`));
     page.on('console', (m) => {
       if (m.type() !== 'error') return;

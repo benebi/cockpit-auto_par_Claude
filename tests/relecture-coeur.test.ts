@@ -2224,7 +2224,7 @@ describe('vingt-septième essai : voiture vendue, contrôle « dès que possible
     const { app, vehiculeId } = scenic();
     app.declarerEntretien(vehiculeId, { type: 'pneus', date: '2024-02-17', km: '150000', ou: 'tous' } as never);
     const p = app.rappels().find((x) => /pneus/.test(x.libelle))!;
-    expect(p.desQuePossible).toBe(true);
+    expect('desQuePossible' in p && p.desQuePossible).toBe(true);
   });
   it('contre-visite déclarée : passée, sans résultat « Favorable » inventé', () => {
     const { app, vehiculeId } = scenic();
@@ -2232,6 +2232,12 @@ describe('vingt-septième essai : voiture vendue, contrôle « dès que possible
     const h = JSON.stringify(app.historique(vehiculeId));
     expect(h).toMatch(/Contre-visite passée le 20\/03\/2026/);
     expect(h).not.toMatch(/Résultat : Favorable/);
+  });
+  it('après une contre-visite, le dernier contrôle garde sa date (la contre-visite est dite à part)', () => {
+    const { app, vehiculeId } = scenic();
+    app.declarerEntretien(vehiculeId, { type: 'ct-contre-visite', date: '2026-03-20' } as never);
+    const ct = app.tableauDeBord(vehiculeId).ct as { date: string; contreVisite?: boolean; dateControle?: string };
+    expect(ct).toMatchObject({ date: '2026-03-20', contreVisite: true, dateControle: '2026-03-01' });
   });
   it('dossier fait de déclarations seules : pas de « concordent sur N documents »', () => {
     const { app, vehiculeId } = scenic();

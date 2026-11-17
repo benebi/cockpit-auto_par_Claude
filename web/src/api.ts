@@ -48,6 +48,8 @@ export interface LigneEssentiel {
   quand: string;
   restant: string | null;
   aCeRythme?: string;
+  /** Jours avant l’échéance, kilomètres convertis d’après le rythme : dit ce qui vient en premier. */
+  joursEstimes?: number | null;
   detail: string;
   repere?: { mois: number | null; km: number | null; personnel: boolean };
   /** Réponse « Je ne sais pas » : la ligne ne réclame plus, sans date inventée. */
@@ -81,8 +83,8 @@ export interface TableauDeBord {
   couts: { factureCentimes: number; nbFactures: number; paiementsConfirmesCentimes: number; mentionsAcquittees: number; devisCentimes: number };
   depenses: { totalCentimes: number; coutParKm: number | null; parCategorie: { categorie: string; centimes: number; libelle: string }[] };
   energie: { consommation: { unite: string; parCent: number; kmMesures: number; methode: string }[]; coutParCentKm: number | null; nbPleins: number };
-  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
-  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
+  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; /** Le dernier passage est une contre-visite : date du contrôle qu'elle suit. */ contreVisite?: boolean; dateControle?: string; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
+  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; document?: boolean }[];
   manques: string[];
   alertes: string[];
   enAttente: number;
