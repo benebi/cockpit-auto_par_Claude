@@ -451,6 +451,20 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
             ))}
           </div>
         )}
+        {ligne.cle === 'ct' && !limite && (
+          // Seulement le mois en tête (« mars l’an dernier ») : l’année puis le mois, comme pour la vignette. Le 1er est retenu :
+          // la validité part un peu plus tôt, jamais trop tard. Les mois à venir ne se touchent pas.
+          <div className="essentiel-vignette" role="group" aria-label="Mois et année du contrôle">
+            <div className="essentiel-quand-vite" role="group" aria-label="Année du contrôle">
+              {[2, 1, 0].map((n) => { const an = Number(aujourdhui.slice(0, 4)) - n; return <button key={an} type="button" className="puce-choix" disabled={enCours} aria-pressed={anVignette === an} onClick={() => choisirVignette(an, moisVignette && `${an}-${String(moisVignette).padStart(2, '0')}-01` <= aujourdhui ? moisVignette : null)}>{an}</button>; })}
+            </div>
+            {anVignette && (
+              <div className="essentiel-mois" role="group" aria-label="Mois du contrôle">
+                {MOIS_COURTS.map((m, k) => <button key={m} type="button" className="puce-choix" disabled={enCours || `${anVignette}-${String(k + 1).padStart(2, '0')}-01` > aujourdhui} aria-pressed={moisVignette === k + 1} onClick={() => choisirVignette(anVignette, k + 1)}>{m}</button>)}
+              </div>
+            )}
+          </div>
+        )}
         <div className="essentiel-champs">
           <label className="champ-etiquete">{limite ? 'Ou la date exacte' : question ? 'Ou la date exacte' : 'Date'}
             <input className="champ" type="date" lang="fr" required={!parKm && !(usure && mode === 'mesure')} {...(limite ? {} : { max: aujourdhui })} value={date} onChange={(e) => changerDate(e.target.value)}
@@ -466,7 +480,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           )}
         </div>
         {ligne.cle === 'ct' && essentiel.voiture?.utilitaire && <p className="petit" style={{ margin: 0 }}>Utilitaire : contrôle technique tous les 2 ans, comme une voiture, et un contrôle pollution complémentaire un an après chaque contrôle (sauf électrique, hydrogène ou gaz). Les rappels en tiennent compte.</p>}
-        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : cvDemandee ? 'Indiquez la date du contrôle : la contre-visite est à passer dans les deux mois. Une fois faite, indiquez-la ici avec sa date.' : 'Si vous n’avez que le mois, indiquez le 1er. Contre-visite passée : indiquez sa date, l’appli vous demandera si c’est elle.'}</p>}
+        {ligne.cle === 'ct' && <p className="petit muet" style={{ margin: 0 }}>{limite ? `${ligne.statut === 'inconnu' || ligne.sansReponse ? '' : 'Elle se lit sur la vignette du pare-brise. '}Touchez l’année puis le mois : le rappel partira dès le 1er.` : cvDemandee ? 'Indiquez la date du contrôle : la contre-visite est à passer dans les deux mois. Une fois faite, indiquez-la ici avec sa date.' : 'Vous n’avez que le mois ? Touchez l’année puis le mois. Contre-visite passée : indiquez sa date, l’appli vous demandera si c’est elle.'}</p>}
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
         {!limite && questionCv !== '' && questionCv === date && erreur && (
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>

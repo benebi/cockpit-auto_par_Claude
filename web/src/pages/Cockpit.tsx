@@ -195,7 +195,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
             ))}
             {ctAMontrer && (
               <li>
-                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Passé' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
+                <div className="ligne-espacee"><span>Dernier contrôle technique</span><span className={`badge ${ctAMontrer.resultat?.startsWith('favorable') || ctAMontrer.resultat === 'contre_visite_passee' ? 'ok' : 'attention'}`}>{ctAMontrer.resultat === 'favorable' ? 'Favorable' : ctAMontrer.resultat === 'favorable_declare' ? 'Fait' : ctAMontrer.resultat === 'contre_visite_passee' ? 'Contre-visite passée' : 'Défavorable'}</span></div>
                 <div className="muet petit">{dateFr(ctAMontrer.date)}{ctAMontrer.defauts.length ? ` · ${ctAMontrer.defauts.length} défaillance${ctAMontrer.defauts.length > 1 ? 's' : ''} relevée${ctAMontrer.defauts.length > 1 ? 's' : ''}` : ''}</div>
               </li>
             )}
@@ -226,7 +226,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule }: { vehiculeId: strin
                       try { r = (await api.annulerLot(x.lotId)) as typeof r; } catch (e) { notifier({ type: 'attention', titre: 'Retrait impossible', texte: (e as Error).message }); return; }
                       // Un véhicule retiré avec son seul document ne se rétablit pas : on n'offre « Rétablir » que si rien d'autre n'a disparu.
                       const retablissable = !r?.vehiculesRetires?.length;
-                      notifier({ type: 'ok', titre: 'Retiré', texte: `Ce que cet ajout avait apporté n’est plus pris en compte.${/^(Kilométrage|Entretien fait|Voiture décrite|Note|Observation|Rappel|Contrôle technique$|Validité du contrôle|Pneus$|Freins$|Réponse|Dépense$|Plein)/.test(x.titre) ? '' : ' Le document reste gardé.'}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
+                      notifier({ type: 'ok', titre: 'Retiré', texte: `Ce que cet ajout avait apporté n’est plus pris en compte.${/^(Kilométrage|Entretien fait|Voiture décrite|Note|Observation|Rappel|Contrôle technique$|Validité du contrôle|Pneus$|Freins$|Réponse|Je ne sais pas|Dépense$|Plein)/.test(x.titre) ? '' : ' Le document reste gardé.'}`, ...(retablissable ? { action: { libelle: 'Rétablir', faire: async () => { await api.retablirLot(x.lotId); rafraichir(); } } } : {}) });
                       rafraichir();
                     }}><Undo2 size={13} /> Retirer</button>
                   )}
