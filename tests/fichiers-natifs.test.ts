@@ -34,6 +34,12 @@ describe('application installée : fichiers natifs', () => {
     expect(pont.match(/isExactNotification: false/g)?.length).toBe(programmations);
   });
 
+  it('Android : les rappels sont reprogrammés après une mise à jour, sur un canal à son de notification', () => {
+    expect(manifeste).toMatch(/LocalNotificationRestoreReceiver"\s+android:exported="false">\s*<intent-filter>\s*<action android:name="android.intent.action.MY_PACKAGE_REPLACED" \/>/);
+    const pont = lire('web/src/natif/pont.ts');
+    expect(pont.match(/\.schedule\(/g)?.length).toBe(pont.match(/channelId: CANAL\.id/g)?.length);
+  });
+
   it('Android : rien ne part vers la sauvegarde du compte Google, aucun trafic en clair', () => {
     expect(manifeste).toMatch(/android:allowBackup="false"/);
     expect(manifeste).not.toMatch(/usesCleartextTraffic="true"/);

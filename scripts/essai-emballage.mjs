@@ -58,7 +58,7 @@ await contexte.addInitScript(({ pont, iphone }) => {
   const tel = { permission: 'prompt', enAttente: [] };
   const methodes = {
     checkPermissions: () => ({ display: tel.permission }), requestPermissions: () => { tel.permission = 'granted'; return { display: 'granted' }; },
-    getPending: () => ({ notifications: tel.enAttente }), schedule: (o) => { tel.enAttente.push(...(o.notifications ?? [])); return {}; }, cancel: () => ({}),
+    getPending: () => ({ notifications: tel.enAttente }), createChannel: () => ({}), schedule: (o) => { tel.enAttente.push(...(o.notifications ?? [])); return {}; }, cancel: () => ({}),
   };
   const systeme = { postMessage(message) {
     const m = typeof message === 'string' ? JSON.parse(message) : message;
