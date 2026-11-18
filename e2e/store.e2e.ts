@@ -101,6 +101,16 @@ const telephone = (page: Page) => page.evaluate(() => (window as unknown as { __
 // Le serveur de test applique la CSP du site, qui interdit eval : le pont est injecté par le test, pas par le site.
 test.use({ bypassCSP: true });
 
+
+/** Premier document lu : selon la version, on confirme la voiture (« Oui, enregistrer », « Créer ma voiture »), ou elle est
+ *  déjà rangée « à confirmer » et l'écran du document lu s'affiche. On attend l'un ou l'autre, et on confirme s'il le faut. */
+async function creerSiDemande(page: import('@playwright/test').Page) {
+  const creer = page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)|Oui, enregistrer/ });
+  const deja = page.getByRole('button', { name: /Voir ce qui a été lu/ }).or(page.getByRole('button', { name: 'Confirmer l’identité' }));
+  await creer.or(deja).first().waitFor({ timeout: 180_000 });
+  if (await creer.count()) await creer.first().click();
+}
+
 test.describe('application installée : notifications du téléphone', () => {
   test('rien n’est demandé ni programmé à l’ouverture', async ({ page }) => {
     await installerTelephone(page);
@@ -125,7 +135,7 @@ test.describe('application installée : notifications du téléphone', () => {
     for (const n of tel.enAttente) {
       // Délai et tournure viennent du cœur : « dans 4 semaines », « demain »… puis la voiture et la date.
       // Relances d'une échéance dépassée (« en retard de 37 jours ») : venues du cœur avec la PR 119.
-      expect(n.title).toMatch(/ (dans \d+ (semaines|jours)|demain|aujourd’hui|en retard de \d+ jours?)$/);
+      expect(n.title).toMatch(/ (dans \d+ (semaines|jours)|dans (un mois|une semaine)|demain|aujourd’hui|en retard de \d+ jours?)$/);
       // « avant le 3 mars », « jusqu’au… », « vers le… » (échéance en km), « en mars 2027 » (date au mois)…
       expect(n.body).toMatch(/ · .*\d{4}$/);
       expect(n.body).not.toMatch(/[A-Z]{2}-\d{3}-[A-Z]{2}/);
@@ -137,6 +147,26 @@ test.describe('application installée : notifications du téléphone', () => {
       expect(n.isExactNotification).toBe(false);
     }
     expect(new Set(tel.enAttente.map((n) => n.id)).size).toBe(tel.enAttente.length);
+  });
+
+  test('le réglage « Me prévenir » choisit ce qui sonne : sans « un mois avant », avec « le jour même », reprogrammé aussitôt', async ({ page }) => {
+    await installerTelephone(page);
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();
+    const delais = async () => new Set((await telephone(page)).enAttente.map((n) => (n as unknown as { extra: { cle: string } }).extra.cle.split('|').pop()));
+    await expect.poll(async () => (await delais()).has('30')).toBe(true);
+    expect((await delais()).has('0')).toBe(false);
+    // Même chemin que la page Réglages : le choix est écrit puis annoncé à l'application.
+    await page.evaluate(() => {
+      const choix = { unMois: false, uneSemaine: true, jourMeme: true };
+      localStorage.setItem('prevenir', JSON.stringify(choix));
+      window.dispatchEvent(new CustomEvent('cockpit:prevenir', { detail: choix }));
+    });
+    await expect.poll(async () => (await delais()).has('30')).toBe(false);
+    const apres = await delais();
+    expect(apres.has('7')).toBe(true);
+    expect(apres.has('0')).toBe(true);
   });
 
   test('une échéance qui change est reprogrammée : l’ancienne alerte est annulée, jamais de doublon', async ({ page }) => {
@@ -272,7 +302,7 @@ test.describe('application iPhone : sans service worker', () => {
       champ.files = transfert.files;
       champ.dispatchEvent(new Event('change', { bubbles: true }));
     }, b64);
-    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
+    await creerSiDemande(page);
     await page.getByRole('button', { name: /Voir ce qui a été lu/ }).click();
     const image = page.locator('.image-preuve img').first();
     await expect(image).toHaveAttribute('src', /^blob:/, { timeout: 30_000 });
@@ -305,7 +335,7 @@ test.describe('application installée : scanner de documents du système', () =>
     await ouvrir(page);
     const choix = compterChoix(page);
     await photographier(page);
-    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
+    await creerSiDemande(page);
     const tel = await telephone(page);
     expect(tel.scans).toBe(1);
     // Sans filtre ni « nettoyage », rendue en fichier ; plusieurs pages permises sur iPhone.
@@ -359,7 +389,7 @@ test.describe('application Android : documents reçus par « Partager »', () =>
     const f = ct();
     await page.addInitScript((f) => { (window as unknown as { __partager: (x: unknown[]) => void }).__partager([f]); }, f);
     await ouvrir(page);
-    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
+    await creerSiDemande(page);
     expect(((await telephone(page)) as unknown as { partages: unknown[] }).partages).toHaveLength(0);
   });
 
@@ -370,7 +400,7 @@ test.describe('application Android : documents reçus par « Partager »', () =>
     await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
     await expect.poll(async () => !!((await telephone(page)) as unknown as { ecoutePartage: string }).ecoutePartage).toBe(true);
     await page.evaluate((f) => { (window as unknown as { __partager: (x: unknown[]) => void }).__partager([f]); }, ct());
-    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
+    await creerSiDemande(page);
     await page.waitForTimeout(500);
     expect(((await telephone(page)) as unknown as { partages: unknown[] }).partages).toHaveLength(0);
   });
@@ -392,7 +422,7 @@ test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit 
     await servir(page);
     await page.addInitScript((url) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, true); }, adresse);
     await ouvrir(page);
-    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
+    await creerSiDemande(page);
   });
 
   test('application ouverte : le document est lu, une seule fois', async ({ page }) => {
@@ -405,7 +435,7 @@ test.describe('application iPhone : documents reçus par « Ouvrir dans Cockpit 
     await page.getByRole('button', { name: /voiture de démo/i }).waitFor();
     await expect.poll(async () => ((await telephone(page)) as unknown as { ecoutesOuverture: string[] }).ecoutesOuverture.length).toBe(2);
     await page.evaluate((url) => { (window as unknown as { __ouvrirIos: (u: string, l: boolean) => void }).__ouvrirIos(url, false); }, adresse);
-    await page.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click({ timeout: 180_000 });
+    await creerSiDemande(page);
     expect(lectures).toBe(1);
   });
 });

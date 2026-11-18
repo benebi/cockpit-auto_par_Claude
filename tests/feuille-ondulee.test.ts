@@ -81,9 +81,9 @@ describe('feuille ondulée : la page est remise à plat avant d’être lue', ()
     expect(lu.texte).toMatch(/Amende forfaitaire\s+35,00/);
     expect(lu.texte).toMatch(/Amende forfaitaire majorée\s+75,00/);
     expect(lu.texte).not.toMatch(/Amende forfaitaire\s+75,00/);
-    const { type } = classer([lu.texte]);
-    expect(type).toBe('avis_contravention');
-    const montant = extraire(type, [lu.texte]).find((f) => f.predicat === 'contravention.montant_forfaitaire')?.valeur;
+    // Contraventions non suivies (Ben, 17/11/2026) : l'avis reste « non reconnu », mais sa lecture reste juste.
+    expect(classer([lu.texte]).type).toBe('inconnu');
+    const montant = extraire('avis_contravention', [lu.texte]).find((f) => f.predicat === 'contravention.montant_forfaitaire')?.valeur;
     expect(montant).toMatchObject({ type: 'montant', centimes: 3500 });
     // Les mots sont replacés sur la photo, dans la page.
     for (const m of lu.mots) { expect(m.y0).toBeGreaterThanOrEqual(0); expect(m.y1).toBeLessThanOrEqual(lu.hauteur); }

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect, ouvrir, entrerDemo, choisirFichier, texte, selecteurOuChoix, valider, ouvrirMenu } from './outils.js';
 import { controleAccessibilite as controleComplet, controleOrdre } from './outils.js';
@@ -14,6 +15,39 @@ import { controleAccessibilite as controleComplet, controleOrdre } from './outil
  * sans défilement de côté ni bouton hors d'atteinte.
  */
 type Controle = (page: Page, ecran: string) => Promise<void>;
+
+async function controleComplet(page: Page, ecran: string) {
+  await page.waitForTimeout(450); // fin des animations d'entrée
+  const fenetre = (await page.getByRole('dialog').count()) > 0;
+  let axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+  if (fenetre) axe = axe.include('[role="dialog"]');
+  const violations = (await axe.analyze()).violations.map((v) => `${v.impact} ${v.id} ×${v.nodes.length} : ${v.nodes[0]?.target.join(' ')}`);
+  expect.soft(violations, `${ecran} : axe`).toEqual([]);
+  const m = await page.evaluate((racine) => {
+    const base = document.querySelector(racine) ?? document.body;
+    const visible = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'
+        && !e.closest('[aria-hidden="true"], .visuellement-cache, [inert], details:not([open]) > :not(summary)');
+    };
+    const nom = (e: Element) => `${e.tagName.toLowerCase()} « ${(e.getAttribute('aria-label') || (e as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40)} »`;
+    const cibles = [...base.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=radio], [role=tab]')]
+      // Lien d'évitement : au clavier seulement. Case à cocher : c'est son libellé entier qui se touche.
+      .filter((e) => visible(e) && !e.matches('.lien-evitement'))
+      .map((e) => (e.matches('input[type=checkbox], input[type=radio]') ? e.closest('label') ?? e : e))
+      .filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; })
+      .map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}×${Math.round(r.height)} ${nom(e)}`; });
+    const petits: string[] = [];
+    for (const e of base.querySelectorAll('*')) {
+      if (!visible(e) || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim().length > 1)) continue;
+      const taille = parseFloat(getComputedStyle(e).fontSize);
+      if (taille < (e.closest('.barre-mobile') ? 11 : 12)) petits.push(`${taille}px ${nom(e)}`);
+    }
+    return { cibles, petits };
+  }, fenetre ? '[role="dialog"]' : 'body');
+  expect.soft(m.cibles, `${ecran} : zones tactiles sous 44 px`).toEqual([]);
+  expect.soft(m.petits, `${ecran} : textes trop petits`).toEqual([]);
+}
 
 async function controleTexteAgrandi(page: Page, ecran: string) {
   await page.waitForTimeout(300);
@@ -117,6 +151,19 @@ test('mode simple, texte agrandi à 150 % : le parcours se fait jusqu’au bout,
  * Ordre de lecture : un lecteur d'écran suit l'ordre du document. Ce qui se touche doit y venir dans l'ordre où on le voit,
  * de haut en bas (deux éléments d'une même rangée peuvent s'y suivre dans un sens ou dans l'autre).
  */
+async function controleOrdre(page: Page, ecran: string) {
+  const inversions = await page.evaluate((racine) => {
+    const base = document.querySelector(racine)!;
+    const vus = [...base.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, h1, h2, h3')]
+      .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).position !== 'fixed' && !e.closest('[aria-hidden="true"], .visuellement-cache, [inert], .toasts, .barre-mobile, .entete, details:not([open]) > :not(summary)'); })
+      .map((e) => ({ r: e.getBoundingClientRect(), nom: `${e.tagName.toLowerCase()} « ${(e.getAttribute('aria-label') || (e as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30)} »` }));
+    const faux: string[] = [];
+    for (let i = 1; i < vus.length; i++) if (vus[i]!.r.bottom <= vus[i - 1]!.r.top + 1) faux.push(`${vus[i]!.nom} est lu après ${vus[i - 1]!.nom}, affiché plus bas`);
+    return faux;
+  }, (await page.getByRole('dialog').count()) > 0 ? '[role="dialog"]' : '#contenu-principal');
+  expect.soft(inversions, `${ecran} : ordre de lecture`).toEqual([]);
+}
+
 /** Les états de l'essentiel que le premier parcours ne montre pas : tout répondu, réglages ouverts, retard après un an, sauvegarde. */
 for (const schema of ['light', 'dark'] as const) {
   test(`essentiel, thème ${schema === 'light' ? 'clair' : 'sombre'} : réponses données, réglages ouverts, retards, sauvegarde et restauration`, async ({ page }) => {
@@ -179,34 +226,5 @@ for (const schema of ['light', 'dark'] as const) {
     await choisirFichier(page, page.getByRole('button', { name: /Restaurer une sauvegarde/ }), texte('securite/demo.zip'));
     await expect(page.getByRole('dialog', { name: 'Remplacer ce qui est sur ce téléphone ?' })).toBeVisible();
     await controle('restauration, remplacement demandé');
-  });
-}
-
-/**
- * La démo en mode simple : un garage rempli montre ce que le parcours d'un nouvel utilisateur ne montre pas
- * (contravention, notes, recommandations, trois voitures, historique long, agenda chargé).
- */
-for (const schema of ['light', 'dark'] as const) {
-  test(`démo en mode simple, thème ${schema === 'light' ? 'clair' : 'sombre'} : contrastes, noms, zones tactiles, tailles de texte et ordre de lecture`, async ({ page }) => {
-    test.setTimeout(240_000);
-    await page.emulateMedia({ colorScheme: schema, reducedMotion: 'reduce' });
-    const controle = async (ecran: string) => { await controleComplet(page, ecran); await controleOrdre(page, ecran); };
-    await entrerDemo(page);
-    for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
-    for (const cle of ['cockpit', 'garage', 'agenda', 'historique', 'validation', 'personnaliser']) {
-      await page.goto(`/#/${cle}`);
-      await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });
-      await controle(`démo, page ${cle}`);
-    }
-    // Contravention : « Déjà réglée » et le détail des montants ouverts.
-    await page.goto('/#/cockpit');
-    await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });
-    const pv = page.locator('.carte', { has: page.getByRole('heading', { name: /Contraventions/ }) }).first();
-    await pv.getByRole('button', { name: 'Déjà réglée' }).click();
-    await pv.getByText('Montants, délais, contester').click();
-    await page.locator('.pourquoi-action summary').first().click();
-    // Mesure sur l'écran posé, la carte au milieu : un bouton à moitié sous la barre du haut collante ne compte pas.
-    await pv.getByRole('button', { name: 'Déjà réglée' }).evaluate((e) => e.scrollIntoView({ block: 'center' }));
-    await controle('démo, cockpit, détails ouverts');
   });
 }

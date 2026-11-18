@@ -155,7 +155,8 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     if (p[0] === 'garage') return json(200, app.garage());
     if (p[0] === 'rappels') return json(200, app.rappels(Math.min(3650, Math.max(1, Number(url.searchParams.get('horizon')) || 183))));
     // Alertes à programmer en notifications locales par l'application installée (rien n'est envoyé).
-    if (p[0] === 'alertes') return json(200, app.alertes());
+    // « jourMeme=1 » ajoute l'alerte du jour même ; le téléphone filtre ensuite selon le réglage « Me prévenir ».
+    if (p[0] === 'alertes') return json(200, app.alertes(undefined, { jourMeme: url.searchParams.get('jourMeme') === '1' }));
     if (p[0] === 'comparaison') return json(200, app.comparer((url.searchParams.get('ids') ?? '').split(',').filter(Boolean)));
     if (p[0] === 'recherche') return json(200, app.rechercher(url.searchParams.get('q') ?? ''));
     if (p[0] === 'sauvegarde') {

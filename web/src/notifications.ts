@@ -1,5 +1,6 @@
 import { api } from './api';
 import { aNotifier, type EtatNotifications } from './notifications-regles';
+import { filtrerAlertes } from './prevenir';
 import { annulerNotifications, demanderPermissionNative, ecouterNotifications, estNatif, lirePermissionNative, permissionNative, synchroniserNotifications } from './natif/pont';
 
 // Application installée (stores) : les notifications sont programmées dans le téléphone lui-même, à partir des
@@ -43,7 +44,8 @@ export async function verifierEcheances() {
     ecouterNotifications();
     // L'autorisation peut avoir été retirée dans les réglages du téléphone : on la relit avant de programmer.
     if ((await lirePermissionNative()) !== 'granted' || lire(CLE_ACTIVE) !== 'oui') return;
-    await synchroniserNotifications(await api.alertes());
+    // Toutes les alertes, jour même compris, puis seulement celles que ce téléphone doit sonner (réglage « Me prévenir »).
+    await synchroniserNotifications(filtrerAlertes(await api.alertes({ jourMeme: true })));
     return;
   }
   if (!notificationsActives()) return;
@@ -71,5 +73,8 @@ export async function verifierEcheances() {
 export function surveillerEcheances() {
   void verifierEcheances().catch(() => undefined);
   const id = window.setInterval(() => void verifierEcheances().catch(() => undefined), 6 * 3600_000);
-  return () => window.clearInterval(id);
+  // Un changement de « Me prévenir » reprogramme tout de suite les notifications du téléphone.
+  const auChoix = () => void verifierEcheances().catch(() => undefined);
+  window.addEventListener('cockpit:prevenir', auChoix);
+  return () => { window.clearInterval(id); window.removeEventListener('cockpit:prevenir', auChoix); };
 }
