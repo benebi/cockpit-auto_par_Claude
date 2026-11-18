@@ -134,7 +134,7 @@ function CarteNotifications() {
           {estNatif()
             ? (p === 'denied'
               ? "Bloquées : autorisez-les dans les réglages du téléphone, puis revenez ici."
-              : "4 puis 2 semaines avant chaque échéance, même appli fermée. Rien ne passe par Internet.")
+              : "Un mois puis une semaine avant chaque échéance, même appli fermée. Rien ne passe par Internet.")
             : p === 'denied'
             ? "Bloquées par le navigateur : autorisez-les dans ses réglages, puis revenez ici."
             : "Une semaine avant chaque échéance, puis une fois dépassée, à l’ouverture de l’appli. Rien ne passe par Internet."}
@@ -154,7 +154,7 @@ function CarteNotifications() {
         <button className="bouton primaire" disabled={p === 'denied'} onClick={async () => {
           const ok = await activerNotifications();
           setActives(ok);
-          notifier(ok ? { type: 'ok', titre: 'Notifications activées', texte: estNatif() ? 'Ce téléphone vous préviendra 4 semaines puis 2 semaines avant chaque échéance.' : `Les échéances proches s’afficheront sur ${APPAREIL}.` } : { type: 'attention', titre: 'Notifications non autorisées', texte: estNatif() ? 'Le téléphone a refusé ; rien ne change.' : 'Le navigateur a refusé ; rien ne change.' });
+          notifier(ok ? { type: 'ok', titre: 'Notifications activées', texte: estNatif() ? 'Ce téléphone vous préviendra un mois puis une semaine avant chaque échéance.' : `Les échéances proches s’afficheront sur ${APPAREIL}.` } : { type: 'attention', titre: 'Notifications non autorisées', texte: estNatif() ? 'Le téléphone a refusé ; rien ne change.' : 'Le navigateur a refusé ; rien ne change.' });
         }}><Bell size={14} /> Activer</button>
       )}
     </div>

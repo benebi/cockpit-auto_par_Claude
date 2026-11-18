@@ -269,7 +269,7 @@ test.describe("l'essentiel de l'entretien", () => {
     await notes.getByRole('button', { name: /Ajouter un rappel/ }).click();
     await notes.getByLabel('Votre note').fill('racheter du lave-glace');
     await notes.getByLabel('Votre note').press('Enter');
-    await expect(page.locator('.toast', { hasText: 'Note ajoutée' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'Rappel ajouté' })).toBeVisible();
     await expect(notes).toContainText('racheter du lave-glace');
   });
 

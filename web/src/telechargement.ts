@@ -59,7 +59,7 @@ export async function livrer(href: string): Promise<void> {
     // Application installée : « Me prévenir » programme les notifications du téléphone, sans passer par le calendrier.
     if (estNatif() && url.pathname.endsWith('.ics')) {
       const { activerNotifications } = await import('./notifications');
-      if (await activerNotifications()) notifier({ type: 'ok', titre: 'Rappels activés', texte: 'Ce téléphone vous préviendra 4 semaines puis 2 semaines avant chaque échéance.' });
+      if (await activerNotifications()) notifier({ type: 'ok', titre: 'Rappels activés', texte: 'Ce téléphone vous préviendra un mois puis une semaine avant chaque échéance.' });
       else notifier({ type: 'info', titre: 'Notifications non autorisées', texte: 'Autorisez-les dans les réglages du téléphone pour être prévenu.' });
       return;
     }

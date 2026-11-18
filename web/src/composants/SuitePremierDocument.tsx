@@ -145,7 +145,7 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
           {etude ? ' est dans vos voitures à l’étude.' : ' est dans votre garage.'}
         </p>
         <p className="petit second">
-          {type === 'inconnu' ? 'Document' : libelleType(type)} {type !== 'inconnu' && FEMININS.has(type) ? 'rangée' : 'rangé'}{resultat.nbAppliques + resultat.nbProposes ? ` · ${resultat.nbAppliques + resultat.nbProposes} information${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''} lue${resultat.nbAppliques + resultat.nbProposes > 1 ? 's' : ''}` : ''}.
+          {type === 'inconnu' ? 'Document' : libelleType(type)} {type !== 'inconnu' && FEMININS.has(type) ? 'rangée' : 'rangé'}.
           {' '}{etude ? 'Ajoutez d’autres papiers pour compléter son suivi : carte grise, factures, contrôle technique, assurance.'
             : connues?.length ? '' : 'Encore une minute : dites quand ont été faits la vidange, le contrôle technique, les plaquettes et les pneus, et l’appli vous préviendra.'}
         </p>
