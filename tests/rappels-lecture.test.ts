@@ -44,3 +44,12 @@ describe('vidange et appoint sur la même ligne', () => {
     expect(ids('Vidange boîte de vitesses + appoint lave-glace')).not.toContain('vidange');
   });
 });
+
+describe('vidange : un appoint d’huile ou une vidange annoncée ne comptent pas', () => {
+  it('même quand le mot vidange est sur la ligne', () => {
+    for (const l of ['Appoint 1 L huile 5W30 avant vidange', 'Contrôle niveaux, vidange à prévoir', 'Contrôle des niveaux - prochaine vidange 120 000 km', 'Vidange conseillée sous 1 000 km'])
+      expect(composantsDe(l).map((c) => c.id), l).not.toContain('vidange');
+    expect(composantsDe('Vidange + appoint lave-glace').map((c) => c.id)).toContain('vidange');
+  });
+});
+
