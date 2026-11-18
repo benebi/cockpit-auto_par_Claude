@@ -63,3 +63,15 @@ describe('carte grise : ce que montre « C\'est bien votre voiture ? »', () => 
     expect(lu(faits, 'vehicule.marque')).toEqual({ texte: 'TOYOTA', affirme: false });
   });
 });
+
+describe('dernier contrôle technique : l’échéance que suivent les rappels', () => {
+  it('« Prochaine visite avant le … » est l’échéance, même quand la date du contrôle est illisible', () => {
+    const faits = extraire('pv_ct', ['PROCESVERBAL DE COWTRGILETELHHIIIE\nKiilometrage  | 104 210\nImmatriculation  CX-214-MB  Résultat  A - Favorable\nProchaine visite avant le  18/02/2028\n'], '2026-11-18');
+    expect(lu(faits, 'ct.date_validite')?.texte).toBe('2028-02-18');
+  });
+
+  it('libellé de contre-visite abîmé (« Conte-viste à efectuer avant le assé ») : limite proposée à deux mois du contrôle', () => {
+    const { faits } = lire('PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nType de contrôle  Date du contrôle  Résultat\nContrôle technique périodique  08/10/2025  S - DÉFAVORABLE pour défaillances majeures\nSuite à donner\nConte-viste à efectuer avant le assé ce dél, un controle tecnique coplet sra nécess\n', '2025-10-20');
+    expect(lu(faits, 'ct.date_limite_contre_visite')).toEqual({ texte: '2025-12-07', affirme: false });
+  });
+});

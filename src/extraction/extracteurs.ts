@@ -1064,7 +1064,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     // Sans date du contrôle, la fenêtre des deux mois ne peut pas être vérifiée : la limite est proposée, à confirmer.
     faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, dateCt ? 0.9 : CONFIANCE_REPAREE, dateCt));
   }
-  const validite = dateDansLaColonne(pages, /^\s*(?:date\s+)?li(?:m|rn)ite\s+de\s+validit[ée](?:\s+du\s+(?:contr[ôo]le|visa))?\s*$/i) ?? dateApresLibelle(pages, /(?:prochain|pro[a-z]{2,4}n)\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?(?:avant|au\s+plus\s+tard)|prochain\s+contr[ôo]le\s*:|(?:date\s+)?limite\s+du\s+(?:prochain\s+contr[ôo]le|pro(?:c|ch\w*)?[ \t]*(?=\n))|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
+  const validite = dateDansLaColonne(pages, /^\s*(?:date\s+)?li(?:m|rn)ite\s+de\s+validit[ée](?:\s+du\s+(?:contr[ôo]le|visa))?\s*$/i) ?? dateApresLibelle(pages, /(?:prochain|pro[a-z]{2,4}n)\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?(?:avant|au\s+plus\s+tard)|prochaine\s+visite\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:avant|au\s+plus\s+tard)|prochain\s+contr[ôo]le\s*:|(?:date\s+)?limite\s+du\s+(?:prochain\s+contr[ôo]le|pro(?:c|ch\w*)?[ \t]*(?=\n))|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
   const dateValidite = lireDate(validite?.groupes[0]);
   // Validité : entre six mois et cinq ans après le contrôle (un an pour un utilitaire, deux pour une voiture, cinq pour une collection).
   // Un contrôle défavorable n'a pas de validité : « validité du visa en cas de contre-visite favorable : jusqu'au … » est une
@@ -1089,12 +1089,17 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   // « Contre-visite à effectuer avant le 0/os/z026 » : la date imprimée est illisible, mais la loi la fixe à deux mois du
   // contrôle (la veille de l'anniversaire, comme sur les procès-verbaux). Seulement proposée, seulement si le libellé est lu
   // et qu'aucune date n'y est lue : une date lue mais impossible reste une erreur de lecture, on s'abstient.
-  const limiteIllisible = /\bco\w{0,3}e[- ]?visite\b[^\n]{0,40}?(?:avant|limite|plus\s+tard)\b[^\n\d]{0,12}[\dOoSsZz/]/i;
-  if (dateCt && defavorable && !cv && !dateLimite && !faits.some((f) => f.predicat === 'ct.date_limite_contre_visite') && limiteIllisible.test(pages.join('\n'))) {
+  // « Conte-viste à efectuer avant le assé ce dél » : libellé abîmé lui aussi.
+  const limiteIllisible = /\bco\w{0,3}e[- ]?vi(?:si|s|i)te\b[^\n]{0,40}?(?:avant|limite|plus\s+tard)\b[^\n\d]{0,12}[\dOoSsZz/]/i;
+  // Sans libellé du tout (ligne de suite à donner illisible), un résultat défavorable lu en toutes lettres suffit : la loi fixe
+  // la contre-visite dans les deux mois, quelle que soit la gravité.
+  const defavorableLu = faits.some((f) => f.predicat === 'ct.resultat' && f.confiance >= 0.9 && f.valeur.type === 'texte' && f.valeur.texte !== 'favorable');
+  const sansLibelle = defavorableLu && !/\bco\w{0,3}e[- ]?vi(?:si|s|i)te\b[^\n]{0,40}?(?:avant|limite|plus\s+tard)\b/i.test(pages.join('\n'));
+  if (dateCt && defavorable && !cv && !dateLimite && !faits.some((f) => f.predicat === 'ct.date_limite_contre_visite') && (limiteIllisible.test(pages.join('\n')) || sansLibelle)) {
     const [a, m, j] = dateCt.split('-').map(Number) as [number, number, number];
     const x = new Date(Date.UTC(a, m - 1 + 2, j));
     if (x.getUTCDate() === j) {
-      const t = chercher(pages, /(co\w{0,3}e[- ]?visite[^\n]*)/i);
+      const t = chercher(pages, /(co\w{0,3}e[- ]?vi(?:si|s|i)te[^\n]*)/i) ?? (sansLibelle ? faits.find((f) => f.predicat === 'ct.resultat') && chercher(pages, /((?:d[ée]favorable|\b[RS]\s?-\s?d)[^\n]*)/i) : null);
       // « avant le 32/13/2026 » : une date entière lue, mais impossible ; ce n'est pas un libellé sans date, on s'abstient.
       // La date proposée est calculée, pas lue : elle le dit (nature « calcul »).
       if (t && !/\d{1,2}\s?[/.-]\s?\d{1,2}\s?[/.-]\s?\d{4}/.test(t.groupes[0] ?? '')) faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: new Date(x.getTime() - 864e5).toISOString().slice(0, 10) }, t, CONFIANCE_REPAREE, dateCt, 'calcul'));
