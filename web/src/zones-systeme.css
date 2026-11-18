@@ -108,6 +108,10 @@ main .ligne-liste-valeur { margin-left: auto; }
   .essentiel-texte { grid-column: 2 / -1; grid-row: 1; }
   .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; text-align: left; word-break: keep-all; overflow-wrap: normal; }
   .essentiel-fait, .essentiel-fleche { grid-column: 3; grid-row: 2; justify-self: end; }
+  /* Sans délai (« À renseigner ») : la flèche ou « Fait » reste à droite du texte, sans ligne vide dessous. */
+  .essentiel-ligne:not(:has(.badge)) .essentiel-texte { grid-column: 2; }
+  .essentiel-ligne:not(:has(.badge)) :is(.essentiel-fait, .essentiel-fleche) { grid-row: 1; align-self: center; }
+  .essentiel-ligne:not(:has(.badge)) .essentiel-icone { grid-row: 1; }
 }
 @container (max-width: 14rem) {
   .essentiel-ligne { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
@@ -115,6 +119,7 @@ main .ligne-liste-valeur { margin-left: auto; }
   .essentiel-texte { grid-column: 1 / -1; }
   .essentiel-ligne .badge { grid-column: 1; }
   .essentiel-fait, .essentiel-fleche { grid-column: 2; }
+  .essentiel-ligne:not(:has(.badge)) .essentiel-texte { grid-column: 1; }
 }
 
 /* Texte très agrandi (200 %) : la confirmation d'une réponse de l'essentiel prenait la moitié de l'écran et recouvrait le
@@ -193,3 +198,9 @@ label.reglages-case { flex-direction: row; text-align: left; color: var(--texte)
 .reglages-repli[open] > summary svg:last-child { transform: rotate(180deg); }
 .reglages-repli .reglage-vidange { padding: 4px 0 12px; }
 .reglages-repli > summary .ligne-liste-sous, .reglages-repli > summary .ligne-liste-titre { font-weight: 400; } .reglages-repli > summary .ligne-liste-titre { font-weight: 550; }
+
+/* Une seule voiture, sur l'accueil du téléphone : le sélecteur du haut s'efface (App.tsx), la loupe reste, discrète. */
+@media (max-width: 820px) {
+  .entete-une-voiture { justify-content: flex-end; border-bottom: 0; background: var(--fond); }
+  .entete-une-voiture .bouton-recherche { border-color: transparent; background: transparent; box-shadow: none; color: var(--texte-2); }
+}
