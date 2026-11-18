@@ -21,6 +21,6 @@ export function ecrirePrevenir(choix: ChoixPrevenir): void {
 }
 
 /** Garde les alertes que ce téléphone doit sonner (alertes demandées avec `jourMeme: true`, puis filtrées ici). */
-export function filtrerAlertes<T extends { joursAvant: number }>(alertes: T[], choix: ChoixPrevenir = lirePrevenir()): T[] {
-  return alertes.filter((a) => (a.joursAvant === 30 ? choix.unMois : a.joursAvant === 7 ? choix.uneSemaine : a.joursAvant === 0 ? choix.jourMeme : true));
+export function filtrerAlertes<T extends { joursAvant: number; rappelDuJour?: boolean }>(alertes: T[], choix: ChoixPrevenir = lirePrevenir()): T[] {
+  return alertes.filter((a) => a.rappelDuJour || (a.joursAvant === 30 ? choix.unMois : a.joursAvant === 7 ? choix.uneSemaine : a.joursAvant === 0 ? choix.jourMeme : true));
 }
