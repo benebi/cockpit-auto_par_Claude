@@ -70,6 +70,24 @@ function valeurCase(brute: string): string | null {
   return valeur && /[A-Z0-9]/.test(valeur) ? valeur : null;
 }
 
+/**
+ * Modèles en plusieurs mots dont la photo a mangé l'espace (« MODELY », « CLASSEC », « SERIE1 ») : l'espace est remis,
+ * seulement pour des noms connus, découpés au même endroit que sur la carte.
+ */
+const MODELES_COLLES: RegExp[] = [
+  /^(MODEL)([3SXY])$/, /^(CLASSE)([A-Z]{1,3})$/, /^(SERIE)(\d)$/, /^(DS)(\d)(CROSSBACK)?$/, /^(C\d)(PICASSO|AIRCROSS|CACTUS|SPACETOURER)$/,
+  /^(GRAND)(SCENIC|C4|C-MAX|CHEROKEE)$/, /^(RANGE)(ROVER)(EVOQUE|SPORT|VELAR)?$/, /^(YARIS|AURIS|COROLLA|JAZZ)(HYBRID|CROSS)$/,
+  /^(\d{3,4})(SW|GT|CC|GTI)$/, /^(SCENIC|MEGANE|CLIO)(IV|V|III|II|ESTATE|E-TECH)$/, /^(MEGANE)(SCENIC)$/, /^(ID\.?\d)(GTX)?$/,
+];
+function espacesDuModele(modele: string): string {
+  if (/\s/.test(modele)) return modele;
+  for (const re of MODELES_COLLES) {
+    const m = modele.match(re);
+    if (m) return m.slice(1).filter(Boolean).join(' ');
+  }
+  return modele;
+}
+
 /** Codes de la case P.3 (source d'énergie) : seul un code connu est repris, jamais un morceau de ligne. */
 const CODES_ENERGIE = new Set(['ES', 'GO', 'EL', 'EE', 'EH', 'EG', 'EM', 'EN', 'ET', 'FE', 'FG', 'FH', 'FL', 'FN', 'GA', 'GE', 'GF', 'GG', 'GH', 'GL', 'GM', 'GN', 'GP', 'GQ', 'GZ', 'H2', 'HE', 'HH', 'NE', 'NH', 'PE', 'PH']);
 const ENERGIE_EN_MOTS: [RegExp, string][] = [[/^ESSENCE$/, 'ES'], [/^(?:GAZOLE|GASOIL|DIESEL)$/, 'GO'], [/^[EÉ]LECTRI(?:QUE|C)$/, 'EL'], [/^GPL$/, 'GP'], [/^SUPER[EÉ]THANOL$/, 'FE']];
@@ -318,7 +336,7 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   }
   const d3 = chercherCase(pages, 'D', '3');
   const modele = d3 && valeurCase(d3.t.groupes[0]!);
-  if (d3 && modele) faits.push(fait('vehicule.modele', { type: 'texte', texte: modele }, d3.t, d3.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
+  if (d3 && modele) faits.push(fait('vehicule.modele', { type: 'texte', texte: espacesDuModele(modele) }, d3.t, d3.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
   const p3 = chercherCase(pages, 'P', '3');
   const energie = p3 && codeEnergie(p3.t.groupes[0]!);
   if (p3 && energie) faits.push(fait('vehicule.energie', { type: 'texte', texte: energie }, p3.t, p3.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
@@ -346,7 +364,7 @@ const DIMENSION_PNEU = /\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b/i;
 const ABREVIATIONS: [RegExp, string][] = [[/\bplaq\b\.?/i, 'Plaquettes'], [/\bp[i1|]aquettes?\b/i, 'Plaquettes'], [/\bdisq\b\.?/i, 'Disques'], [/\bvid\b\.?/i, 'Vidange'], [/\bfilt\b\.?/i, 'Filtre']];
 
 const MOTS_OPERATIONS =
-  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|\bvid\.\s|huile\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|entretien\s+p[ée]riodique|filtre|p[li1|]aquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
+  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|\bvid\.\s|huile\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|entretien\s+p[ée]riodique|filtre|p[li1|]aquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|refroidissement|antigel|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
 
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
 const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|(?<!\b(?:sous|en) )garantie|r[èe]glement/i;

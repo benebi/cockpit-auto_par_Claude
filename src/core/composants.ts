@@ -43,7 +43,9 @@ export const COMPOSANTS: DefinitionComposant[] = [
   { id: 'distribution', libelle: 'Distribution', famille: 'moteur', motifs: /distribution|courroie crant/i, thermiqueSeulement: true },
   { id: 'freins_avant', libelle: 'Freins avant', famille: 'freinage', motifs: /(disques?|plaquettes?|freins?)[^;]*(?:avant|\bav\b)|avant[^;]*(disques?|plaquettes?)/i },
   { id: 'freins_arriere', libelle: 'Freins arrière', famille: 'freinage', motifs: /(disques?|plaquettes?|tambours?|m[âa]choires?|freins?)[^;]*(?:arri[èe]re|\bar\b)/i },
-  { id: 'liquide_frein', libelle: 'Liquide de frein', famille: 'freinage', motifs: /liquide de frein|purge/i },
+  { id: 'liquide_frein', libelle: 'Liquide de frein', famille: 'freinage', motifs: /liquide de frein|purge(?!.*refroid)/i },
+  // Remplacement ou purge du liquide de refroidissement ; une mise à niveau ou un appoint ne compte pas.
+  { id: 'liquide_refroidissement', libelle: 'Liquide de refroidissement', famille: 'moteur', motifs: /^(?!.*(?:\bappoint|mise\s+[àa]\s+niveau|\bniveaux?\b|compl[ée]t|contr[ôo]l)).*(?:refroidissement|liquide\s+de\s+r[ée]frig|(?:remplac|vidange|purge|renouvel)[^;]*antigel)/i },
   { id: 'pneus_avant', libelle: 'Pneus avant', famille: 'liaison_sol', motifs: new RegExp(`${PAS_DE_PNEU_NEUF}(?:pneu[^;]*avant|\\d\\s*pneus? av)`, 'i') },
   { id: 'pneus_arriere', libelle: 'Pneus arrière', famille: 'liaison_sol', motifs: new RegExp(`${PAS_DE_PNEU_NEUF}(?:pneu[^;]*arri[èe]re|\\d\\s*pneus? ar)`, 'i') },
   { id: 'geometrie', libelle: 'Géométrie', famille: 'liaison_sol', motifs: /g[ée]om[ée]trie|parall[ée]lisme/i },

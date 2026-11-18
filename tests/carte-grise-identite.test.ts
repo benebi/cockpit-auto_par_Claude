@@ -75,3 +75,14 @@ describe('dernier contrôle technique : l’échéance que suivent les rappels',
     expect(lu(faits, 'ct.date_limite_contre_visite')).toEqual({ texte: '2025-12-07', affirme: false });
   });
 });
+
+describe('modèle lu sans son espace', () => {
+  it('« MODELY », « CLASSEC » : l’espace d’un modèle connu est remis, un modèle inconnu reste tel quel', () => {
+    const modele = (d3: string) => lu(lire(`CERTIFICAT D'IMMATRICULATION\nA GT-318-PA  B 09/02/2024\nD.1 TESLA  D.2 00SYLRWD\nD.3 ${d3}\n`).faits, 'vehicule.modele')?.texte;
+    expect(modele('MODELY')).toBe('MODEL Y');
+    expect(modele('CLASSEC')).toBe('CLASSE C');
+    expect(modele('SERIE1')).toBe('SERIE 1');
+    expect(modele('ZOE')).toBe('ZOE');
+    expect(modele('CLASSIC')).toBe('CLASSIC');
+  });
+});
