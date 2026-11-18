@@ -260,6 +260,9 @@ export function normeEuroV9(brut: string, deuxRoues = false): { norme: number; c
   return null;
 }
 
+/** Ce qui précède une date sur sa ligne quand elle est l'échéance X.1 du contrôle technique. */
+const SUR_LA_LIGNE_X1 = /\bX\.?\s?1\b|visite\s+avant/i;
+
 function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   const faits: FaitExtrait[] = [];
   let b = chercher(pages, champ('B'));
@@ -278,9 +281,13 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
     // du champ I (date du certificat) : la date du champ B n'a alors pas été lue, et rien n'est affirmé.
     // Une seule date lisible sur toute la carte : rien ne dit si c'est la première immatriculation ou la date du certificat
     // (« 1.01/08/2025 », champ I lu « 1 » sur une photo floue) : on s'abstient plutôt que d'affirmer une date fausse.
-    const dates = toutesDates(pages).sort((x, y) => x.date.localeCompare(y.date));
+    // La date de la ligne X.1 (« visite avant le … ») n'est ni B ni I : elle ne compte pas.
+    const dates = toutesDates(pages).filter(({ t }) => !SUR_LA_LIGNE_X1.test(contexte(pages, t).avant)).sort((x, y) => x.date.localeCompare(y.date));
     const plusAncienne = dates[0];
-    if (plusAncienne && new Set(dates.map((x) => x.date)).size > 1 && plusAncienne.date !== lireDate(i?.groupes[0])) { b = plusAncienne.t; dateB = plusAncienne.date; }
+    // Sans le code I lu non plus, la plus ancienne date peut être celle du certificat (B effacé par un reflet) : proposée.
+    if (plusAncienne && new Set(dates.map((x) => x.date)).size > 1 && plusAncienne.date !== lireDate(i?.groupes[0])) { b = plusAncienne.t; dateB = plusAncienne.date; if (!i) confianceB = CONFIANCE_REPAREE; }
+    // Une seule date, lue à deux endroits : B et I sont le même jour (voiture neuve, jamais revendue). Proposée.
+    else if (plusAncienne && new Set(dates.map((x) => x.date)).size === 1 && dates.length >= 2) { b = plusAncienne.t; dateB = plusAncienne.date; confianceB = CONFIANCE_REPAREE; }
   }
   if (!dateB) {
     // « 8  21/06/2016 » en tête de ligne : « B » lu « 8 », sans ponctuation. Proposée, à confirmer.
@@ -297,7 +304,7 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   if (!dateB) {
     // « DJ-905-MK  3009/2014  06/01/2026 », « Date de 1re immatriculation  1705/2004 » : code B perdu avec la première
     // barre de la date (photo du soir). Une seule date ainsi collée sur la carte, antérieure au certificat : proposée.
-    const colles = chercherTout(pages, /(?<![\d/.,A-Za-z])(\d{2})(\d{2})\/((?:19|20)\d{2})(?![\d/])/).filter((t) => !/(?:^|\n)[^\n]*(?:\bX\.?\s?1|visite\s+avant)[^\n]*$/i.test((pages[t.page - 1] ?? '').slice(0, t.debut)));
+    const colles = chercherTout(pages, /(?<![\d/.,A-Za-z])(\d{2})(\d{2})\/((?:19|20)\d{2})(?![\d/])/).filter((t) => !SUR_LA_LIGNE_X1.test(contexte(pages, t).avant));
     const dates = colles.map((t) => lireDate(`${t.groupes[0]}/${t.groupes[1]}/${t.groupes[2]}`));
     const dateI = lireDate(i?.groupes[0]);
     if (colles.length === 1 && dates[0] && (!dateI || dates[0] < dateI)) { b = colles[0]!; dateB = dates[0]; confianceB = CONFIANCE_REPAREE; }
@@ -325,18 +332,22 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   // Marque, modèle et énergie s'affichent sur « C'est bien votre voiture ? » : la valeur seule, sans le libellé ni le code
   // voisin qu'une photo y colle (« LAND ROVER  0.2 LVA1H7 »). Code mal lu (« 0.3 », « P3 ») : la valeur est seulement proposée.
   const d1 = chercherCase(pages, 'D', '1');
+  let marqueSure = false;
   const marqueLue = d1 && valeurCase(d1.t.groupes[0]!);
   if (d1 && marqueLue) {
     const lue = sansAccents(marqueLue);
-    const connue = MARQUES.find((x) => lue === sansAccents(x) || lue.startsWith(`${sansAccents(x)} `));
-    // Une lettre mal lue dans une marque connue d'au moins cinq lettres (« TOYO1A », « RENAUIT ») : la marque est proposée.
-    const proche = connue ? null : MARQUES.find((x) => x.length >= 5 && unSigneDifferent(lue.split(' ').slice(0, x.split(' ').length).join(' '), sansAccents(x)));
-    // Une marque inconnue de la liste est proposée telle quelle ; une marque connue suivie d'autre chose n'est que la marque.
-    faits.push(fait('vehicule.marque', { type: 'texte', texte: connue ?? proche ?? marqueLue }, d1.t, connue && d1.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
+    const exacte = MARQUES.find((x) => lue === sansAccents(x));
+    // Une lettre mal lue dans une marque connue d'au moins cinq lettres (« TOYO1A », « MERCEDES-BENZ1 ») : la marque est proposée.
+    const proche = exacte ? null : MARQUES.find((x) => x.length >= 5 && unSigneDifferent(lue.split(' ').slice(0, sansAccents(x).split(' ').length).join(' '), sansAccents(x)));
+    // Une marque connue suivie d'autre chose (« SKODA r ») : seulement la marque, proposée, puisque la suite n'a pas été comprise.
+    const debut = exacte || proche ? null : MARQUES.find((x) => lue.startsWith(`${sansAccents(x)} `));
+    marqueSure = !!exacte && d1.sur;
+    faits.push(fait('vehicule.marque', { type: 'texte', texte: exacte ?? proche ?? debut ?? marqueLue }, d1.t, marqueSure ? 0.9 : CONFIANCE_REPAREE, dateDoc));
   }
   const d3 = chercherCase(pages, 'D', '3');
   const modele = d3 && valeurCase(d3.t.groupes[0]!);
-  if (d3 && modele) faits.push(fait('vehicule.modele', { type: 'texte', texte: espacesDuModele(modele) }, d3.t, d3.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
+  // Aucun dictionnaire des modèles : le modèle n'est affirmé que si la marque de la même carte a été lue sans faute.
+  if (d3 && modele) faits.push(fait('vehicule.modele', { type: 'texte', texte: espacesDuModele(modele) }, d3.t, d3.sur && marqueSure ? 0.9 : CONFIANCE_REPAREE, dateDoc));
   const p3 = chercherCase(pages, 'P', '3');
   const energie = p3 && codeEnergie(p3.t.groupes[0]!);
   if (p3 && energie) faits.push(fait('vehicule.energie', { type: 'texte', texte: energie }, p3.t, p3.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
