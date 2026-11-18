@@ -76,11 +76,11 @@ function Prevenir({ vehiculeId, echeances, essentiel, feuille }: { vehiculeId: s
   if (estInstallee()) {
     return feuille
       ? <a className="bouton feuille-bouton" href={href}><CalendarPlus size={18} /> Me prévenir sur ce téléphone</a>
-      : <a className="essentiel-prevenir" href={href}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Une notification sur ce téléphone, 4 puis 2 semaines avant.</span></span></a>;
+      : <a className="essentiel-prevenir" href={href}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Une notification sur ce téléphone, un mois puis une semaine avant.</span></span></a>;
   }
   return feuille
     ? <a className="bouton feuille-bouton" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={18} /> Me prévenir dans mon calendrier</a>
-    : <a className="essentiel-prevenir" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, 4 puis 2 semaines avant.</span></span></a>;
+    : <a className="essentiel-prevenir" href={href} onClick={() => direRappels(echeances, notifier, essentiel)}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Dans mon calendrier, un mois puis une semaine avant.</span></span></a>;
 }
 
 export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture }: { vehiculeId: string; essentiel: Essentiel; echeances?: Echeances; /** Nommée dans le titre des feuilles quand le foyer a plusieurs voitures. */ voiture?: string }) {

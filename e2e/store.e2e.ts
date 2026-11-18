@@ -127,7 +127,7 @@ test.describe('application installée : notifications du téléphone', () => {
     expect(tel.enAttente).toHaveLength(0);
   });
 
-  test('« Me prévenir » demande l’autorisation puis programme les alertes, 4 puis 2 semaines avant, à 9 h, sans plaque', async ({ page }) => {
+  test('« Me prévenir » demande l’autorisation puis programme les alertes, un mois puis une semaine avant, à 9 h, sans plaque', async ({ page }) => {
     await installerTelephone(page);
     await entrerDemo(page);
     // Le lien dit ce qu'il fait ici : une notification du téléphone, pas un fichier de calendrier.

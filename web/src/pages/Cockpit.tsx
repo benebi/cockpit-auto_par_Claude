@@ -82,7 +82,9 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
   const echeances = d.echeances
     .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange|Faire contrôler les (pneus|plaquettes))/.test(e.libelle))
-    .filter((e) => !/^Amende /.test(e.libelle));
+    .filter((e) => !/^Amende /.test(e.libelle))
+    // Un rappel noté (« liquide de refroidissement en mars ») est déjà dans « Autres rappels », avec son bouton « Fait ».
+    .filter((e) => !/^Note : /.test(e.libelle));
   const ctAMontrer = d.ct && (!essentielAffiche || d.ct.resultat !== 'favorable') ? d.ct : null;
   // Contrôle donné au mois (« mai 2025 ») : redit au mois, jamais comme le 1er.
   const ctLigne = d.essentiel?.lignes.find((l) => l.cle === 'ct');

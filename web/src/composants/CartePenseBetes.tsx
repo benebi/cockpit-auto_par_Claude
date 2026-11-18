@@ -6,6 +6,7 @@ import { FeuilleGarage } from './FeuilleGarage';
 import { api, dateFr, type PenseBete } from '../api';
 import { dateLongue } from './dates';
 import { useApp } from '../contexte';
+import { echeanceDansLaNote } from '../echeanceNote';
 import { ressembleASymptome } from '../../../src/core/symptome.js';
 import { useModules } from '../modules';
 import { delaiFr } from '../delai';
@@ -74,8 +75,12 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
         // « révision faite hier… plaquettes et pneus vérifiés OK » : un entretien dit, même mêlé de contrôles ; compris comme avec « Écrire une note ».
         || /\b(revision|vidange)\b[^.]*\bfaite?s?\b|\bfaite?s?\b[^.]*\b(revision|vidange)\b|\b(pneus?|plaquettes?|freins?)\b[^.;]{0,30}\b(ok|bons?|bonnes?|verifie\w*|controle\w*)\b/.test(plat(texte)))) await noterAvecRetour(texte, vehiculeId, { notifier, rafraichir });
       else {
-        await api.noterPenseBete(vehiculeId, texte, date, kmCible);
-        notifier({ type: 'ok', titre: 'Note ajoutée', ...(date ? { texte: `Elle apparaîtra aussi dans l’agenda le ${dateFr(date)}.` } : {}) });
+        // « Liquide de refroidissement en mars », « courroie à 120 000 km » : l'échéance écrite suffit, sans ouvrir « Me le rappeler ».
+        const dit = !date && !kmCible ? echeanceDansLaNote(texte, new Date().toLocaleDateString('sv-SE')) : null;
+        const leJour = date || dit?.date || '';
+        const leKm = kmCible || (dit?.km ? String(dit.km) : '');
+        await api.noterPenseBete(vehiculeId, texte, leJour, leKm);
+        notifier({ type: 'ok', titre: 'Rappel ajouté', ...(leJour ? { texte: `Vous serez prévenu avant le ${dateFr(leJour)}.` } : leKm ? { texte: `Vous serez prévenu à l’approche de ${Number(leKm).toLocaleString('fr-FR')} km.` } : { texte: 'Sans date ni kilométrage : il reste dans la liste, sans notification.' }) });
       }
       fermerSaisie();
       rafraichir();
