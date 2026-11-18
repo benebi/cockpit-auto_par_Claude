@@ -1,4 +1,4 @@
-import { test, expect, ouvrir, valider } from './outils.js';
+import { test, expect, ouvrir, valider, enregistrerPuis } from './outils.js';
 
 /** Ce que voit l'utilisateur à l'ouverture quand quelque chose est en retard, et après « C'est fait ». */
 test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l’ordre après « C’est fait »', async ({ page }) => {
@@ -16,8 +16,7 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
   // Contrôle technique : date limite dans dix jours.
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique' })).toBeVisible();
   await feuille.locator('input[type=date]').fill(new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10));
-  await feuille.getByRole('button', { name: 'Enregistrer' }).click();
-  await expect(feuille.getByRole('heading', { name: 'Plaquettes de frein' })).toBeVisible();
+  await enregistrerPuis(feuille, 'Plaquettes de frein');
   await feuille.getByRole('button', { name: 'Je ne sais pas' }).click();
   // Pneus mesurés sous le minimum légal.
   await expect(feuille.getByRole('heading', { name: 'Pneus' })).toBeVisible();
@@ -68,8 +67,7 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
   await feuille.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
-  await feuille.getByRole('button', { name: 'Enregistrer' }).click();
-  await expect(feuille.getByRole('heading', { name: 'Plaquettes de frein', level: 2 })).toBeVisible();
+  await enregistrerPuis(feuille, 'Plaquettes de frein');
   await page.keyboard.press('Escape');
   await expect(feuille).toHaveCount(0);
   const tuiles = page.locator('.carte-voiture-chiffres');
