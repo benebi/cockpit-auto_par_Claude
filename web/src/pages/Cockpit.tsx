@@ -163,7 +163,8 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
       ) : d.confirme && !amendes && !essentielAffiche ? (
         <div className="carte"><div className="ligne"><CheckCircle2 color="var(--ok)" /> <h2>Rien à faire pour l’instant d’après les documents connus.</h2></div></div>
       ) : null}
-      {aVoir.length > 0 && (
+      {/* Mode simple (planche du 17/11) : l'accueil ne garde que le suivi et les rappels ; les papiers à ajouter attendent ailleurs. */}
+      {aVoir.length > 0 && !(profil === 'simple' && LOCAL && essentielAffiche) && (
         <details className="carte repli montre-barre">
           <summary><span>{aVoir.length} autre{aVoir.length > 1 ? 's' : ''} chose{aVoir.length > 1 ? 's' : ''} à voir<span className="petit muet" style={{ display: 'block', fontWeight: 400 }}>{aVoir.slice(0, 2).map((a) => a.titre).join(' · ')}{aVoir.length > 2 ? '…' : ''}</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
           <div className="grille" style={{ marginTop: 12, gap: 12 }}>{aVoir.map((a) => <CarteAction key={a.id} action={a} />)}</div>

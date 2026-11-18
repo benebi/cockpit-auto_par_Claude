@@ -261,12 +261,12 @@ test.describe("l'essentiel de l'entretien", () => {
 
   test('la carte « Notes » du cockpit comprend un entretien comme partout ailleurs, et garde le reste en pense-bête', async ({ page }) => {
     const notes = page.locator('.carte-notes');
-    await notes.getByRole('button', { name: /Ajouter une note/ }).click();
+    await notes.getByRole('button', { name: /Ajouter un rappel/ }).click();
     await notes.getByLabel('Votre note').fill('vidange faite hier');
     await notes.getByLabel('Votre note').press('Enter');
     await expect(page.locator('.toast', { hasText: /Vidange : c’est noté/ })).toBeVisible();
     await expect(ligne(page, 'Vidange')).toContainText(/dans 12 mois|dans 1 an|dans environ 15.\d00 km/);
-    await notes.getByRole('button', { name: /Ajouter une note/ }).click();
+    await notes.getByRole('button', { name: /Ajouter un rappel/ }).click();
     await notes.getByLabel('Votre note').fill('racheter du lave-glace');
     await notes.getByLabel('Votre note').press('Enter');
     await expect(page.locator('.toast', { hasText: 'Note ajoutée' })).toBeVisible();
@@ -275,7 +275,7 @@ test.describe("l'essentiel de l'entretien", () => {
 
   test('« vidange tous les 20 000 km » écrit dans les notes règle le rappel, sans encombrer les notes', async ({ page }) => {
     const notes = page.locator('.carte-notes');
-    await notes.getByRole('button', { name: /Ajouter une note/ }).click();
+    await notes.getByRole('button', { name: /Ajouter un rappel/ }).click();
     await notes.getByLabel('Votre note').fill('vidange tous les 20 000 km');
     await notes.getByLabel('Votre note').press('Enter');
     await expect(page.locator('.toast', { hasText: /Rappel de vidange : tous les 20.000 km/ })).toBeVisible();

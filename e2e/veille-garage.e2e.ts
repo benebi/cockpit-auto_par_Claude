@@ -21,7 +21,7 @@ test.describe('rappel airbag et « À dire au garage »', () => {
 
   test('« À dire au garage » réunit les remarques, et se partage en texte', async ({ page }, info) => {
     const notes = page.locator('.carte-notes');
-    await notes.getByRole('button', { name: 'Ajouter une note' }).click();
+    await notes.getByRole('button', { name: 'Ajouter un rappel' }).click();
     await notes.getByLabel('Votre note').fill('bruit à l’avant en freinant');
     await notes.getByRole('button', { name: 'Enregistrer' }).click();
     await notes.getByRole('button', { name: 'À dire au garage' }).click();

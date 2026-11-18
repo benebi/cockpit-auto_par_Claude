@@ -117,8 +117,8 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
   const montres = tout ? ouverts : ouverts.slice(0, VISIBLES);
   return (
     <div className="carte carte-notes">
-      <div className="carte-titre"><h2><NotebookPen size={16} /> Notes</h2>{ouverts.some((p) => p.etat === 'du') && <span className="badge attention">{ouverts.filter((p) => p.etat === 'du').length} à faire maintenant</span>}</div>
-      {ouverts.length === 0 && !saisie && <p className="muet petit" style={{ margin: '0 0 10px' }}>Un bruit, une idée, un rendez-vous : notez-le ici.</p>}
+      <div className="carte-titre"><h2><NotebookPen size={16} /> Autres rappels</h2>{ouverts.some((p) => p.etat === 'du') && <span className="badge attention">{ouverts.filter((p) => p.etat === 'du').length} à faire maintenant</span>}</div>
+      {ouverts.length === 0 && !saisie && <p className="muet petit" style={{ margin: '0 0 10px' }}>Liquide de refroidissement, courroie, un bruit à faire voir : notez-le ici, avec une date ou un kilométrage pour être prévenu.</p>}
       {ouverts.length > 0 && (
         <ul className="liste-pense-betes">
           {montres.map((p) => (
@@ -146,7 +146,7 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
         <form className="form-pense-bete" style={{ marginTop: ouverts.length ? 12 : 0 }} onSubmit={ajouter}>
           <label className="champ-etiquete" style={{ flex: '2 1 220px' }}>Votre note
             {/* Plusieurs lignes : une note dictée se relit en entier avant d'être enregistrée. */}
-            <textarea className="champ champ-note" autoFocus rows={3} value={texte} maxLength={LONGUEUR_NOTE} required placeholder="Ex. bruit à l’avant en freinant, racheter du lave-glace" enterKeyHint="send"
+            <textarea className="champ champ-note" autoFocus rows={3} value={texte} maxLength={LONGUEUR_NOTE} required placeholder="Ex. liquide de refroidissement en mars, bruit à l’avant en freinant" enterKeyHint="send"
               // Entrée envoie la note, comme dans une messagerie : une note n'a pas besoin de retour à la ligne.
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
               onChange={(e) => setTexte(e.target.value)} />
@@ -171,7 +171,7 @@ export function CartePenseBetes({ vehiculeId, kmEstime = null }: { vehiculeId: s
           </div>
         </form>
       ) : (
-        <button className="bouton bouton-ajout" style={{ marginTop: ouverts.length ? 10 : 0 }} onClick={() => setSaisie(true)}><Plus size={16} /> Ajouter une note</button>
+        <button className="bouton bouton-ajout" style={{ marginTop: ouverts.length ? 10 : 0 }} onClick={() => setSaisie(true)}><Plus size={16} /> Ajouter un rappel</button>
       )}
       {ouverts.some((p) => p.etat !== 'passe') && !saisie && (
         <button className="bouton discret petit" style={{ marginTop: 8 }} onClick={() => setGarage(true)}><MessageSquareText size={14} aria-hidden="true" /> À dire au garage</button>
