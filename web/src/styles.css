@@ -426,7 +426,7 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; c
 .faits-garage { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; color: var(--texte-2); }
 .faits-garage span { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .faits-garage .retard-garage { color: var(--danger); font-weight: 600; grid-column: 1 / -1; }
-@media (max-width: 720px) { .grille-garage { grid-template-columns: 1fr; } .faits-garage { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .grille-garage { grid-template-columns: minmax(0, 1fr); } .faits-garage { grid-template-columns: 1fr; } }
 
 /* Achat d'occasion */
 .tableau-defilant { overflow-x: auto; position: relative; }

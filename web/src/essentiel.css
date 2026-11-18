@@ -55,11 +55,6 @@
 .essentiel-commencer { width: 100%; margin: 2px 0 10px; min-height: 48px; }
 .essentiel-icone { grid-column: 1; }
 /* Petit écran : le délai passe sous la réponse, qui garde toute la largeur. */
-/* Le texte prend toute la ligne du haut ; le délai et « Fait » (ou la flèche) passent dessous, côte à côte :
-   à 320 px, texte à 150 %, « Fait » à droite du texte ne lui laissait que 90 px (« techniqu-e », « change-r »). */
-@media (max-width: 400px) {
-  .essentiel-ligne { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 4px; }
-  .essentiel-icone { grid-row: 1 / span 2; align-self: start; }
   .essentiel-texte { grid-column: 2 / -1; grid-row: 1; }
   .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; text-align: left; }
   .essentiel-fait, .essentiel-fleche { grid-column: 3; grid-row: 2; justify-self: end; }
@@ -122,3 +117,19 @@
 
 /* Avant « Oui, enregistrer » : la voiture proposée n'apparaît pas derrière la question (sélecteur « à confirmer », accueil). */
 .voile.voile-plein { background: var(--fond, #F6F7F9); }
+
+/* « C'est bien votre voiture ? » lisible d'un coup d'œil : la plaque et la voiture d'abord, même en texte agrandi.
+   Seuils en rem : ils suivent la taille du texte. Texte agrandi sur téléphone : l'icône, décorative, s'efface ;
+   la voiture et le carburant se lisent l'un sous l'autre quand ils ne tiennent plus côte à côte. */
+.suite-doc { container-type: inline-size; }
+.suite-doc-lu { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }
+.suite-doc h2 { text-wrap: balance; }
+@container (max-width: 14rem) {
+  .suite-doc > .suite-doc-icone { display: none; }
+  .suite-doc > h2 { font-size: 1.25rem; }
+  .suite-doc-actions .bouton svg { display: none; }
+}
+/* Clavier ouvert (écran court) : l'icône s'efface, et la plaque en cours de saisie s'arrête au-dessus de
+   « Oui, enregistrer », qui reste collé en bas, au lieu de passer dessous. */
+@media (max-height: 520px) { .suite-doc > .suite-doc-icone { display: none; } }
+.plaque-saisie input { scroll-margin: 1rem 0 calc(50px + 3rem); }
