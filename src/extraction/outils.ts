@@ -54,7 +54,8 @@ const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', '
  */
 /** Séparateur d'une date en chiffres ; une barre peut être entourée d'espaces (« 10 / 09 / 2026 »). */
 const SEP = String.raw`(?:[.-]| ?\/ ?)`;
-const DATE_EN_LETTRES = String.raw`\d{1,2}(?:er)?\s+(?:janv(?:ier|\.)?|f[ée]v(?:rier|r?\.)?|mars|avr(?:il|\.)?|mai|juin|juil(?:let|\.)?|ao[ûu]t|sept(?:embre|\.)?|oct(?:obre|\.)?|nov(?:embre|\.)?|d[ée]c(?:embre|\.)?)\s+\d{4}`;
+// « 29juillet 2025 » : l'espace entre le jour et le mois perdu à la lecture.
+const DATE_EN_LETTRES = String.raw`\d{1,2}(?:er)?\s*(?:janv(?:ier|\.)?|f[ée]v(?:rier|r?\.)?|mars|avr(?:il|\.)?|mai|juin|juil(?:let|\.)?|ao[ûu]t|sept(?:embre|\.)?|oct(?:obre|\.)?|nov(?:embre|\.)?|d[ée]c(?:embre|\.)?)\s+\d{4}`;
 /** Date à l'année entière, en chiffres ou en lettres : pour les documents où l'année sur deux chiffres serait risquée. */
 export const DATE_LONGUE = String.raw`\d{1,2}${SEP}\d{1,2}${SEP}\d{4}|${DATE_EN_LETTRES}`;
 export const DATE_SOUPLE = String.raw`\d{1,2}${SEP}\d{1,2}${SEP}(?:\d{4}|\d{2})(?!\d)|${DATE_EN_LETTRES}`;
@@ -75,7 +76,7 @@ export function lireDate(brut: string | undefined): string | null {
   const m = brut.match(new RegExp(String.raw`(\d{1,2})${SEP}(\d{1,2})${SEP}(\d{4})`));
   // « 2826 » : un 0 lu 8 sur une photo floue (aucun document n'est daté des années 2800).
   if (m) return dateIso(Number(m[1]), Number(m[2]), Number(m[3]) >= 2800 && Number(m[3]) <= 2899 ? Number(m[3]) - 800 : Number(m[3]));
-  const lettres = normaliser(brut).match(/(\d{1,2})(?:er)?\s+([a-z]+)\.?\s+(\d{4})/);
+  const lettres = normaliser(brut).match(/(\d{1,2})(?:er)?\s*([a-z]+)\.?\s+(\d{4})/);
   if (lettres) {
     // « sept. », « janv. » : l'abréviation ne vaut que si elle désigne un seul mois.
     const possibles = MOIS.flatMap((nom, i) => (nom === lettres[2] || (lettres[2]!.length >= 3 && nom.startsWith(lettres[2]!)) ? [i] : []));

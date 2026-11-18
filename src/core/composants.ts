@@ -25,10 +25,12 @@ export interface DefinitionComposant {
 
 /**
  * Vidange du moteur. Une vidange de boîte de vitesses, de pont ou de liquide de refroidissement n'en est pas une ; un
- * appoint ou un contrôle de niveau d'huile non plus : ils ne doivent pas repousser le rappel de vidange.
+ * appoint ou un contrôle de niveau d'huile non plus : ils ne doivent pas repousser le rappel de vidange. L'appoint d'un autre
+ * liquide sur la ligne d'une vidange (« Vidange + appoint lave-glace ») n'empêche pas la vidange de compter.
+ * Une vidange seulement annoncée (« prochaine vidange », « vidange à prévoir ») n'en est pas une.
  * « Huile 5W30 4,5 L », « Forfait entretien » : la vidange facturée sans le mot.
  */
-const VIDANGE = /^(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile|sans vidange)).*(?:(?:vidange|\bvid\.)(?!\s+(?:de\s+(?:la\s+|l.)?|du\s+|des\s+)?(?:bo[îi]te|bv[am]?\b|pont|liquide|circuit|refroidissement|clim|freins?))|huile moteur|huile(?!\s+(?:de\s+|pour\s+)?(?:la\s+)?(?:bo[îi]te|bv[am]?\b|pont|direction|freins?|transmission))\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|filtre (?:[àa] )?huile|r[ée]vision|forfait entretien|entretien\s+(?:p[ée]riodique|constructeur|annuel|complet))/i;
+const VIDANGE = /^(?!.*(?:(?:\bappoint|mise\s+[àa]\s+niveau|compl[ée]ment)\b[^;+,]{0,30}?huile|sans vidange|prochaine\s+vidange|vidange\s+(?:[àa]\s+(?:pr[ée]voir|faire|effectuer)|conseill[ée]e|recommand[ée]e|pr[ée]conis[ée]e)))(?:(?=.*(?:vidange|\bvid\.))|(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile))).*(?:(?:vidange|\bvid\.)(?!\s+(?:de\s+(?:la\s+|l.)?|du\s+|des\s+)?(?:bo[îi]te|bv[am]?\b|pont|liquide|circuit|refroidissement|clim|freins?))|huile moteur|huile(?!\s+(?:de\s+|pour\s+)?(?:la\s+)?(?:bo[îi]te|bv[am]?\b|pont|direction|freins?|transmission))\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|filtre (?:[àa] )?huile|r[ée]vision|forfait entretien|entretien\s+(?:p[ée]riodique|constructeur|annuel|complet))/i;
 
 /**
  * Une intervention sur les pneus en place n'est pas un pneu neuf : permutation, réparation de crevaison, gonflage,
@@ -44,7 +46,10 @@ export const COMPOSANTS: DefinitionComposant[] = [
   { id: 'distribution', libelle: 'Distribution', famille: 'moteur', motifs: /distribution|courroie crant/i, thermiqueSeulement: true },
   { id: 'freins_avant', libelle: 'Freins avant', famille: 'freinage', motifs: /(disques?|plaquettes?|freins?)[^;]*(?:avant|\bav\b)|avant[^;]*(disques?|plaquettes?)/i },
   { id: 'freins_arriere', libelle: 'Freins arrière', famille: 'freinage', motifs: /(disques?|plaquettes?|tambours?|m[âa]choires?|freins?)[^;]*(?:arri[èe]re|\bar\b)/i },
-  { id: 'liquide_frein', libelle: 'Liquide de frein', famille: 'freinage', motifs: /liquide de frein|purge/i },
+  { id: 'liquide_frein', libelle: 'Liquide de frein', famille: 'freinage', motifs: /liquide de frein|purge(?!.*refroid)/i },
+  // Remplacement ou purge du liquide de refroidissement ; une mise à niveau ou un appoint ne compte pas. Une pièce du circuit
+  // (« durite de refroidissement », « radiateur de refroidissement ») n'est pas le liquide : il faut le liquide ou le circuit vidé.
+  { id: 'liquide_refroidissement', libelle: 'Liquide de refroidissement', famille: 'moteur', motifs: /^(?!.*(?:\bappoint|mise\s+[àa]\s+niveau|\bniveaux?\b|compl[ée]t|contr[ôo]l)).*(?:liquide\s+de\s+(?:refroidissement|r[ée]frig)|(?:vidange|purge|rin[çc]age|remplissage)[^;]*circuit\s+de\s+refroidissement|(?:remplac|vidange|purge|renouvel)[^;]*antigel)/i },
   { id: 'pneus_avant', libelle: 'Pneus avant', famille: 'liaison_sol', motifs: new RegExp(`${PAS_DE_PNEU_NEUF}(?:pneu[^;]*avant|\\d\\s*pneus? av)`, 'i') },
   { id: 'pneus_arriere', libelle: 'Pneus arrière', famille: 'liaison_sol', motifs: new RegExp(`${PAS_DE_PNEU_NEUF}(?:pneu[^;]*arri[èe]re|\\d\\s*pneus? ar)`, 'i') },
   { id: 'geometrie', libelle: 'Géométrie', famille: 'liaison_sol', motifs: /g[ée]om[ée]trie|parall[ée]lisme/i },

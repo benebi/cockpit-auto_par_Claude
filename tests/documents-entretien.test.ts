@@ -159,9 +159,12 @@ describe('procès-verbal de contrôle technique', () => {
     const limite = f.find((x) => x.predicat === 'ct.date_limite_contre_visite');
     expect(limite?.valeur).toEqual({ type: 'date', date: '2026-05-04' });
     expect(limite?.confiance).toBeLessThan(0.6);
-    // Favorable : rien à déduire ; sans libellé de contre-visite non plus.
+    // Favorable : rien à déduire.
     expect(extraire('pv_ct', ['Date du contrôle : 05/03/2026\nRésultat : Favorable\nProchain contrôle avant le 0/os/z026']).find((x) => x.predicat === 'ct.date_limite_contre_visite')).toBeUndefined();
-    expect(extraire('pv_ct', ['Date du contrôle : 05/03/2026\nRésultat : Défavorable']).find((x) => x.predicat === 'ct.date_limite_contre_visite')).toBeUndefined();
+    // Défavorable lu en toutes lettres, ligne de suite à donner illisible : la loi fixe la limite à deux mois, proposée et dite calculée.
+    const sansLigne = extraire('pv_ct', ['Date du contrôle : 05/03/2026\nRésultat : Défavorable']).find((x) => x.predicat === 'ct.date_limite_contre_visite');
+    expect(sansLigne).toMatchObject({ valeur: { type: 'date', date: '2026-05-04' }, nature: 'calcul' });
+    expect(sansLigne!.confiance).toBeLessThan(0.6);
   });
 
   it("propose seulement l'échéance quand son libellé est illisible", () => {

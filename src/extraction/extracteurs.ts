@@ -1,7 +1,7 @@
 import type { MotOcr, TypeDocument, Valeur } from '../core/types.js';
 import { AUTRE_DEVISE, EN_MILES, langueDe, traduire } from './langues.js';
 import { extraireCsvEnergie, extraireLangageNaturel, mesuresConstatees } from './langage.js';
-import { detecterVehicule } from './reperage.js';
+import { detecterVehicule, MARQUES } from './reperage.js';
 import {
   chercher,
   chercherTout,
@@ -43,6 +43,72 @@ const champ = (code: string) =>
 /** Certificat provisoire, duplicata en PDF : le libellé du champ est écrit entre le code et la valeur (« D.1  Marque  TOYOTA »). */
 const sansLibelle = (valeur: string) =>
   valeur.trim().replace(/^(?:marque|d[ée]nomination commerciale|type de carburant(?: ou source d.[ée]nergie)?|source d.[ée]nergie|[ée]nergie|nom,? pr[ée]noms?(?: ou raison sociale)?|raison sociale)\s*:?\s+/i, '').trim();
+
+/**
+ * Case de carte grise dont le code peut être mal lu sur une photo : « D.3 » lu « 0.3 » ou « O.3 », « P.3 » lu « P3 ».
+ * `sur` : le code a été lu tel quel.
+ */
+function chercherCase(pages: string[], lettre: string, chiffre: string): { t: Trouvaille; sur: boolean } | null {
+  const exact = chercher(pages, champ(`${lettre}.${chiffre}`));
+  if (exact) return { t: exact, sur: true };
+  const variantes = lettre === 'D' ? '([D0O])' : `(${lettre})`;
+  const t = chercher(pages, new RegExp(`(?:^|\\n|[ \\t])${variantes}(?:\\.?${chiffre}[.:,]?[ \\t]+|\\.?${chiffre}(?=[A-Z]{2}))([^\\n]+?)(?=[ \\t]+(?:[A-Z0-9]\\.\\d|[A-Z][.:])[ \\t]|[ \\t]*(?:\\n|$))`));
+  // Code collé à sa valeur (« P.3ES ») ou sans son point (« P3 ») : reste sûr ; une lettre lue chiffre (« 0.3 ») ne l'est pas.
+  return t ? { t: { ...t, groupes: t.groupes.slice(1) }, sur: t.groupes[0] === lettre } : null;
+}
+
+/** Libellés imprimés entre le code et la valeur, même mal lus : la valeur d'une carte grise est toujours en capitales. */
+const LIBELLE_CASE = /[a-zà-ÿ]{3}/;
+
+/**
+ * Valeur d'une case de carte grise : le premier morceau en capitales, sans libellé (« Dénomination commerciale  ASTRA ») ni
+ * code voisin (« SKODA D.2NJAAEX », « BMW  02 1K51 »). Rien quand il ne reste que le libellé (valeur lue sur une autre ligne).
+ */
+function valeurCase(brute: string): string | null {
+  const morceau = brute.trim().split(/\s{2,}/).find((m) => !LIBELLE_CASE.test(m));
+  const valeur = morceau?.replace(/\s+[A-Z0-9][.,]\d.*$/, '').trim();
+  return valeur && /[A-Z0-9]/.test(valeur) ? valeur : null;
+}
+
+/**
+ * Modèles en plusieurs mots dont la photo a mangé l'espace (« MODELY », « CLASSEC », « SERIE1 ») : l'espace est remis,
+ * seulement pour des noms connus, découpés au même endroit que sur la carte.
+ */
+const MODELES_COLLES: RegExp[] = [
+  /^(MODEL)([3SXY])$/, /^(CLASSE)([A-Z]{1,3})$/, /^(SERIE)(\d)$/, /^(DS)(\d)(CROSSBACK)?$/, /^(C\d)(PICASSO|AIRCROSS|CACTUS|SPACETOURER)$/,
+  /^(GRAND)(SCENIC|C4|C-MAX|CHEROKEE)$/, /^(RANGE)(ROVER)(EVOQUE|SPORT|VELAR)?$/, /^(YARIS|AURIS|COROLLA|JAZZ)(HYBRID|CROSS)$/,
+  /^(\d{3,4})(SW|GT|CC|GTI)$/, /^(SCENIC|MEGANE|CLIO)(IV|V|III|II|ESTATE|E-TECH)$/, /^(MEGANE)(SCENIC)$/, /^(ID\.?\d)(GTX)?$/,
+];
+function espacesDuModele(modele: string): string {
+  if (/\s/.test(modele)) return modele;
+  for (const re of MODELES_COLLES) {
+    const m = modele.match(re);
+    if (m) return m.slice(1).filter(Boolean).join(' ');
+  }
+  return modele;
+}
+
+/** Codes de la case P.3 (source d'énergie) : seul un code connu est repris, jamais un morceau de ligne. */
+const CODES_ENERGIE = new Set(['ES', 'GO', 'EL', 'EE', 'EH', 'EG', 'EM', 'EN', 'ET', 'FE', 'FG', 'FH', 'FL', 'FN', 'GA', 'GE', 'GF', 'GG', 'GH', 'GL', 'GM', 'GN', 'GP', 'GQ', 'GZ', 'H2', 'HE', 'HH', 'NE', 'NH', 'PE', 'PH']);
+const ENERGIE_EN_MOTS: [RegExp, string][] = [[/^ESSENCE$/, 'ES'], [/^(?:GAZOLE|GASOIL|DIESEL)$/, 'GO'], [/^[EÉ]LECTRI(?:QUE|C)$/, 'EL'], [/^GPL$/, 'GP'], [/^SUPER[EÉ]THANOL$/, 'FE']];
+function codeEnergie(brute: string): string | null {
+  const valeur = valeurCase(brute);
+  const premier = valeur?.split(/\s+/)[0]?.toUpperCase();
+  if (!premier) return null;
+  if (CODES_ENERGIE.has(premier)) return premier;
+  return ENERGIE_EN_MOTS.find(([re]) => re.test(premier))?.[1] ?? null;
+}
+
+/** Même longueur et un seul signe différent, ou un seul signe en plus ou en moins. */
+function unSigneDifferent(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const finA = a.slice(i + (a.length >= b.length ? 1 : 0)), finB = b.slice(i + (b.length >= a.length ? 1 : 0));
+  return finA === finB;
+}
+
+const sansAccents = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[-\s]+/g, ' ');
 
 /** Toutes les dates du document, dans l'ordre. */
 function toutesDates(pages: string[]): { date: string; t: Trouvaille }[] {
@@ -231,7 +297,7 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   if (!dateB) {
     // « DJ-905-MK  3009/2014  06/01/2026 », « Date de 1re immatriculation  1705/2004 » : code B perdu avec la première
     // barre de la date (photo du soir). Une seule date ainsi collée sur la carte, antérieure au certificat : proposée.
-    const colles = chercherTout(pages, /(?<![\d/.,A-Za-z])(\d{2})(\d{2})\/((?:19|20)\d{2})(?![\d/])/);
+    const colles = chercherTout(pages, /(?<![\d/.,A-Za-z])(\d{2})(\d{2})\/((?:19|20)\d{2})(?![\d/])/).filter((t) => !/(?:^|\n)[^\n]*(?:\bX\.?\s?1|visite\s+avant)[^\n]*$/i.test((pages[t.page - 1] ?? '').slice(0, t.debut)));
     const dates = colles.map((t) => lireDate(`${t.groupes[0]}/${t.groupes[1]}/${t.groupes[2]}`));
     const dateI = lireDate(i?.groupes[0]);
     if (colles.length === 1 && dates[0] && (!dateI || dates[0] < dateI)) { b = colles[0]!; dateB = dates[0]; confianceB = CONFIANCE_REPAREE; }
@@ -243,18 +309,37 @@ function extraireCarteGrise(pages: string[]): FaitExtrait[] {
   const a = candidatsA.find((t) => normaliserPlaque(t.groupes[0] ?? '')) ?? candidatsA.find((t) => !/^\d{1,2}\s?h\s?\d{2}$/i.test((t.groupes[0] ?? '').trim()) && plaqueFni(t.groupes[0] ?? '')) ?? null;
   const plaque = a?.groupes[0] ? normaliserPlaque(a.groupes[0]) ?? plaqueFni(a.groupes[0]) : null;
   if (a && plaque) faits.push(fait('vehicule.plaque', { type: 'texte', texte: plaque }, a, 0.98, dateDoc));
+  // Code A collé à la plaque sur une photo (« AFW-294-VC ») : trois lettres avant le tiret ne sont jamais une plaque.
+  const colleeA = plaque ? null : chercher(pages, /(?:^|\n|[ \t])A([A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2})(?![\w-])/);
+  const plaqueCollee = colleeA ? normaliserPlaque(colleeA.groupes[0]!) : null;
+  if (colleeA && plaqueCollee) faits.push(fait('vehicule.plaque', { type: 'texte', texte: plaqueCollee }, colleeA, 0.9, dateDoc));
   const e = chercher(pages, champ('E'));
   const vin = e?.groupes[0]?.trim().toUpperCase();
   if (e && vin && vinValide(vin)) faits.push(fait('vehicule.vin', { type: 'texte', texte: vin }, e, 0.98, dateDoc));
+  // Code E collé au numéro de série (« EWDD2040021A123456 ») : dix-huit signes ne sont jamais un VIN.
+  const colleeE = faits.some((f) => f.predicat === 'vehicule.vin') ? null : chercher(pages, /(?:^|\n|[ \t])E([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/);
+  if (colleeE && vinValide(colleeE.groupes[0]!)) faits.push(fait('vehicule.vin', { type: 'texte', texte: colleeE.groupes[0]! }, colleeE, 0.9, dateDoc));
   // Champs A et E mal lus sur une photo (« Es VF1… », « A, GH-482-KT ») : repérage tolérant en secours.
   for (const f of detecterVehicule(pages, dateDoc)) if (!faits.some((x) => x.predicat === f.predicat)) faits.push(f);
   if (b && dateB) faits.push(fait('vehicule.date_premiere_immatriculation', { type: 'date', date: dateB }, b, confianceB, dateB));
-  const d1 = chercher(pages, champ('D.1'));
-  if (d1?.groupes[0]) faits.push(fait('vehicule.marque', { type: 'texte', texte: sansLibelle(d1.groupes[0]) }, d1, 0.9, dateDoc));
-  const d3 = chercher(pages, champ('D.3'));
-  if (d3?.groupes[0]) faits.push(fait('vehicule.modele', { type: 'texte', texte: sansLibelle(d3.groupes[0]) }, d3, 0.9, dateDoc));
-  const p3 = chercher(pages, champ('P.3'));
-  if (p3?.groupes[0]) faits.push(fait('vehicule.energie', { type: 'texte', texte: sansLibelle(p3.groupes[0]) }, p3, 0.9, dateDoc));
+  // Marque, modèle et énergie s'affichent sur « C'est bien votre voiture ? » : la valeur seule, sans le libellé ni le code
+  // voisin qu'une photo y colle (« LAND ROVER  0.2 LVA1H7 »). Code mal lu (« 0.3 », « P3 ») : la valeur est seulement proposée.
+  const d1 = chercherCase(pages, 'D', '1');
+  const marqueLue = d1 && valeurCase(d1.t.groupes[0]!);
+  if (d1 && marqueLue) {
+    const lue = sansAccents(marqueLue);
+    const connue = MARQUES.find((x) => lue === sansAccents(x) || lue.startsWith(`${sansAccents(x)} `));
+    // Une lettre mal lue dans une marque connue d'au moins cinq lettres (« TOYO1A », « RENAUIT ») : la marque est proposée.
+    const proche = connue ? null : MARQUES.find((x) => x.length >= 5 && unSigneDifferent(lue.split(' ').slice(0, x.split(' ').length).join(' '), sansAccents(x)));
+    // Une marque inconnue de la liste est proposée telle quelle ; une marque connue suivie d'autre chose n'est que la marque.
+    faits.push(fait('vehicule.marque', { type: 'texte', texte: connue ?? proche ?? marqueLue }, d1.t, connue && d1.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
+  }
+  const d3 = chercherCase(pages, 'D', '3');
+  const modele = d3 && valeurCase(d3.t.groupes[0]!);
+  if (d3 && modele) faits.push(fait('vehicule.modele', { type: 'texte', texte: espacesDuModele(modele) }, d3.t, d3.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
+  const p3 = chercherCase(pages, 'P', '3');
+  const energie = p3 && codeEnergie(p3.t.groupes[0]!);
+  if (p3 && energie) faits.push(fait('vehicule.energie', { type: 'texte', texte: energie }, p3.t, p3.sur ? 0.9 : CONFIANCE_REPAREE, dateDoc));
   // Catégorie européenne (J) et genre national (J.1) : un deux-roues ou un utilitaire n'a pas les règles d'une voiture.
   const j = chercher(pages, champ('J'));
   const categorie = j?.groupes[0]?.trim().split(/\s+/)[0]?.toUpperCase();
@@ -279,7 +364,7 @@ const DIMENSION_PNEU = /\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b/i;
 const ABREVIATIONS: [RegExp, string][] = [[/\bplaq\b\.?/i, 'Plaquettes'], [/\bp[i1|]aquettes?\b/i, 'Plaquettes'], [/\bdisq\b\.?/i, 'Disques'], [/\bvid\b\.?/i, 'Vidange'], [/\bfilt\b\.?/i, 'Filtre']];
 
 const MOTS_OPERATIONS =
-  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|\bvid\.\s|huile\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|entretien\s+p[ée]riodique|filtre|p[li1|]aquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
+  /\bplaq\b|\bdisq\b|\b[1-3]\d5\/[2-8][05]\s?Z?R\s?[12]\d\b|vidange|\bvid\.\s|huile\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|forfait entretien|entretien\s+p[ée]riodique|filtre|p[li1|]aquette|disque|pneu|courroie|distribution|batterie|amortisseur|essuie|l\w{0,2}quide de frein|purge|refroidissement|antigel|g[ée]om[ée]trie|parall[ée]lisme|embrayage|bougie|climatisation|r[ée]vision|rotule|silentbloc|[ée]chappement/i;
 
 /** Lignes d'en-tête ou de pied qui citent un mot d'atelier sans être une opération (raison sociale, adresse, mentions). */
 const PAS_UNE_OPERATION = /^(garage|atelier|centre auto|carrosserie)\b|siret|\bt[ée]l\b|\brue\b|www\.|@|conditions|(?<!\b(?:sous|en) )garantie|r[èe]glement/i;
@@ -997,7 +1082,7 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
     // Sans date du contrôle, la fenêtre des deux mois ne peut pas être vérifiée : la limite est proposée, à confirmer.
     faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: dateLimite }, limite, dateCt ? 0.9 : CONFIANCE_REPAREE, dateCt));
   }
-  const validite = dateDansLaColonne(pages, /^\s*(?:date\s+)?li(?:m|rn)ite\s+de\s+validit[ée](?:\s+du\s+(?:contr[ôo]le|visa))?\s*$/i) ?? dateApresLibelle(pages, /(?:prochain|pro[a-z]{2,4}n)\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?(?:avant|au\s+plus\s+tard)|prochain\s+contr[ôo]le\s*:|(?:date\s+)?limite\s+du\s+(?:prochain\s+contr[ôo]le|pro(?:c|ch\w*)?[ \t]*(?=\n))|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
+  const validite = dateDansLaColonne(pages, /^\s*(?:date\s+)?li(?:m|rn)ite\s+de\s+validit[ée](?:\s+du\s+(?:contr[ôo]le|visa))?\s*$/i) ?? dateApresLibelle(pages, /(?:prochain|pro[a-z]{2,4}n)\s+contr[ôo]le\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:[àa]\s+effectuer\s+)?(?:avant|au\s+plus\s+tard)|prochaine\s+visite\s+(?:technique\s+)?(?:p[ée]riodique\s+)?(?:avant|au\s+plus\s+tard)|prochain\s+contr[ôo]le\s*:|(?:date\s+)?limite\s+du\s+(?:prochain\s+contr[ôo]le|pro(?:c|ch\w*)?[ \t]*(?=\n))|li(?:m|rn)ite\s+de\s+validit[ée]|(?:^|\n)[ \t]*validit[ée]\s*:|validit[ée]\s+du\s+(?:contr[ôo]le|visa)|valable\s+jusqu.au|validit[ée]\s+jusqu.au/i, /contre[- ]visite/i);
   const dateValidite = lireDate(validite?.groupes[0]);
   // Validité : entre six mois et cinq ans après le contrôle (un an pour un utilitaire, deux pour une voiture, cinq pour une collection).
   // Un contrôle défavorable n'a pas de validité : « validité du visa en cas de contre-visite favorable : jusqu'au … » est une
@@ -1022,12 +1107,17 @@ function extrairePvCt(pages: string[]): FaitExtrait[] {
   // « Contre-visite à effectuer avant le 0/os/z026 » : la date imprimée est illisible, mais la loi la fixe à deux mois du
   // contrôle (la veille de l'anniversaire, comme sur les procès-verbaux). Seulement proposée, seulement si le libellé est lu
   // et qu'aucune date n'y est lue : une date lue mais impossible reste une erreur de lecture, on s'abstient.
-  const limiteIllisible = /\bco\w{0,3}e[- ]?visite\b[^\n]{0,40}?(?:avant|limite|plus\s+tard)\b[^\n\d]{0,12}[\dOoSsZz/]/i;
-  if (dateCt && defavorable && !cv && !dateLimite && !faits.some((f) => f.predicat === 'ct.date_limite_contre_visite') && limiteIllisible.test(pages.join('\n'))) {
+  // « Conte-viste à efectuer avant le assé ce dél » : libellé abîmé lui aussi.
+  const limiteIllisible = /\bco\w{0,3}e[- ]?vi(?:si|s|i)te\b[^\n]{0,40}?(?:avant|limite|plus\s+tard)\b[^\n\d]{0,12}[\dOoSsZz/]/i;
+  // Sans libellé du tout (ligne de suite à donner illisible), un résultat défavorable lu en toutes lettres suffit : la loi fixe
+  // la contre-visite dans les deux mois, quelle que soit la gravité.
+  const defavorableLu = faits.some((f) => f.predicat === 'ct.resultat' && f.confiance >= 0.9 && f.valeur.type === 'texte' && f.valeur.texte !== 'favorable');
+  const sansLibelle = defavorableLu && !/\bco\w{0,3}e[- ]?vi(?:si|s|i)te\b[^\n]{0,40}?(?:avant|limite|plus\s+tard)\b/i.test(pages.join('\n'));
+  if (dateCt && defavorable && !cv && !dateLimite && !faits.some((f) => f.predicat === 'ct.date_limite_contre_visite') && (limiteIllisible.test(pages.join('\n')) || sansLibelle)) {
     const [a, m, j] = dateCt.split('-').map(Number) as [number, number, number];
     const x = new Date(Date.UTC(a, m - 1 + 2, j));
     if (x.getUTCDate() === j) {
-      const t = chercher(pages, /(co\w{0,3}e[- ]?visite[^\n]*)/i);
+      const t = chercher(pages, /(co\w{0,3}e[- ]?vi(?:si|s|i)te[^\n]*)/i) ?? (sansLibelle ? faits.find((f) => f.predicat === 'ct.resultat') && chercher(pages, /((?:d[ée]favorable|\b[RS]\s?-\s?d)[^\n]*)/i) : null);
       // « avant le 32/13/2026 » : une date entière lue, mais impossible ; ce n'est pas un libellé sans date, on s'abstient.
       // La date proposée est calculée, pas lue : elle le dit (nature « calcul »).
       if (t && !/\d{1,2}\s?[/.-]\s?\d{1,2}\s?[/.-]\s?\d{4}/.test(t.groupes[0] ?? '')) faits.push(fait('ct.date_limite_contre_visite', { type: 'date', date: new Date(x.getTime() - 864e5).toISOString().slice(0, 10) }, t, CONFIANCE_REPAREE, dateCt, 'calcul'));
@@ -1246,7 +1336,8 @@ function extraireAvisFps(pages: string[]): FaitExtrait[] {
 }
 
 /** Prédicats qui portent la date du document lui-même : elle ne peut pas être dans l'avenir. */
-const DATES_DU_DOCUMENT = new Set(['document.date', 'ct.date']);
+// La première immatriculation non plus ne peut pas être à venir (« X.1 1803/2027 » pris pour elle sur une photo du soir).
+const DATES_DU_DOCUMENT = new Set(['document.date', 'ct.date', 'vehicule.date_premiere_immatriculation']);
 
 /**
  * Faits d'un document. Avec la date du jour, une date de document située dans l'avenir est écartée : c'est un
