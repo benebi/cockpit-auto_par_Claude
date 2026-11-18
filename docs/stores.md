@@ -176,6 +176,20 @@ programmation** : chaque notification est donc programmée avec `isExactNotifica
 la barre d'état montre l'icône « i » générique d'Android : `res/drawable/ic_stat_cockpit.xml` (cadran blanc,
 indépendant de l'icône à choisir).
 
+**Notifications sur un vrai téléphone (revue du 18/11/2026).**
+
+| Situation | Android | iPhone |
+|---|---|---|
+| Autorisation | Android 13+ : `POST_NOTIFICATIONS` demandée au toucher de « Me prévenir », relue à chaque ouverture (retrait possible dans les réglages). | Demandée au toucher de « Me prévenir ». |
+| Heure | Alarme approximative `setAndAllowWhileIdle`, sans autorisation « alarme exacte » : quelques minutes de décalage au pire, y compris en veille profonde (Doze) et en économie d'énergie. | Déclencheur à intervalle, à l'instant prévu. |
+| Son | Canal « Échéances de la voiture » (importance normale, vibration, visible écran verrouillé, sans plaque). Le canal « Default » du module sonnait sur le flux **alarme**, même téléphone en silencieux ; les alertes d'avant sont annulées et reprogrammées une fois (clé `notifications-canal`). Android 7 (sans canaux) : canal par défaut, rien de bloqué. | Son de notification. Application ouverte : bannière quand même (réglage par défaut du module). |
+| Redémarrage | Le module reprogramme tout au démarrage ; une alerte tombée pendant que le téléphone était éteint arrive 15 s après. | Gardé par le système. |
+| Mise à jour de l'appli | Android garde les alarmes ; en plus, le récepteur du module écoute `MY_PACKAGE_REPLACED` (manifeste de l'appli) pour les fabricants qui les effacent. | Gardé par le système. |
+| Appli « arrêtée de force » ou fabricant agressif (Xiaomi, Huawei, Oppo…) | Les alarmes sont effacées et le démarrage automatique peut être bloqué : tout revient à la prochaine ouverture de l'appli (la liste est redonnée à chaque ouverture). À dire dans l'aide : autoriser le démarrage automatique, batterie « sans restriction ». « Essayer » (Agenda) vérifie en 10 s. | Sans objet. |
+| Plafond | 60 alertes programmées (les plus proches). | Plafond système 64. |
+
+Le changement d'heure ou de fuseau garde l'instant prévu : l'heure affichée bouge, et l'ouverture suivante remet 9 h.
+
 **App Store.** Manifeste de confidentialité `ios/App/App/PrivacyInfo.xcprivacy` : pas de suivi, aucune donnée
 collectée, deux interfaces à motif déclaré (dates de fichiers C617.1 pour la remise de fichiers, préférences CA92.1).
 Appareils arm64, iOS 16.4 au minimum. À vérifier à la première compilation (jamais compilé).

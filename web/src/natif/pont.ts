@@ -36,21 +36,42 @@ export async function demanderPermissionNative(): Promise<boolean> {
   return retenir((await n.requestPermissions()).display) === 'granted';
 }
 
+/**
+ * Canal Android des rappels : son et vibration de notification ordinaires (le canal « Default » du module sonne comme une
+ * alarme, même en silencieux), nom lisible dans les réglages du téléphone, contenu visible écran verrouillé (sans plaque).
+ */
+const CANAL = { id: 'echeances', name: 'Échéances de la voiture', description: 'Contrôle technique, vidange, pneus… un peu avant la date.', importance: 3 as const, visibility: 1 as const, vibration: true };
+const CLE_CANAL = 'notifications-canal';
+/** Numéro réservé à la notification d'essai : hors de la plage des alertes (plan.ts), donc jamais confondu avec une vraie. */
+const NUMERO_ESSAI = 0x7fffffff;
+const lireLocal = (cle: string) => { try { return localStorage.getItem(cle); } catch { return null; } };
+const ecrireLocal = (cle: string, valeur: string) => { try { localStorage.setItem(cle, valeur); } catch { /* sans stockage : migration refaite, sans gravité */ } };
+
 /** Redonne au téléphone la liste entière des alertes : annule celles qui n'ont plus lieu d'être, programme les autres. */
 export async function synchroniserNotifications(alertes: AlerteAPlanifier[], maintenant = new Date()): Promise<number> {
   const n = (await module()).LocalNotifications;
-  const enAttente = (await n.getPending()).notifications.map((x) => x.id);
+  let enAttente = (await n.getPending()).notifications.map((x) => x.id);
+  if (plateformeNative() === 'android') {
+    // Android 7 n'a pas de canaux (le module refuse l'appel) : on programme quand même, sur le canal par défaut.
+    await n.createChannel(CANAL).catch(() => undefined);
+    // Alertes programmées avant ce canal : elles sonneraient sur le canal « Default » du module (son d'alarme, même
+    // téléphone en silencieux). On les annule une fois, et le plan les reprogramme toutes sur « Échéances ».
+    if (lireLocal(CLE_CANAL) !== CANAL.id) {
+      const anciennes = enAttente.filter((id) => id !== NUMERO_ESSAI);
+      if (anciennes.length) await n.cancel({ notifications: anciennes.map((id) => ({ id })) });
+      enAttente = enAttente.filter((id) => id === NUMERO_ESSAI);
+      ecrireLocal(CLE_CANAL, CANAL.id);
+    }
+  }
   const plan = planifier(alertes, enAttente, maintenant);
   if (plan.aAnnuler.length) await n.cancel({ notifications: plan.aAnnuler.map((id) => ({ id })) });
   // Heure approximative (sans autorisation « alarme exacte ») : pour un rappel à quatre semaines, c'est suffisant.
   // isExactNotification à false est indispensable : par défaut, le module Android ouvrirait à chaque programmation
   // l'écran des réglages « Alarmes et rappels » pour demander une autorisation que l'application ne déclare pas.
-  if (plan.aProgrammer.length) await n.schedule({ notifications: plan.aProgrammer.map((x) => ({ id: x.id, title: x.title, body: x.body, schedule: { at: x.at, allowWhileIdle: true }, isExactNotification: false, extra: x.extra })) });
+  if (plan.aProgrammer.length) await n.schedule({ notifications: plan.aProgrammer.map((x) => ({ id: x.id, title: x.title, body: x.body, schedule: { at: x.at, allowWhileIdle: true }, isExactNotification: false, channelId: CANAL.id, extra: x.extra })) });
   return plan.aProgrammer.length;
 }
 
-/** Numéro réservé à la notification d'essai : hors de la plage des alertes (plan.ts), donc jamais confondu avec une vraie. */
-const NUMERO_ESSAI = 0x7fffffff;
 /**
  * Diagnostic : programme une notification d'essai dans quelques secondes, pour vérifier que ce téléphone les affiche
  * (autorisation, mode « ne pas déranger », économie de batterie). Elle n'annonce aucune échéance.
@@ -58,7 +79,8 @@ const NUMERO_ESSAI = 0x7fffffff;
 export async function essayerNotification(dansSecondes = 10): Promise<boolean> {
   if (!(await demanderPermissionNative())) return false;
   const n = (await module()).LocalNotifications;
-  await n.schedule({ notifications: [{ id: NUMERO_ESSAI, title: 'Essai de notification', body: 'Tout va bien : ce téléphone vous préviendra avant vos échéances.', schedule: { at: new Date(Date.now() + dansSecondes * 1000), allowWhileIdle: true }, isExactNotification: false }] });
+  if (plateformeNative() === 'android') await n.createChannel(CANAL).catch(() => undefined);
+  await n.schedule({ notifications: [{ id: NUMERO_ESSAI, title: 'Essai de notification', body: 'Tout va bien : ce téléphone vous préviendra avant vos échéances.', schedule: { at: new Date(Date.now() + dansSecondes * 1000), allowWhileIdle: true }, isExactNotification: false, channelId: CANAL.id }] });
   return true;
 }
 

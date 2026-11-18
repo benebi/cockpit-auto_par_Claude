@@ -10,8 +10,8 @@ import { test, expect, entrerDemo, ouvrir, photo } from './outils.js';
  */
 const pont = readFileSync(createRequire(import.meta.url).resolve('@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
 
-interface Programmee { id: number; title: string; body: string; schedule: { at: string }; isExactNotification?: boolean; extra: { cle: string; vehiculeId: string } }
-interface Telephone { permission: string; enAttente: Programmee[]; demandes: number; minimisations: number; scans: number; optionsScan: Record<string, unknown> | null }
+interface Programmee { id: number; title: string; body: string; schedule: { at: string }; isExactNotification?: boolean; channelId?: string; extra: { cle: string; vehiculeId: string } }
+interface Telephone { permission: string; enAttente: Programmee[]; canaux: { id: string; name: string; importance?: number; vibration?: boolean }[]; demandes: number; minimisations: number; scans: number; optionsScan: Record<string, unknown> | null }
 
 /**
  * Scanner de documents du système simulé : « page » rend la photo donnée comme une page scannée, « annule » imite la
@@ -21,7 +21,7 @@ type Scanner = { page: string } | 'annule' | 'absent';
 
 async function installerTelephone(page: Page, permission: 'prompt' | 'granted' | 'denied' = 'prompt', accorde = true, scanner: Scanner = 'absent', plateforme: 'android' | 'ios' = 'android') {
   await page.addInitScript(({ pont, permission, accorde, scanner, plateforme }) => {
-    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecoutesOuverture: [] as string[], lancement: '', ecouteNotification: '' };
+    const tel = { permission, enAttente: [] as { id: number }[], demandes: 0, minimisations: 0, ecouteRetour: '', scans: 0, optionsScan: null as unknown, partages: [] as { chemin: string; nom: string; type: string }[], ecoutePartage: '', recuperations: 0, ecoutesOuverture: [] as string[], lancement: '', ecouteNotification: '', canaux: [] as { id: string }[] };
     // Toucher d'une notification, tel que le système l'annonce à la page.
     (window as unknown as { __toucherNotification: (n: unknown) => void }).__toucherNotification = (notification) => w.Capacitor.fromNative({ callbackId: tel.ecouteNotification, pluginId: 'LocalNotifications', methodName: 'addListener', success: true, save: true, data: { actionId: 'tap', notification } });
     // iPhone, « Ouvrir dans Cockpit » : iOS prévient la page par une adresse file:// (au lancement ou application ouverte).
@@ -42,6 +42,7 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
       checkPermissions: () => ({ display: tel.permission }),
       requestPermissions: () => { tel.demandes++; tel.permission = accorde ? 'granted' : 'denied'; return { display: tel.permission }; },
       getPending: () => ({ notifications: tel.enAttente }),
+      createChannel: (o) => { const c = o as unknown as { id: string }; tel.canaux = tel.canaux.filter((x) => x.id !== c.id).concat(c); return {}; },
       schedule: (o) => { for (const n of o.notifications ?? []) { tel.enAttente = tel.enAttente.filter((x) => x.id !== n.id); tel.enAttente.push(n); } return { notifications: (o.notifications ?? []).map((n) => ({ id: n.id })) }; },
       cancel: (o) => { const ids = new Set((o.notifications ?? []).map((n) => n.id)); tel.enAttente = tel.enAttente.filter((x) => !ids.has(x.id)); return {}; },
     };
@@ -78,6 +79,11 @@ async function installerTelephone(page: Page, permission: 'prompt' | 'granted' |
         }
         if (m.pluginId === 'LocalNotifications' && m.methodName === 'addListener' && m.options.eventName === 'localNotificationActionPerformed') { tel.ecouteNotification = m.callbackId; return; }
         if (m.pluginId !== 'LocalNotifications' || !methodes[m.methodName]) return;
+        // Android 7 : pas de canaux, le module refuse l'appel (« unavailable »).
+        if (m.methodName === 'createChannel' && (window as unknown as { __android7?: boolean }).__android7) {
+          setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: false, error: { message: 'Not available on this device', code: 'UNAVAILABLE' } }), 5);
+          return;
+        }
         const data = methodes[m.methodName]!(m.options);
         setTimeout(() => w.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: true, data }), 5);
       },
@@ -145,8 +151,11 @@ test.describe('application installée : notifications du téléphone', () => {
       expect(Number.isInteger(n.id) && n.id > 0 && n.id < 2 ** 31).toBe(true);
       // Sinon le module Android ouvre l'écran « Alarmes et rappels » à chaque programmation (défaut du module : exact).
       expect(n.isExactNotification).toBe(false);
+      // Canal « Échéances » : son de notification ordinaire, pas le son d'alarme du canal « Default » du module.
+      expect(n.channelId).toBe('echeances');
     }
     expect(new Set(tel.enAttente.map((n) => n.id)).size).toBe(tel.enAttente.length);
+    expect(tel.canaux).toEqual([expect.objectContaining({ id: 'echeances', name: 'Échéances de la voiture', importance: 3, vibration: true })]);
   });
 
   test('le réglage « Me prévenir » choisit ce qui sonne : sans « un mois avant », avec « le jour même », reprogrammé aussitôt', async ({ page }) => {
@@ -167,6 +176,34 @@ test.describe('application installée : notifications du téléphone', () => {
     const apres = await delais();
     expect(apres.has('7')).toBe(true);
     expect(apres.has('0')).toBe(true);
+  });
+
+  test('alertes programmées par une version précédente (canal « Default ») : annulées une fois, puis reprogrammées sur « Échéances »', async ({ page }) => {
+    await installerTelephone(page);
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();
+    const avant = (await telephone(page)).enAttente.length;
+    // Téléphone mis à jour depuis un APK sans canal : une alerte d'avant, et pas encore de marque de migration.
+    await page.evaluate(() => {
+      const w = window as unknown as { __telephone: { enAttente: { id: number }[] } };
+      w.__telephone.enAttente.push({ id: 424242, title: 'Ancienne', body: 'x', schedule: { at: new Date(Date.now() + 864e5).toISOString() } } as unknown as { id: number });
+      localStorage.removeItem('notifications-canal');
+      window.dispatchEvent(new CustomEvent('cockpit:prevenir'));
+    });
+    await expect.poll(async () => (await telephone(page)).enAttente.some((n) => n.id === 424242)).toBe(false);
+    const apres = (await telephone(page)).enAttente;
+    expect(apres.length).toBe(avant);
+    for (const n of apres) expect(n.channelId).toBe('echeances');
+  });
+
+  test('Android 7, sans canaux : les rappels sont quand même programmés', async ({ page }) => {
+    await page.addInitScript(() => { (window as unknown as { __android7: boolean }).__android7 = true; });
+    await installerTelephone(page);
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();
+    await expect.poll(async () => (await telephone(page)).enAttente.length).toBeGreaterThan(0);
   });
 
   test('une échéance qui change est reprogrammée : l’ancienne alerte est annulée, jamais de doublon', async ({ page }) => {
@@ -244,6 +281,7 @@ test.describe('application installée : notifications du téléphone', () => {
     const essai = (await telephone(page)).enAttente.find((n) => n.id === 0x7fffffff);
     expect(essai?.title).toBe('Essai de notification');
     expect(essai?.isExactNotification).toBe(false);
+    expect(essai?.channelId).toBe('echeances');
     const dans = new Date(essai!.schedule.at).getTime() - Date.now();
     expect(dans).toBeGreaterThan(0);
     expect(dans).toBeLessThan(11_000);
