@@ -131,7 +131,7 @@ for (const schema of ['light', 'dark'] as const) {
     await controle('décrire ma voiture, voitures proposées');
     await fenetre.getByRole('button', { name: 'Renault Mégane', exact: true }).click();
     await fenetre.getByLabel('Kilométrage au compteur').fill('97000');
-    await fenetre.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await fenetre.getByRole('button', { name: /Oui, enregistrer|Créer ma voiture/ }).click();
     // Vidange il y a six mois, réglage du rappel ouvert.
     const vidange = page.getByRole('dialog', { name: 'Vidange' });
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
@@ -198,15 +198,11 @@ for (const schema of ['light', 'dark'] as const) {
       await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });
       await controle(`démo, page ${cle}`);
     }
-    // Contravention : « Déjà réglée » et le détail des montants ouverts.
+    // Détails ouverts sur l'accueil (les contraventions ne sont plus suivies : plus de carte d'amende).
     await page.goto('/#/cockpit');
     await expect(page.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 20_000 });
-    const pv = page.locator('.carte', { has: page.getByRole('heading', { name: /Contraventions/ }) }).first();
-    await pv.getByRole('button', { name: 'Déjà réglée' }).click();
-    await pv.getByText('Montants, délais, contester').click();
-    await page.locator('.pourquoi-action summary').first().click();
-    // Mesure sur l'écran posé, la carte au milieu : un bouton à moitié sous la barre du haut collante ne compte pas.
-    await pv.getByRole('button', { name: 'Déjà réglée' }).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const pourquoi = page.locator('.pourquoi-action summary').first();
+    if (await pourquoi.isVisible()) await pourquoi.click();
     await controle('démo, cockpit, détails ouverts');
   });
 }

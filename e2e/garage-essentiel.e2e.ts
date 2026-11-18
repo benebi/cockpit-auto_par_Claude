@@ -13,9 +13,8 @@ test('garage, mode Essentiel : ni dépenses ni consommation, et la chose à fair
   // Le compteur reste, et la chose à faire aussi.
   const peugeot = cartes.filter({ hasText: 'PEUGEOT 308' });
   await expect(peugeot.locator('.faits-garage')).toContainText(/km/);
-  await expect(peugeot.locator('.prioritaire-garage')).toContainText(/avis de contravention/);
-  // L'amende est déjà la chose à faire : sa date n'est pas redite dessous.
-  await expect(peugeot.locator('.faits-garage')).not.toContainText(/Amende/);
+  // Les contraventions ne sont plus suivies : aucune amende sur la carte.
+  await expect(peugeot).not.toContainText(/contravention|Amende/i);
 
   // En Avancé, les chiffres reviennent.
   await page.goto('/#/personnaliser');

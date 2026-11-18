@@ -20,7 +20,7 @@ async function voiture(page: Page) {
   const f = page.getByRole('dialog');
   const sel = await selecteurOuChoix(page, page.getByRole('button', { name: /Charger un document/ }));
   if (sel) await sel.setFiles(texte('carte-grise.txt')); else await choisirFichier(page, f.getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
-  const creer = f.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ });
+  const creer = f.getByRole('button', { name: /Oui, enregistrer|Créer (mon véhicule|ma voiture)/ });
   await creer.waitFor({ timeout: 60_000 });
   await page.waitForTimeout(500); // une vraie lecture prend plus qu'une demi-seconde (garde contre la double touche)
   await creer.click();

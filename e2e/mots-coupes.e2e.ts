@@ -94,9 +94,9 @@ test(`premier lancement, ${largeur} px, texte à ${taille} %, thème sombre : au
   const selecteur = await selecteurOuChoix(page, page.getByRole('button', { name: /Charger un document/ }));
   if (selecteur) await selecteur.setFiles(texte('carte-grise.txt'));
   else await choisirFichier(page, fenetre.getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
-  await expect(fenetre.getByRole('heading', { name: /Votre (véhicule est trouvé|voiture est trouvée)/ })).toBeVisible({ timeout: 60_000 });
+  await expect(fenetre.getByRole('heading', { name: /C’est bien votre voiture|Ajoutons votre voiture/ })).toBeVisible({ timeout: 60_000 });
   await controle('véhicule trouvé');
-  await fenetre.getByRole('button', { name: /Créer (mon véhicule|ma voiture)/ }).click();
+  await fenetre.getByRole('button', { name: /Oui, enregistrer|Créer (mon véhicule|ma voiture)/ }).click();
   await expect(fenetre.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
   await controle('c’est prêt');
   await fenetre.getByRole('button', { name: 'Régler mes rappels' }).click();

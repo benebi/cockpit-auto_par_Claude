@@ -55,9 +55,14 @@
 .essentiel-commencer { width: 100%; margin: 2px 0 10px; min-height: 48px; }
 .essentiel-icone { grid-column: 1; }
 /* Petit écran : le délai passe sous la réponse, qui garde toute la largeur. */
+/* Le texte prend toute la ligne du haut ; le délai et « Fait » (ou la flèche) passent dessous, côte à côte :
+   à 320 px, texte à 150 %, « Fait » à droite du texte ne lui laissait que 90 px (« techniqu-e », « change-r »). */
 @media (max-width: 400px) {
-  .essentiel-icone, .essentiel-fleche { grid-row: 1 / span 2; }
-  .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; margin-top: 4px; text-align: left; }
+  .essentiel-ligne { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 4px; }
+  .essentiel-icone { grid-row: 1 / span 2; align-self: start; }
+  .essentiel-texte { grid-column: 2 / -1; grid-row: 1; }
+  .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; text-align: left; }
+  .essentiel-fait, .essentiel-fleche { grid-column: 3; grid-row: 2; justify-self: end; }
 }
 .essentiel-prevenir > span > .petit { display: block; }
 .essentiel-prevenir svg { flex: none; }
