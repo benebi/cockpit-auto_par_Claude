@@ -95,12 +95,26 @@ main .ligne-liste-valeur { margin-left: auto; }
 @media (max-width: 820px) {
   body:has(.barre-laterale.ouverte)::after { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--surface); z-index: 1000; }
 }
-/* L'essentiel en texte très agrandi (police du téléphone à 200 %) : le délai passe sous la réponse aussi sur un grand
-   écran, dès que la liste n'a plus la place pour les deux ; « Jusqu’au », « Vers 2027 » ne se coupent plus. */
+/* « Vos prochains rendez-vous », lisible d'un coup d'œil sur tout téléphone, texte agrandi compris.
+   Les seuils sont en rem : ils suivent la taille du texte choisie sur le téléphone ou dans l'appli.
+   - Liste large (tablette) : une ligne par rendez-vous, délai et « Fait » à droite.
+   - Téléphone : ce qu'il faut faire prend toute la ligne du haut ; le délai et « Fait » passent dessous, côte à côte
+     (à côté de « Fait », « Jusqu’au 2 avr. 2027 » se lisait sur trois lignes et « dans environ » se coupait).
+   - Texte très agrandi : l'icône, décorative, laisse sa place au texte. */
 .essentiel-lignes { container-type: inline-size; }
-@container (max-width: 18em) {
-  .essentiel-icone, .essentiel-fleche { grid-row: 1 / span 2; }
-  .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; margin-top: 4px; text-align: left; }
+@container (max-width: 30rem) {
+  .essentiel-ligne { grid-template-columns: 2.5rem minmax(0, 1fr) auto; row-gap: 6px; }
+  .essentiel-icone { grid-row: 1 / span 2; align-self: start; width: 2.5rem; height: 2.5rem; }
+  .essentiel-texte { grid-column: 2 / -1; grid-row: 1; }
+  .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; text-align: left; word-break: keep-all; overflow-wrap: normal; }
+  .essentiel-fait, .essentiel-fleche { grid-column: 3; grid-row: 2; justify-self: end; }
+}
+@container (max-width: 14rem) {
+  .essentiel-ligne { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .essentiel-icone { display: none; }
+  .essentiel-texte { grid-column: 1 / -1; }
+  .essentiel-ligne .badge { grid-column: 1; }
+  .essentiel-fait, .essentiel-fleche { grid-column: 2; }
 }
 
 /* Texte très agrandi (200 %) : la confirmation d'une réponse de l'essentiel prenait la moitié de l'écran et recouvrait le
