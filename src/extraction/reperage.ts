@@ -282,10 +282,13 @@ export function detecterVehicule(pages: string[], dateDoc: string | null = null)
   return faits;
 }
 
-const MARQUES = [
+export const MARQUES = [
   'ALFA ROMEO', 'AUDI', 'BMW', 'BYD', 'CITROEN', 'CITROËN', 'CUPRA', 'DACIA', 'DS', 'FIAT', 'FORD', 'HONDA', 'HYUNDAI', 'JEEP', 'KIA', 'LAND ROVER',
   'LEXUS', 'MAZDA', 'MERCEDES', 'MERCEDES-BENZ', 'MG', 'MINI', 'MITSUBISHI', 'NISSAN', 'OPEL', 'PEUGEOT', 'PORSCHE', 'RENAULT', 'SEAT', 'SKODA',
   'SMART', 'SUZUKI', 'TESLA', 'TOYOTA', 'VOLKSWAGEN', 'VW', 'VOLVO', 'ALPINE', 'LANCIA', 'JAGUAR', 'SUBARU', 'POLESTAR', 'YAMAHA', 'PIAGGIO',
+  'ABARTH', 'CHEVROLET', 'CHRYSLER', 'DODGE', 'INFINITI', 'ISUZU', 'IVECO', 'LADA', 'MASERATI', 'SSANGYONG', 'LYNK & CO', 'LEAPMOTOR', 'AIXAM',
+  'LIGIER', 'MICROCAR', 'HARLEY-DAVIDSON', 'KAWASAKI', 'DUCATI', 'TRIUMPH', 'KTM', 'APRILIA', 'KYMCO', 'SYM', 'ROYAL ENFIELD', 'XPENG', 'GENESIS',
+  'FERRARI', 'LAMBORGHINI', 'BENTLEY', 'ASTON MARTIN', 'ROLLS-ROYCE', 'CADILLAC', 'MAN', 'FUSO', 'DFSK', 'MAXUS', 'OMODA', 'JAECOO', 'ZEEKR', 'SERES',
 ].sort((a, b) => b.length - a.length);
 
 /**
