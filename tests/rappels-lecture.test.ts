@@ -17,6 +17,8 @@ describe('liquide de refroidissement lu sur une facture', () => {
     expect(organes('Purge circuit de refroidissement  1  45,00  45,00')).toEqual(['liquide_refroidissement']);
     expect(organes('Purge liquide de frein DOT4  1  45,00  45,00')).toEqual(['liquide_frein']);
     expect(organes('Mise à niveau lave-glace et liquide de refroidissement  1  6,00  6,00')).toEqual([]);
+    expect(organes('Remplacement durite de refroidissement  1  48,00  48,00')).toEqual([]);
+    expect(composantsDe('Remplacement radiateur de refroidissement').map((c) => c.id)).not.toContain('liquide_refroidissement');
     expect(composantsDe('Vidange moteur 5W30 + appoint liquide de refroidissement').map((c) => c.id)).not.toContain('liquide_refroidissement');
   });
 });
