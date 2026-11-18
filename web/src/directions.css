@@ -24,6 +24,8 @@
     /* Le cockpit ne répète pas le nom de la voiture, déjà dans la barre du haut. */
     .carte-voiture-haut { display: none; }
     .carte-voiture-chiffres strong { font-variant-numeric: tabular-nums; }
+    /* Tuiles côte à côte seulement si chacune garde la place d'un mot long en grand (« Plaquettes » à 320 px, texte à 130 %). */
+    main .carte-voiture-chiffres, main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); }
     .carte { padding: 16px; }
     .ligne-liste { min-height: 52px; padding: 8px 0; }
   }
@@ -107,6 +109,15 @@
     .champ.champ-recherche { border-color: transparent; background: var(--surface); border-radius: 14px; }
     .prioritaire-garage { border-radius: 14px; }
     .plaque { border-radius: 6px; }
+  }
+}
+/* Très petit écran ou texte agrandi : marges et titres resserrés, pour qu'un mot long tienne sur sa ligne (« recommandations » à 280 px, texte à 130 %). */
+@media (max-width: 360px) {
+  :root[data-direction='b'] {
+    .carte { padding: 14px; }
+    h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
+    h2 { font-size: 1.0625rem; letter-spacing: -0.01em; }
+    .badge { padding: 3px 7px; }
   }
 }
 
