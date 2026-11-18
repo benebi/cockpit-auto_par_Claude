@@ -228,10 +228,10 @@ export function SuitePremierDocument({ resultat, ajouter, accueil, fermer, retir
         </dl>
       )}
       {/* Ce que la carte grise dit du contrôle technique : la date imprimée, sinon ce que l'âge de la voiture permet de savoir. */}
-      {v.ct && (
+      {v.ct && (v.ct.sorte === 'lue' || type === 'carte_grise') && (
         <div className="suite-doc-ct">
           <strong>{v.ct.sorte === 'lue' ? `Contrôle technique avant le ${dateLongue(v.ct.date!)}` : v.ct.sorte === 'premier' ? `Premier contrôle technique avant le ${dateLongue(v.ct.date!)}` : 'Déjà contrôlée'}</strong>
-          <span>{v.ct.sorte === 'lue' ? 'Date imprimée sur la carte grise.' : v.ct.sorte === 'premier' ? 'Moins de 4 ans : elle n’a encore jamais été contrôlée.' : 'Plus de 4 ans : la date du dernier contrôle n’est pas sur la carte grise. Ensuite, scannez le procès-verbal ou lisez la vignette du pare-brise.'}</span>
+          <span>{v.ct.sorte === 'lue' ? (type === 'carte_grise' ? 'Date imprimée sur la carte grise.' : type === 'pv_ct' ? 'Date lue sur le procès-verbal.' : 'Date lue sur le document.') : v.ct.sorte === 'premier' ? 'Moins de 4 ans : elle n’a encore jamais été contrôlée.' : 'Plus de 4 ans : la date du dernier contrôle n’est pas sur la carte grise. Ensuite, scannez le procès-verbal ou lisez la vignette du pare-brise.'}</span>
         </div>
       )}
       <p className="petit second" style={{ margin: 0 }}>Rien n’est encore enregistré.</p>

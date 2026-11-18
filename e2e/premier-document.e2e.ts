@@ -89,6 +89,22 @@ test.describe('Premier document, de l’accueil au cockpit', () => {
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toContainText('GH-482-KT');
   });
 
+  test('photo d’un contrôle technique en premier : la voiture est montrée avant d’être créée, rien derrière la question', async ({ page }) => {
+    test.setTimeout(240_000);
+    await ouvrir(page);
+    await chargerDepuisAccueil(page, photo('controle-technique--net.jpg'));
+    const d = dialogue(page);
+    await expect(d.getByRole('heading', { name: /C’est bien votre voiture/ })).toBeVisible({ timeout: 200_000 });
+    await expect(d).toContainText('PEUGEOT');
+    await expect(d).toContainText('Date lue sur le procès-verbal.');
+    await expect(d).toContainText('Rien n’est encore enregistré.');
+    // Le voile cache la voiture proposée : pas de « (à confirmer) » visible derrière la question.
+    const voile = await page.locator('.voile-plein').evaluate((e) => getComputedStyle(e).backgroundColor);
+    expect(voile).not.toMatch(/rgba\(.*, 0\.\d+\)$/);
+    await d.getByRole('button', { name: 'Oui, enregistrer' }).click();
+    await expect(d.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+  });
+
   test('lecture ratée : « Retirer ce document » ne laisse rien derrière lui', async ({ page }) => {
     await ouvrir(page);
     await chargerDepuisAccueil(page, texte('carte-grise.txt'));
