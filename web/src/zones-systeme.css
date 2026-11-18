@@ -185,6 +185,10 @@ a.ligne-liste:active { background: var(--surface-2); }
 .reglages-cases { margin: 0 0 4px; padding: 0; border: 0; }
 label.reglages-case { flex-direction: row; text-align: left; color: var(--texte); display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--bord); font-size: 1rem; cursor: pointer; }
 .reglages-case input { width: 22px; height: 22px; margin: 0 4px; accent-color: var(--accent); flex: none; }
+.reglages-etat { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 4px; padding: 10px 12px; border-radius: 12px; font-size: 0.9375rem; line-height: 1.4; }
+.reglages-etat svg { flex: none; margin-top: 2px; }
+.reglages-etat.ok { background: var(--ok-doux); color: var(--texte); }
+.reglages-etat.attention { background: var(--attention-doux); color: var(--texte); }
 .reglages-repli > summary { gap: 12px; min-height: 56px; }
 .reglages-repli[open] > summary svg:last-child { transform: rotate(180deg); }
 .reglages-repli .reglage-vidange { padding: 4px 0 12px; }

@@ -60,7 +60,7 @@ export async function livrer(href: string): Promise<void> {
     if (estNatif() && url.pathname.endsWith('.ics')) {
       const { activerNotifications } = await import('./notifications');
       if (await activerNotifications()) notifier({ type: 'ok', titre: 'Rappels activés', texte: 'Ce téléphone vous préviendra un mois puis une semaine avant chaque échéance.' });
-      else notifier({ type: 'info', titre: 'Notifications non autorisées', texte: 'Autorisez-les dans les réglages du téléphone pour être prévenu.' });
+      else { const { cheminReglagesTelephone } = await import('./composants/EtatNotifications'); notifier({ type: 'info', titre: 'Notifications non autorisées', texte: `Pour être prévenu, autorisez-les : ${cheminReglagesTelephone()}.` }); }
       return;
     }
     const { reponseLocale } = await import('./local/moteur');

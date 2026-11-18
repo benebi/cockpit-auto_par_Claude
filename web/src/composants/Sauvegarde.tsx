@@ -144,7 +144,11 @@ export function Restauration() {
     let voitures = 0;
     try { voitures = (await api.vehicules()).vehicules.length; } catch { /* le message se passe du compte */ }
     const quoi = voitures > 1 ? `Vos ${voitures} voitures, leurs échéances et leurs documents sont là` : voitures === 1 ? 'Votre voiture, ses échéances et ses documents sont là' : 'Vos documents sont là';
-    notifier({ type: 'ok', titre: 'Tout est revenu', texte: `${quoi}${jour ? `, tels qu’à la sauvegarde du ${dateFr(jour)}` : ''}. Chaque fichier a été vérifié.` });
+    // Nouveau téléphone : les notifications ne voyagent pas avec la sauvegarde ; on le dit tout de suite.
+    const { estNatif } = await import('../natif/pont');
+    const { etatNotifications } = await import('../notifications');
+    const aReactiver = estNatif() && (await etatNotifications().catch(() => 'actives')) !== 'actives';
+    notifier({ type: 'ok', titre: 'Tout est revenu', texte: `${quoi}${jour ? `, tels qu’à la sauvegarde du ${dateFr(jour)}` : ''}. Chaque fichier a été vérifié.${aReactiver ? ' Réactivez les notifications sur ce téléphone : Réglages, « Activer les notifications ».' : ''}` });
     rafraichir();
     if (LOCAL) window.location.hash = '/cockpit';
   };
