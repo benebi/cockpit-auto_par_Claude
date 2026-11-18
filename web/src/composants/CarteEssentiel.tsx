@@ -9,6 +9,7 @@ import { dateLongue } from './dates';
 import { Feuille } from './Feuilles';
 import { ecouterQuestionsEssentiel } from '../essentielSuite';
 import { concerneParAge, RappelAirbag } from './RappelAirbag';
+import { cheminReglagesTelephone, useEtatNotifications } from './EtatNotifications';
 import '../essentiel.css';
 
 /**
@@ -70,10 +71,18 @@ const estInstallee = () => (globalThis as { Capacitor?: { isNativePlatform?: () 
  */
 function Prevenir({ vehiculeId, echeances, essentiel, feuille }: { vehiculeId: string; echeances: Echeances; essentiel: Essentiel; feuille?: boolean }) {
   const { notifier } = useApp();
+  const etat = useEtatNotifications();
   const href = `/api/vehicules/${vehiculeId}/agenda.ics`;
   // Application installée : le même lien, que l'application intercepte pour programmer les notifications (et dire « Rappels activés »).
   // Seul le libellé change ; le message du calendrier n'est pas donné, il ne s'applique pas.
   if (estInstallee()) {
+    // Notifications déjà actives : rien à proposer, l'accueil reste aux rendez-vous. Bloquées par le téléphone : on dit où les autoriser.
+    if (etat === 'actives' || etat === null) return null;
+    if (etat === 'bloquees') {
+      return feuille
+        ? <a className="bouton feuille-bouton" href={href}><CalendarPlus size={18} /> Réessayer les notifications</a>
+        : <a className="essentiel-prevenir" href={href}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Notifications bloquées</strong><span className="petit muet"> Autorisez-les ({cheminReglagesTelephone()}), puis touchez ici.</span></span></a>;
+    }
     return feuille
       ? <a className="bouton feuille-bouton" href={href}><CalendarPlus size={18} /> Me prévenir sur ce téléphone</a>
       : <a className="essentiel-prevenir" href={href}><CalendarPlus size={16} aria-hidden="true" /><span><strong>Me prévenir</strong><span className="petit muet"> Une notification sur ce téléphone, un mois puis une semaine avant.</span></span></a>;
