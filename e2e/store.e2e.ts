@@ -133,6 +133,11 @@ test.describe('application installée : notifications du téléphone', () => {
     // Le lien dit ce qu'il fait ici : une notification du téléphone, pas un fichier de calendrier.
     await expect(page.locator('.essentiel-prevenir')).toContainText('Une notification sur ce téléphone');
     await expect(page.locator('.essentiel-prevenir')).not.toContainText('calendrier');
+    // Sur la feuille d'une échéance aussi (déplacé d'essentiel.e2e : un faux Capacitor ne survit pas au chargement du module).
+    await page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' }).click();
+    await expect(page.getByRole('dialog').getByRole('link', { name: 'Me prévenir sur ce téléphone' })).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('link', { name: /dans mon calendrier/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await page.locator('.essentiel-prevenir').click();
     await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();
     const tel = await telephone(page);
@@ -268,6 +273,36 @@ test.describe('application installée : notifications du téléphone', () => {
     await page.locator('.essentiel-prevenir').click();
     await expect(page.locator('.toast', { hasText: /Notifications non autorisées|Notifications refusées/ })).toBeVisible();
     expect((await telephone(page)).enAttente).toHaveLength(0);
+  });
+
+  test('notifications refusées : l’accueil et Réglages le disent, avec le chemin ; autorisées ensuite, « Réessayer » les programme', async ({ page }) => {
+    await installerTelephone(page, 'prompt', false);
+    await entrerDemo(page);
+    await page.locator('.essentiel-prevenir').click();
+    await expect(page.locator('.toast', { hasText: 'Notifications non autorisées' })).toContainText('Paramètres du téléphone › Applications › Cockpit auto › Notifications');
+    await expect(page.locator('.essentiel-prevenir')).toContainText('Notifications bloquées');
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Réglages' }).click();
+    await expect(page.locator('.reglages-etat')).toContainText('Le téléphone bloque les notifications');
+    // L'utilisateur les autorise dans les réglages du téléphone, revient, et touche « Réessayer ».
+    await page.evaluate(() => { (window as unknown as { __telephone: { permission: string } }).__telephone.permission = 'granted'; document.dispatchEvent(new Event('visibilitychange')); });
+    await page.getByRole('link', { name: /Réessayer|Activer les notifications/ }).click();
+    await expect(page.locator('.reglages-etat')).toContainText('Notifications activées sur ce téléphone');
+    await expect.poll(async () => (await telephone(page)).enAttente.length).toBeGreaterThan(0);
+    // Activées : l'accueil ne propose plus rien, il reste aux rendez-vous.
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Accueil' }).click();
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+    await expect(page.locator('.essentiel-prevenir')).toHaveCount(0);
+  });
+
+  test('nouveau téléphone (autorisation déjà donnée, jamais activées ici) : Réglages dit qu’elles ne sont pas activées', async ({ page }) => {
+    await installerTelephone(page, 'granted');
+    await entrerDemo(page);
+    await expect(page.locator('.essentiel-prevenir')).toContainText('Une notification sur ce téléphone');
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Réglages' }).click();
+    await expect(page.locator('.reglages-etat')).toContainText('ne sont pas activées sur ce téléphone');
+    await page.getByRole('link', { name: 'Activer les notifications' }).click();
+    await expect(page.locator('.reglages-etat')).toContainText('Notifications activées sur ce téléphone');
+    expect((await telephone(page)).demandes).toBe(0);
   });
 
   test('diagnostic : « Essayer » programme une notification d’essai, que la reprogrammation des alertes n’annule pas', async ({ page }) => {

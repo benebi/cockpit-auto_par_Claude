@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bell, Car, ChevronDown, ChevronRight, DatabaseBackup, Droplets, Inbox, LayoutGrid } from 'lucide-react';
+import { Bell, BellOff, BellRing, Car, ChevronDown, ChevronRight, DatabaseBackup, Droplets, Inbox, LayoutGrid } from 'lucide-react';
 import { api, type LigneEssentiel } from '../api';
 import { useApp } from '../contexte';
 import { formatNombre } from '../formatsFr';
 import { ReglageVidange } from '../composants/CarteEssentiel';
 import { ecrirePrevenir, lirePrevenir, type ChoixPrevenir } from '../prevenir';
+import { cheminReglagesTelephone, useEtatNotifications } from '../composants/EtatNotifications';
 
 /** Application installée depuis un store : les rappels sont des notifications du téléphone, pas un fichier calendrier. */
 const estInstallee = () => (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true;
@@ -47,6 +48,7 @@ export function PageReglages({ vehiculeId, voitures, attente, aller, plusDeFonct
     return () => { perime = true; };
   }, [vehiculeId, version]);
   const installee = estInstallee();
+  const notifications = useEtatNotifications();
   const [prevenir, setPrevenir] = useState<ChoixPrevenir>(lirePrevenir);
   const changer = (cle: keyof ChoixPrevenir, oui: boolean) => { const n = { ...prevenir, [cle]: oui }; setPrevenir(n); ecrirePrevenir(n); };
   return (
@@ -62,11 +64,15 @@ export function PageReglages({ vehiculeId, voitures, attente, aller, plusDeFonct
             </label>
           ))}
         </fieldset>
+        {/* Téléphone : l'état des notifications dit en clair, et de quoi les réactiver (refus, nouveau téléphone après restauration). */}
+        {installee && notifications === 'actives' && <p className="reglages-etat ok"><BellRing size={16} aria-hidden="true" /> Notifications activées sur ce téléphone.</p>}
+        {installee && notifications === 'bloquees' && <p className="reglages-etat attention" role="status"><BellOff size={16} aria-hidden="true" /> Le téléphone bloque les notifications. Autorisez-les : {cheminReglagesTelephone()}.</p>}
+        {installee && notifications === 'a-activer' && <p className="reglages-etat attention" role="status"><BellOff size={16} aria-hidden="true" /> Les notifications ne sont pas activées sur ce téléphone.</p>}
         <ul className="liste-lignes">
-          {vehiculeId && (
+          {vehiculeId && !(installee && (notifications === 'actives' || notifications === null)) && (
             <Ligne icone={<Bell size={18} />} href={`/api/vehicules/${vehiculeId}/agenda.ics`}
-              titre={installee ? 'Activer les notifications' : 'Ajouter à mon calendrier'}
-              sous="Contrôle technique, vidange, freins, pneus." />
+              titre={!installee ? 'Ajouter à mon calendrier' : notifications === 'bloquees' ? 'Réessayer' : 'Activer les notifications'}
+              sous={installee ? 'Contrôle technique, vidange, plaquettes, pneus, vos autres rappels.' : 'Contrôle technique, vidange, freins, pneus.'} />
           )}
         </ul>
       </section>
