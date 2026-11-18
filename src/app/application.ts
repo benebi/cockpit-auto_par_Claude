@@ -2021,8 +2021,17 @@ export class ApplicationCommune {
     // Réglage « Me prévenir le jour même » : une alerte de plus, à la date de l'échéance, en plus du mois et de la semaine avant.
     return ids.flatMap((id) => {
       const vue = this.tableauDeBord(id);
+      // « Je ne sais pas » (vidange, plaquettes, pneus, date du contrôle) : le rappel de faire vérifier sonne le jour dit, puis relance s'il reste sans réponse.
+      // Sans lui, une voiture d'occasion décrite à la main n'aurait aucune notification.
+      // « À faire contrôler » sans date (pneus au repère passé, contrôle technique en retard) : une semaine après la dernière réponse donnée
+      // pour cette voiture, date stable d'un jour à l'autre, puis les relances du retard tant que rien n'est dit.
+      const derniere = [...this.cockpit.etat().assertions.values()].filter((a) => a.vehiculeId === id).map((a) => jourLocal(a.enregistreeLe)).sort().at(-1) ?? aujourdhui;
+      const ancre = new Date(Date.parse(`${derniere}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+      const sansDate = aControlerSansDate(vue).map((libelle) => ({ libelle, date: ancre, joursRestants: Math.round((Date.parse(ancre) - Date.parse(aujourdhui)) / 86_400_000) }));
+      const aVerifier = alertesEcheances(id, vue.resume, [...this.inconnusAVerifier(id, vue, aujourdhui), ...sansDate], aujourdhui, [0]).map((a) => ({ ...a, rappelDuJour: true as const, texte: a.joursAvant < 0 ? `${a.texte.replace(/ : [^:]*$/, '')} : toujours à faire` : a.texte.replace(/ : aujourd’hui$/, '') }));
       return alertesEcheances(id, vue.resume, vue.echeances, aujourdhui, )
-        .concat(options.jourMeme ? alertesEcheances(id, vue.resume, vue.echeances, aujourdhui, [0]).filter((a) => a.joursAvant === 0 && a.date === a.echeance) : []);
+        .concat(options.jourMeme ? alertesEcheances(id, vue.resume, vue.echeances, aujourdhui, [0]).filter((a) => a.joursAvant === 0 && a.date === a.echeance) : [])
+        .concat(aVerifier);
     }).filter((a, i, toutes) => toutes.findIndex((b) => b.id === a.id) === i).sort((a, b) => a.date.localeCompare(b.date));
   }
 

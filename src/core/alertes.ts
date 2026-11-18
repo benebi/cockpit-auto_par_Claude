@@ -18,6 +18,8 @@ export interface Alerte {
   titre: string;
   /** Le délai restant, en clair. */
   texte: string;
+  /** Rappel qui tombe ce jour-là par nature (« Je ne sais pas » : faire vérifier dans deux semaines) : il sonne même sans « le jour même ». */
+  rappelDuJour?: true;
 }
 
 /** Avances des alertes, en jours : un mois, puis une semaine (planche validée par Ben le 17/11/2026). */
