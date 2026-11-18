@@ -156,7 +156,33 @@ export async function valider(feuille: Locator) {
     const jour = await feuille.page().evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     await date.first().fill(jour);
   }
-  await feuille.getByRole('button', { name: /^(C’est fait|Enregistrer)$/ }).click();
+  const bouton = feuille.getByRole('button', { name: /^(C’est fait|Enregistrer)$/ });
+  const titre = feuille.getByRole('heading', { level: 2 }).first();
+  const avant = await titre.textContent({ timeout: 1_000 }).catch(() => null);
+  await bouton.click();
+  // Question ouverte depuis moins d'une demi-seconde : la fiche ignore le toucher (voir enregistrerPuis). On retouche,
+  // sauf si la fiche a changé de question, s'est fermée, ou affiche un message (c'est alors la réponse attendue).
+  for (let essai = 0; essai < 3 && avant; essai++) {
+    await feuille.page().waitForTimeout(700);
+    const encore = await feuille.isVisible() && await bouton.isVisible() && !(await feuille.getByRole('alert').count())
+      && (await titre.textContent({ timeout: 500 }).catch(() => null)) === avant;
+    if (!encore) return;
+    await bouton.click({ timeout: 2_000 }).catch(() => {});
+  }
+}
+
+/**
+ * « Enregistrer » sur une question du questionnaire, puis la question suivante.
+ * La fiche ignore un toucher arrivé moins d'une demi-seconde après l'ouverture de la question (le doigt de la réponse
+ * précédente) : sous charge, le test va plus vite que cela et son clic est ignoré. On retouche tant que la question
+ * suivante n'est pas affichée ; un clic de trop tombe sur la nouvelle question dans sa demi-seconde et ne compte pas.
+ */
+export async function enregistrerPuis(feuille: Locator, titre: string) {
+  const suivante = feuille.getByRole('heading', { name: titre, level: 2 });
+  await expect(async () => {
+    if (!(await suivante.isVisible())) await feuille.getByRole('button', { name: 'Enregistrer' }).click({ timeout: 2_000 });
+    await expect(suivante).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
 }
 
 /**
