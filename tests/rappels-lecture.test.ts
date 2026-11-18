@@ -30,3 +30,17 @@ describe('date de facture en lettres collée au jour', () => {
     expect(f.find((x) => x.predicat === 'document.date')?.valeur).toEqual({ type: 'date', date: '2025-07-29' });
   });
 });
+
+describe('vidange et appoint sur la même ligne', () => {
+  const ids = (l: string) => composantsDe(l).map((c) => c.id);
+  it('l’appoint d’un autre liquide n’empêche pas la vidange de compter', () => {
+    expect(ids('Vidange + appoint lave-glace')).toContain('vidange');
+    expect(ids('vidange huile, appoint liquide de refroidissement')).toContain('vidange');
+  });
+  it('un appoint ou une mise à niveau d’huile n’est pas une vidange', () => {
+    expect(ids('Appoint huile 5W30 0,5 L')).not.toContain('vidange');
+    expect(ids('Mise à niveau huile 5W40')).not.toContain('vidange');
+    expect(ids('Contrôle des niveaux, huile 5W30')).not.toContain('vidange');
+    expect(ids('Vidange boîte de vitesses + appoint lave-glace')).not.toContain('vidange');
+  });
+});

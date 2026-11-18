@@ -24,10 +24,11 @@ export interface DefinitionComposant {
 
 /**
  * Vidange du moteur. Une vidange de boîte de vitesses, de pont ou de liquide de refroidissement n'en est pas une ; un
- * appoint ou un contrôle de niveau d'huile non plus : ils ne doivent pas repousser le rappel de vidange.
+ * appoint ou un contrôle de niveau d'huile non plus : ils ne doivent pas repousser le rappel de vidange. L'appoint d'un autre
+ * liquide sur la ligne d'une vidange (« Vidange + appoint lave-glace ») n'empêche pas la vidange de compter.
  * « Huile 5W30 4,5 L », « Forfait entretien » : la vidange facturée sans le mot.
  */
-const VIDANGE = /^(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile|sans vidange)).*(?:(?:vidange|\bvid\.)(?!\s+(?:de\s+(?:la\s+|l.)?|du\s+|des\s+)?(?:bo[îi]te|bv[am]?\b|pont|liquide|circuit|refroidissement|clim|freins?))|huile moteur|huile(?!\s+(?:de\s+|pour\s+)?(?:la\s+)?(?:bo[îi]te|bv[am]?\b|pont|direction|freins?|transmission))\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|filtre (?:[àa] )?huile|r[ée]vision|forfait entretien|entretien\s+(?:p[ée]riodique|constructeur|annuel|complet))/i;
+const VIDANGE = /^(?!.*(?:(?:\bappoint|mise\s+[àa]\s+niveau|compl[ée]ment)\s+(?:d.|de\s+l.|en\s+)?huile|sans vidange))(?:(?=.*(?:vidange|\bvid\.))|(?!.*(?:\bappoint|\bniveaux?\b|compl[ée]ment d.huile))).*(?:(?:vidange|\bvid\.)(?!\s+(?:de\s+(?:la\s+|l.)?|du\s+|des\s+)?(?:bo[îi]te|bv[am]?\b|pont|liquide|circuit|refroidissement|clim|freins?))|huile moteur|huile(?!\s+(?:de\s+|pour\s+)?(?:la\s+)?(?:bo[îi]te|bv[am]?\b|pont|direction|freins?|transmission))\b[^\n]{0,40}?\b\d{1,2}\s?w[\s-]?\d{2}|filtre (?:[àa] )?huile|r[ée]vision|forfait entretien|entretien\s+(?:p[ée]riodique|constructeur|annuel|complet))/i;
 
 /**
  * Une intervention sur les pneus en place n'est pas un pneu neuf : permutation, réparation de crevaison, gonflage,
