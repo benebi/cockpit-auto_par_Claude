@@ -713,6 +713,7 @@ export function App() {
   photographierRef.current = photographier;
   const choisirDossier = () => entreeDossier.current?.click();
   const vehicule = vehicules?.find((v) => v.id === vehiculeId);
+  const uneVoitureAccueil = page === 'cockpit' && vehicules?.length === 1;
   const titrePage = page === 'personnaliser' && profil === 'simple' ? 'Plus de fonctions' : page === 'cockpit' && vehicule ? `Cockpit · ${nomVehicule(vehicule)}` : TITRES[page] ?? 'Cockpit';
   // Changement de page annoncé : titre de l'onglet à jour, et le focus passe au titre (la navigation par hash ne le déplace pas).
   const premierePage = useRef(true);
@@ -792,10 +793,11 @@ export function App() {
             <div className="muet petit" style={{ padding: '8px 10px' }}>{LOCAL ? 'Données sur cet appareil, nulle part ailleurs' : 'Prototype local · données sur cet ordinateur'}</div>
           </nav>
           <main className="principal" id="contenu-principal" tabIndex={-1}>
-            <header className="entete">
-              <div className="ligne" style={{ minWidth: 0 }}>
+            <header className={`entete${uneVoitureAccueil ? ' entete-une-voiture' : ''}`}>
+              {/* Une seule voiture, sur l'accueil : le sélecteur répétait la carte de la voiture juste dessous ; il reste lu par un lecteur d'écran. */}
+              <div className={uneVoitureAccueil ? 'ligne visuellement-cache' : 'ligne'} style={{ minWidth: 0 }}>
                 <Car size={18} />
-                <select className="champ" value={vehiculeId} onChange={(e) => setVehiculeId(e.target.value)} aria-label="Véhicule" style={{ fontWeight: 600, maxWidth: 260 }}>
+                <select className="champ" value={vehiculeId} onChange={(e) => setVehiculeId(e.target.value)} aria-label="Véhicule" tabIndex={uneVoitureAccueil ? -1 : undefined} style={{ fontWeight: 600, maxWidth: 260 }}>
                   {vehicules.map((v) => <option key={v.id} value={v.id}>{nomVehicule(v)}{v.plaque ? ` · ${v.plaque}` : ''}{v.confirme ? '' : ' (à confirmer)'}{v.usage === 'etude' ? ' · à l’étude' : ''}</option>)}
                 </select>
               </div>
