@@ -61,6 +61,10 @@ export function ReglageVerrou() {
         </p>
         {!reglage ? (
           <form onSubmit={(e) => { e.preventDefault(); void activer(); }}>
+            <p className="reglages-etat attention" id="verrou-avertissement">
+              Retenez bien ce code : s’il est oublié, il faudra effacer les données de l’appli, donc tous vos documents.
+              Faites d’abord une sauvegarde avec mot de passe.
+            </p>
             <ChampCode id="verrou-nouveau" libelle="Nouveau code (4 chiffres)" valeur={code} changer={setCode} />
             <ChampCode id="verrou-confirmer" libelle="Le même code, encore une fois" valeur={confirmation} changer={setConfirmation} />
             <button className="bouton primaire" type="submit">Activer le verrou</button>

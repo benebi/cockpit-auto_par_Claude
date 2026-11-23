@@ -13,6 +13,7 @@ for (const [largeur, taille] of [[360, 100], [320, 200]] as const) {
     for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
     await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Réglages' }).click();
     await page.getByText('Verrouiller l’appli', { exact: true }).click();
+    await expect(page.getByText(/s’il est oublié, il faudra effacer les données de l’appli/)).toBeVisible();
     await page.getByLabel('Nouveau code (4 chiffres)').fill('4821');
     await page.getByLabel('Le même code, encore une fois').fill('4812');
     await page.getByRole('button', { name: 'Activer le verrou' }).click();
