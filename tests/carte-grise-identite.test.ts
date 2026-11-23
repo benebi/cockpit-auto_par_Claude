@@ -86,3 +86,26 @@ describe('modèle lu sans son espace', () => {
     expect(modele('CLASSIC')).toBe('CLASSIC');
   });
 });
+
+describe('carte grise en mauvaises conditions : rien de faux n’est affirmé', () => {
+  const BMW_REFLET = "RÉPUBLIQUE FRANÇAISE  CERTIFICAT D\'IMMATRICULATION\nSPÉCIMEN FICTIF\nFA-726-GD  , 15/02/2024\nc.1 CHEVALIER MANON\nc.3 12 RUE DES LILAS\n44000 NANTES\nD.1 BMW  D.2 1K51  D.3 SERIE 1\nE WBA1K510105J12345  M1\nJ VP  P.1 1499  P.3 GO\ns.15  V.9 715/2007*2018/1832EURO6  X.1 VISITE AVANT LE 14/06/2027\n";
+  const MERCEDES_COMPRESSE = "CERTIFICAT D\'IMMATRICULATION\nA CV-512-ER B 06/07/2012 1 19/03/2018\nC.1 GIRARD SOPHIE\nC.3 3 PLACE DE LA MAIRIE 21000 DIJON\nD.1 MERCEDES-BENZ1  D.2 204K1A\nD.3 CLASSE C\nE WDD2040021A123456  ; _  J.1 VP\nP.1 1598  P.3 GO  P.6 7\nX.1 18/03/2027\n";
+  const FORD_REFLET = "CERTIFICAT D\'IMMATRICULATION\nSPÉCIMEN FICTIF\nA  Numéro d\'immatriculation  EB-468-WK\nB  Date de première immatriculation  20/11/2015\nDate d\'immatriculation  07/06/2020\nC.1  Nom, prénoms ou raison sociale  FRANCOIS THIERRY\nD.1  Marque\nD.2  Type, variante, version\nD.3  Dénomination commerciale  HIESIA\nE  Numéro d\'identification du véhicule  WF0DXXGAKDF123456\nJ.1  Genre national  VP\nP.3  Type de carburant ou source d\'énergie  ES\nS.1  Nombre de places assises  5\n";
+  const DS_REFLET = "RÉPUBLIQUE FRANÇAISE  CERTIFICAT D\'IMMATRICULATION\nSPÉCIMEN FICTIF\nA  GK-713-RN  B08/02/2022  08/02/2022\nc.1 HENRY DAVID\nc.3 12 RUE DES LILAS\n44000 NANTES\n0.1 DS  D.2 JBHNSW  D.3DS 7 CROSSBACK\nE VR1JJEHZRNY123456  M1\n3.1 VP  P.1 1499  P.3 EE\n$.1 5  v.9 715/2007*2018/1832EURO6  x.1 VISITE AVANT LE 07/02/2026\n";
+
+  it('B effacé par un reflet, code I perdu : la date du certificat n’est pas prise pour B, ni celle de X.1', () => {
+    expect(lu(lire(BMW_REFLET).faits, 'vehicule.date_premiere_immatriculation')).toBeUndefined();
+  });
+
+  it('une seule date lue deux fois (B et I le même jour) : proposée comme première immatriculation', () => {
+    expect(lu(lire(DS_REFLET).faits, 'vehicule.date_premiere_immatriculation')).toEqual({ texte: '2022-02-08', affirme: false });
+  });
+
+  it('« MERCEDES-BENZ1 » : la marque entière, proposée, pas « MERCEDES » affirmé', () => {
+    expect(lu(lire(MERCEDES_COMPRESSE).faits, 'vehicule.marque')).toEqual({ texte: 'MERCEDES-BENZ', affirme: false });
+  });
+
+  it('marque illisible : le modèle lu (« HIESIA ») n’est que proposé', () => {
+    expect(lu(lire(FORD_REFLET).faits, 'vehicule.modele')).toEqual({ texte: 'HIESIA', affirme: false });
+  });
+});
