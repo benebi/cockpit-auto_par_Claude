@@ -1,6 +1,7 @@
 import { assertionsDe, texteValeur, type Etat } from './etat.js';
 import { kmDuLot, type VueEntretien } from './composants.js';
 import { estRemplacementPneus, type VuePneus } from './pneus.js';
+import { agePneus, moisDot } from './pneusAge.js';
 import type { VueFreins } from './freins.js';
 import type { VueKilometrage } from './vues.js';
 import { DECLARATION_APPROX } from './vues.js';
@@ -72,6 +73,11 @@ export interface VueEssentiel {
   /** Le prochain rendez-vous quand rien n’est à prévoir : la ligne à jour dont l’échéance arrive en premier. */
   prochain: { cle: CleEssentiel; libelle: string; restant: string } | null;
   source: string;
+  /**
+   * Voiture électrique : pas de vidange, mais quatre points restent. Une phrase chacun, et le carnet du constructeur fait foi.
+   * Une date n'apparaît que si elle est connue (dernier changement noté, repère du liquide de frein).
+   */
+  electrique?: { id: string; libelle: string; texte: string }[];
   /** Ce que l’on sait de la voiture et que l’utilisateur peut rectifier depuis la fiche du contrôle technique. */
   voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; /** Moto ou scooter (dit à la création ou corrigé ensuite). */ deuxRoues?: boolean; /** Le genre n'a pas été lu sur la carte grise : il se corrige à la main. */ genreModifiable?: boolean; /** Code de la carte grise (ES, GO, EH, EL…), s’il est connu. */ energie?: string | null; /** Numéro d’identification (case E de la carte grise), s’il a été lu. */ vin?: string };
 }
@@ -655,10 +661,27 @@ export function vueEssentiel(
     // L'âge compte aussi, surtout chez qui roule peu : après 6 ans le caoutchouc durcit, après 10 ans on change, même sans usure.
     const pose = change?.depart.date ?? null;
     const l = lignes.find((x) => x.cle === 'pneus');
-    if (pose && l && l.statut !== 'inconnu') {
-      const ans = joursEntre(pose, aujourdhui) / 365.25;
+    // Le code DOT (semaine et année de fabrication, noté par l'utilisateur) date le pneu mieux que sa pose : il prime.
+    const age = agePneus(etat, vehiculeId, aujourdhui, d.km.releves, rythme);
+    const anDit = (n: number) => (n < 1 ? 'moins d’un an' : `${n} an${n > 1 ? 's' : ''}`);
+    if (l && age.dot) l.detail = `${l.detail} Fabriqués en ${moisDot(age.dot.date)} (DOT ${age.dot.code}) : ${anDit(age.dot.ans)}.`;
+    const naissance = age.dot?.date ?? pose;
+    if (naissance && l && (l.statut !== 'inconnu' || age.dot)) {
+      const ans = joursEntre(naissance, aujourdhui) / 365.25;
       if (ans >= 10 && l.statut === 'ok') Object.assign(l, { statut: 'bientot', quand: 'À changer (plus de 10 ans)' });
       if (ans >= 6 && !/caoutchouc/.test(l.detail)) l.detail = `${l.detail} Pneus de plus de ${Math.floor(ans)} ans : le caoutchouc durcit, faites-les vérifier.`;
+    }
+    // Deux jeux (été, hiver) : les kilomètres de chacun, et l'âge du jeu rangé s'il a été noté.
+    if (l && age.saison && (age.km !== null || age.autre)) {
+      const nom = (s: 'ete' | 'hiver') => (s === 'ete' ? 'été' : 'hiver');
+      const kmJeu = (n: number | null, depuis: string | null) => (n !== null && depuis && n >= 100 ? `environ ${kmRond(n, true)} roulés depuis le ${jourFr(depuis)}` : '');
+      const monte = kmJeu(age.km, age.depuis);
+      l.detail = `${l.detail} Jeu ${nom(age.saison)} monté${monte ? ` : ${monte}` : ''}.`;
+      if (age.autre) {
+        const range = [kmJeu(age.autre.km, age.autre.depuis), age.autre.dot ? `fabriqué en ${moisDot(age.autre.dot.date)} (${anDit(age.autre.dot.ans)})` : ''].filter(Boolean).join(', ');
+        l.detail = `${l.detail} Jeu ${nom(age.autre.saison)} rangé${range ? ` : ${range}` : ''}.`;
+        if (age.autre.dot && age.autre.dot.ans >= 6) l.detail = `${l.detail} Faites-le vérifier avant de le remonter.`;
+      }
     }
   }
 
@@ -712,5 +735,22 @@ export function vueEssentiel(
   // Ce qui vient en premier parmi les lignes à jour : seulement si l’échéance se compte (date, ou kilomètres avec un rythme connu).
   const suivante = lignes.filter((l) => l.statut === 'ok' && l.restant && typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0];
   const prochain = suivante && !lignes.some((l) => l.statut === 'bientot' || l.statut === 'depasse') ? { cle: suivante.cle, libelle: suivante.libelle, restant: suivante.restant! } : null;
-  return { lignes, prochain, kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, ...(d.km.dernier && d.km.dernier.ageJours <= 60 ? { kmRecent: true } : {}), source: R.source };
+  // Électrique : les quatre points qui restent, à la place de la vidange.
+  let electrique: VueEssentiel['electrique'];
+  if (d.entretien.electrique) {
+    const c = (id: string) => d.entretien.composants.find((x) => x.id === id);
+    // Une phrase courte chacun ; une date seulement si elle est connue (facture lue, intervention déclarée).
+    const fait = (id: string) => { const x = c(id)?.derniere; return x?.date ? `changé le ${jourFr(x.date)}${x.km !== null ? ` à ${kmFr(x.km)}` : ''}` : ''; };
+    const prochaine = (id: string) => { const p = c(id)?.prochaine?.date; return p ? `, prochain vers ${moisFr(p)}` : ''; };
+    const dit = (id: string, sinon: string) => (fait(id) ? `${fait(id)}${prochaine(id)}.` : sinon);
+    electrique = [
+      { id: 'batterie', libelle: 'Batterie 12 V', texte: dit('batterie', 'à faire tester à chaque révision.') },
+      { id: 'liquide_frein', libelle: 'Liquide de frein', texte: dit('liquide_frein', 'en général tous les 2 ans.') },
+      { id: 'filtre_habitacle', libelle: 'Filtre d’habitacle', texte: dit('filtre_habitacle', 'souvent changé à la révision.') },
+      { id: 'refroidissement_batterie', libelle: 'Refroidissement de la batterie', texte: 'selon le modèle, voyez le carnet.' },
+    ];
+    const pn = lignes.find((l) => l.cle === 'pneus');
+    if (pn && !/plus lourde/.test(pn.detail)) pn.detail = `${pn.detail} Sur une électrique, plus lourde, ils s’usent souvent plus vite.`;
+  }
+  return { lignes, prochain, ...(electrique ? { electrique } : {}), kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, ...(d.km.dernier && d.km.dernier.ageJours <= 60 ? { kmRecent: true } : {}), source: R.source };
 }

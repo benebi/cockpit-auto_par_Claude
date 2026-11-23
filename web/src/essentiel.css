@@ -52,6 +52,12 @@
 .essentiel-rappel-autre .bouton { min-height: 44px; }
 .essentiel-prochain { margin: 0 0 8px; font-size: 0.875rem; color: var(--texte-2); overflow-wrap: anywhere; }
 .essentiel-prochain strong { color: var(--texte); font-weight: 600; }
+.essentiel-electrique { margin: 12px 0 4px; padding-top: 12px; border-top: 1px solid var(--bord); }
+.essentiel-electrique h3 { margin: 0 0 6px; font-size: 0.9375rem; font-weight: 600; }
+.essentiel-electrique ul { margin: 0 0 6px; padding-left: 1.1em; display: grid; gap: 6px; }
+.essentiel-electrique li { font-size: 0.875rem; color: var(--texte-2); overflow-wrap: anywhere; }
+.essentiel-electrique li strong { color: var(--texte); font-weight: 600; }
+.essentiel-electrique p { margin: 0; }
 .essentiel-commencer { width: 100%; margin: 2px 0 10px; min-height: 48px; }
 .essentiel-icone { grid-column: 1; }
 /* Petit écran : le délai passe sous la réponse, qui garde toute la largeur. */

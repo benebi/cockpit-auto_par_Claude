@@ -34,6 +34,7 @@ import { ecrirePng, type ImageRgba } from '../plateforme/png.js';
 import { controlerDossier } from '../core/coherence.js';
 import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
+import { dateDot, dotsDuTexte, moisDot } from '../core/pneusAge.js';
 import { ressembleASymptome } from '../core/symptome.js';
 import { remarqueAvecLeReleve } from '../extraction/langage.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
@@ -602,6 +603,12 @@ export class ApplicationCommune {
         : sujet === 'vidange' ? (this.entretien(cible).electrique ? 'Une voiture électrique n’a pas de vidange.' : `La vidange, c’est le changement de l’huile du moteur. La loi ne l’impose pas, mais sans elle le moteur s’use : en général tous les 15 000 km ou tous les ans.${votre}`)
         : sujet === 'plaquettes' ? `Les plaquettes serrent les roues pour freiner. La loi n’impose pas de date : on les change vers 3 mm, et à 2 mm c’est urgent.${votre}` : null;
       if (reponse) return { ...r, explication: `${reponse} Votre question est gardée dans vos notes.` };
+    }
+    // « DOT 2319 avant » : la réponse dit tout de suite l'âge du pneu (fabriqué en juin 2019, 7 ans).
+    const dot = cible && r.etat === 'applique' ? dotsDuTexte(texteDit).map((c) => ({ c, d: dateDot(c, this.cockpit.aujourdhui()) })).filter((x) => x.d).sort((x, y) => x.d!.localeCompare(y.d!))[0] : undefined;
+    if (dot) {
+      const ans = Math.floor((Date.parse(this.cockpit.aujourdhui()) - Date.parse(dot.d!)) / (365.25 * 86_400_000));
+      return { ...r, explication: `${r.explication.replace(/\s*$/, '')} Pneu fabriqué en ${moisDot(dot.d!)} : ${ans < 1 ? 'moins d’un an' : `${ans} an${ans > 1 ? 's' : ''}`}${ans >= 6 ? ', à faire vérifier' : ''}.` };
     }
     if (!cible || r.etat !== 'applique' || /à changer bientôt/.test(r.explication)) return r;
     const signalees = (this.tableauDeBord(cible).essentiel?.lignes ?? []).filter((l) => l.quand === 'À changer bientôt' && l.dateChangement && /signalée?s/.test(l.aChangerDit ?? '') && l.dateChangement === ajouterMois(this.cockpit.aujourdhui(), 1));
