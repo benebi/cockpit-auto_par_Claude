@@ -214,3 +214,15 @@ label.reglages-case { flex-direction: row; text-align: left; color: var(--texte)
 .avant-devis-travail { font-size: 1rem; }
 .avant-devis-constat { font-size: 0.9375rem; line-height: 1.45; color: var(--texte-2); overflow-wrap: break-word; }
 .avant-devis-rappel { margin: 12px 0 0; font-size: 0.875rem; color: var(--texte-2); font-style: italic; }
+
+/* Verrou facultatif (écran au lancement, réglage) */
+.ecran-verrou { gap: 12px; }
+.verrou-formulaire { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; max-width: 20rem; }
+.verrou-formulaire > label, .verrou-champ > span { font-size: 1rem; color: var(--texte); }
+.verrou-code { box-sizing: border-box; width: 100%; min-height: 52px; font-size: 1.5rem; letter-spacing: 0.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.verrou-message { min-height: 1.4em; margin: 0; font-size: 0.9375rem; color: var(--texte-2); }
+.verrou-aide { max-width: 22rem; }
+.verrou-reglage { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 12px; }
+.verrou-reglage form { display: flex; flex-direction: column; gap: 10px; }
+.verrou-champ { display: flex; flex-direction: column; gap: 6px; }
+.verrou-reglage .verrou-code { max-width: 12rem; }
