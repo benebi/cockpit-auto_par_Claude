@@ -1,3 +1,4 @@
+import { avantDevis } from '../core/devis.js';
 import { alertesEcheances, titreEcheance, type Alerte } from '../core/alertes.js';
 import { analyserEnergie } from '../core/energie.js';
 import { COMPOSANTS } from '../core/composants.js';
@@ -2310,6 +2311,8 @@ export class ApplicationCommune {
       original: fichiers.find((f) => !f.includes('.page')) ?? null,
       lot: lot && { id: lot.id, etat: lot.etat, explication: lot.explication, contradictions: lot.contradictions, vehiculeId: lot.vehiculeId },
       assertions: [...etat.assertions.values()].filter((a) => a.preuve?.documentId === documentId && a.statut !== 'retiree' && !lotsAnnules.has(a.lotId)).map((a) => ({ ...this.assertionVue(a), preuve: a.preuve })),
+      // Travaux proposés (devis, ou conseils sur une facture) : ce que disent les autres documents, sans avis.
+      avantDevis: lot?.vehiculeId && lot.etat !== 'annule' ? avantDevis(etat, lot.vehiculeId, lot.id, this.pack.regles.entretien_reperes?.composants) : null,
     };
   }
 

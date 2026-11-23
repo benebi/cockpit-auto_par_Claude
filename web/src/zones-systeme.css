@@ -204,3 +204,25 @@ label.reglages-case { flex-direction: row; text-align: left; color: var(--texte)
   .entete-une-voiture { justify-content: flex-end; border-bottom: 0; background: var(--fond); }
   .entete-une-voiture .bouton-recherche { border-color: transparent; background: transparent; box-shadow: none; color: var(--texte-2); }
 }
+
+/* « Avant d'accepter ce devis » : chaque travail proposé, puis ce que disent les documents, en phrases courtes. */
+.avant-devis { box-sizing: border-box; width: 100%; min-width: 0; margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); }
+.avant-devis h3 { margin: 0 0 10px; font-size: 1.0625rem; }
+.avant-devis-lignes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.avant-devis-lignes li { display: flex; flex-direction: column; gap: 4px; }
+.avant-devis-lignes li + li { padding-top: 12px; border-top: 1px solid var(--bord); }
+.avant-devis-travail { font-size: 1rem; }
+.avant-devis-constat { font-size: 0.9375rem; line-height: 1.45; color: var(--texte-2); overflow-wrap: break-word; }
+.avant-devis-rappel { margin: 12px 0 0; font-size: 0.875rem; color: var(--texte-2); font-style: italic; }
+
+/* Verrou facultatif (écran au lancement, réglage) */
+.ecran-verrou { gap: 12px; }
+.verrou-formulaire { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; max-width: 20rem; }
+.verrou-formulaire > label, .verrou-champ > span { font-size: 1rem; color: var(--texte); }
+.verrou-code { box-sizing: border-box; width: 100%; min-height: 52px; font-size: 1.5rem; letter-spacing: 0.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.verrou-message { min-height: 1.4em; margin: 0; font-size: 0.9375rem; color: var(--texte-2); }
+.verrou-aide { max-width: 22rem; }
+.verrou-reglage { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 12px; }
+.verrou-reglage form { display: flex; flex-direction: column; gap: 10px; }
+.verrou-champ { display: flex; flex-direction: column; gap: 6px; }
+.verrou-reglage .verrou-code { max-width: 12rem; }

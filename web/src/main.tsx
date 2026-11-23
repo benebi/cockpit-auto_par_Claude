@@ -5,6 +5,7 @@ import { App } from './App';
 import { FournisseurApp } from './contexte';
 import { LOCAL } from './api';
 import { BandeauMiseAJour, GardeOnglet } from './composants/Garde';
+import { GardeVerrou } from './composants/GardeVerrou';
 import { enregistrerServiceWorker, prechargerMoteurLecture, rechargerSiModulePerime, suivreClavier } from './plateforme';
 import { redemanderProtectionAuDemarrage, surveillerInstallation } from './protection';
 import { intercepterTelechargements } from './telechargement';
@@ -57,7 +58,7 @@ if (vv) {
 createRoot(document.getElementById('racine')!).render(
   <StrictMode>
     <FournisseurApp>
-      {LOCAL ? <GardeOnglet><App /></GardeOnglet> : <App />}
+      {LOCAL ? <GardeOnglet><GardeVerrou><App /></GardeVerrou></GardeOnglet> : <App />}
       {LOCAL && <BandeauMiseAJour />}
     </FournisseurApp>
   </StrictMode>,

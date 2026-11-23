@@ -33,7 +33,7 @@ test('Réglages : prévenir, vidange, voitures, sauvegarde, et « Plus de foncti
   await page.reload();
   await expect(main.getByRole('checkbox', { name: 'Le jour même' })).toBeChecked();
   // Vidange : le rythme se lit, et se change sur place.
-  const vidange = main.locator('details.reglages-repli');
+  const vidange = main.locator('details.reglages-repli').filter({ has: page.locator('summary', { hasText: /Tous les|Rythme/ }) });
   await expect(vidange.locator('summary')).toContainText(/Tous les 15.000.km ou 1.an/);
   await vidange.locator('summary').click();
   await expect(vidange.getByRole('radiogroup', { name: 'Tous les combien de kilomètres' }).getByRole('radio', { name: /^15.000.km$/ })).toHaveAttribute('aria-checked', 'true');

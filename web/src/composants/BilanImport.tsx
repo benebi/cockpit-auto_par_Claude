@@ -177,6 +177,8 @@ export function BilanImport({ suivis, retires, reclasses, reclasser, retirer, fe
         {phrase && <button type="button" className="bouton grand" onClick={() => ouvrirDocument(idSeul!)}>Corriger</button>}
       </div>
       <div className="suite-doc-liens">
+        {/* Devis : sous chaque travail proposé, ce que disent les autres documents (fiche du document). */}
+        {seul?.r?.type === 'devis' && seul.r.vehiculeId && <button type="button" className="lien" onClick={() => ouvrirDocument(seul.r!.documentId)}>Avant d’accepter ce devis : ce que disent vos documents</button>}
         {seul?.r && seul.etat === 'range' && !phrase && <button type="button" className="lien petit second" onClick={() => ouvrirDocument(seul.r!.documentId)}>Voir ou corriger ce qui a été lu</button>}
         {seul?.r && seul.etat === 'a_voir' && <button type="button" className="lien petit second" onClick={() => { fermer(); aller('validation'); }}>Regarder maintenant</button>}
         {seul?.r && !seul.r.doublon && seul.etat !== 'retire' && <button type="button" className="lien petit second" onClick={async () => { if (lotComplement.current) await api.annulerLot(lotComplement.current).catch(() => undefined); lotComplement.current = null; void retirer([seul.r!.documentId]); }}>Mauvais document ? Retirer</button>}

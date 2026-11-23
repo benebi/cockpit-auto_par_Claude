@@ -279,6 +279,8 @@ export interface DocumentDetail {
   original: string | null;
   lot?: { id: string; etat: string; explication: string; contradictions: string[]; vehiculeId: string | null };
   assertions: AssertionVue[];
+  /** Travaux proposés par le garage : ce que disent les autres documents (jamais un avis). */
+  avantDevis?: { nature: 'devis' | 'conseil'; lignes: { libelle: string; constats: string[] }[]; rappel: string } | null;
 }
 
 /** Avis de paiement d'un forfait post-stationnement (FPS) : redevance de la commune, pas une amende. */

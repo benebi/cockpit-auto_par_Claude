@@ -193,6 +193,21 @@ export function PanneauDocument() {
                 </div>
               )
   );
+  // Travaux proposés par le garage : sous chacun, ce que disent les autres documents. Des faits, jamais un avis.
+  const blocAvantDevis = () => !doc?.avantDevis?.lignes.length ? null : (
+    <section className="avant-devis" aria-labelledby="titre-avant-devis">
+      <h3 id="titre-avant-devis">{doc.avantDevis.nature === 'devis' ? 'Avant d’accepter ce devis' : 'Travaux conseillés : ce que disent vos documents'}</h3>
+      <ul className="avant-devis-lignes">
+        {doc.avantDevis.lignes.map((l) => (
+          <li key={l.libelle}>
+            <strong className="avant-devis-travail">{l.libelle}</strong>
+            {l.constats.map((c) => <span key={c} className="avant-devis-constat">{c}</span>)}
+          </li>
+        ))}
+      </ul>
+      <p className="avant-devis-rappel">{doc.avantDevis.rappel}</p>
+    </section>
+  );
   const blocLu = () => !doc ? null : (
 <>
               <h3 style={{ marginBottom: 8 }}>{saisie ? 'Ce qui a été compris' : 'Ce qui a été lu'}</h3>
@@ -259,6 +274,7 @@ export function PanneauDocument() {
             {!etroit && blocDocument()}
             <div className="panneau-lu">
               {(!etroit || aVoir) && carteDecision()}
+              {blocAvantDevis()}
               {blocLu()}
               {etroit && !aVoir && carteDecision()}
               {zoneDanger()}
