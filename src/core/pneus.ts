@@ -106,7 +106,7 @@ export function vuePneus(etat: Etat, vehiculeId: string, aujourdhui: string, reg
     loiMontagne: {
       periode,
       texte: periode
-        ? `Du ${debut.split('-').reverse().join('/')} au ${fin.split('-').reverse().join('/')}, dans les communes de montagne désignées par arrêté préfectoral, un équipement hiver est obligatoire. ${regles.loiMontagne.equipement ?? 'Pneus hiver portant le symbole alpin (3PMSF), ou chaînes ou chaussettes sur au moins 2 roues motrices.'}${saison?.saison === 'ete' ? ' Vos derniers pneus montés connus sont des pneus été.' : saison?.saison === 'toutes_saisons' ? ' Vos pneus « toutes saisons » ne conviennent que s’ils portent le symbole alpin.' : ''}`
+        ? `Du ${debut.split('-').reverse().join('/')} au ${fin.split('-').reverse().join('/')}, dans les communes de montagne dont la liste est fixée par la préfecture de chaque département, un équipement hiver est obligatoire. ${regles.loiMontagne.equipement ?? 'Pneus hiver portant le symbole alpin (3PMSF), ou chaînes ou chaussettes sur au moins 2 roues motrices.'}${saison?.saison === 'ete' ? ' Vos derniers pneus montés connus sont des pneus été.' : saison?.saison === 'toutes_saisons' ? ' Vos pneus « toutes saisons » ne conviennent que s’ils portent le symbole alpin.' : ''}`
         : 'Hors période hivernale.',
       source,
     },
