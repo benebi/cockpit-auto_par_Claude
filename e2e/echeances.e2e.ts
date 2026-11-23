@@ -149,3 +149,27 @@ test('compteur mal tapé : le relevé faux se corrige sur place, sans chercher l
   await expect(page.locator('.toast', { hasText: 'Relevé corrigé' })).toBeVisible();
   await expect(tuile).toContainText(/68.000/);
 });
+
+/** Électrique (veille du 23/11) : pas de vidange, mais les quatre points qui restent, lisibles sur un petit téléphone. */
+test('électrique : la carte dit ce qui reste à entretenir, sans vidange, à 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await ouvrir(page);
+  await page.getByRole('button', { name: /sans document|Décrire|pas de document/i }).first().click();
+  const feuille = page.getByRole('dialog');
+  await feuille.locator('input').nth(0).fill('Renault');
+  await feuille.locator('input').nth(1).fill('Zoé');
+  await feuille.getByRole('button', { name: /Créer/ }).first().click();
+  await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
+  await expect(async () => {
+    if (await feuille.count()) await feuille.getByRole('button', { name: 'Fermer' }).first().click({ timeout: 2_000 });
+    await expect(feuille).toHaveCount(0, { timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
+  const bloc = page.locator('.essentiel-electrique');
+  await expect(bloc.getByRole('heading', { name: 'Sur une électrique, il reste aussi' })).toBeVisible();
+  await expect(bloc.locator('li')).toHaveCount(4);
+  await expect(bloc).toContainText('Batterie 12 V');
+  await expect(bloc).toContainText('Le carnet du constructeur fait foi.');
+  await expect(page.locator('.essentiel-ligne', { hasText: /^\s*Vidange/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  if (process.env.CAPTURE_EV) await page.locator('.carte-essentiel').screenshot({ path: process.env.CAPTURE_EV });
+});

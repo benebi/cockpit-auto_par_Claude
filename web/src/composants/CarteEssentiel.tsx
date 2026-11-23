@@ -154,6 +154,16 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
           </li>
         ))}
       </ul>
+      {/* Électrique : pas de vidange, mais quatre points restent (veille du 23/11). Une phrase chacun, sans échéance inventée. */}
+      {essentiel.electrique && essentiel.electrique.length > 0 && (
+        <div className="essentiel-electrique">
+          <h3>Sur une électrique, il reste aussi</h3>
+          <ul>
+            {essentiel.electrique.map((e) => <li key={e.id}><strong>{e.libelle}</strong> : {e.texte}</li>)}
+          </ul>
+          <p className="petit muet">Pas de vidange. Le carnet du constructeur fait foi.</p>
+        </div>
+      )}
       {dansLeCalendrier(echeances, essentiel).length > 0 && (
         <Prevenir vehiculeId={vehiculeId} echeances={echeances} essentiel={essentiel} />
       )}
