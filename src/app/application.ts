@@ -36,6 +36,7 @@ import { controlerDossier } from '../core/coherence.js';
 import { usageDe, vueAchat, type Usage } from '../core/achat.js';
 import { vueEntretien } from '../core/composants.js';
 import { dateDot, dotsDuTexte, moisDot } from '../core/pneusAge.js';
+import { lireExportAppli, type ExportAppli } from '../extraction/exportsApplis.js';
 import { ressembleASymptome } from '../core/symptome.js';
 import { remarqueAvecLeReleve } from '../extraction/langage.js';
 import { chargerDemarches, vueDemarches } from '../core/demarches.js';
@@ -1801,6 +1802,96 @@ export class ApplicationCommune {
     const resume = [`${marque} ${modele}`, plaque, km !== null ? `${km.toLocaleString('fr-FR')} km` : null].filter(Boolean).join(' · ');
     const r = this.cockpit.creerVehiculeDeclare(`Ma voiture : ${resume}`, faits);
     return { ...r, vehicule: this.cockpit.resumeVehicule(r.vehiculeId, true) };
+  }
+
+  /**
+   * Export d'une autre appli (Drivvo, Fuelio, Simply Auto) : ce qui sera enregistré, sans rien enregistrer.
+   * Ce qui est déjà dans l'appli (même plein, même entretien le même jour) est compté à part et ne sera pas ajouté deux fois.
+   */
+  apercuReprise(texte: string, vehiculeId?: string) {
+    const lu = lireExportAppli(texte);
+    if (!lu) throw new ErreurUtilisateur('Ce fichier n’est pas un export reconnu de Drivvo, Fuelio ou Simply Auto. Exportez l’historique en CSV depuis l’appli, puis choisissez ce fichier.');
+    const cible = vehiculeId && this.cockpit.etat().vehicules.has(vehiculeId) ? vehiculeId : null;
+    const nouveaux = this.repriseNouvelle(lu, cible);
+    const dates = [...nouveaux.pleins, ...nouveaux.entretiens, ...nouveaux.depenses, ...nouveaux.releves].map((x) => x.date).sort();
+    const kms = [...nouveaux.pleins, ...nouveaux.entretiens, ...nouveaux.releves].flatMap((x) => (x.km ? [{ date: x.date, km: x.km }] : [])).sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km);
+    const v = lu.vehicule;
+    return {
+      appli: lu.appli,
+      voitureDuFichier: v && (v.marque || v.modele) ? [`${v.marque ?? ''} ${v.modele ?? ''}`.trim(), v.plaque].filter(Boolean).join(' · ') : null,
+      cible: cible ? this.cockpit.resumeVehicule(cible, true) : null,
+      pleins: nouveaux.pleins.length,
+      entretiens: nouveaux.entretiens.slice(-5).reverse().map((e) => ({ date: e.date, libelle: e.libelle, km: e.km })),
+      nbEntretiens: nouveaux.entretiens.length,
+      depenses: nouveaux.depenses.length,
+      periode: dates.length ? { debut: dates[0]!, fin: dates.at(-1)! } : null,
+      dernierKm: kms.at(-1) ?? null,
+      dejaLa: nouveaux.dejaLa,
+      ignorees: lu.ignorees,
+      autresVoitures: lu.autresVoitures,
+    };
+  }
+
+  /** Ce qui manque encore dans l'appli : un plein, un entretien, une dépense déjà là (même jour, même quantité ou libellé) n'est pas repris. */
+  private repriseNouvelle(lu: ExportAppli, cible: string | null) {
+    if (!cible) return { ...lu, dejaLa: 0 };
+    const etat = this.cockpit.etat();
+    const cles = (predicat: string, cle: (a: Assertion) => string) => new Set(assertionsDe(etat, cible, predicat).map((a) => `${a.dateEffet}|${cle(a)}`));
+    const pleins = cles('energie.plein', (a) => (a.valeur.type === 'plein' ? String(a.valeur.quantite) : ''));
+    const ops = cles('operation.realisee', (a) => texteValeur(a).toLowerCase());
+    const couts = cles('cout.depense', (a) => (a.valeur.type === 'montant' ? String(a.valeur.centimes) : ''));
+    const releves = cles('odometre.releve', (a) => (a.valeur.type === 'nombre' ? String(a.valeur.nombre) : ''));
+    const r = {
+      ...lu,
+      pleins: lu.pleins.filter((p) => !pleins.has(`${p.date}|${p.litres}`)),
+      entretiens: lu.entretiens.filter((e) => !ops.has(`${e.date}|${e.libelle.toLowerCase()}`)),
+      depenses: lu.depenses.filter((d) => !couts.has(`${d.date}|${d.centimes}`)),
+      releves: lu.releves.filter((x) => !releves.has(`${x.date}|${x.km}`)),
+    };
+    return { ...r, dejaLa: lu.pleins.length + lu.entretiens.length + lu.depenses.length + lu.releves.length - r.pleins.length - r.entretiens.length - r.depenses.length - r.releves.length };
+  }
+
+  /**
+   * Reprise confirmée : les pleins, relevés et dépenses dans un lot ; chaque entretien dans le sien (son kilométrage lui reste attaché).
+   * Sans voiture désignée, celle du fichier est créée. Tous les lots sont rendus, pour tout annuler d'un geste.
+   */
+  reprendreHistorique(texte: string, vehiculeId?: string): ResultatImport {
+    const lu = lireExportAppli(texte);
+    if (!lu) throw new ErreurUtilisateur('Ce fichier n’est pas un export reconnu de Drivvo, Fuelio ou Simply Auto.');
+    const lots: string[] = [];
+    let cible = vehiculeId && this.cockpit.etat().vehicules.has(vehiculeId) ? vehiculeId : null;
+    if (!cible) {
+      const v = lu.vehicule;
+      const c = this.creerVehicule({ marque: v?.marque || 'Ma voiture', modele: v?.modele || lu.appli, plaque: v?.plaque && normaliserSaisiePlaque(v.plaque) ? v.plaque : '' });
+      cible = c.vehiculeId;
+      lots.push(c.lotId);
+    }
+    const n = this.repriseNouvelle(lu, cible);
+    const releve = (date: string, km: number | null) => (km ? [{ predicat: 'odometre.releve', valeur: { type: 'nombre' as const, nombre: km, unite: 'km' }, dateEffet: date }] : []);
+    const VECTEURS: Record<string, string> = { gazole: 'gazole', essence: 'essence', e85: 'e85', gpl: 'gpl', gnv: 'gnv', adblue: 'adblue' };
+    const faits = [
+      ...n.pleins.flatMap((p) => [
+        { predicat: 'energie.plein', valeur: { type: 'plein' as const, vecteur: VECTEURS[p.carburant] ?? 'carburant', quantite: p.litres, unite: 'L' as const, centimes: p.centimes, complet: p.complet, lieu: 'station' as const }, dateEffet: p.date },
+        ...releve(p.date, p.km),
+      ]),
+      ...n.depenses.flatMap((d) => (d.centimes ? [{ predicat: 'cout.depense', valeur: { type: 'montant' as const, centimes: d.centimes, devise: 'EUR', categorie: d.categorie }, dateEffet: d.date }] : [])),
+      ...n.releves.flatMap((x) => releve(x.date, x.km)),
+    ];
+    const nom = lu.appli;
+    if (faits.length) lots.push(this.cockpit.declarerReprise(cible, `Historique repris de ${nom} : ${n.pleins.length} plein${n.pleins.length > 1 ? 's' : ''}, ${n.depenses.length} dépense${n.depenses.length > 1 ? 's' : ''}.`, `Repris de ${nom} (export CSV).`, faits));
+    for (const e of n.entretiens) {
+      lots.push(this.cockpit.declarerReprise(cible, `${e.libelle} (repris de ${nom})`, `Repris de ${nom} (export CSV).`, [
+        { predicat: 'operation.realisee', valeur: { type: 'operation', libelle: e.libelle }, dateEffet: e.date },
+        ...releve(e.date, e.km),
+        ...(e.centimes ? [{ predicat: 'cout.depense', valeur: { type: 'montant' as const, centimes: e.centimes, devise: 'EUR', categorie: 'entretien' as const }, dateEffet: e.date }] : []),
+      ]));
+    }
+    const dits = [n.pleins.length ? `${n.pleins.length} plein${n.pleins.length > 1 ? 's' : ''}` : '', n.entretiens.length ? `${n.entretiens.length} entretien${n.entretiens.length > 1 ? 's' : ''}` : '', n.depenses.length ? `${n.depenses.length} dépense${n.depenses.length > 1 ? 's' : ''}` : ''].filter(Boolean);
+    return {
+      documentId: '', lotId: lots[0] ?? null, lots, doublon: !dits.length, type: 'releve_csv', etat: 'applique', vehiculeId: cible, contradictions: [], nbAppliques: lots.length, nbProposes: 0,
+      explication: dits.length ? `Historique de ${nom} repris : ${dits.join(', ')}.${n.dejaLa ? ` ${n.dejaLa} déjà dans l’appli, non ajouté${n.dejaLa > 1 ? 's' : ''} deux fois.` : ''}` : `Tout l’historique de ce fichier est déjà dans l’appli.`,
+      vehicule: this.cockpit.resumeVehicule(cible, true),
+    };
   }
 
   /** « C'est ma voiture » : le véhicule proposé par un document rejoint une voiture décrite à la main (sans plaque ni VIN). */

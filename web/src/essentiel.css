@@ -139,3 +139,8 @@
    « Oui, enregistrer », qui reste collé en bas, au lieu de passer dessous. */
 @media (max-height: 520px) { .suite-doc > .suite-doc-icone { display: none; } }
 .plaque-saisie input { scroll-margin: 1rem 0 calc(50px + 3rem); }
+
+/* Reprise d'une autre appli : ce qui sera ajouté, en lignes courtes. */
+.reprise-resume { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 12px 0; font-size: 0.9375rem; }
+.reprise-resume dt { color: var(--texte-2); }
+.reprise-resume dd { margin: 0; overflow-wrap: anywhere; }

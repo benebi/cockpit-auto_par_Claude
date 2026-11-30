@@ -208,6 +208,14 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const original = typeof corps.original === 'string' ? depuisBase64(corps.original) : null;
       return json(200, await app.importerPages(String(corps.nom ?? 'scan'), original, images));
     }
+    // Reprise d'une autre appli : « apercu » ne fait que lire ; sans lui, l'historique est enregistré.
+    if (p[0] === 'reprise') {
+      const corps = await corpsJson();
+      const texte = String(corps.texte ?? '');
+      if (!texte.trim()) throw new ErreurUtilisateur('Fichier vide.');
+      const v = typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined;
+      return json(200, p[1] === 'apercu' ? app.apercuReprise(texte, v) : app.reprendreHistorique(texte, v));
+    }
     if (p[0] === 'noter') {
       const corps = await corpsJson();
       const texte = String(corps.texte ?? '').trim();

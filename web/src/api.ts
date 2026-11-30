@@ -299,6 +299,22 @@ export interface AvisStationnement {
   prochaineLimite: { date: string; libelle: string; joursRestants: number } | null;
 }
 
+/** Ce qu'un export de Drivvo, Fuelio ou Simply Auto va ajouter : montré avant d'enregistrer. */
+export interface ApercuReprise {
+  appli: 'Drivvo' | 'Fuelio' | 'Simply Auto';
+  voitureDuFichier: string | null;
+  cible: ResumeVehicule | null;
+  pleins: number;
+  entretiens: { date: string; libelle: string; km: number | null }[];
+  nbEntretiens: number;
+  depenses: number;
+  periode: { debut: string; fin: string } | null;
+  dernierKm: { date: string; km: number } | null;
+  dejaLa: number;
+  ignorees: number;
+  autresVoitures: number;
+}
+
 export interface ResultatImport {
   documentId: string;
   lotId: string | null;
@@ -655,6 +671,8 @@ export const api = {
     }),
   importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),
   noter: (texte: string, vehiculeId?: string) => post<ResultatImport>('/noter', { texte, vehiculeId }),
+  apercuReprise: (texte: string, vehiculeId?: string) => post<ApercuReprise>('/reprise/apercu', { texte, vehiculeId }),
+  reprendreHistorique: (texte: string, vehiculeId?: string) => post<ResultatImport>('/reprise', { texte, vehiculeId }),
   creerVehicule: (corps: { marque: string; modele: string; plaque?: string; energie?: string; km?: string; miseEnCirculation?: string; utilitaire?: boolean }) => post<{ vehiculeId: string; lotId: string; vehicule: ResumeVehicule | null }>('/vehicules', corps),
   reconnaitreVehicule: (propose: string, vehiculeId: string) => post<{ vehicule: ResumeVehicule | null }>(`/vehicules/${propose}/reconnaitre`, { vehiculeId }),
   completerKilometrage: (documentId: string, km: string) => post<{ assertionId: string }>(`/documents/${documentId}/kilometrage`, { km }),

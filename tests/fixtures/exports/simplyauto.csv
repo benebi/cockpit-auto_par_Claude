@@ -1,0 +1,7 @@
+Row ID,Vehicle ID,Odometer,Qty,Partial Tank,Missed Fill Up,Total Cost,Distance Traveled,Eff,Octane,Fuel Brand,Filling Station,Notes,Day,Month,Year,Receipt Path,Record Type,Record Desc
+1,1,88210,41.23,0,0,74.21,0,0,0,Total,,,12,1,2025,,0,Fuel Record
+2,1,88905,38.5,0,0,68.53,0,0,0,Total,,,3,2,2025,,0,Fuel Record
+3,1,89350,20,1,0,35.6,0,0,0,Esso,,,20,2,2025,,0,Fuel Record
+4,1,88400,0,0,0,89.9,0,0,0,,,Garage Martin,20,1,2025,,1,"Oil Change,Oil Filter"
+5,1,88100,0,0,0,412,0,0,0,,,,5,1,2025,,2,Insurance
+6,2,12000,30,0,0,50,0,0,0,,,,5,1,2025,,0,Fuel Record
