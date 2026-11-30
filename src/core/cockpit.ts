@@ -902,9 +902,13 @@ export class Cockpit {
     return lotId;
   }
 
-  /** Historique repris d'une autre appli (export CSV) : des faits datés chacun, dans un lot que l'on annule d'un geste. */
+  /**
+   * Historique repris d'une autre appli (export CSV) : des faits datés chacun, dans un lot que l'on annule d'un geste.
+   * Ce que la personne avait saisi dans Drivvo, Fuelio ou Simply Auto reste sa déclaration : ce n'est pas un relevé lu sur
+   * un document, ni la preuve d'un entretien.
+   */
   declarerReprise(vehiculeId: string, texte: string, explication: string, faits: { predicat: string; valeur: Valeur; dateEffet: string }[]): string {
-    return this.declarer(vehiculeId, 'reprise d’une autre appli', texte, explication, faits.map((f) => ({ ...f, nature: 'releve' as const })));
+    return this.declarer(vehiculeId, 'reprise d’une autre appli', texte, explication, faits.map((f) => ({ ...f, nature: 'declaration_utilisateur' as const })));
   }
 
   /** Voiture décrite à la main, sans aucun document : identité déclarée par l'utilisateur. */

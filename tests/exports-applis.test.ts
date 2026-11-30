@@ -73,6 +73,13 @@ describe('reprise dans l’appli', async () => {
     expect(app.tableauDeBord(r.vehiculeId!).essentiel!.lignes.find((l) => l.cle === 'vidange')!.statut).not.toBe('inconnu');
   });
 
+  it('ce qui est repris reste la déclaration de la personne, pas un relevé de document', () => {
+    const app = neuve();
+    const r = app.reprendreHistorique(fichier('fuelio.csv'));
+    const natures = new Set([...app.cockpit.etat().assertions.values()].filter((a) => r.lots!.includes(a.lotId)).map((a) => a.nature));
+    expect([...natures]).toEqual(['declaration_utilisateur']);
+  });
+
   it('le même fichier deux fois : rien n’est ajouté en double', () => {
     const app = neuve();
     const r = app.reprendreHistorique(fichier('drivvo.csv'));
