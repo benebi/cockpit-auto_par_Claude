@@ -14,6 +14,8 @@ const CATEGORIES: [RegExp, CategorieCout][] = [
   [/peage|parking|stationnement|autoroute/, 'peage_stationnement'],
   [/lavage|nettoyage/, 'lavage'],
   [/accessoire|tapis|chaine|coffre de toit|porte.?velo|dashcam/, 'accessoires'],
+  // « gasoil 50 € » sans les litres : de l'énergie, pas une dépense « autre ».
+  [/\b(?:carburant|essence|gazole|gasoil|diesel|sp95|sp98|e10|e85|gpl)\b/, 'energie'],
   [/entretien|vidange|garage|reparation|pneu|revision/, 'entretien'],
   // En dernier : « achat pneus » reste de l'entretien, « achat 9 500 € » est le prix du véhicule.
   [/\bachat\b|achete|prix d.achat/, 'achat'],
@@ -43,6 +45,24 @@ export function remarqueAvecLeReleve(texte: string): boolean {
     .some((m) => m.length > 2 && !/^(?:compteur|kilometrage|kilométrage|odometre|aujourd|aujourdhui|hui|hier|ce|matin|soir|actuel(?:lement)?|affiche|indique|suis|est|les|des|une|pile|environ|vers|presque|bornes|kilometres?|kilomètres?|releve|relevé|noter|note|voiture|fait|pour|avec|sur|dans|mon|ma|mes|le|la|il|elle|on|et|jai|avoir|aux|maintenant|nouveau|desormais|déjà|deja|tout|juste)$/i.test(m));
 }
 
+/**
+ * Prix payé pour un plein : « 76,50 € », ou « à 1,79 €/L » multiplié par les litres. Une remise en caisse ou de carte de fidélité
+ * (« remise 3 € », « -3 € fidélité ») se déduit : sinon le prix au litre serait faux.
+ */
+export function prixDuPlein(t: string, quantite: number): number | null {
+  const EUROS = String.raw`(?:€|eur\b|euros?\b)`;
+  let reste = t;
+  const parLitre = new RegExp(String.raw`(\d+[.,]\d{1,3})\s*${EUROS}?\s*(?:\/\s*(?:l|litre|kwh)\b|(?:le|par|du) (?:litre|kwh)\b)`).exec(reste);
+  if (parLitre) reste = reste.replace(parLitre[0], ' ');
+  const remise = new RegExp(String.raw`(?:remise|reduction|reduc|ristourne|fidelite|avoir|bon d.achat|cagnotte)\D{0,20}?(\d+(?:[.,]\d{1,2})?)\s*${EUROS}|(?:^|\s)-\s?(\d+(?:[.,]\d{1,2})?)\s*${EUROS}`).exec(reste);
+  if (remise) reste = reste.replace(remise[0], ' ');
+  const total = new RegExp(String.raw`(\d+(?:[ ]\d{3})*(?:[.,]\d{1,2})?)\s*${EUROS}`).exec(reste) ?? reste.match(/(?<![\d.,])(\d{2,4}(?:[.,]\d{1,2})?) ?e\b(?! ?(?:main|fois|etage|rang|place|annee))/);
+  const brut = total ? nombre(total[1]) : parLitre ? nombre(parLitre[1]) * quantite : NaN;
+  if (!Number.isFinite(brut)) return null;
+  const moins = remise ? nombre(remise[1] ?? remise[2]) : 0;
+  return Math.max(0, Math.round((brut - (Number.isFinite(moins) && moins < brut ? moins : 0)) * 100));
+}
+
 export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCompteur = false): FaitExtrait[] {
   // Dictée vocale : « 6 millimètres », « 38000 kilomètres » s'écrivent comme on les tape.
   const t = normaliser(texte).replace(/\bmillim[eè]tres?\b/gi, 'mm').replace(/\bkilom[eè]tres?\b/gi, 'km').replace(/\barr\b\.?/g, 'arriere');
@@ -68,7 +88,12 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
 
   if (pneus.length) {
     // Rien d'autre à lire qu'un éventuel kilométrage.
-  } else if (kwh || (litres && /plein|appoint|carburant|station|essence|gazole|diesel|sp9|e10|e85|gpl/.test(t))) {
+  } else if (/\bad ?blue\b/.test(t)) {
+    // AdBlue (diesel récents) : un appoint, pas un plein de carburant. Il ne fausse pas la consommation ; son coût compte avec l'énergie.
+    const q = litres ? nombre(litres[1]) : null;
+    faits.push({ ...base, predicat: 'operation.realisee', confiance: 0.9, valeur: { type: 'operation', libelle: `Appoint d’AdBlue${q ? ` (${q.toLocaleString('fr-FR')} L)` : ''}` } });
+    if (centimes !== null) faits.push({ ...base, predicat: 'cout.depense', confiance: 0.9, valeur: { type: 'montant', centimes, devise: 'EUR', categorie: 'energie' } });
+  } else if (kwh || (litres && /plein|appoint|carburant|station|essence|gazole|gasoil|diesel|sp9|e10|e85|gpl/.test(t))) {
     const electrique = !!kwh;
     const quantite = nombre((kwh ?? litres)![1]);
     const vecteur = electrique ? 'electricite' : (VECTEURS.find(([m]) => m.test(t))?.[1] ?? 'carburant');
@@ -76,7 +101,7 @@ export function extraireLangageNaturel(texte: string, aujourdhui: string, sansCo
     const lieu = /maison|domicile|wallbox/.test(t) ? 'domicile' : /travail|bureau/.test(t) ? 'travail' : electrique ? 'public' : 'station';
     faits.push({
       ...base, predicat: 'energie.plein', confiance: 0.9,
-      valeur: { type: 'plein', vecteur, quantite, unite: electrique ? 'kWh' : 'L', centimes, complet, lieu },
+      valeur: { type: 'plein', vecteur, quantite, unite: electrique ? 'kWh' : 'L', centimes: prixDuPlein(t, quantite), complet, lieu },
     });
   } else if (centimes !== null && !/\b(?:devis|refuse\w*|propose\w*|voulai\w*|veut|voudrai\w*|demande\w*)\b/.test(t)) {
     const categorie = CATEGORIES.find(([m]) => m.test(t))?.[1] ?? 'autre';
