@@ -16,6 +16,7 @@ import { formatDe, fichiersDepuisDepot, fichiersPartages, importerFichiers, libe
 import { PanneauDocument } from './composants/PanneauDocument';
 import { BilanImport } from './composants/BilanImport';
 import { FeuilleNouvelleVoiture } from './composants/FeuilleNouvelleVoiture';
+import { RepriseHistorique } from './composants/RepriseHistorique';
 import { demanderQuestionsEssentiel } from './essentielSuite';
 import { PageCockpit } from './pages/Cockpit';
 /**
@@ -454,7 +455,8 @@ function Accueil({ photographier, importer, importerDossier, appareilPhoto }: { 
           <span className="petit">depuis la galerie ou les fichiers</span>
         </button>
       </div>
-      <p className="accueil-indice">Carte grise, facture, contrôle technique : l’appli reconnaît le document toute seule.</p>
+      {/* Les déçus de Drivvo, Fuelio ou Simply Auto arrivent avec leur fichier (veille du 30/11) : « Charger un document » le reconnaît aussi. */}
+      <p className="accueil-indice">Carte grise, facture, contrôle technique, ou l’export de Drivvo, Fuelio et Simply Auto : l’appli reconnaît le document toute seule.</p>
       <div className="accueil-liens">
         <button className="lien" onClick={() => window.dispatchEvent(new Event('cockpit:decrire-voiture'))}>
           <PenLine size={15} /> Pas de papier sous la main ? Décrire ma voiture
@@ -623,6 +625,15 @@ export function App() {
       demanderRestauration(sauvegarde);
       if (recus.length > 1) notifier({ type: 'attention', titre: 'Sauvegarde reçue', texte: 'Les autres fichiers envoyés avec elle n’ont pas été lus : ajoutez-les ensuite.' });
       return;
+    }
+    // L'export CSV d'une autre appli (Drivvo, Fuelio, Simply Auto), chargé comme un document : la reprise de l'historique le montre avant d'enregistrer.
+    const seul = recus.length === 1 ? recus[0]! : null;
+    if (seul && /\.csv$/i.test(seul.name)) {
+      try {
+        await api.apercuReprise(await seul.text(), vehiculeId || undefined);
+        window.dispatchEvent(new CustomEvent('cockpit:reprendre-historique', { detail: seul }));
+        return;
+      } catch { /* pas un export d'une autre appli : lu comme un document */ }
     }
     const tous = recus;
     if (!tous.length) return;
@@ -858,6 +869,7 @@ export function App() {
       {feuilleCharger && <FeuilleAjout titre="Charger un document" sansPhoto photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleCharger(false)} />}
       {feuilleAjout && <FeuilleAjout titre="Scanner" noter={vehicules?.length ? () => setFeuilleNoter(true) : undefined} releve={vehicules?.length ? () => demanderReleveCompteur() : undefined} aide={vehicule ? `Rangé avec ${nomVehicule(vehicule)}, ou avec la voiture que le document nomme.` : undefined} photographier={photographier} choisir={() => entree.current?.click()} fermer={() => setFeuilleAjout(false)} />}
       <Restauration />
+      <RepriseHistorique vehiculeId={vehiculeId ?? null} repris={(id) => { setVehiculeId(id); aller('cockpit'); }} />
       {nouvelleVoiture && <FeuilleNouvelleVoiture fermer={() => setNouvelleVoiture(false)} creee={(id) => { setNouvelleVoiture(false); setVehiculeId(id); aller('cockpit'); rafraichir(); demanderQuestionsEssentiel(); }} />}
       {quitterDemo && <FeuilleQuitterDemo demo={demo} fermer={() => setQuitterDemo(false)} />}
       {glisse && <div className="depot-global">Déposez pour ajouter au dossier{vehicule ? ` de ${nomVehicule(vehicule)}` : ''}</div>}

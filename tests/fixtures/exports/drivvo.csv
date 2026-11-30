@@ -1,0 +1,15 @@
+##Vehicle
+Name,Make,Model,Year,License plate
+Clio,Renault,Clio,2015,AB-123-CD
+##Refuelling
+Odometer,Date,Fuel,Price,Total cost,Volume,Full tank?,Gas station,Notes
+88210,01/12/2025 08:15,Diesel,1.80,74.21,41.23,Yes,Total,
+88905,02/03/2025 18:02,Diesel,1.78,68.53,38.50,Yes,Total,
+89350,02/20/2025 12:40,Diesel,1.78,35.60,20.00,No,Esso,
+##Service
+Odometer,Date,Type of service,Total cost,Place,Notes
+88400,01/20/2025,Oil change; Oil filter,89.90,Garage Martin,
+##Expense
+Odometer,Date,Type of expense,Total cost,Place,Notes
+88100,01/05/2025,Insurance,412.00,,
+88905,02/03/2025,Parking,6.50,,

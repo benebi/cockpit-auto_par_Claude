@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bell, BellOff, BellRing, Car, ChevronDown, ChevronRight, DatabaseBackup, Droplets, Inbox, LayoutGrid } from 'lucide-react';
+import { Bell, BellOff, BellRing, Car, ChevronDown, ChevronRight, DatabaseBackup, Droplets, FileStack, Inbox, LayoutGrid } from 'lucide-react';
 import { api, LOCAL, type LigneEssentiel } from '../api';
 import { ReglageVerrou } from '../composants/ReglageVerrou';
 import { useApp } from '../contexte';
@@ -101,6 +101,7 @@ export function PageReglages({ vehiculeId, voitures, attente, aller, plusDeFonct
           <Ligne icone={<Car size={18} />} onClick={() => aller('garage')} titre="Mes voitures" valeur={String(voitures)} />
           {attente > 0 && <Ligne icone={<Inbox size={18} />} onClick={() => aller('validation')} titre="À valider" sous="Ce qui a été lu attend votre « Oui »." valeur={String(attente)} />}
           <Ligne icone={<DatabaseBackup size={18} />} onClick={() => aller('journal')} titre="Sauvegarde" sous="Tout est sur ce téléphone : gardez-en une copie." />
+          <Ligne icone={<FileStack size={18} />} onClick={() => window.dispatchEvent(new Event('cockpit:reprendre-historique'))} titre="Reprendre l’historique d’une autre appli" sous="Fichier CSV exporté de Drivvo, Fuelio ou Simply Auto." />
         </ul>
         {LOCAL && <ReglageVerrou />}
       </section>
