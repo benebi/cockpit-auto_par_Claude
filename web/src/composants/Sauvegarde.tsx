@@ -8,6 +8,7 @@ import {
 } from '../../../src/chiffrement';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { EVENEMENT_FICHIER_PRODUIT, remettre } from '../telechargement';
+import { phraseVerifiee, PHRASE_ILLISIBLE, relireSauvegarde, type SauvegardeVerifiee } from '../relireSauvegarde';
 import { demanderProtection, etatProtection, surProtection, type EtatProtection } from '../protection';
 
 /**
@@ -231,7 +232,7 @@ function telecharger(octets: Uint8Array, nom: string) {
 }
 
 /** Feuille de choix du mot de passe, puis enregistrement de la sauvegarde chiffrée. */
-function FeuilleProteger({ fermer, fait }: { fermer: () => void; fait: () => void }) {
+function FeuilleProteger({ fermer, fait }: { fermer: () => void; fait: (v: SauvegardeVerifiee | null) => void }) {
   const { notifier } = useApp();
   const [mdp, setMdp] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -246,9 +247,14 @@ function FeuilleProteger({ fermer, fait }: { fermer: () => void; fait: () => voi
     setEnCours(true);
     try {
       const { zip, aujourdhui } = await api.sauvegardeBrute();
-      telecharger(await chiffrerSauvegarde(zip, mdp), `cockpit-sauvegarde-${aujourdhui}-protegee${EXTENSION_CHIFFREE}`);
-      fait();
-      notifier({ type: 'ok', titre: 'Sauvegarde protégée enregistrée', texte: 'Gardez le mot de passe en lieu sûr : il sera demandé pour la restaurer.' });
+      const chiffree = await chiffrerSauvegarde(zip, mdp);
+      telecharger(chiffree, `cockpit-sauvegarde-${aujourdhui}-protegee${EXTENSION_CHIFFREE}`);
+      // Relue aussitôt, avec le mot de passe choisi : on sait qu'elle s'ouvrira et ce qu'elle contient.
+      let verification: SauvegardeVerifiee | null = null;
+      try { verification = await relireSauvegarde(chiffree, mdp); } catch { /* dite plus bas */ }
+      fait(verification);
+      if (verification) notifier({ type: 'ok', titre: phraseVerifiee(verification), texte: 'Sauvegarde protégée. Gardez le mot de passe en lieu sûr : il sera demandé pour la restaurer.' });
+      else notifier({ type: 'danger', titre: 'Sauvegarde à refaire', texte: PHRASE_ILLISIBLE });
       fermer();
     } catch (err) {
       setEnCours(false);
@@ -296,16 +302,23 @@ export function CarteSauvegarde() {
   // Une restauration note la date de la sauvegarde qui vient de servir.
   useEffect(() => setDerniere(lireDerniere()), [version]);
   const [proteger, setProteger] = useState(false);
+  // Résultat de la relecture de la sauvegarde qui vient d'être faite : null (rien), contenu, ou illisible.
+  const [relue, setRelue] = useState<SauvegardeVerifiee | 'illisible' | null>(null);
   const etat = etatSauvegarde(derniere);
   const noter = () => {
     const maintenant = new Date().toISOString();
     try { localStorage.setItem(CLE_DERNIERE, maintenant); } catch { /* stockage indisponible */ }
     setDerniere(maintenant);
   };
-  // Téléphone : la date n'est notée qu'une fois le fichier réellement produit (voir telechargement.ts).
+  // Une sauvegarde qui ne se relit pas n'est pas notée comme faite.
+  const apresRelecture = (v: SauvegardeVerifiee | null) => { setRelue(v ?? 'illisible'); if (v) noter(); };
+  // Téléphone : la date n'est notée qu'une fois le fichier réellement produit et relu (voir telechargement.ts).
   useEffect(() => {
     if (!LOCAL) return;
-    const surFichier = (e: Event) => { if ((e as CustomEvent<{ chemin: string }>).detail?.chemin === '/api/sauvegarde') noter(); };
+    const surFichier = (e: Event) => {
+      const d = (e as CustomEvent<{ chemin: string; verification?: SauvegardeVerifiee; illisible?: boolean }>).detail;
+      if (d?.chemin === '/api/sauvegarde') apresRelecture(d.illisible ? null : d.verification ?? null);
+    };
     window.addEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
     return () => window.removeEventListener(EVENEMENT_FICHIER_PRODUIT, surFichier);
   }, []);
@@ -314,6 +327,12 @@ export function CarteSauvegarde() {
       <span className={`sauvegarde-icone ${etat.alerte ? 'alerte' : ''}`} aria-hidden="true"><DatabaseBackup size={26} /></span>
       <h2>Mettez vos données à l’abri</h2>
       <p className={`sauvegarde-etat ${etat.alerte ? 'alerte' : ''}`}>{etat.texte}</p>
+      {relue && (
+        <p className={`sauvegarde-relue ${relue === 'illisible' ? 'alerte' : 'ok'}`} role="status">
+          {relue === 'illisible' ? <TriangleAlert size={16} aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
+          <span>{relue === 'illisible' ? PHRASE_ILLISIBLE : phraseVerifiee(relue)}</span>
+        </p>
+      )}
       {LOCAL && <EtatProtectionDonnees />}
       <a className="bouton primaire bouton-large" href="/api/sauvegarde" onClick={LOCAL ? undefined : noter}><Download size={18} /> Enregistrer une sauvegarde</a>
       <button className="bouton bouton-large" style={{ marginTop: 8 }} onClick={() => setProteger(true)}><KeyRound size={18} /> Avec un mot de passe</button>
@@ -323,7 +342,7 @@ export function CarteSauvegarde() {
           : 'Un seul fichier avec tous vos documents. Rangez-le dans Fichiers, en ligne, ou envoyez-le-vous par e-mail : il se restaure sur un autre appareil, après vérification de chaque fichier. Sans mot de passe, toute personne qui ouvre le fichier peut lire vos documents ; avec, il est illisible sans lui.'}
       </p>
       <div className="ligne" style={{ justifyContent: 'center', marginTop: 8 }}><BoutonRestaurer /></div>
-      {proteger && <FeuilleProteger fermer={() => setProteger(false)} fait={noter} />}
+      {proteger && <FeuilleProteger fermer={() => setProteger(false)} fait={apresRelecture} />}
     </div>
   );
 }

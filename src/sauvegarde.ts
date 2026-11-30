@@ -264,3 +264,16 @@ export function restaurerSauvegarde(journal: Journal, coffre: Depot, zip: Uint8A
   if (journal.toutes().length) throw new SauvegardeInvalide("La restauration ne se fait que dans un espace vide, pour ne rien écraser.");
   return ecrireSauvegarde(journal, coffre, lireSauvegarde(zip));
 }
+
+/**
+ * Ce que contient une sauvegarde relue, compté comme l'appli l'affiche : ses voitures, et ses documents tels que la
+ * liste des documents d'une voiture les montre (ni effacés, ni simples saisies à la main).
+ */
+export function contenuSauvegarde({ entrees }: SauvegardeLue): { voitures: number; documents: number } {
+  const etat = projeter(entrees);
+  let documents = 0;
+  for (const d of etat.documents.values()) {
+    if (!d.efface && !(d.type === 'texte_libre' && (d.nomOriginal === 'saisie' || d.nomOriginal === 'démarche'))) documents++;
+  }
+  return { voitures: etat.vehicules.size, documents };
+}

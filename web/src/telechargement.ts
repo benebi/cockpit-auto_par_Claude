@@ -1,6 +1,7 @@
 import { IOS } from './protection';
 import { estNatif, plateformeNative, remettreNatif } from './natif/pont';
 import { estTelechargement, nomDuFichier } from './formats';
+import { phraseVerifiee, PHRASE_ILLISIBLE, relireSauvegarde, type SauvegardeVerifiee } from './relireSauvegarde';
 
 export { estTelechargement, nomDuFichier } from './formats';
 
@@ -73,14 +74,21 @@ export async function livrer(href: string): Promise<void> {
     }
     const fichier = new File([await r.blob()], nomDuFichier(r.headers.get('content-disposition'), url.pathname), { type: r.headers.get('content-type') ?? 'application/octet-stream' });
     await remettre(fichier);
+    // Sauvegarde : relue aussitôt, comme pour une restauration, pour dire ce qu'elle contient (ou qu'elle est à refaire).
+    let verification: SauvegardeVerifiee | undefined;
+    let illisible = false;
+    if (url.pathname === '/api/sauvegarde') {
+      try { verification = await relireSauvegarde(new Uint8Array(await fichier.arrayBuffer())); } catch { illisible = true; }
+      notifier(verification ? { type: 'ok', titre: phraseVerifiee(verification), texte: 'Relue en entier : elle se restaurera.' } : { type: 'danger', titre: 'Sauvegarde à refaire', texte: PHRASE_ILLISIBLE });
+    }
     // Le fichier existe vraiment : la page peut le noter (date de la dernière sauvegarde…).
-    window.dispatchEvent(new CustomEvent(EVENEMENT_FICHIER_PRODUIT, { detail: { chemin: url.pathname, nom: fichier.name } }));
+    window.dispatchEvent(new CustomEvent(EVENEMENT_FICHIER_PRODUIT, { detail: { chemin: url.pathname, nom: fichier.name, verification, illisible } }));
   } catch (e) {
     notifier({ type: 'danger', titre: 'Fichier non préparé', texte: (e as Error).message });
   }
 }
 
-/** Émis une fois un fichier réellement produit et remis à l'utilisateur ; detail : { chemin, nom }. */
+/** Émis une fois un fichier réellement produit et remis à l'utilisateur ; detail : { chemin, nom, verification?, illisible? } (sauvegarde relue). */
 export const EVENEMENT_FICHIER_PRODUIT = 'cockpit:fichier-produit';
 
 let installe = false;

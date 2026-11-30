@@ -311,3 +311,8 @@ a.lien-ligne > svg { flex: none; color: var(--texte-3); }
   .bouton-nu.rappel .badge { justify-self: start; }
 }
 .avertissement-doublon { padding: 12px; border: 1px solid var(--attention); border-radius: 10px; background: var(--attention-doux); }
+/* Sauvegarde relue juste après sa création */
+.sauvegarde-relue { display: flex; align-items: flex-start; gap: 8px; margin: -6px 0 14px; padding: 10px 12px; border-radius: 12px; font-size: 0.9375rem; line-height: 1.4; text-align: left; color: var(--texte); }
+.sauvegarde-relue svg { flex: none; margin-top: 2px; }
+.sauvegarde-relue.ok { background: var(--ok-doux); }
+.sauvegarde-relue.alerte { background: var(--attention-doux); }
