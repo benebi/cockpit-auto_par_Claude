@@ -226,3 +226,4 @@ label.reglages-case { flex-direction: row; text-align: left; color: var(--texte)
 .verrou-reglage form { display: flex; flex-direction: column; gap: 10px; }
 .verrou-champ { display: flex; flex-direction: column; gap: 6px; }
 .verrou-reglage .verrou-code { max-width: 12rem; }
+.verrou-avertissement { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--attention-doux); color: var(--texte); font-size: 0.9375rem; line-height: 1.4; }

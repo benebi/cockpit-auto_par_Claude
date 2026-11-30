@@ -61,7 +61,7 @@ export function ReglageVerrou() {
         </p>
         {!reglage ? (
           <form onSubmit={(e) => { e.preventDefault(); void activer(); }}>
-            <p className="reglages-etat attention" id="verrou-avertissement">
+            <p className="verrou-avertissement">
               Retenez bien ce code : s’il est oublié, il faudra effacer les données de l’appli, donc tous vos documents.
               Faites d’abord une sauvegarde avec mot de passe.
             </p>

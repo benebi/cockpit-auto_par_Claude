@@ -1,18 +1,27 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import { test, expect, entrerDemo, choisirFichier, texte, zonesSysteme, controleAccessibilite } from './outils.js';
+
+/** Le devis daté du jour : les dates de la démo suivent l'horloge, un devis à date fixe finirait avant le dernier relevé. */
+function devisDuJour(chemin: string) {
+  const j = new Date();
+  const date = `${String(j.getDate()).padStart(2, '0')}/${String(j.getMonth() + 1).padStart(2, '0')}/${j.getFullYear()}`;
+  writeFileSync(chemin, readFileSync(texte('devis-freins.txt'), 'utf8').replace(/Date : \S+/, `Date : ${date}`).replace(/Kilométrage : [\d ]+ km/, 'Kilométrage : 99 900 km'));
+  return chemin;
+}
 
 /**
  * « Avant d'accepter ce devis » : après le scan d'un devis, un lien ouvre sous chaque travail proposé ce que disent
  * les autres documents (dernière intervention ou « aucune trace »), avec une phrase fixe : pas un avis.
  */
 for (const [largeur, taille] of [[360, 100], [320, 200]] as const) {
-  test(`devis scanné, ${largeur} px, texte à ${taille} % : ce que disent vos documents, sans avis`, async ({ page }) => {
+  test(`devis scanné, ${largeur} px, texte à ${taille} % : ce que disent vos documents, sans avis`, async ({ page }, info) => {
     await page.setViewportSize({ width: largeur, height: 740 });
     await zonesSysteme(page, 'android', true);
     await page.addInitScript((t) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = `${t}%`; }), taille);
     await entrerDemo(page);
     for (const f of await page.locator('.fermer-toast').all()) await f.click({ force: true }).catch(() => undefined);
     await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
-    await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir/ }).first(), texte('devis-freins.txt'));
+    await choisirFichier(page, page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Choisir/ }).first(), devisDuJour(info.outputPath('devis-freins.txt')));
     await page.getByRole('dialog').getByRole('button', { name: /Avant d’accepter ce devis/ }).click({ timeout: 60_000 });
 
     const panneau = page.getByRole('dialog', { name: 'Document et preuves' });
