@@ -606,6 +606,30 @@ export class ApplicationCommune {
         : sujet === 'plaquettes' ? `Les plaquettes serrent les roues pour freiner. La loi n’impose pas de date : on les change vers 3 mm, et à 2 mm c’est urgent.${votre}` : null;
       if (reponse) return { ...r, explication: `${reponse} Votre question est gardée dans vos notes.` };
     }
+    // « plein 42 L 76,50 € », « adblue 10 L 15 € » : la réponse redit ce qui est compris (quantité, prix payé, prix au litre).
+    if (r.etat === 'applique' && r.lotId && /^Noté par vous\.?$/.test(r.explication)) {
+      const faits = [...this.cockpit.etat().assertions.values()].filter((a) => a.lotId === r.lotId);
+      const eur = (c: number) => `${(c / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+      const releve = faits.find((a) => a.predicat === 'odometre.releve');
+      const compteur = releve?.valeur.type === 'nombre' ? ` Compteur : ${releve.valeur.nombre.toLocaleString('fr-FR')} km.` : '';
+      const plein = faits.find((a) => a.predicat === 'energie.plein');
+      if (plein?.valeur.type === 'plein') {
+        const p = plein.valeur;
+        const unite = p.unite === 'kWh' ? 'kWh' : 'L';
+        const prix = p.centimes ? `, ${eur(p.centimes)} (${(p.centimes / 100 / p.quantite).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} €/${unite})` : '';
+        const quoi = p.unite === 'kWh' ? 'Recharge notée' : p.complet ? 'Plein noté' : 'Appoint noté';
+        const remise = /\b(?:remise|reduc\w*|ristourne|fidelite|cagnotte|avoir)\b|(?:^|\s)-\s?\d/.test(texteDit.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) && p.centimes ? ' après remise' : '';
+        return { ...r, explication: `${quoi} : ${p.quantite.toLocaleString('fr-FR')} ${unite}${prix.replace(/ \(/, `${remise} (`)}.${compteur}` };
+      }
+      const carburant = faits.length === 1 ? faits.find((a) => a.predicat === 'cout.depense' && a.valeur.type === 'montant' && a.valeur.categorie === 'energie') : undefined;
+      if (carburant?.valeur.type === 'montant') return { ...r, explication: `Carburant noté : ${eur(carburant.valeur.centimes)}. Avec les litres (« plein 42 L 76,50 € »), l’appli calcule aussi la consommation.` };
+      const adblue = faits.find((a) => a.predicat === 'operation.realisee' && /AdBlue/.test(texteValeur(a)));
+      if (adblue) {
+        const cout = faits.find((a) => a.predicat === 'cout.depense');
+        const q = /\(([\d,\s]+) L\)/.exec(texteValeur(adblue))?.[1];
+        return { ...r, explication: `AdBlue noté${q || cout ? ' : ' : ''}${[q ? `${q} L` : '', cout?.valeur.type === 'montant' ? eur(cout.valeur.centimes) : ''].filter(Boolean).join(', ')}.${compteur}` };
+      }
+    }
     // « DOT 2319 avant » : la réponse dit tout de suite l'âge du pneu (fabriqué en juin 2019, 7 ans).
     const dot = cible && r.etat === 'applique' ? dotsDuTexte(texteDit).map((c) => ({ c, d: dateDot(c, this.cockpit.aujourdhui()) })).filter((x) => x.d).sort((x, y) => x.d!.localeCompare(y.d!))[0] : undefined;
     if (dot) {
