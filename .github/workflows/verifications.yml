@@ -1,8 +1,12 @@
 name: Vérifications
+# Tourne seulement sur « telephone » (et ce qui la publie) et sur les PR vers « telephone » : pas sur chaque branche
+# de travail, pour limiter les exécutions et les mails de notification.
 on:
   push:
-    branches: [main, telephone]
+    branches: [telephone]
   pull_request:
+    branches: [telephone]
+  workflow_dispatch:
 concurrency:
   group: verifications-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

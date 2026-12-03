@@ -5,6 +5,7 @@ name: Application iPhone dans le simulateur
 on:
   workflow_dispatch:
   pull_request:
+    branches: [telephone]
     paths:
       - 'ios/**'
       - 'capacitor.config.ts'
