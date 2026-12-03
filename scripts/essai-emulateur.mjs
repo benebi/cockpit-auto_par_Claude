@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { chromium } from '@playwright/test';
+import { _android as android, chromium } from '@playwright/test';
 
 const [apk, sortie = 'essai-emulateur'] = process.argv.slice(2);
 if (!apk) { console.error('Usage : node scripts/essai-emulateur.mjs app-debug.apk [dossier]'); process.exit(2); }
@@ -27,9 +27,10 @@ const echecs = [];
 const verifier = (condition, message) => { console.log(`${condition ? '✓' : '✘'} ${message}`); if (!condition) echecs.push(message); };
 async function jusqua(quoi, test, delaiMs = 60_000, pasMs = 1000) {
   const fin = Date.now() + delaiMs;
+  let derniere = '';
   for (;;) {
-    try { const r = await test(); if (r) return r; } catch { /* pas encore */ }
-    if (Date.now() > fin) throw new Error(`Délai dépassé : ${quoi}`);
+    try { const r = await test(); if (r) return r; } catch (e) { derniere = String(e?.message ?? e).split('\n')[0]; }
+    if (Date.now() > fin) throw new Error(`Délai dépassé : ${quoi}${derniere ? ` (dernière erreur : ${derniere})` : ''}`);
     await attendre(pasMs);
   }
 }
@@ -38,16 +39,34 @@ const ecran = () => { adb('shell', 'uiautomator', 'dump', '/sdcard/ecran.xml'); 
 const bornes = (xml, motif) => { const m = new RegExp(`${motif}[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`).exec(xml); return m ? { g: +m[1], h: +m[2], d: +m[3], b: +m[4] } : null; };
 const toucher = (b) => adb('shell', 'input', 'tap', String(Math.round((b.g + b.d) / 2)), String(Math.round((b.h + b.b) / 2)));
 
+const pageApp = (pages) => pages.find((p) => p.url().startsWith('https://localhost'));
+/**
+ * Relie Playwright à la vue web de l'application. D'abord par le pont CDP direct ; si la vue web d'Android le refuse
+ * (certaines commandes « navigateur » n'y existent pas), par l'API Android de Playwright, faite pour les vues web.
+ */
+async function relier(quand, port) {
+  const prise = await jusqua(`vue web ${quand}`, () => /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat', '/proc/net/unix'))?.[1]);
+  adb('forward', `tcp:${port}`, `localabstract:${prise}`);
+  try {
+    const navigateur = await jusqua(`connexion CDP ${quand}`, () => chromium.connectOverCDP(`http://127.0.0.1:${port}`), 20_000);
+    const page = await jusqua(`page ${quand}`, () => pageApp(navigateur.contexts().flatMap((c) => c.pages())));
+    return { page, fermer: () => navigateur.close().catch(() => undefined) };
+  } catch (e) {
+    console.log(`Pont CDP direct refusé (${e.message}) : passage par l’API Android de Playwright.`);
+  }
+  const [appareil] = await jusqua('appareil Android pour Playwright', async () => { const l = await android.devices(); return l.length ? l : null; });
+  const vue = await appareil.webView({ pkg: PAQUET }, { timeout: 60_000 });
+  const page = await jusqua(`page ${quand} (API Android)`, async () => { const p = await vue.page(); return p.url().startsWith('https://localhost') ? p : null; });
+  return { page, fermer: () => appareil.close().catch(() => undefined) };
+}
+
 try {
   adb('install', '-r', apk);
   adb('shell', 'pm', 'clear', PAQUET);
   adb('shell', 'am', 'start', '-n', `${PAQUET}/.MainActivity`);
 
   // Pont de débogage de la vue web (activé dans la version d'essai) : Playwright pilote la vraie application.
-  const prise = await jusqua('vue web de l’application', () => /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat', '/proc/net/unix'))?.[1]);
-  adb('forward', 'tcp:9333', `localabstract:${prise}`);
-  const navigateur = await jusqua('connexion à la vue web', () => chromium.connectOverCDP('http://127.0.0.1:9333'));
-  const page = await jusqua('page de l’application', () => navigateur.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('https://localhost')));
+  const { page, fermer } = await relier('à l’ouverture', 9333);
   console.log(`Moteur web : ${await page.evaluate(() => navigator.userAgent)}`);
 
   // 2. Ouverture.
@@ -107,16 +126,13 @@ try {
   const recue = await jusqua('notification d’essai', () => /Essai de notification/.test(adb('shell', 'dumpsys', 'notification', '--noredact')), 90_000, 3000).then(() => true).catch(() => false);
   verifier(recue, 'la notification d’essai arrive, application quittée');
   adb('shell', 'cmd', 'statusbar', 'expand-notifications'); await attendre(1500); capture('5-notification');
-  await navigateur.close();
+  await fermer();
 
   // 6. Hors connexion : mode avion, application relancée à froid ; elle doit s'ouvrir sur la voiture déjà là.
   adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
   adb('shell', 'am', 'force-stop', PAQUET);
   adb('shell', 'am', 'start', '-n', `${PAQUET}/.MainActivity`);
-  const prise2 = await jusqua('vue web après relance', () => /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat', '/proc/net/unix'))?.[1]);
-  adb('forward', 'tcp:9334', `localabstract:${prise2}`);
-  const navigateur2 = await jusqua('connexion après relance', () => chromium.connectOverCDP('http://127.0.0.1:9334'));
-  const page2 = await jusqua('page après relance', () => navigateur2.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('https://localhost')));
+  const { page: page2, fermer: fermer2 } = await relier('après relance', 9334);
   const horsLigne = await page2.locator('.carte-essentiel').waitFor({ timeout: 120_000 }).then(() => true).catch(() => false);
   verifier(horsLigne, 'hors connexion et après relance, l’application s’ouvre et retrouve la voiture enregistrée');
   capture('6-hors-connexion');
@@ -125,10 +141,7 @@ try {
   // 7. Mise à jour : le même paquet réinstallé par-dessus (comme une nouvelle version) garde les données.
   adb('install', '-r', apk);
   adb('shell', 'am', 'start', '-n', `${PAQUET}/.MainActivity`);
-  const prise3 = await jusqua('vue web après mise à jour', () => /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat', '/proc/net/unix'))?.[1]);
-  adb('forward', 'tcp:9335', `localabstract:${prise3}`);
-  const navigateur3 = await jusqua('connexion après mise à jour', () => chromium.connectOverCDP('http://127.0.0.1:9335'));
-  const page3 = await jusqua('page après mise à jour', () => navigateur3.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('https://localhost')));
+  const { page: page3, fermer: fermer3 } = await relier('après mise à jour', 9335);
   const garde = await page3.locator('.carte-essentiel').waitFor({ timeout: 120_000 }).then(() => true).catch(() => false);
   verifier(garde, 'après une mise à jour de l’application, la voiture enregistrée est toujours là');
 
@@ -146,7 +159,7 @@ try {
   while (devant().includes(PAQUET) && pressions < 8) { await retour(); pressions++; }
   verifier(!devant().includes(PAQUET), `sans écran précédent, Retour met l’application en arrière-plan (${pressions} pression(s))`);
   verifier(adb('shell', 'pidof', PAQUET).trim() !== '', 'l’application n’est pas tuée par Retour');
-  await navigateur2.close().catch(() => undefined); await navigateur3.close().catch(() => undefined);
+  await fermer2(); await fermer3();
 } catch (e) {
   verifier(false, `déroulement interrompu : ${e.message}`);
   try { capture('echec'); } catch { /* écran indisponible */ }
