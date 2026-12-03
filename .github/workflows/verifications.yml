@@ -44,6 +44,13 @@ jobs:
       - run: npm ci
       - name: Navigateur ${{ matrix.navigateur }}
         run: npx playwright install --with-deps ${{ matrix.navigateur }}
+      # Android : texte mesuré avec Roboto, la police du téléphone (voir e2e/polices-android.conf).
+      - name: Police Roboto (android)
+        if: matrix.projet == 'android'
+        run: |
+          sudo apt-get install -y --no-install-recommends fonts-roboto-unhinted
+          echo "FONTCONFIG_FILE=$GITHUB_WORKSPACE/e2e/polices-android.conf" >> "$GITHUB_ENV"
+          FONTCONFIG_FILE="$GITHUB_WORKSPACE/e2e/polices-android.conf" fc-match system-ui
       - run: npm run build:telephone
       - name: Diagnostic du rechargement (${{ matrix.projet }}, n'échoue jamais)
         continue-on-error: true
