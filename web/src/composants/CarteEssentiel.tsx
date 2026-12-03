@@ -470,7 +470,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
         {kmAvant && (kmOuvert || km ? (
           // Avant les puces : une puce enregistre d'un toucher, le kilométrage doit déjà être là. Replié, il ne coûte qu'une ligne (texte agrandi).
           <label className="champ-etiquete">Compteur ce jour-là (km)
-            <input className="champ" inputMode="numeric" autoFocus={kmOuvert && !km} value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+            <input className="champ" inputMode="numeric" autoFocus={kmOuvert && !km} value={km} placeholder="Facultatif" onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onMouseUp={(e) => { if (!kmTouche) e.preventDefault(); }} onBeforeInput={(e) => { const d = (e.nativeEvent as InputEvent).data ?? ''; if (!kmTouche && /^\d+$/.test(d)) { e.preventDefault(); setKm(d); setKmTouche(true); } }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
             <span className="date-lisible">{parKm ? 'Touchez la réponse ci-dessous, ou « Enregistrer » : la date sera estimée d’après vos relevés.' : 'Puis touchez la réponse ci-dessous.'}</span>
           </label>
         ) : (
@@ -550,7 +550,7 @@ function FeuilleEssentiel({ vehiculeId, ligne, essentiel, echeances, fermer, sui
           </label>
           {ligne.cle !== 'ct' && !kmAvant && (
             <label className="champ-etiquete">Compteur (km)
-              <input className="champ" inputMode="numeric" value={km} placeholder={date === aujourdhui ? environ : 'Facultatif'} onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
+              <input className="champ" inputMode="numeric" value={km} placeholder={date === aujourdhui ? environ : 'Facultatif'} onFocus={(e) => { if (!kmTouche) e.currentTarget.select(); }} onMouseUp={(e) => { if (!kmTouche) e.preventDefault(); }} onBeforeInput={(e) => { const d = (e.nativeEvent as InputEvent).data ?? ''; if (!kmTouche && /^\d+$/.test(d)) { e.preventDefault(); setKm(d); setKmTouche(true); } }} onChange={(e) => { setKm(e.target.value); setKmTouche(true); }} />
               <span className="date-lisible">{!kmTouche && km && date === aujourdhui ? 'Dernier relevé connu' : km ? '' : 'Pour un rappel plus juste'}</span>
             </label>
           )}
