@@ -145,7 +145,7 @@ export const estRedressee = (f: File) => redressees.has(f);
 
 /**
  * Netteté mesurée à la préparation de la photo (avant toute lecture) : permet de dire tout de suite « photo floue,
- * reprends-la » au lieu d'attendre une lecture ratée. `null` si la photo n'a pas été mesurée (fichier non préparé).
+ * reprenez-la » au lieu d'attendre une lecture ratée. `null` si la photo n'a pas été mesurée (fichier non préparé).
  */
 const nettetes = new WeakMap<File, number>();
 export const netteteDe = (f: File): number | undefined => nettetes.get(f);

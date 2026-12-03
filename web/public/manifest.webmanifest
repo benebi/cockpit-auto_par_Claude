@@ -1,25 +1,119 @@
 {
   "name": "Cockpit automobile",
   "short_name": "Cockpit auto",
-  "description": "La mémoire fiable de votre véhicule : documents, preuves, échéances et coûts, sur cet ordinateur.",
+  "description": "Vidange, contrôle technique, plaquettes, pneus : votre voiture vous prévient à temps. Une photo suffit, tout reste sur votre appareil.",
   "lang": "fr",
   "dir": "ltr",
-  "start_url": "/#/garage",
+  "start_url": "/#/cockpit",
   "scope": "/",
   "id": "/",
   "display": "standalone",
   "background_color": "#f4f6fa",
   "theme_color": "#1f4fd1",
   "icons": [
-    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icone-masquable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icone-masquable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icone.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
   ],
   "shortcuts": [
-    { "name": "Mon garage", "url": "/#/garage", "icons": [{ "src": "/icone-192.png", "sizes": "192x192" }] },
-    { "name": "Cockpit du véhicule", "url": "/#/cockpit", "icons": [{ "src": "/icone-192.png", "sizes": "192x192" }] },
-    { "name": "Comparer des véhicules", "url": "/#/comparer", "icons": [{ "src": "/icone-192.png", "sizes": "192x192" }] },
-    { "name": "Journal et sauvegarde", "url": "/#/journal", "icons": [{ "src": "/icone-192.png", "sizes": "192x192" }] }
-  ]
+    {
+      "name": "Ma voiture",
+      "url": "/#/cockpit",
+      "icons": [
+        {
+          "src": "/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Relever le compteur",
+      "short_name": "Compteur",
+      "url": "/#/compteur",
+      "icons": [
+        {
+          "src": "/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Mon garage",
+      "url": "/#/garage",
+      "icons": [
+        {
+          "src": "/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Sauvegarde",
+      "url": "/#/journal",
+      "icons": [
+        {
+          "src": "/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "categories": [
+    "utilities",
+    "productivity"
+  ],
+  "share_target": {
+    "action": "/recevoir",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "documents",
+          "accept": [
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/heic",
+            "image/heif",
+            "text/plain",
+            "text/csv",
+            "application/zip",
+            ".pdf",
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            ".heic",
+            ".heif",
+            ".txt",
+            ".csv",
+            ".zip",
+            ".cockpit"
+          ]
+        }
+      ]
+    }
+  }
 }

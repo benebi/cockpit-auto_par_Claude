@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs';
+import { test, expect, ouvrir, partager, texte } from './outils.js';
+
+test.describe('Partager un document vers l’application', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'le partage vers une application installée n’existe que sur Android');
+
+  test('une carte grise partagée depuis une autre application est lue à l’ouverture, une seule fois', async ({ page }) => {
+    await ouvrir(page);
+    const recue = await partager(page, [{ nom: 'carte-grise.txt', type: 'text/plain', contenu: readFileSync(texte('carte-grise.txt'), 'utf8') }]);
+    const dialogue = recue.getByRole('dialog');
+    await expect(dialogue.getByRole('heading', { name: /C’est bien votre voiture/ })).toBeVisible({ timeout: 60_000 });
+    await expect(dialogue.getByLabel('Plaque d’immatriculation')).toHaveValue('GH-482-KT');
+    // L'adresse est nettoyée et la file d'attente vidée : recharger ne relit rien.
+    expect(new URL(recue.url()).search).toBe('');
+    await expect.poll(() => recue.evaluate(() => caches.has('cockpit-recus'))).toBe(false);
+  });
+
+  test('un partage dont rien n’arrive le dit, au lieu d’ouvrir l’application comme si de rien n’était', async ({ page }) => {
+    await ouvrir(page);
+    const recue = await partager(page, []);
+    await expect(recue.locator('.vide', { hasText: 'Chargement…' })).toHaveCount(0, { timeout: 30_000 });
+    await expect(recue.getByText('Document partagé non reçu')).toBeVisible();
+    await expect(recue.getByRole('dialog')).toHaveCount(0);
+    await expect(recue.getByRole('button', { name: /Charger un document/ })).toBeVisible();
+    expect(new URL(recue.url()).search).toBe('');
+  });
+
+  test('le document reste dans la file tant que sa lecture n’est pas finie : un rechargement ne le perd pas', async ({ page }) => {
+    await ouvrir(page);
+    // Un document déposé dans la file comme le fait le service worker, sans que la page l'ait encore repris.
+    await page.evaluate(async (contenu) => {
+      const cache = await caches.open('cockpit-recus');
+      await cache.put(`/recus/${Date.now()}-0`, new Response(new Blob([contenu], { type: 'text/plain' }), { headers: { 'Content-Type': 'text/plain', 'X-Nom': encodeURIComponent('carte-grise.txt') } }));
+      // Et un reste de plus d'un jour, qui ne doit pas ressortir.
+      await cache.put(`/recus/${Date.now() - 2 * 86_400_000}-0`, new Response(new Blob(['vieux document'], { type: 'text/plain' }), { headers: { 'Content-Type': 'text/plain', 'X-Nom': 'ancien.txt' } }));
+    }, readFileSync(texte('carte-grise.txt'), 'utf8'));
+    await page.reload();
+    const dialogue = page.getByRole('dialog');
+    await expect(dialogue.getByRole('heading', { name: /C’est bien votre voiture/ })).toBeVisible({ timeout: 60_000 });
+    await expect(dialogue.getByLabel('Plaque d’immatriculation')).toHaveValue('GH-482-KT');
+    await expect(page.getByText('ancien.txt')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => caches.has('cockpit-recus'))).toBe(false);
+  });
+
+  test('une sauvegarde reçue par courriel et partagée vers l’application se restaure', async ({ page }) => {
+    await ouvrir(page);
+    const recue = await partager(page, [{ nom: 'cockpit-sauvegarde-2026-11-12.zip', type: 'application/zip', contenu: readFileSync(texte('securite/demo.zip')) }]);
+    await expect(recue.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
+    await expect(recue.getByRole('combobox', { name: 'Véhicule' }).locator('option')).toHaveCount(3);
+    await expect.poll(() => recue.evaluate(() => caches.has('cockpit-recus'))).toBe(false);
+  });
+});

@@ -15,9 +15,14 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
     api.dossier(vehiculeId).then(setDocs).catch(() => setDocs([]));
     api.controle(vehiculeId).then(setControle).catch(() => setControle(null));
   }, [vehiculeId, version]);
-  if (!docs) return <div className="vide">Chargement…</div>;
+  if (!docs) return <div className="vide chargement" role="status">Chargement…</div>;
+  // Les déclarations tapées (« vidange faite en mai ») ne sont pas des documents : datées au jour de la saisie ici, elles tromperaient.
+  // Elles vivent dans l'historique, à la date dite.
+  const tous = docs;
+  const declarations = tous.filter((d) => d.type === 'texte_libre').length;
+  const fichiers = tous.filter((d) => d.type !== 'texte_libre');
   const tactile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const groupes = [...new Set(docs.map((d) => d.type))];
+  const groupes = [...new Set(fichiers.map((d) => d.type))];
 
   return (
     <div className="pile">
@@ -50,18 +55,18 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
 
       {controle && <CarteControle controle={controle} />}
 
-      {!docs.length && <Vide titre="Aucun document pour l’instant" texte="Photographiez la carte grise, une facture ou un contrôle technique avec le bouton +." />}
-      {docs.length > 0 && (
+      {!fichiers.length && <Vide titre="Aucun document pour l’instant" texte={`Photographiez la carte grise, une facture ou un contrôle technique avec le bouton +.${declarations ? ' Ce que vous avez déclaré est dans l’historique, à sa date.' : ''}`} />}
+      {fichiers.length > 0 && (
         <div className="carte" style={{ paddingTop: 10 }}>
-          <div className="carte-titre"><h2><FolderLock size={16} /> {docs.length} document{docs.length > 1 ? 's' : ''}</h2>
-            {!tactile && <button className="bouton discret petit" onClick={importerDossier} title="Tous les PDF, photos et CSV d'un dossier et de ses sous-dossiers"><FolderOpen size={14} /> Importer un dossier</button>}
+          <div className="carte-titre"><h2><FolderLock size={16} /> {fichiers.length} document{fichiers.length > 1 ? 's' : ''}</h2>
+            {!tactile && <button className="bouton discret petit" onClick={importerDossier} title="Tous les PDF, photos et CSV d’un dossier et de ses sous-dossiers"><FolderOpen size={14} /> Importer un dossier</button>}
           </div>
           {groupes.map((g) => (
             <section key={g}>
-              <h3 className="titre-mois">{libelleType(g)} · {docs.filter((d) => d.type === g).length}</h3>
+              <h3 className="titre-mois">{libelleType(g)} · {fichiers.filter((d) => d.type === g).length}</h3>
               {g === 'inconnu' && <p className="petit second" style={{ margin: '0 0 6px' }}>Touchez un document pour dire ce que c’est : il sera relu comme tel.</p>}
               <ul className="liste-lignes">
-                {docs.filter((d) => d.type === g).map((d) => (
+                {fichiers.filter((d) => d.type === g).map((d) => (
                   <li key={d.id}>
                     <button className="ligne-liste" onClick={() => ouvrirDocument(d.id)}>
                       <span className="ligne-liste-icone" aria-hidden="true">{d.typeMime.startsWith('image') || d.ocr !== null ? <FileImage size={17} /> : <FileText size={17} />}</span>
@@ -82,7 +87,7 @@ export function PageDossier({ vehiculeId, importer, importerDossier }: { vehicul
         </div>
       )}
 
-      <CarteSuppression vehiculeId={vehiculeId} nbDocuments={docs.length} />
+      <CarteSuppression vehiculeId={vehiculeId} nbDocuments={tous.length} />
     </div>
   );
 }
@@ -139,7 +144,7 @@ function CarteControle({ controle }: { controle: ControleDossier }) {
           {c && (
             <>
               <div className="etiquette petit muet">Années couvertes par au moins un document</div>
-              <div style={{ fontSize: 26, fontWeight: 650, marginTop: 4 }}>{c.couvertes} / {c.annees}</div>
+              <div style={{ fontSize: '1.625rem', fontWeight: 650, marginTop: 4 }}>{c.couvertes} / {c.annees}</div>
               <div className="annees">
                 {Array.from({ length: c.annees }, (_, i) => String(c.premiereAnnee + i)).map((a) => (
                   <span key={a} className={`annee ${c.manquantes.includes(a) ? 'manquante' : ''}`}>{a}</span>

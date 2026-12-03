@@ -204,6 +204,9 @@ export function classer(pagesLues: string[]): { type: TypeDocument; confiance: n
   const [meilleur, second] = [scores[0]!, scores[1]!];
   if (deuxPapiers(meilleur, second, texte)) return { type: 'inconnu', confiance: 0 };
   const net = meilleur.confiance >= 0.9 || meilleur.confiance - second.confiance >= ECART_MIN;
+  // Les contraventions ne sont plus suivies (Ben, 17/11/2026) : un avis d'amende est un document non reconnu, comme un papier hors sujet.
+  // Ses indices restent : sans eux, un avis passerait pour une facture à cause de son montant.
+  if (meilleur.type === 'avis_contravention' && meilleur.confiance >= SEUIL_CLASSEMENT) return { type: 'inconnu', confiance: 0 };
   if (meilleur.confiance >= SEUIL_CLASSEMENT && net) return meilleur;
   if (estCarnetEntretien(texte)) return { type: 'carnet_entretien', confiance: 0.7 };
   if (estEtiquetteEntretien(texte)) return { type: 'etiquette_entretien', confiance: 0.7 };

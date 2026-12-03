@@ -53,9 +53,9 @@ export function vuePossession(etat: Etat, vehiculeId: string, aujourdhui: string
   const mois = achat?.date ? Math.max(1, Math.round((Date.parse(aujourdhui) - Date.parse(achat.date)) / (30.44 * 86_400_000))) : null;
   const coutNetCentimes = achat ? achat.centimes + depensesCentimes - (revente?.centimes ?? 0) : null;
   const manque = [
-    !achat && "le prix d'achat",
-    achat && !achat.date && "la date d'achat",
-    achat && achat.km === null && "le kilométrage à l'achat",
+    !achat && "le prix d’achat",
+    achat && !achat.date && "la date d’achat",
+    achat && achat.km === null && "le kilométrage à l’achat",
     !revente && 'une estimation de revente (sans elle, le véhicule est compté comme sans valeur)',
   ].filter((x): x is string => !!x);
   return {

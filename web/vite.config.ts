@@ -50,6 +50,7 @@ function fichiersOcr(): Plugin {
  */
 function precache(): Plugin {
   let fichiers: string[] = [];
+  const empreintes: Record<string, string> = {};
   let sortie = '';
   return {
     name: 'cockpit-precache',
@@ -57,13 +58,17 @@ function precache(): Plugin {
     configResolved(c) { sortie = path.resolve(c.root, c.build.outDir); },
     generateBundle(_, bundle) {
       fichiers = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.endsWith('.html') && (f.startsWith('assets/') || f.startsWith('ocr/'))).map((f) => `/${f}`);
+      for (const [f, piece] of Object.entries(bundle)) {
+        if (f.startsWith('ocr/') && piece.type === 'asset') empreintes[`/${f}`] = createHash('sha256').update(piece.source).digest('hex').slice(0, 16);
+      }
     },
     closeBundle() {
       const sw = path.join(sortie, 'sw.js');
-      const liste = ['/', '/manifest.webmanifest', '/icone.svg', '/icone-192.png', '/apple-touch-icon.png', ...fichiers.sort()];
-      const version = createHash('sha256').update(liste.join('\n')).digest('hex').slice(0, 12);
+      const liste = ['/', '/compat.js', '/manifest.webmanifest', '/icone.svg', '/icone-192.png', '/apple-touch-icon.png', ...fichiers.sort()];
+      // La version suit aussi le contenu de la page d'accueil et du moteur de lecture.
+      const version = createHash('sha256').update(liste.join('\n')).update(readFileSync(path.join(sortie, 'index.html'))).update(JSON.stringify(empreintes)).digest('hex').slice(0, 12);
       const source = readFileSync(sw, 'utf8');
-      const remplace = source.replace("const VERSION = 'dev';", `const VERSION = '${version}';`).replace('const PRECACHE_LOCAL = [];', `const PRECACHE_LOCAL = ${JSON.stringify(liste)};`);
+      const remplace = source.replace("const VERSION = 'dev';", `const VERSION = '${version}';`).replace('const PRECACHE_LOCAL = [];', `const PRECACHE_LOCAL = ${JSON.stringify(liste)};`).replace('const EMPREINTES_OCR = {};', `const EMPREINTES_OCR = ${JSON.stringify(empreintes)};`);
       if (remplace === source) throw new Error('sw.js : marqueurs VERSION et PRECACHE_LOCAL introuvables');
       writeFileSync(sw, remplace);
     },

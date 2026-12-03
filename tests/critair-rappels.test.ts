@@ -71,8 +71,8 @@ describe('rappels du garage', () => {
   it("l'agenda du garage regroupe les échéances de tous les véhicules possédés", () => {
     const ics = app.agenda();
     const possedes = app.vehicules().filter((v) => v.usage === 'possede');
-    const attendu = possedes.reduce((s, v) => s + app.tableauDeBord(v.id).echeances.length, 0);
-    expect(ics.match(/BEGIN:VEVENT/g)?.length ?? 0).toBe(attendu);
+    const attendu = possedes.reduce((s, v) => s + app.tableauDeBord(v.id).echeances.filter((e) => e.joursRestants >= 0).length, 0); // seulement ce qui est à venir
+    expect((ics.match(/BEGIN:VEVENT/g)?.length ?? 0) - (ics.match(/STATUS:CANCELLED/g)?.length ?? 0)).toBe(attendu);
     expect(ics).not.toMatch(/VF[0-9A-Z]{15}/);
   });
 

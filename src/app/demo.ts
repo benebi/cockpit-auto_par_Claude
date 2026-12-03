@@ -133,17 +133,6 @@ Véhicule assuré : PEUGEOT 308
 Immatriculation : FN-318-QR
 Période de validité : du ${fr('2026-01-05')} au ${fr('2027-01-04')}
 Cotisation annuelle TTC : 486,00 €`);
-  importer('avis-contravention-308.txt', `AVIS DE CONTRAVENTION (document fictif de démonstration)
-Agence nationale de traitement automatisé des infractions (ANTAI)
-N° de l'avis : 1234567890
-Date d'envoi de l'avis : ${fr('2026-11-04')}
-Infraction constatée le ${fr('2026-10-28')} à 14 h 12
-Nature de l'infraction : excès de vitesse inférieur à 20 km/h (limite 50 km/h)
-Immatriculation : FN-318-QR
-Montant de l'amende forfaitaire minorée : 90,00 €
-Montant de l'amende forfaitaire : 135,00 €
-Montant de l'amende forfaitaire majorée : 375,00 €
-Retrait de 1 point du permis de conduire`);
   app.cockpit.noter(`péage A6 23,40 € le ${fr('2026-08-02')}`, v1);
   app.cockpit.noter(`pneus hiver montés le ${fr('2026-11-02')}`, v1);
   app.cockpit.noter(`profondeur pneus AVG 3,2 mm AVD 3,4 mm ARG 2,6 mm ARD 2,8 mm le ${fr('2026-11-05')}`, v1);

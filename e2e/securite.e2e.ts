@@ -24,7 +24,7 @@ function sauvegarde(entrees: unknown[], fichiers: Record<string, Uint8Array> = {
 }
 
 async function restaurer(page: Page, chemin: string) {
-  await choisirFichier(page, page.getByRole('button', { name: /Restaurer une sauvegarde/ }).first(), chemin);
+  await choisirFichier(page, page.getByRole('button', { name: /Restaurer (une|ma) sauvegarde/ }).first(), chemin);
 }
 
 /** Le service worker contrôle la page : les liens /api/ (originaux, exports) passent par son relais. */
@@ -65,7 +65,7 @@ test.describe('Sauvegardes piégées et relais du service worker', () => {
     writeFileSync(chemin, zip);
     await ouvrir(page);
     await restaurer(page, chemin);
-    await expect(page.getByText('Sauvegarde restaurée')).toBeVisible();
+    await expect(page.getByText('Tout est revenu')).toBeVisible();
     await relaisActif(page);
     const r = await lienRelaye(page, `/api/coffre/${h}.txt`);
     expect(r.statut).toBe(200);
@@ -85,7 +85,7 @@ test.describe('Sauvegardes piégées et relais du service worker', () => {
     await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible({ timeout: 30_000 });
     test.skip(!existsSync(`${REVUE}/demo.zip`), 'fichier de la revue absent');
     await restaurer(page, `${REVUE}/demo.zip`);
-    await expect(page.getByText('Sauvegarde restaurée')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Tout est revenu')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('combobox', { name: 'Véhicule' })).toBeVisible();
   });
 
@@ -102,6 +102,8 @@ test.describe('Sauvegardes piégées et relais du service worker', () => {
 test.describe('Mode secours', () => {
   test('base illisible : écran de secours, export de ce qui est lisible, puis tout effacer', async ({ page, erreurs }) => {
     await ouvrir(page);
+    // La base n'existe qu'une fois l'appli démarrée : l'ouvrir avant créerait une base vide, sans « journal ».
+    await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === 'cockpit-automobile' && (d.version ?? 0) > 0)), { timeout: 15_000 }).toBe(true);
     // Une entrée abîmée écrite directement dans la base de l'appareil (écriture interrompue, ancienne version…).
     await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((ok, ko) => { const r = indexedDB.open('cockpit-automobile'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });

@@ -1,5 +1,6 @@
 /** Client de l'API locale. Toutes les écritures portent l'en-tête X-Cockpit (protection CSRF côté serveur). */
 import { estRedressee, netteteDe } from './photo';
+import { formatDate, formatNombre } from './formatsFr';
 
 export interface Vehicule {
   id: string;
@@ -10,7 +11,7 @@ export interface Vehicule {
   vin: string | null;
   energie: string | null;
   premiereImmatriculation: string | null;
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
   /** Véhicule créé par la démonstration. */
   demo?: boolean;
 }
@@ -28,6 +29,8 @@ export interface Action {
   source?: string;
   echeance?: string;
   joursRestants?: number;
+  retardKm?: number;
+  retardKmEnviron?: boolean;
   effort: number;
   score: number;
 }
@@ -45,10 +48,22 @@ export interface LigneEssentiel {
   statut: 'ok' | 'bientot' | 'depasse' | 'inconnu';
   quand: string;
   restant: string | null;
+  aCeRythme?: string;
+  /** Jours avant l’échéance, kilomètres convertis d’après le rythme : dit ce qui vient en premier. */
+  joursEstimes?: number | null;
   detail: string;
   repere?: { mois: number | null; km: number | null; personnel: boolean };
+  /** Réponse « Je ne sais pas » : la ligne ne réclame plus, sans date inventée. */
+  sansReponse?: true;
+  /** Réponse donnée à peu près : le jour n’est jamais affiché. */
+  approx?: true;
+  /** Réponse « D’origine ». */
+  origine?: true;
+  /** Contrôle technique : date du dernier contrôle périodique connu. */
+  dernierControle?: string;
+  dernierAuMois?: true;
 }
-export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; source: string }
+export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; kmRecent?: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; electrique?: { id: string; libelle: string; texte: string }[]; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; deuxRoues?: boolean; genreModifiable?: boolean; energie?: string | null; vin?: string } }
 
 export interface TableauDeBord {
   essentiel: Essentiel | null;
@@ -58,7 +73,7 @@ export interface TableauDeBord {
   prioritaire: Action | null;
   suivantes: Action[];
   autres: Action[];
-  echeances: { libelle: string; date: string; joursRestants: number }[];
+  echeances: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean; retardKm?: number; retardKmEnviron?: boolean }[];
   kilometrage: {
     releves: Releve[];
     dernier: { date: string; km: number; ageJours: number; nature: string } | null;
@@ -69,14 +84,14 @@ export interface TableauDeBord {
   couts: { factureCentimes: number; nbFactures: number; paiementsConfirmesCentimes: number; mentionsAcquittees: number; devisCentimes: number };
   depenses: { totalCentimes: number; coutParKm: number | null; parCategorie: { categorie: string; centimes: number; libelle: string }[] };
   energie: { consommation: { unite: string; parCent: number; kmMesures: number; methode: string }[]; coutParCentKm: number | null; nbPleins: number };
-  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
-  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string }[];
+  ct: { date: string; resultat: string | null; dateLimiteContreVisite: string | null; /** Le dernier passage est une contre-visite : date du contrôle qu'elle suit. */ contreVisite?: boolean; dateControle?: string; /** Contrôle périodique donné au mois (« vers juin 2026 »). */ periodiqueAuMois?: boolean; defauts: { code: string; libelle: string; gravite: string; clos: boolean; assertionId: string }[] } | null;
+  dernieres: { titre: string; date: string | null; explication: string; lotId: string; etat: string; saisie?: boolean; document?: boolean }[];
   manques: string[];
   alertes: string[];
   enAttente: number;
   critair: Critair | null;
   assurance: Assurance | null;
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
 }
 
 export interface Assurance {
@@ -135,7 +150,7 @@ export interface Contravention {
 }
 
 export interface LigneBudget { id: string; categorie: 'entretien' | 'energie' | 'assurance'; libelle: string; centimes: number | null; mois: string | null; base: 'document' | 'historique' | 'non_chiffre'; explication: string; documentId: string | null }
-export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' }
+export interface Budget { debut: string; fin: string; lignes: LigneBudget[]; totalCentimes: number; nbNonChiffres: number; parCategorie: { categorie: string; centimes: number }[]; avertissement: string; usage: 'possede' | 'etude' | 'vendue' }
 
 export interface Possession {
   achat: { centimes: number; date: string | null; km: number | null; source: 'declaration' | 'depense' } | null;
@@ -153,7 +168,10 @@ export interface Possession {
 
 export interface ResultatRecherche { type: 'vehicule' | 'information' | 'document'; titre: string; detail: string; vehiculeId: string | null; documentId: string | null; assertionId: string | null; date: string | null }
 
-export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number }
+/** Une ligne de « À dire au garage », avec la date où elle a été notée. */
+export interface LigneGarage { texte: string; date: string | null }
+
+export interface Rappel { vehiculeId: string; vehicule: string; libelle: string; date: string; joursRestants: number; estimee?: boolean; /** Échéance dite au mois, sans jour. */ auMois?: boolean; /** Contrôle conseillé dont le repère est passé : à faire dès que possible, sans date. */ desQuePossible?: boolean; /** En retard au compteur, en kilomètres. */ retardKm?: number; retardKmEnviron?: boolean }
 
 export interface AssertionVue {
   id: string;
@@ -180,6 +198,8 @@ export interface EvenementHistorique {
   lotId: string;
   date: string | null;
   titre: string;
+  /** Réponse « à peu près » : dite au mois. */
+  auMois?: boolean;
   details: string[];
   etat: string;
   type: string;
@@ -259,6 +279,8 @@ export interface DocumentDetail {
   original: string | null;
   lot?: { id: string; etat: string; explication: string; contradictions: string[]; vehiculeId: string | null };
   assertions: AssertionVue[];
+  /** Travaux proposés par le garage : ce que disent les autres documents (jamais un avis). */
+  avantDevis?: { nature: 'devis' | 'conseil'; lignes: { libelle: string; constats: string[] }[]; rappel: string } | null;
 }
 
 /** Avis de paiement d'un forfait post-stationnement (FPS) : redevance de la commune, pas une amende. */
@@ -277,6 +299,22 @@ export interface AvisStationnement {
   prochaineLimite: { date: string; libelle: string; joursRestants: number } | null;
 }
 
+/** Ce qu'un export de Drivvo, Fuelio ou Simply Auto va ajouter : montré avant d'enregistrer. */
+export interface ApercuReprise {
+  appli: 'Drivvo' | 'Fuelio' | 'Simply Auto';
+  voitureDuFichier: string | null;
+  cible: ResumeVehicule | null;
+  pleins: number;
+  entretiens: { date: string; libelle: string; km: number | null }[];
+  nbEntretiens: number;
+  depenses: number;
+  periode: { debut: string; fin: string } | null;
+  dernierKm: { date: string; km: number } | null;
+  dejaLa: number;
+  ignorees: number;
+  autresVoitures: number;
+}
+
 export interface ResultatImport {
   documentId: string;
   lotId: string | null;
@@ -288,6 +326,10 @@ export interface ResultatImport {
   contradictions: string[];
   nbAppliques: number;
   nbProposes: number;
+  /** Note qui met plusieurs rappels à jour d'un coup : tous les lots créés, pour tout annuler d'un geste. */
+  lots?: string[];
+  /** Note comprise à un doute près : rien n'est appliqué, la question se pose en un geste. */
+  proposition?: { question: string; entretiens: { type: string; date: string; km: string; ou: string; remplace?: boolean }[] };
   /** Photo trop floue pour être lue : proposer de la reprendre. */
   photoIllisible?: boolean;
   vehicule?: ResumeVehicule | null;
@@ -301,6 +343,11 @@ export interface ResumeVehicule {
   vin: string | null;
   marque: string | null;
   modele: string | null;
+  /** Lu sur le document, montré avant de créer la voiture. */
+  miseEnCirculation?: string | null;
+  energie?: string | null;
+  /** Contrôle technique tiré de la carte grise : case X.1 lue, premier contrôle à venir, ou déjà contrôlée. */
+  ct?: { sorte: 'lue' | 'premier' | 'deja'; date: string | null } | null;
 }
 
 export interface Attente {
@@ -379,10 +426,14 @@ export interface Freins {
 
 export interface VehiculeGarage extends Vehicule {
   resume: string;
+  /** Rang d'urgence, plus petit = plus urgent. */
+  urgence?: number;
   kilometrage: { date: string; km: number; ageJours: number; nature: string } | null;
-  prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null } | null;
+  prioritaire: { titre: string; gravite: Action['gravite']; joursRestants: number | null; retardKm?: number; retardKmEnviron?: boolean } | null;
   nbActions: number;
-  prochaine: { libelle: string; date: string; joursRestants: number } | null;
+  prochaine: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean } | null;
+  /** Lignes de « L'essentiel » en retard, à la date ou au kilométrage (estimé compris). */
+  enRetard?: { libelle: string; restant: string | null }[];
   depenses12Mois: number;
   consommation: { unite: string; parCent: number } | null;
   enAttente: number;
@@ -392,7 +443,7 @@ export interface VehiculeGarage extends Vehicule {
 }
 
 export interface LigneComparaison {
-  id: string; marque: string | null; modele: string | null; plaque: string | null; energie: string | null; usage: 'possede' | 'etude';
+  id: string; marque: string | null; modele: string | null; plaque: string | null; energie: string | null; usage: 'possede' | 'etude' | 'vendue';
   critair: { classe: number | null; nonClasse: boolean } | null;
   ageAnnees: number | null;
   kilometrage: { km: number; date: string } | null;
@@ -404,7 +455,7 @@ export interface LigneComparaison {
   coutNetPossession: number | null; coutPossessionParKm: number | null;
   entretienAVerifier: number; entretienProuve: number; entretienTotal: number;
   dernierCt: { date: string | null; resultat: string | null } | null;
-  prochaine: { libelle: string; date: string; joursRestants: number } | null;
+  prochaine: { libelle: string; date: string; joursRestants: number; estimee?: boolean; auMois?: boolean } | null;
   couverture: { couvertes: number; annees: number } | null;
   nbActions: number;
 }
@@ -423,7 +474,7 @@ export interface PenseBete {
   km: number | null;
   noteLe: string | null;
   fait: { le: string | null; lotId: string } | null;
-  etat: 'du' | 'a_venir' | 'sans_echeance' | 'fait';
+  etat: 'du' | 'a_venir' | 'sans_echeance' | 'passe' | 'fait';
   joursRestants: number | null;
   kmRestants: number | null;
 }
@@ -483,7 +534,7 @@ export interface AnalyseEnergie {
 }
 
 export interface Achat {
-  usage: 'possede' | 'etude';
+  usage: 'possede' | 'etude' | 'vendue';
   annonce: { centimes: number | null; km: number | null; date: string | null } | null;
   alertes: string[];
   points: { id: string; niveau: 'ok' | 'attention' | 'info'; titre: string; detail: string }[];
@@ -566,11 +617,12 @@ export const api = {
   dossier: (id: string) => requete<DocumentResume[]>(`/vehicules/${id}/dossier`),
   achat: (id: string) => requete<Achat>(`/vehicules/${id}/achat`),
   achats: () => requete<Candidat[]>('/achats'),
-  definirUsage: (id: string, usage: 'possede' | 'etude') => post(`/vehicules/${id}/usage`, { usage }),
+  definirUsage: (id: string, usage: 'possede' | 'etude' | 'vendue') => post(`/vehicules/${id}/usage`, { usage }),
   annonce: (id: string, prix: string, km: string, source: string) => post(`/vehicules/${id}/annonce`, { prix, km, source }),
   garage: () => requete<VehiculeGarage[]>('/garage'),
   comparer: (ids: string[]) => requete<LigneComparaison[]>(`/comparaison?ids=${ids.map(encodeURIComponent).join(',')}`),
   instantanes: () => requete<Instantane[]>('/instantanes'),
+  alertes: (options: { jourMeme?: boolean } = {}) => requete<{ id: string; vehiculeId: string; date: string; echeance: string; joursAvant: number; titre: string; texte: string }[]>(options.jourMeme ? '/alertes?jourMeme=1' : '/alertes'),
   rappels: (horizon?: number) => requete<Rappel[]>(`/rappels${horizon ? `?horizon=${horizon}` : ''}`),
   rechercher: (q: string) => requete<ResultatRecherche[]>(`/recherche?q=${encodeURIComponent(q)}`),
   analyseEnergie: (id: string) => requete<AnalyseEnergie>(`/vehicules/${id}/energie`),
@@ -584,13 +636,14 @@ export const api = {
   contraventions: (id: string) => requete<Contravention[]>(`/vehicules/${id}/contraventions`),
   suiteContravention: (id: string, avisId: string, type: 'payee' | 'contestee' | 'conducteur_designe', centimes: number | null = null) => post<{ lotId: string }>(`/vehicules/${id}/contraventions/${encodeURIComponent(avisId)}/suite`, { type, centimes }),
   penseBetes: (id: string) => requete<PenseBete[]>(`/vehicules/${id}/pense-betes`),
+  aDireAuGarage: (id: string) => requete<{ voiture: string; km: number | null; atelier: LigneGarage[]; remarques: LigneGarage[]; autres: LigneGarage[]; texte: string; vide: boolean }>(`/vehicules/${id}/a-dire-au-garage`),
   noterPenseBete: (id: string, texte: string, date: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes`, { texte, date, km }),
   penseBeteFait: (id: string, noteId: string) => post<{ lotId: string }>(`/vehicules/${id}/pense-betes/${encodeURIComponent(noteId)}/fait`),
   ateliers: () => requete<Atelier[]>('/ateliers'),
   partages: (id: string) => requete<{ partages: Partage[]; sections: Record<string, string>; durees: number[] }>(`/vehicules/${id}/partages`),
   creerPartage: (id: string, sections: string[], jours: number, libelle: string) => post<Partage>(`/vehicules/${id}/partages`, { sections, jours, libelle }),
   revoquerPartage: (partageId: string) => post<{ ok: true }>(`/partages/${partageId}/revoquer`),
-  entretienFait: (id: string, corps: { type: string; date?: string; km?: string; ou?: string; mm?: string }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
+  entretienFait: (id: string, corps: { type: string; date?: string; km?: string; ou?: string; mm?: string; remplace?: boolean; oui?: boolean; approx?: boolean; origine?: boolean; energie?: string; marque?: string; dateParKm?: boolean; nouveau?: boolean; cvPassee?: boolean }) => post<{ lotId: string }>(`/vehicules/${id}/entretien-fait`, corps),
   definirIntervalle: (id: string, composant: string, mois: string, km: string) => post<{ lotId: string }>(`/vehicules/${id}/intervalles`, { composant, mois, km }),
   declarerRevente: (id: string, prix: string) => post<{ lotId: string }>(`/vehicules/${id}/revente`, { prix }),
   /** Sauvegarde complète en octets, pour la chiffrer sur l'appareil avant de la proposer. */
@@ -618,6 +671,12 @@ export const api = {
     }),
   importerPages: (nom: string, pages: string[], original?: string) => post<ResultatImport>('/import-pages', { nom, pages, original }),
   noter: (texte: string, vehiculeId?: string) => post<ResultatImport>('/noter', { texte, vehiculeId }),
+  apercuReprise: (texte: string, vehiculeId?: string) => post<ApercuReprise>('/reprise/apercu', { texte, vehiculeId }),
+  reprendreHistorique: (texte: string, vehiculeId?: string) => post<ResultatImport>('/reprise', { texte, vehiculeId }),
+  creerVehicule: (corps: { marque: string; modele: string; plaque?: string; energie?: string; km?: string; miseEnCirculation?: string; utilitaire?: boolean }) => post<{ vehiculeId: string; lotId: string; vehicule: ResumeVehicule | null }>('/vehicules', corps),
+  reconnaitreVehicule: (propose: string, vehiculeId: string) => post<{ vehicule: ResumeVehicule | null }>(`/vehicules/${propose}/reconnaitre`, { vehiculeId }),
+  completerKilometrage: (documentId: string, km: string) => post<{ assertionId: string }>(`/documents/${documentId}/kilometrage`, { km }),
+  defaireReconnaissance: (id: string) => post<{ vehiculeId: string }>(`/vehicules/${id}/defaire-reconnaissance`),
   identifierVehicule: (id: string, plaque: string, usage?: 'etude') => post<{ appliques: string[]; vehicule: ResumeVehicule | null }>(`/vehicules/${id}/identifier`, { plaque, usage }),
   confirmerVehicule: (id: string) => post<{ appliques: string[] }>(`/vehicules/${id}/confirmer`),
   /** Annule un lot, puis le signale aux fenêtres ouvertes (fenêtre d'import) pour qu'elles ne montrent plus un état périmé. */
@@ -627,11 +686,12 @@ export const api = {
     return r;
   },
   retablirLot: (id: string) => post(`/lots/${id}/retablir`),
+  autreVoiture: (id: string) => post<ResultatImport & { lotsAnnules: string[] }>(`/lots/${id}/autre-voiture`),
   rattacherLot: (id: string, vehiculeId: string) => post(`/lots/${id}/rattacher`, { vehiculeId }),
   confirmer: (id: string) => post(`/assertions/${id}/confirmer`),
   ignorer: (id: string) => post(`/assertions/${id}/ignorer`),
   remettreAValider: (id: string) => post(`/assertions/${id}/remettre`),
-  corriger: (id: string, valeur: string) => post(`/assertions/${id}/corriger`, { valeur }),
+  corriger: (id: string, valeur: string) => post<{ id: string }>(`/assertions/${id}/corriger`, { valeur }),
   paiement: (vehiculeId: string, montant: string, date: string, justificatif: string) => post('/paiements', { vehiculeId, montant, date, justificatif }),
   demo: () => post('/demo'),
   /**
@@ -652,15 +712,31 @@ export const api = {
    * Mode secours (téléphone) : remplace une base illisible par une sauvegarde. La sauvegarde est d'abord
    * entièrement vérifiée ; la base n'est effacée qu'ensuite, puis la sauvegarde est restaurée.
    */
-  remplacerParSauvegarde: async (fichier: File) => {
-    const [{ lireSauvegardeAsync }, m] = await Promise.all([import('../../src/sauvegarde.js'), import('./local/moteur')]);
+  /** Vérifie une sauvegarde en entier (empreintes, journal, affichage à l'essai) sans rien écrire. */
+  verifierSauvegarde: (fichier: Blob) => requete<{ nbEntrees: number; creeLe: string }>('/restauration/verifier', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier }),
+  /**
+   * Téléphone : remplace ce qui est sur l'appareil par une sauvegarde (mode secours, ou restauration acceptée par-dessus
+   * des données). La sauvegarde est d'abord vérifiée en entier, jusqu'à son affichage à l'essai ; la base n'est effacée
+   * qu'ensuite. Un échec après l'effacement (place manquante, écriture refusée) est dit comme tel : `apresEffacement`.
+   */
+  remplacerParSauvegarde: async (fichier: Blob) => {
+    const m = await import('./local/moteur');
     try {
-      await lireSauvegardeAsync(new Uint8Array(await fichier.arrayBuffer()));
+      await api.verifierSauvegarde(fichier);
     } catch (e) {
-      throw new ErreurApi((e as Error).message);
+      // Base illisible (mode secours) : le moteur ne répond plus, la sauvegarde est vérifiée sans lui.
+      if (!(e instanceof ErreurApi) || e.code !== 'corrompu') throw e;
+      const { lireSauvegardeAsync } = await import('../../src/sauvegarde.js');
+      try { await lireSauvegardeAsync(new Uint8Array(await fichier.arrayBuffer())); } catch (err) { throw new ErreurApi((err as Error).message); }
     }
     await m.effacerToutLocal();
-    return api.restaurer(fichier);
+    retenirDemo(null);
+    try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ }
+    try {
+      return await api.restaurer(fichier);
+    } catch (e) {
+      throw Object.assign(new ErreurApi(`${(e as Error).message} Les données de l’appareil avaient déjà été effacées : choisissez de nouveau la sauvegarde pour la restaurer.`), { apresEffacement: true });
+    }
   },
   /**
    * Efface tout ce qui est enregistré dans l'application. Sur téléphone, la base de l'appareil est supprimée
@@ -675,11 +751,12 @@ export const api = {
       for (const v of vehicules) await post(`/vehicules/${v.id}/supprimer`, { confirmation: 'SUPPRIMER' });
     }
     retenirDemo(null);
-    try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ }
+    try { localStorage.removeItem('vehicule'); } catch { /* stockage indisponible */ } try { localStorage.removeItem('cockpit-brouillon-note'); } catch { /* stockage indisponible */ }
   },
 };
 
 export const euros = (centimes: number, decimales = 2) =>
-  (centimes / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales });
-export const dateFr = (iso: string | null | undefined) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date inconnue');
-export const kmFr = (km: number) => `${Math.round(km).toLocaleString('fr-FR')} km`;
+  formatNombre({ style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales }).format(centimes / 100);
+// « 1er nov. 2026 » et non « 1 nov. 2026 » : le premier du mois s'écrit avec l'ordinal.
+export const dateFr = (iso: string | null | undefined) => (iso ? formatDate({ day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`)).replace(/^1 /, '1er ') : 'date inconnue');
+export const kmFr = (km: number) => `${formatNombre().format(Math.round(km))} km`;

@@ -1,3 +1,4 @@
+import { plateformeNative } from '../natif/pont';
 import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { lirePhoto, type LecteurDePage } from '../../../src/extraction/lectureOptique.js';
 import { lireCompteurImage, type LectureCompteur } from '../../../src/extraction/compteur.js';
@@ -7,6 +8,7 @@ import type { Gris } from '../../../src/extraction/pretraitement.js';
 import { textePdf, type ChargeurPdf } from '../../../src/extraction/pdfTexte.js';
 import { imageDepuisOctets } from '../photo';
 import { chargerPdfjs } from '../pdf';
+import { ErreurUtilisateur } from '../../../src/app/application.js';
 import { coteDetection, filsDeCalcul } from './fils';
 
 /**
@@ -51,7 +53,8 @@ let paddle: Promise<LecteurDePage | null> | null = null;
 
 let liberationPaddle: (() => void) | null = null;
 function moteurDePage(): Promise<LecteurDePage | null> {
-  paddle ??= (async () => {
+  if (paddle) return paddle;
+  const charge: Promise<LecteurDePage | null> = (async () => {
     const ort = await import('onnxruntime-web/wasm');
     ort.env.wasm.wasmPaths = '/ocr/paddle/';
     ort.env.wasm.numThreads = filsDeCalcul();
@@ -81,7 +84,10 @@ function moteurDePage(): Promise<LecteurDePage | null> {
     };
     const cote = coteDetection();
     return ((g, options) => lirePagePaddle(g, moteur, dictionnaire, { cote, ...options })) as LecteurDePage;
-  })().catch(() => null);
+  // Échec (réseau coupé pendant le premier téléchargement, appareil incapable) : tesseract lit cette photo,
+  // et la suivante réessaiera le moteur principal.
+  })().catch(() => { if (paddle === charge) paddle = null; return null; });
+  paddle = charge;
   return paddle;
 }
 
@@ -90,13 +96,18 @@ function ocrPret(): Promise<Travailleur> {
   travailleur ??= import('tesseract.js').then(({ createWorker }) =>
     createWorker('fra', 1, {
       workerPath: '/ocr/worker.min.js',
-      corePath: '/ocr/',
+      // Application installée : un seul cœur est embarqué (les autres variantes sont retirées du paquet, voir
+      // scripts/store-android.mjs) ; le moteur principal exige déjà le même jeu d'instructions (SIMD).
+      corePath: plateformeNative() ? '/ocr/tesseract-core-simd-lstm.wasm.js' : '/ocr/',
       langPath: '/ocr/',
-      gzip: true,
+      // Le paquet Android décompresse les fichiers .gz à la fabrication : le modèle y est embarqué sans ce suffixe.
+      gzip: plateformeNative() !== 'android',
       workerBlobURL: false,
       // Modèle gardé par le navigateur (IndexedDB) après le premier chargement.
       cacheMethod: 'write',
       logger: () => {},
+      // Une image illisible rejette déjà la lecture en cours : sans ce gestionnaire, tesseract.js relance en plus une exception non rattrapée.
+      errorHandler: () => {},
     }));
   const t = travailleur;
   t.catch(() => { if (travailleur === t) travailleur = null; });
@@ -118,6 +129,11 @@ function canvasDepuisGris(g: Gris): HTMLCanvasElement {
   return canvas;
 }
 
+const IMAGE_ABIMEE = 'Cette image ne s’ouvre pas : le fichier est sans doute abîmé ou incomplet. Reprenez la photo, ou choisissez-en une autre.';
+/** Signature d'un JPEG, d'un PNG ou d'un WebP : des formats que tout navigateur décode. */
+const formatCourant = (o: Uint8Array) => (o[0] === 0xff && o[1] === 0xd8) || (o[0] === 0x89 && o[1] === 0x50 && o[2] === 0x4e && o[3] === 0x47)
+  || (o[0] === 0x52 && o[1] === 0x49 && o[2] === 0x46 && o[3] === 0x46 && o[8] === 0x57 && o[9] === 0x45 && o[10] === 0x42 && o[11] === 0x50);
+
 /** Réduit un canvas à rien : WebKit ne rend sa mémoire qu'ainsi (limite totale des canvas sur iPhone). */
 const liberer = (c: HTMLCanvasElement) => { c.width = c.height = 0; };
 
@@ -132,7 +148,11 @@ export const lecteurNavigateur: Lecteur = {
       const photo = await imageDepuisOctets(image);
       const lirePage = photo ? await moteurDePage() : null;
       // Tesseract n'est démarré que s'il sert : format d'image que la page ne sait pas décoder, ou relais du moteur principal.
-      let w: Travailleur | null = lirePage ? null : await ocrPret();
+      let w: Travailleur | null = lirePage ? null : await ocrPret().catch((e: unknown) => {
+        // Aucun des deux moteurs n'a pu se charger et il n'y a pas de réseau : on le dit en clair.
+        if (!navigator.onLine) throw new ErreurUtilisateur('L’outil de lecture n’est pas encore sur ce téléphone et il n’y a pas de réseau. Reconnectez-vous une fois, puis reprenez la photo.');
+        throw e;
+      });
       const reconnaitre = async (g: Gris, mode: ModeLecture) => {
         w ??= await ocrPret();
         if (modeActuel !== mode) { await w.setParameters(reglagesLecture(mode) as never); modeActuel = mode; }
@@ -140,9 +160,12 @@ export const lecteurNavigateur: Lecteur = {
         try { return (await w.recognize(c, {}, { text: true, blocks: true })).data as unknown as ResultatTesseract; } finally { liberer(c); }
       };
       if (!photo) {
+        // JPEG, PNG ou WebP que le navigateur n'a pas su ouvrir : le fichier est abîmé (photo coupée, transfert interrompu).
+        // Tesseract n'y lirait rien de plus ; on le dit en clair plutôt qu'une « erreur interne ».
+        if (typeof createImageBitmap === 'function' && formatCourant(image)) throw new ErreurUtilisateur(IMAGE_ABIMEE);
         w ??= await ocrPret();
         const { pageDepuisResultat } = await import('../../../src/extraction/ocrCommun.js');
-        const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true });
+        const r = await w.recognize(new Blob([image.slice().buffer]), {}, { text: true, blocks: true }).catch(() => { throw new ErreurUtilisateur(IMAGE_ABIMEE); });
         return pageDepuisResultat(r.data as unknown as ResultatTesseract);
       }
       return await lirePhoto(photo, reconnaitre, { ...(options?.redressee ? { redressee: true } : {}), ...(options?.nettete !== undefined ? { nettete: options.nettete } : {}), lirePage });

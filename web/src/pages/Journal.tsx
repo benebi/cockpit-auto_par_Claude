@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, ScrollText } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../contexte';
-import { CarteSauvegarde, Instantanes } from '../composants/Sauvegarde';
+import { CarteSauvegarde, Instantanes, QuestionsSauvegarde } from '../composants/Sauvegarde';
 
 /** Page « Sauvegarde » : un gros bouton d'abord ; les copies automatiques et le journal technique sont repliés. */
 export function PageJournal() {
@@ -15,6 +15,7 @@ export function PageJournal() {
   return (
     <div className="pile">
       <CarteSauvegarde />
+      <QuestionsSauvegarde />
       <Instantanes />
       <details className="carte repli" onToggle={(e) => setOuvert((e.target as HTMLDetailsElement).open)}>
         <summary>

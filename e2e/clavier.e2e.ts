@@ -2,20 +2,20 @@ import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Écran « Votre véhicule est trouvé » après la lecture d'une carte grise (retour de Ben, Android, 13/11/2026) :
- * aucun champ ne doit prendre le focus d'office (le clavier cacherait « Créer mon véhicule »),
+ * Écran « C’est bien votre voiture » après la lecture d'une carte grise (retour de Ben, Android, 13/11/2026) :
+ * aucun champ ne doit prendre le focus d'office (le clavier cacherait « Oui, enregistrer »),
  * et le bouton doit rester visible quand le clavier est ouvert pour corriger la plaque.
  */
 const CARTE_GRISE = fileURLToPath(new URL('../tests/fixtures/carte-grise.txt', import.meta.url));
 
-test('véhicule trouvé : pas de clavier d’office, et « Créer mon véhicule » visible clavier ouvert', async ({ page }) => {
+test('véhicule trouvé : pas de clavier d’office, et « Oui, enregistrer » visible clavier ouvert', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Charger un document/ }).click();
   const choix = page.getByRole('button', { name: /PDF ou un fichier/ });
   const [selecteur] = await Promise.all([page.waitForEvent('filechooser'), (await choix.count()) ? choix.click() : Promise.resolve()]);
   await selecteur.setFiles(CARTE_GRISE);
 
-  const creer = page.getByRole('button', { name: 'Créer mon véhicule' });
+  const creer = page.getByRole('button', { name: 'Oui, enregistrer' });
   await expect(creer).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(400);
   // 1. Aucun champ de saisie focalisé : le clavier virtuel ne s'ouvre pas tout seul.
@@ -32,7 +32,7 @@ test('véhicule trouvé : pas de clavier d’office, et « Créer mon véhicule 
   await page.setViewportSize({ width: ecran.width, height: Math.round(ecran.height * 0.5) });
   await page.waitForTimeout(600);
   const visible = page.viewportSize()!;
-  for (const [nom, element] of [['Créer mon véhicule', creer], ['la plaque', plaque]] as const) {
+  for (const [nom, element] of [['Oui, enregistrer', creer], ['la plaque', plaque]] as const) {
     const b = await element.boundingBox();
     expect(b, `${nom} est affiché`).not.toBeNull();
     expect(b!.y, `${nom} est sous le haut de l’écran`).toBeGreaterThanOrEqual(0);

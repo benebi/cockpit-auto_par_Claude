@@ -24,7 +24,8 @@ describe('amendes : autres mises en page', () => {
 
   it('« Infraction du 03/09/2025 » sur un avis majoré', () => {
     const t = "AVIS D'AMENDE FORFAITAIRE MAJORÉE\nInfraction du  03/09/2025\nVéhicule  DZ-471-KP\nTitre exécutoire émis le  12/12/2025\nMontant à payer  375,00 €\n";
-    expect(classer([t]).type).toBe('avis_contravention');
+    // Contraventions non suivies (Ben, 17/11/2026) : l'avis est « non reconnu », sa lecture reste vérifiée.
+    expect(classer([t]).type).toBe('inconnu');
     expect(lu(extraire('avis_contravention', [t]), 'contravention.date_infraction')?.v).toBe('2025-09-03');
   });
 });

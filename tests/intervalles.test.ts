@@ -22,11 +22,14 @@ describe("rappels d'entretien personnalisés", () => {
     app.definirIntervalle(id, 'vidange', '6', '10000');
     const v = vidange();
     expect(v.repere).toMatchObject({ mois: 6, km: 10000, personnel: true });
-    expect(v.prochaine).toEqual({ date: '2026-11-19', km: 96120 }); // facture du 20/05/2026 à 86 120 km
+    expect(v.prochaine).toEqual({ date: '2026-11-20', km: 96120 }); // facture du 20/05/2026 à 86 120 km
     expect(v.statut).toBe('a_jour');
     const e = app.tableauDeBord(id).echeances.find((x) => x.libelle.startsWith('Vidange'));
-    expect(e).toMatchObject({ date: '2026-11-19', joursRestants: 7 });
-    expect(app.agenda(id)).toContain('Vidange et filtre à huile (votre rappel)');
+    // La démo roule environ 65 km par jour depuis l'été : les 96 120 km sont atteints avant la date (vers le 24/10).
+    expect(e).toMatchObject({ date: '2026-10-23', joursRestants: -20 });
+    // En retard, la vidange reste au calendrier : demain matin, « à faire dès que possible ».
+    expect(app.agenda(id).replace(/\r\n /g, '')).toContain('en retard\\, à faire dès que possible');
+    expect(app.agenda(id)).toContain('Vidange et filtre à huile');
   });
 
   it("signale un rappel dépassé comme le vôtre, sans parler du carnet constructeur", () => {

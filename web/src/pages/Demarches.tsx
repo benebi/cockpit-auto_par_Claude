@@ -72,7 +72,7 @@ function Etape({ vehiculeId, demarche, e, n, documents }: { vehiculeId: string; 
               </button>
             )}
             {e.statut === 'a_faire' && (
-              <span id={`aide-fait-${e.id}`} className="petit muet" style={{ flexBasis: '100%' }}>« Je l'ai fait » sans document : l'étape reste « non prouvée ».</span>
+              <span id={`aide-fait-${e.id}`} className="petit muet" style={{ flexBasis: '100%' }}>« Je l’ai fait » sans document : l’étape reste « non prouvée ».</span>
             )}
             {e.lots.length > 0 && <button className="bouton discret petit" onClick={annuler}><Undo2 size={13} /> Annuler</button>}
           </div>
@@ -98,7 +98,7 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
     api.demarches(vehiculeId).then(setListe).catch(() => setListe([]));
     api.dossier(vehiculeId).then((d) => setDocuments(d.filter((x) => x.etat !== 'annule' && x.type !== 'texte_libre'))).catch(() => setDocuments([]));
   }, [vehiculeId, version]);
-  if (!liste) return <div className="vide">Chargement…</div>;
+  if (!liste) return <div className="vide chargement" role="status">Chargement…</div>;
 
   const ouvertes = liste.filter((d) => d.ouverte);
   const autres = liste.filter((d) => !d.ouverte);
@@ -106,8 +106,8 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
   return (
     <div className="pile">
       <div className="carte" style={{ background: 'var(--surface-2)', boxShadow: 'none' }}>
-        <div className="ligne"><ShieldCheck size={18} color="var(--accent)" /><strong>L'application ne fait aucune démarche à votre place.</strong></div>
-        <div className="petit second" style={{ marginTop: 4 }}>Elle vous guide étape par étape. Une étape n'est marquée « prouvée » qu'avec un document : accusé d'enregistrement, certificat, attestation. Les références officielles sont à vérifier sur la fiche liée.</div>
+        <div className="ligne"><ShieldCheck size={18} color="var(--accent)" /><strong>L’application ne fait aucune démarche à votre place.</strong></div>
+        <div className="petit second" style={{ marginTop: 4 }}>Elle vous guide étape par étape. Une étape n’est marquée « prouvée » qu’avec un document : accusé d’enregistrement, certificat, attestation. Les références officielles sont à vérifier sur la fiche liée.</div>
       </div>
 
       {ouvertes.map((d) => {
@@ -120,7 +120,7 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
                 <div className="muet petit">Commencée le {dateFr(d.ouverte!.date)} · {d.avancement.prouvees} / {d.avancement.total} étapes prouvées{d.avancement.declarees ? ` · ${d.avancement.declarees} déclarée${d.avancement.declarees > 1 ? 's' : ''} sans preuve` : ''}</div>
               </div>
               <div className="ligne">
-                {d.close && <span className="badge ok"><BadgeCheck size={12} /> Close, preuves à l'appui</span>}
+                {d.close && <span className="badge ok"><BadgeCheck size={12} /> Close, preuves à l’appui</span>}
                 <a className="bouton discret petit" href={d.lien} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Fiche officielle</a>
                 {arret !== d.id && <button className="bouton discret petit" onClick={() => setArret(d.id)}><Undo2 size={13} aria-hidden="true" /> Arrêter la démarche</button>}
               </div>
@@ -144,7 +144,7 @@ export function PageDemarches({ vehiculeId }: { vehiculeId: string }) {
       <div className="grille g3">
         {autres.map((d) => (
           <div key={d.id} className="carte">
-            <h2 style={{ marginTop: 0, fontSize: 15 }}>{d.titre}</h2>
+            <h2 style={{ marginTop: 0, fontSize: '0.9375rem' }}>{d.titre}</h2>
             <p className="second petit">{d.resume}</p>
             <ul className="petit muet" style={{ paddingLeft: 18, margin: '0 0 12px' }}>
               {d.etapes.map((e) => <li key={e.id}>{e.titre}{e.statut === 'verifiee' ? ' ✓' : ''}</li>)}

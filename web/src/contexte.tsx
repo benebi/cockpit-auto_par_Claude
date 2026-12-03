@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 export type TypeToast = 'info' | 'ok' | 'attention' | 'danger';
@@ -8,6 +8,8 @@ interface Toast {
   titre: string;
   texte?: string;
   action?: { libelle: string; faire: () => void };
+  /** Notifications d'une même série (réponses à la suite) : la nouvelle remplace la précédente de même série. */
+  serie?: string;
 }
 
 interface Contexte {
@@ -15,6 +17,8 @@ interface Contexte {
   version: number;
   rafraichir: () => void;
   notifier: (t: Omit<Toast, 'id'>) => void;
+  /** Retire les « Annuler » encore affichés (changement de voiture) : ils déferaient la saisie d'une autre voiture. */
+  oublierAnnuler: () => void;
   ouvrirDocument: (documentId: string, assertionId?: string) => void;
   document: { id: string; assertionId?: string } | null;
   fermerDocument: () => void;
@@ -32,7 +36,9 @@ export const datesEnClair = (t: string) =>
  * plus longtemps qu'une information. Tous se ferment au doigt ; survol ou focus mettent le compte à rebours en pause
  * (WCAG 2.2.1). Une erreur n'est pas permanente : posée en bas de l'écran, elle cacherait le contenu jusqu'à ce qu'on la ferme.
  */
-const duree = (t: Toast) => (t.action ? 15000 : t.type === 'danger' ? 8000 : 6000);
+// Une question (« Oui ») attend sa réponse une minute : elle ne s'efface pas pendant qu'on la lit.
+// Une confirmation sans texte se lit d'un coup d'œil : elle part plus vite et ne reste pas sur la ligne qu'elle confirme.
+const duree = (t: Toast) => (t.action?.libelle === 'Oui' || t.action?.libelle === 'Rétablir' ? 60000 : t.action ? 15000 : t.type === 'danger' ? 8000 : t.texte ? 6000 : 4000);
 
 function ToastVue({ t, retirer }: { t: Toast; retirer: (id: number) => void }) {
   const minuteur = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -63,19 +69,78 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
   const notifier = useCallback((t: Omit<Toast, 'id'>) => {
     const id = Date.now() + Math.random();
     // Deux notifications au plus : sur téléphone, une pile plus haute recouvre le haut des feuilles (bouton Fermer).
-    setToasts((l) => [...l.slice(-1), { ...t, id }]);
+    // Réponses à la suite (les questions de l'essentiel) : une seule confirmation de la série reste à l'écran.
+    // Une simple confirmation remplace la précédente : elles ne s'empilent plus au-dessus de la ligne modifiée (essais à froid).
+    // Un seul « Annuler » à l'écran : celui de la dernière action. L'ancien, resté visible, ferait défaire autre chose que ce qu'on croit.
+    const simple = (x: Omit<Toast, 'id'>) => !x.action && x.type !== 'danger';
+    setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie) && !(simple(t) && simple(x)) && !(t.action && x.action)).slice(-1), { ...t, id }]);
   }, []);
+  // Changer d'écran retire les simples confirmations de l'écran quitté ; « Rétablir », « Annuler » et les erreurs restent.
+  useEffect(() => {
+    const ecran = () => window.location.hash.replace(/^#\/?/, '').split('/')[0] ?? '';
+    let avant = ecran();
+    const surHash = () => {
+      const apres = ecran();
+      // Une confirmation née avec ce changement d'écran (« Tout est revenu », puis retour au cockpit) le suit.
+      if (apres !== avant) { const seuil = Date.now() - 2000; setToasts((l) => l.filter((x) => x.action || x.type === 'danger' || x.id > seuil)); }
+      avant = apres;
+    };
+    window.addEventListener('hashchange', surHash);
+    return () => window.removeEventListener('hashchange', surHash);
+  }, []);
+  // Une feuille ou une fenêtre qui s'ouvre sur un écran sans fenêtre (Ajouter, une fiche…) retire les notifications
+  // d'avant : sur un petit écran en texte agrandi, « Vidange : c'est noté · Annuler » recouvrait « Oui, c'est ça » de la
+  // feuille suivante. Les erreurs restent ; une notification née avec la fenêtre (moins d'une demi-seconde) la suit, et
+  // les questions à la suite (l'essentiel) gardent la leur, la fenêtre restant ouverte de l'une à l'autre.
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return;
+    const compter = () => window.document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
+    let avant = compter();
+    const observateur = new MutationObserver(() => {
+      const n = compter();
+      if (avant === 0 && n > 0) {
+        const seuil = Date.now() - 500;
+        setToasts((l) => (l.some((x) => x.type !== 'danger' && x.id <= seuil) ? l.filter((x) => x.type === 'danger' || x.id > seuil) : l));
+      }
+      avant = n;
+    });
+    observateur.observe(window.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['role'] });
+    return () => observateur.disconnect();
+  }, []);
+  // Ceux qui viennent d'apparaître restent (« Voiture créée · Annuler » arrive en même temps que la nouvelle voiture).
+  const oublierAnnuler = useCallback(() => { const avant = Date.now() - 1500; setToasts((l) => l.filter((x) => !x.action || x.id >= avant)); }, []);
+  // Hauteur occupée par les notifications : une feuille ouverte s'arrête dessous, son bouton Fermer n'est jamais recouvert
+  // (texte agrandi dans les réglages du téléphone, où une notification prend trois ou quatre lignes).
+  const pile = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const racine = window.document.documentElement;
+    const mesurer = () => {
+      const r = pile.current?.getBoundingClientRect();
+      racine.style.setProperty('--toasts-haut', r && r.height > 0 ? `${Math.ceil(r.height) + 8}px` : '0px');
+    };
+    mesurer();
+    if (!pile.current || typeof ResizeObserver === 'undefined') return;
+    const observateur = new ResizeObserver(mesurer);
+    observateur.observe(pile.current);
+    return () => observateur.disconnect();
+  }, [toasts.length]);
   // Messages venus hors de React (téléchargements préparés dans la page, voir telechargement.ts).
   useEffect(() => {
     const surMessage = (e: Event) => notifier((e as CustomEvent<Omit<Toast, 'id'>>).detail);
     window.addEventListener('cockpit:notifier', surMessage);
     return () => window.removeEventListener('cockpit:notifier', surMessage);
   }, [notifier]);
+  // Valeur stable : une notification qui apparaît ou s'efface ne redessine pas tout l'écran (téléphone lent, e2e/rapidite).
+  const valeur = useMemo<Contexte>(() => ({
+    version, rafraichir, notifier, oublierAnnuler, document,
+    ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }),
+    fermerDocument: () => setDocument(null),
+  }), [version, rafraichir, notifier, oublierAnnuler, document]);
   return (
-    <Ctx.Provider value={{ version, rafraichir, notifier, document, ouvrirDocument: (id, assertionId) => setDocument({ id, ...(assertionId ? { assertionId } : {}) }), fermerDocument: () => setDocument(null) }}>
+    <Ctx.Provider value={valeur}>
       {children}
       {/* Deux zones toujours présentes : les erreurs sont annoncées tout de suite (role=alert), le reste poliment. */}
-      <div className="toasts">
+      <div className="toasts" ref={pile}>
         <div className="toasts-zone" aria-live="polite">
           {toasts.filter((t) => t.type !== 'danger').map((t) => <ToastVue key={t.id} t={t} retirer={retirer} />)}
         </div>

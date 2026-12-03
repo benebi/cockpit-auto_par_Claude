@@ -15,7 +15,7 @@ const ICONES = { ok: <CheckCircle2 size={18} color="var(--ok)" />, attention: <A
 function Comparaison({ candidats, actif, choisir }: { candidats: Candidat[]; actif: string; choisir: (id: string) => void }) {
   return (
     <div className="carte">
-      <div className="carte-titre"><h2><Search size={16} /> Véhicules à l'étude</h2><span className="muet petit">{candidats.length} annonce{candidats.length > 1 ? 's' : ''}</span></div>
+      <div className="carte-titre"><h2><Search size={16} /> Véhicules à l’étude</h2><span className="muet petit">{candidats.length} annonce{candidats.length > 1 ? 's' : ''}</span></div>
       <div className="tableau-defilant" tabIndex={0} role="region" aria-label="Véhicules à l’étude (le tableau défile horizontalement)">
         <table className="tableau">
           <thead>
@@ -64,7 +64,7 @@ function FormulaireAnnonce({ vehiculeId, a }: { vehiculeId: string; a: Achat }) 
       <input className="champ" style={{ width: 130 }} inputMode="decimal" placeholder="Prix (€)" value={prix} onChange={(e) => setPrix(e.target.value)} aria-label="Prix demandé" />
       <input className="champ" style={{ width: 140 }} inputMode="numeric" placeholder="Km annoncé" value={km} onChange={(e) => setKm(e.target.value)} aria-label="Kilométrage annoncé" />
       <input className="champ" style={{ flex: 1, minWidth: 160 }} placeholder="Source (site, vendeur…)" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source de l'annonce" />
-      <button className="bouton petit" type="submit">Enregistrer l'annonce</button>
+      <button className="bouton petit" type="submit">Enregistrer l’annonce</button>
     </form>
   );
 }
@@ -77,7 +77,7 @@ export function PageAchat({ vehiculeId, choisir, importer }: { vehiculeId: strin
     api.achat(vehiculeId).then(setA).catch(() => setA(null));
     api.achats().then(setCandidats).catch(() => setCandidats([]));
   }, [vehiculeId, version]);
-  if (!a) return <div className="vide">Chargement…</div>;
+  if (!a) return <div className="vide chargement" role="status">Chargement…</div>;
 
   const themes = [...new Set(a.questions.map((q) => q.theme))];
   const copier = async () => {
@@ -96,15 +96,15 @@ export function PageAchat({ vehiculeId, choisir, importer }: { vehiculeId: strin
 
       {a.usage !== 'etude' ? (
         <div className="carte">
-          <div className="carte-titre"><h2><HandCoins size={16} /> Étudier une voiture avant de l'acheter</h2></div>
+          <div className="carte-titre"><h2><HandCoins size={16} /> Étudier une voiture avant de l’acheter</h2></div>
           <ol className="second" style={{ margin: '0 0 12px', paddingLeft: 20 }}>
             <li>Déposez les documents transmis par le vendeur : carte grise, factures, contrôles techniques.</li>
-            <li>Le véhicule proposé apparaît : confirmez-le, puis marquez-le « à l'étude ».</li>
+            <li>Le véhicule proposé apparaît : confirmez-le, puis marquez-le « à l’étude ».</li>
             <li>Vous obtenez les incohérences, les questions à poser et le coût des travaux déjà chiffrés.</li>
           </ol>
           <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button className="bouton primaire" onClick={importer}><Upload size={14} /> Déposer les documents du vendeur</button>
-            <button className="bouton" onClick={async () => { await api.definirUsage(vehiculeId, 'etude'); rafraichir(); }}>Mettre le véhicule affiché à l'étude</button>
+            <button className="bouton" onClick={async () => { await api.definirUsage(vehiculeId, 'etude'); rafraichir(); }}>Mettre le véhicule affiché à l’étude</button>
           </div>
         </div>
       ) : (
@@ -118,9 +118,9 @@ export function PageAchat({ vehiculeId, choisir, importer }: { vehiculeId: strin
               <button className="bouton primaire petit" onClick={async () => {
                 await api.definirUsage(vehiculeId, 'possede');
                 await api.agirDemarche(vehiculeId, 'achat', 'ouvrir');
-                notifier({ type: 'ok', titre: 'Bienvenue dans votre garage', texte: "La démarche d'achat est ouverte : assurance, cession et immatriculation." });
+                notifier({ type: 'ok', titre: 'Bienvenue dans votre garage', texte: "La démarche d’achat est ouverte : assurance, cession et immatriculation." });
                 rafraichir();
-              }}><KeyRound size={14} /> Je l'ai acheté</button>
+              }}><KeyRound size={14} /> Je l’ai acheté</button>
             </div>
             <div className="grille g3" style={{ marginBottom: 12 }}>
               <div className="kpi"><div className="etiquette">Prix demandé</div><div className="valeur">{a.annonce?.centimes != null ? euros(a.annonce.centimes, 0) : '—'}</div></div>

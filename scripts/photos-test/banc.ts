@@ -11,8 +11,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { composantsDe } from '../../src/core/composants.js';
 
-type Champ = 'type' | 'plaque' | 'vin' | 'date' | 'montant' | 'km' | 'operations' | 'prochain_km' | 'resultat' | 'echeance';
-const CHAMPS: Champ[] = ['type', 'plaque', 'vin', 'date', 'montant', 'km', 'operations', 'prochain_km', 'resultat', 'echeance'];
+type Champ = 'type' | 'plaque' | 'vin' | 'date' | 'montant' | 'km' | 'operations' | 'prochain_km' | 'resultat' | 'echeance' | 'marque' | 'modele' | 'energie';
+const CHAMPS: Champ[] = ['type', 'plaque', 'vin', 'date', 'montant', 'km', 'operations', 'prochain_km', 'resultat', 'echeance', 'marque', 'modele', 'energie'];
+/** Marque, modèle, énergie : comparés sans accents, casse ni tirets (« MERCEDES BENZ » est la bonne marque). */
+const SANS_FORME: Champ[] = ['marque', 'modele', 'energie'];
+const forme = (x: unknown) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[-\s]+/g, ' ').trim();
+/** Date du jour vue par l'extraction (BANC_AUJOURDHUI=2026-11-18) : sans elle, l'échéance X.1 d'une carte grise n'est pas lue. */
+const AUJOURDHUI = process.env.BANC_AUJOURDHUI || undefined;
 /** Familles d'opérations d'entretien comptées par le banc : celles qui alimentent les échéances. */
 // La vidange est reconnue comme dans l'appli (« Huile de boîte 75W80 » n'en est pas une).
 const FAMILLES: [string, { test(l: string): boolean }][] = [
@@ -35,7 +40,7 @@ async function champs(texteLu: string, confianceOcr = 1, mots?: import('../../sr
   // Plusieurs pages (PDF) : séparées par un saut de page « \f », lues ensemble comme dans l'application.
   const pages = texteLu.split('\f');
   const { type } = classer(pages);
-  let faits = extraire(type, pages);
+  let faits = extraire(type, pages, AUJOURDHUI);
   if (!faits.some((f) => f.predicat === 'vehicule.plaque' || f.predicat === 'vehicule.vin')) faits = [...faits, ...detecterVehicule(pages)];
   // Comme l'application : une valeur lue dans un morceau de ligne peu sûr n'est que proposée.
   if (mots) faits = (await import('../../src/extraction/extracteurs.js')).selonLesMots(faits, mots, undefined, [texteLu]);
@@ -73,12 +78,16 @@ async function champs(texteLu: string, confianceOcr = 1, mots?: import('../../sr
     resultat: texte('ct.resultat'),
     echeance: texte('ct.date_validite') ?? texte('ct.date_limite_contre_visite') ?? (() => { const a = v('entretien.prochain_annonce')?.valeur; return a?.type === 'echeance_entretien' ? a.date : null; })(),
     km: (() => { const x = v('odometre.releve')?.valeur; return x?.type === 'nombre' ? x.nombre : null; })(),
+    marque: texte('vehicule.marque'),
+    modele: texte('vehicule.modele'),
+    energie: texte('vehicule.energie'),
     /** Champs dont la valeur serait appliquée d'office (les autres sont proposés, à confirmer). */
     affirmes: [
       affirme('vehicule.plaque') && 'plaque', affirme('vehicule.vin') && 'vin',
       affirme('document.date', 'ct.date', 'contravention.date_infraction', 'stationnement.date_constat', 'assurance.debut', 'vehicule.date_premiere_immatriculation') && 'date',
       affirme('cout.facture', 'cout.devis', 'contravention.montant_forfaitaire', 'stationnement.montant') && 'montant',
       affirme('ct.resultat') && 'resultat', affirme('ct.date_validite', 'ct.date_limite_contre_visite') && 'echeance', affirme('odometre.releve') && 'km',
+      affirme('vehicule.marque') && 'marque', affirme('vehicule.modele') && 'modele', affirme('vehicule.energie') && 'energie',
     ].filter((x): x is string => !!x),
   };
   return lu;
@@ -137,7 +146,7 @@ if (process.argv[2] === '--travailleur') {
       s.total++; sc.total++;
       const lu = (r.lu as Record<string, unknown>)[c];
       const affirme = lu !== null && lu !== '' && r.lu.affirmes.includes(c);
-      if (lu === a) { s.ok++; sc.ok++; } else {
+      if (lu === a || (SANS_FORME.includes(c) && lu !== null && forme(lu) === forme(a))) { s.ok++; sc.ok++; } else {
         if (affirme) { fauxAffirmes++; fauxParScenario[scenario] = (fauxParScenario[scenario] ?? 0) + 1; }
         erreurs.push(`${r.fichier.padEnd(36)} ${c.padEnd(8)} attendu ${String(a).padEnd(20)} lu ${String(lu)}${affirme ? '  FAUX AFFIRMÉ' : lu !== null && lu !== '' && lu !== 'inconnu' && c !== 'operations' && c !== 'prochain_km' && c !== 'type' ? '  (proposé)' : ''}`);
       }

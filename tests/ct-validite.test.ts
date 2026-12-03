@@ -21,28 +21,40 @@ describe('contrôle technique : date limite indiquée sans procès-verbal', () =
 
   it('sans réponse : aucune date n’est affichée, la ligne pose la question', () => {
     expect(ct()).toMatchObject({ statut: 'inconnu', quand: 'À renseigner', restant: null });
-    expect(ct().detail).toMatch(/jusqu’à quand/);
+    expect(ct().detail).toMatch(/vignette du pare-brise/);
   });
 
   it('refuse une date impossible : au-delà de 2 ans pour une voiture, ou mal écrite', () => {
     expect(() => app.declarerEntretien(id, { type: 'ct-validite', date: '2029-01-01' })).toThrow(/trop lointaine/);
-    expect(() => app.declarerEntretien(id, { type: 'ct-validite', date: '' })).toThrow(/timbre/);
+    expect(() => app.declarerEntretien(id, { type: 'ct-validite', date: '' })).toThrow(/vignette/);
     expect(ct().statut).toBe('inconnu');
   });
 
   it('la date indiquée devient l’échéance, telle quelle, et s’annule', () => {
     const lot = app.declarerEntretien(id, { type: 'ct-validite', date: '2027-09-14' });
-    expect(ct()).toMatchObject({ statut: 'ok', quand: 'Avant le 14 sept. 2027' });
+    expect(ct()).toMatchObject({ statut: 'ok', quand: 'Jusqu’au 14 sept. 2027' });
     expect(ct().detail).toMatch(/indiquée par vous/);
     expect(app.tableauDeBord(id).echeances.some((e) => e.libelle === 'Prochain contrôle technique' && e.date === '2027-09-14')).toBe(true);
     app.cockpit.annulerLot(lot);
     expect(ct().statut).toBe('inconnu');
   });
 
+  it('une date limite lue sur un document n’est pas attribuée à l’utilisateur', () => {
+    // Même fait que celui lu dans le champ X.1 de la carte grise : relevé sur un document, pas déclaré.
+    const lot = (app.cockpit as unknown as { declarer: (...a: unknown[]) => string }).declarer(id, 'entretien', 'VISITE AVANT LE 14/03/2027', 'Lu sur la carte grise.', [
+      { predicat: 'ct.date_validite', valeur: { type: 'date', date: '2027-03-14' }, nature: 'releve', dateEffet: '2026-11-12' },
+    ]);
+    expect(ct()).toMatchObject({ statut: 'ok', quand: 'Jusqu’au 14 mars 2027' });
+    expect(ct().detail).toMatch(/lue sur votre carte grise/);
+    expect(ct().detail).not.toMatch(/par vous/);
+    app.cockpit.annulerLot(lot);
+  });
+
   it('une date limite passée le dit sans détour ; un vrai contrôle déclaré ensuite l’emporte', () => {
     app.declarerEntretien(id, { type: 'ct-validite', date: '2026-10-01' });
     expect(ct().statut).toBe('depasse');
     app.declarerEntretien(id, { type: 'ct', date: '2026-11-10' });
-    expect(ct()).toMatchObject({ statut: 'ok', quand: 'Avant le 9 nov. 2028' });
+    expect(ct()).toMatchObject({ statut: 'ok', quand: 'Jusqu’au 9 nov. 2028' });
   });
+
 });

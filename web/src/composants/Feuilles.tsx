@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Camera, Download, FileUp, Loader2, LogOut, PenLine, Trash2, X, Images } from 'lucide-react';
+import { Camera, Download, FileUp, Gauge, Loader2, LogOut, PenLine, Trash2, X, Images } from 'lucide-react';
 import { api, APPAREIL, texteRapportCourt, type EtatDemo } from '../api';
 import { useApp } from '../contexte';
 import { useDialogue } from './communs';
@@ -28,7 +28,7 @@ const tactile = () => typeof matchMedia === 'function' && matchMedia('(pointer: 
 /** Demande à l'application d'ouvrir le bon sélecteur (les champs fichier vivent dans App, hors de la feuille qui se ferme). */
 export const demanderFichiers = (source: 'galerie' | 'documents') => window.dispatchEvent(new CustomEvent('cockpit:choisir', { detail: source }));
 
-export function FeuilleAjout({ titre = 'Ajouter', aide, photographier, choisir, noter, fermer, sansPhoto }: { titre?: string; aide?: string; photographier: () => void; choisir: () => void; noter?: () => void; fermer: () => void; sansPhoto?: boolean }) {
+export function FeuilleAjout({ titre = 'Ajouter', aide, photographier, choisir, noter, releve, decrire, fermer, sansPhoto }: { titre?: string; aide?: string; photographier: () => void; choisir: () => void; noter?: () => void; releve?: () => void; decrire?: () => void; fermer: () => void; sansPhoto?: boolean }) {
   const mobile = tactile();
   return (
     <Feuille titre={titre} fermer={fermer}>
@@ -57,10 +57,22 @@ export function FeuilleAjout({ titre = 'Ajouter', aide, photographier, choisir, 
             <span><strong>Choisir une photo ou un PDF</strong><span className="petit">Déjà sur l’appareil ou reçu par e-mail</span></span>
           </button>
         )}
+        {decrire && (
+          <button className="choix-grand" onClick={() => { fermer(); decrire(); }}>
+            <span className="choix-icone"><PenLine size={24} /></span>
+            <span><strong>Décrire la voiture à la main</strong><span className="petit">Sans document : la marque et le modèle suffisent</span></span>
+          </button>
+        )}
         {noter && (
           <button className="choix-grand" onClick={() => { fermer(); noter(); }}>
             <span className="choix-icone"><PenLine size={24} /></span>
-            <span><strong>Écrire une note</strong><span className="petit">Une remarque, des km, un plein : en une phrase</span></span>
+            <span><strong>Écrire une note</strong><span className="petit">Un entretien fait, des km, une remarque : en une phrase</span></span>
+          </button>
+        )}
+        {releve && (
+          <button className="choix-grand" onClick={() => { fermer(); releve(); }}>
+            <span className="choix-icone"><Gauge size={24} /></span>
+            <span><strong>Relever le compteur</strong><span className="petit">Les kilomètres du jour, pour des rappels justes</span></span>
           </button>
         )}
       </div>

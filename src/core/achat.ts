@@ -9,7 +9,8 @@ import { ctExigeALaVente, profilCt, reglesCtParDefaut } from './reglesCt.js';
  * et les questions à lui poser. Aucune conclusion sur l'état mécanique n'est tirée.
  */
 
-export type Usage = 'possede' | 'etude';
+/** « vendue » : l’historique reste, les rappels s’arrêtent. */
+export type Usage = 'possede' | 'etude' | 'vendue';
 
 export interface Question {
   theme: 'documents' | 'kilometrage' | 'controle_technique' | 'entretien' | 'administratif';
@@ -32,7 +33,7 @@ const dateFr = (iso: string | null) => (iso ? iso.split('-').reverse().join('/')
 
 export function usageDe(etat: Etat, vehiculeId: string): Usage {
   const u = assertionsDe(etat, vehiculeId, 'vehicule.usage').sort((a, b) => a.enregistreeLe.localeCompare(b.enregistreeLe)).at(-1);
-  return u?.valeur.type === 'texte' && u.valeur.texte === 'etude' ? 'etude' : 'possede';
+  return u?.valeur.type === 'texte' && (u.valeur.texte === 'etude' || u.valeur.texte === 'vendue') ? u.valeur.texte : 'possede';
 }
 
 /** Travaux chiffrés par devis et non réalisés depuis (aucune facture postérieure sur le même organe). */
@@ -95,7 +96,7 @@ export function vueAchat(etat: Etat, vehiculeId: string, aujourdhui: string): Vu
   }
   const distribution = entretien.composants.find((c) => c.id === 'distribution');
   if (distribution && distribution.statut === 'inconnu') {
-    q('entretien', 'Le remplacement de la distribution prévu par le carnet a-t-il été fait ?', "Aucune facture ne le mentionne ; l'échéance dépend du moteur et figure dans le carnet du constructeur.");
+    q('entretien', 'Le remplacement de la distribution prévu par le carnet a-t-il été fait ?', "Aucune facture ne le mentionne ; l’échéance dépend du moteur et figure dans le carnet du constructeur.");
   }
   q('administratif', 'Pouvez-vous fournir un certificat de situation administrative de moins de 15 jours ?', 'Il atteste l’absence de gage et d’opposition.');
   if (!id['vehicule.vin']) q('documents', 'Quel est le numéro VIN ? Correspond-il à celui frappé sur le véhicule ?', 'Le VIN identifie le véhicule de façon unique.');
@@ -112,6 +113,6 @@ export function vueAchat(etat: Etat, vehiculeId: string, aujourdhui: string): Vu
     travaux,
     coutTotal: annonce?.centimes != null ? annonce.centimes + sommeTravaux : null,
     avertissement:
-      "Cette analyse porte sur les documents fournis. Elle ne remplace pas l'inspection du véhicule par un professionnel avant achat, ni l'essai sur route.",
+      "Cette analyse porte sur les documents fournis. Elle ne remplace pas l’inspection du véhicule par un professionnel avant achat, ni l’essai sur route.",
   };
 }

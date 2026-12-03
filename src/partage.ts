@@ -14,7 +14,7 @@ export const SECTIONS_PARTAGE = {
   controles: 'Contrôles techniques',
   kilometrage: 'Kilométrages relevés',
   montants: 'Montants des factures',
-  plaque: "Numéro d'immatriculation",
+  plaque: "Numéro d’immatriculation",
 } as const;
 export type SectionPartage = keyof typeof SECTIONS_PARTAGE;
 export const DUREES_PARTAGE = [1, 7, 30, 90] as const;

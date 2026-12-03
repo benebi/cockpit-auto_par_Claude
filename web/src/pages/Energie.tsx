@@ -18,7 +18,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
     api.depenses(vehiculeId).then((x) => setD(x.energie)).catch(() => setD(null));
     api.historique(vehiculeId).then((h) => setDocs(Object.fromEntries(h.flatMap((e) => e.assertions.map((a) => [a.id, e.documentId ?? '']))))).catch(() => {});
   }, [vehiculeId, version]);
-  if (!d) return <div className="vide">Chargement…</div>;
+  if (!d) return <div className="vide chargement" role="status">Chargement…</div>;
   if (!d.pleins.length) {
     return (
       <Vide icone={<Fuel size={28} />} titre="Aucun plein ni recharge" texte="Tapez « plein 42 L 76,50 € à 88 500 km » ou « recharge 30 kWh 6,20 € maison », importez un ticket, ou un fichier CSV (date ; km ; litres ; montant ; complet)." />
@@ -42,11 +42,11 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
         {d.consommation.map((c) => (
           <div key={c.unite} className="carte kpi">
             <div className="etiquette">{c.unite === 'kWh' ? <PlugZap size={14} /> : <Fuel size={14} />} Consommation réelle</div>
-            <div className="valeur">{c.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} <span style={{ fontSize: 14 }}>{c.unite}/100 km</span></div>
+            <div className="valeur">{c.parCent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} <span style={{ fontSize: '0.875rem' }}>{c.unite}/100 km</span></div>
             <div className="sous">{c.methode === 'plein_a_plein' ? 'Plein-à-plein' : 'Approximation (pas de charge complète)'} sur {kmFr(c.kmMesures)}</div>
           </div>
         ))}
-        <div className="carte kpi"><div className="etiquette">Coût de l'énergie</div><div className="valeur">{d.coutParCentKm !== null ? euros(d.coutParCentKm) : '—'}</div><div className="sous">pour 100 km</div></div>
+        <div className="carte kpi"><div className="etiquette">Coût de l’énergie</div><div className="valeur">{d.coutParCentKm !== null ? euros(d.coutParCentKm) : '—'}</div><div className="sous">pour 100 km</div></div>
         {d.totaux.map((t) => (
           <div key={t.unite} className="carte kpi cache-barre"><div className="etiquette">Total {t.unite === 'kWh' ? 'rechargé' : 'consommé'}</div><div className="valeur">{Math.round(t.quantite).toLocaleString('fr-FR')} {t.unite}</div><div className="sous">{euros(t.centimes, 0)}</div></div>
         ))}
@@ -88,7 +88,7 @@ export function PageEnergie({ vehiculeId }: { vehiculeId: string }) {
                 {u.alerte && (
                   <div className="encart-attention" role="note">
                     <AlertCircle size={16} />
-                    <div><strong>Deux dernières mesures au-dessus de l'habitude</strong> (au moins +{u.alerte.ecartPourcent} %). {an.explication}</div>
+                    <div><strong>Deux dernières mesures au-dessus de l’habitude</strong> (au moins +{u.alerte.ecartPourcent} %). {an.explication}</div>
                   </div>
                 )}
                 {u.prix && (

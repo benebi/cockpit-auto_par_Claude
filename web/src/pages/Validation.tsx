@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Check, CheckCheck, EyeOff, FileText, Inbox, Link2, ShieldCheck } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { CarFront, Check, CheckCheck, EyeOff, FileText, Inbox, Link2, ShieldCheck } from 'lucide-react';
 import { api, type Attente, type Vehicule } from '../api';
 import { useApp } from '../contexte';
 import { libelleType } from '../importation';
@@ -7,17 +7,53 @@ import { Vide } from '../composants/communs';
 import { ChoixTypeDocument } from '../composants/ChoixTypeDocument';
 import { lisible } from '../composants/dates';
 
+/** Plaque lue quand le document a été rapproché d'une voiture connue à un caractère près (sinon null). */
+const plaqueVoisine = (contradictions: string[]) => contradictions.map((c) => /plaque lue sur le document \(([^)]+)\) diffère d'un caractère/u.exec(c)?.[1]).find(Boolean) ?? null;
+
 export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
   const { version, rafraichir, notifier, ouvrirDocument } = useApp();
   const [a, setA] = useState<Attente | null>(null);
+  const [occupe, setOccupe] = useState(false);
   useEffect(() => {
     api.attente().then(setA).catch(() => setA(null));
   }, [version]);
-  if (!a) return <div className="vide">Chargement…</div>;
-  if (!a.total) return <Vide icone={<Inbox size={28} />} titre="Rien à valider" texte="Ce que l’appli lit avec certitude est rangé tout seul. Les lectures incertaines arriveront ici, sans jamais rien bloquer." />;
+  if (!a) return <div className="vide chargement" role="status">Chargement…</div>;
+  if (!a.total) return <Vide icone={<Inbox size={28} />} titre="Rien à valider" texte="Ce qui est lu avec certitude se range seul. Seuls les doutes arrivent ici." />;
+  const groupes = new Set(a.assertions.map((x) => x.lotId)).size;
   const nom = (id: string | null) => {
     const v = vehicules.find((x) => x.id === id);
     return v ? [v.marque, v.modele, v.plaque].filter(Boolean).join(' ') : 'véhicule inconnu';
+  };
+  // Plaque à un caractère d'une voiture connue : si c'est vraiment un autre véhicule, il est proposé avec la plaque lue. Annulable.
+  const autreVoiture = async (lotId: string, plaque: string) => {
+    if (occupe) return;
+    setOccupe(true);
+    try {
+      const r = await api.autreVoiture(lotId);
+      // Rétablir : jamais si la nouvelle voiture a été confirmée entre-temps (elle ne doit pas disparaître d'un geste), et toute erreur est dite.
+      const retablir = async () => {
+        try {
+          if (r.vehiculeId && (await api.garage()).some((v) => v.id === r.vehiculeId && v.confirme)) {
+            notifier({ type: 'attention', titre: 'Véhicule déjà confirmé', texte: 'Il reste dans votre garage. Vous pouvez le supprimer depuis « Mon garage ».' });
+            return;
+          }
+          if (r.lotId) await api.annulerLot(r.lotId);
+          for (const id of r.lotsAnnules) await api.retablirLot(id);
+        } catch (e) {
+          notifier({ type: 'danger', titre: 'Rétablissement incomplet', texte: (e as Error).message });
+        }
+        rafraichir();
+      };
+      notifier({
+        type: 'ok', titre: `Nouveau véhicule proposé : ${plaque}`, texte: 'Confirmez-le une fois, ses documents seront rangés avec lui.',
+        action: { libelle: 'Rétablir', faire: () => { void retablir(); } },
+      });
+      rafraichir();
+    } catch (e) {
+      notifier({ type: 'danger', titre: 'Action impossible', texte: (e as Error).message });
+    } finally {
+      setOccupe(false);
+    }
   };
   const faire = async (f: () => Promise<unknown>, titre: string) => {
     try {
@@ -50,7 +86,7 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
 
   return (
     <div className="pile">
-      <div className="bandeau-calme"><ShieldCheck size={18} aria-hidden="true" /><span>Rien n’est bloqué. Ce qui est lu est rangé d’office ; il ne reste ici que les rares cas où l’appli a un vrai doute.</span></div>
+      <div className="bandeau-calme"><ShieldCheck size={18} aria-hidden="true" /><span>Rien n’est bloqué : ici, seulement les lectures où l’appli doute.</span></div>
       {aConfirmer.map(([vehiculeId, lots]) => (
         <div key={vehiculeId} className="carte">
           <strong>{nom(vehiculeId)}</strong>
@@ -82,10 +118,13 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
           )}
           {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.some((v) => v.confirme) && <div className="petit second" style={{ marginTop: 12 }}>{l.contradictions.length ? 'Le ranger quand même avec :' : 'C’est pour quel véhicule ?'}</div>}
           <div className="actions-validation">
-            {l.vehiculeAConfirmer && l.vehiculeId && <button className="bouton primaire" onClick={() => faire(() => api.confirmerVehicule(l.vehiculeId!), 'Véhicule confirmé')}><CheckCheck size={15} /> C'est bien mon véhicule</button>}
+            {l.vehiculeAConfirmer && l.vehiculeId && <button className="bouton primaire" onClick={() => faire(() => api.confirmerVehicule(l.vehiculeId!), 'Véhicule confirmé')}><CheckCheck size={15} /> C’est bien mon véhicule</button>}
             {!l.vehiculeAConfirmer && l.type !== 'inconnu' && vehicules.filter((v) => v.confirme).map((v) => (
               <button key={v.id} className="bouton" onClick={() => faire(() => api.rattacherLot(l.id, v.id), 'Document rattaché')}><Link2 size={15} /> {nom(v.id)}</button>
             ))}
+            {plaqueVoisine(l.contradictions) && (
+              <button className="bouton" disabled={occupe} onClick={() => void autreVoiture(l.id, plaqueVoisine(l.contradictions)!)}><CarFront size={15} /> C’est une autre voiture ({plaqueVoisine(l.contradictions)})</button>
+            )}
             <button className="bouton discret" onClick={() => faire(() => api.annulerLot(l.id), 'Document ignoré')}><EyeOff size={15} /> Ignorer</button>
           </div>
         </div>
@@ -97,9 +136,21 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
             {a.assertions.length > 1 && <button className="bouton discret petit" onClick={() => void ignorer(a.assertions.map((x) => x.id))}><EyeOff size={14} /> Tout ignorer</button>}
           </div>
           <ul className="liste-lignes">
-            {a.assertions.map((x) => (
-              <li key={x.id} style={{ padding: '12px 0' }}>
-                <div className="ligne-liste-sous">{x.libelle} · {nom(x.vehiculeId)}</div>
+            {a.assertions.map((x, i) => {
+              // Plusieurs documents : chacun a son en-tête et se confirme d'un geste, au lieu de treize « Confirmer » à la suite.
+              const groupe = a.assertions.filter((y) => y.lotId === x.lotId);
+              const debut = groupes > 1 && a.assertions.findIndex((y) => y.lotId === x.lotId) === i;
+              const atelier = groupe.find((y) => y.predicat === 'atelier.nom')?.valeur;
+              const date = groupe.find((y) => y.predicat === 'document.date')?.valeur;
+              return (<Fragment key={x.id}>
+              {debut && (
+                <li className="validation-groupe">
+                  <h3 className="petit">{atelier ?? 'Document'}{date ? ` · ${date}` : ''}</h3>
+                  {groupe.length > 1 && <button className="bouton petit" onClick={() => faire(async () => { for (const y of groupe) await api.confirmer(y.id); }, `${groupe.length} informations confirmées`)}><CheckCheck size={14} /> Tout confirmer ({groupe.length})</button>}
+                </li>
+              )}
+              <li style={{ padding: '12px 0' }}>
+                <div className="ligne-liste-sous">{x.libelle}{vehicules.length > 1 ? ` · ${nom(x.vehiculeId)}` : ''}</div>
                 <div className="ligne-liste-titre" style={{ marginTop: 2 }}>{x.valeur}</div>
                 {x.extrait && <div className="muet petit" style={{ marginTop: 2 }}>{x.nature === 'calcul' ? 'Calculé, pas lu, d’après' : 'Lu :'} « {x.extrait} »</div>}
                 <div className="actions-validation">
@@ -108,7 +159,8 @@ export function PageValidation({ vehicules }: { vehicules: Vehicule[] }) {
                   {x.documentId && <button className="bouton discret" onClick={() => ouvrirDocument(x.documentId!, x.id)}><FileText size={15} /> Preuve</button>}
                 </div>
               </li>
-            ))}
+              </Fragment>);
+            })}
           </ul>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { jourLocal } from '../jour';
 import { BadgeCheck, CircleHelp, Droplets, Fuel, Landmark, Package, ParkingMeter, Plus, Receipt, ShieldCheck, Wallet, Wrench, Stamp } from 'lucide-react';
 import { api, euros, type Depenses } from '../api';
 import { useApp } from '../contexte';
@@ -23,7 +24,7 @@ function BadgePaiement({ p }: { p: string }) {
 function FormulairePaiement({ vehiculeId, montantInitial, fermer }: { vehiculeId: string; montantInitial: string; fermer: () => void }) {
   const { notifier, rafraichir } = useApp();
   const [montant, setMontant] = useState(montantInitial);
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(jourLocal());
   const [justificatif, setJustificatif] = useState('');
   // Vraie fenêtre : Échap la ferme, le focus y reste, les lecteurs d'écran l'annoncent.
   // Fonction stable : le dialogue ne se réinstalle pas (et ne déplace pas le focus) à chaque rendu de la page.
@@ -89,7 +90,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
     api.depenses(vehiculeId).then(setD).catch(() => setD(null));
     api.historique(vehiculeId).then((h) => setDocs(Object.fromEntries(h.filter((e) => e.documentId).map((e) => [e.lotId, e.documentId!])))).catch(() => {});
   }, [vehiculeId, version]);
-  if (!d) return <div className="vide">Chargement…</div>;
+  if (!d) return <div className="vide chargement" role="status">Chargement…</div>;
   if (!d.lignes.length) return <Vide icone={<Wallet size={28} />} titre="Aucune dépense pour l’instant" texte="Photographiez une facture ou un ticket de carburant, ou notez « assurance 540 € » avec le bouton +." />;
 
   const annees = [...new Set(d.parAnCategorie.map((x) => x.annee))];
@@ -129,7 +130,7 @@ export function PageCouts({ vehiculeId }: { vehiculeId: string }) {
               </div>
               <div className="ligne" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                 <BoutonRapprochement />
-                <button className="bouton" onClick={() => setPaiement('')}><Plus size={14} /> Prouver un paiement</button>
+                <button className="bouton petit" onClick={() => setPaiement('')}><Plus size={13} /> Prouver un paiement</button>
               </div>
               {[...parMois].map(([mois, lignes]) => (
                 <section key={mois || 'sans-date'}>

@@ -1,4 +1,5 @@
 import { chargerDemo } from './demo.js';
+import { Refus } from '../core/cockpit.js';
 import { ErreurUtilisateur, FormatNonPrisEnCharge, type ApplicationCommune } from './application.js';
 import { extension } from '../plateforme/depot.js';
 
@@ -79,7 +80,7 @@ export async function traiterApi(app: ApplicationCommune, req: Requete): Promise
     r = await router(app, req);
   } catch (e) {
     if (e instanceof FormatNonPrisEnCharge) return json(422, { erreur: e.message, code: e.code });
-    if (e instanceof ErreurUtilisateur || (e instanceof Error && /inconnu/i.test(e.message))) return json(400, { erreur: e.message });
+    if (e instanceof ErreurUtilisateur || e instanceof Refus || (e instanceof Error && /inconnu/i.test(e.message))) return json(400, { erreur: e.message });
     console.error(e);
     return json(500, { erreur: 'Erreur interne.' });
   }
@@ -126,7 +127,10 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
         case 'possession': return json(200, app.possession(id));
         case 'achat': return json(200, app.achat(id));
         case 'agenda.ics': {
-          return fichier(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances.ics"`, 'Cache-Control': 'no-store' }, app.agenda(id));
+          // Un fichier par voiture, nommé d'après elle : deux calendriers téléchargés ne s'écrasent pas et se reconnaissent.
+          const v = app.vehicules().find((x) => x.id === id);
+          const nom = [v?.marque, v?.modele].filter(Boolean).join('-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+          return fichier(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="cockpit-echeances${nom ? `-${nom}` : ''}.ics"`, 'Cache-Control': 'no-store' }, app.agenda(id));
         }
         case 'bilan.html': {
           return fichier(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP_PAGE }, app.bilanImprimable(id, Number(url.searchParams.get('annee')) || undefined));
@@ -137,6 +141,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
         case 'dossier': return json(200, app.dossier(id));
         case 'partages': return json(200, app.listePartages(id));
         case 'pense-betes': return json(200, app.penseBetes(id));
+        case 'a-dire-au-garage': return json(200, app.aDireAuGarage(id));
         case 'contraventions': return json(200, app.contraventions(id));
         case 'stationnement': return json(200, app.stationnement(id));
         case 'attente': return json(200, app.attente(id));
@@ -149,6 +154,9 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     }
     if (p[0] === 'garage') return json(200, app.garage());
     if (p[0] === 'rappels') return json(200, app.rappels(Math.min(3650, Math.max(1, Number(url.searchParams.get('horizon')) || 183))));
+    // Alertes à programmer en notifications locales par l'application installée (rien n'est envoyé).
+    // « jourMeme=1 » ajoute l'alerte du jour même ; le téléphone filtre ensuite selon le réglage « Me prévenir ».
+    if (p[0] === 'alertes') return json(200, app.alertes(undefined, { jourMeme: url.searchParams.get('jourMeme') === '1' }));
     if (p[0] === 'comparaison') return json(200, app.comparer((url.searchParams.get('ids') ?? '').split(',').filter(Boolean)));
     if (p[0] === 'recherche') return json(200, app.rechercher(url.searchParams.get('q') ?? ''));
     if (p[0] === 'sauvegarde') {
@@ -200,12 +208,26 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const original = typeof corps.original === 'string' ? depuisBase64(corps.original) : null;
       return json(200, await app.importerPages(String(corps.nom ?? 'scan'), original, images));
     }
+    // Reprise d'une autre appli : « apercu » ne fait que lire ; sans lui, l'historique est enregistré.
+    if (p[0] === 'reprise') {
+      const corps = await corpsJson();
+      const texte = String(corps.texte ?? '');
+      if (!texte.trim()) throw new ErreurUtilisateur('Fichier vide.');
+      const v = typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined;
+      return json(200, p[1] === 'apercu' ? app.apercuReprise(texte, v) : app.reprendreHistorique(texte, v));
+    }
     if (p[0] === 'noter') {
       const corps = await corpsJson();
       const texte = String(corps.texte ?? '').trim();
       if (!texte) throw new ErreurUtilisateur('Texte vide.');
-      return json(200, c.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
+      return json(200, app.noter(texte, typeof corps.vehiculeId === 'string' ? corps.vehiculeId : undefined));
     }
+    if (p[0] === 'vehicules' && !p[1]) return json(200, app.creerVehicule(await corpsJson()));
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'reconnaitre') {
+      const corps = await corpsJson();
+      return json(200, app.reconnaitreVehicule(p[1], String(corps.vehiculeId ?? '')));
+    }
+    if (p[0] === 'vehicules' && p[1] && p[2] === 'defaire-reconnaissance') return json(200, app.defaireReconnaissance(p[1]));
     if (p[0] === 'vehicules' && p[1] && p[2] === 'identifier') {
       const corps = await corpsJson();
       const usage = corps.usage === 'etude' ? 'etude' : undefined;
@@ -213,7 +235,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'usage') {
       const corps = await corpsJson();
-      if (corps.usage !== 'etude' && corps.usage !== 'possede') throw new ErreurUtilisateur('Statut inconnu.');
+      if (corps.usage !== 'etude' && corps.usage !== 'possede' && corps.usage !== 'vendue') throw new ErreurUtilisateur('Statut inconnu.');
       return json(200, { lotId: app.definirUsage(p[1], corps.usage) });
     }
     if (p[0] === 'vehicules' && p[1] && p[2] === 'annonce') {
@@ -275,6 +297,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       const corps = await corpsJson();
       return json(200, app.reclasserDocument(p[1], String(corps.type ?? '')));
     }
+    if (p[0] === 'documents' && p[1] && p[2] === 'kilometrage') return json(200, app.completerKilometrage(p[1], String((await corpsJson()).km ?? '')));
     if (p[0] === 'documents' && p[1] && p[2] === 'effacer') {
       const corps = await corpsJson();
       if (corps.confirmation !== true) throw new ErreurUtilisateur('Confirmation manquante.');
@@ -288,6 +311,7 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
       c.retablirLot(p[1]);
       return json(200, { ok: true });
     }
+    if (p[0] === 'lots' && p[1] && p[2] === 'autre-voiture') return json(200, c.autreVoiture(p[1]));
     if (p[0] === 'lots' && p[1] && p[2] === 'rattacher') {
       const corps = await corpsJson();
       c.rattacherLot(p[1], String(corps.vehiculeId));
@@ -320,6 +344,9 @@ async function router(app: ApplicationCommune, req: Requete): Promise<Reponse> {
         throw new ErreurUtilisateur('Montant, date et justificatif sont nécessaires.');
       }
       return json(200, { id: c.confirmerPaiement(String(corps.vehiculeId), centimes, String(corps.date), String(corps.justificatif)) });
+    }
+    if (p[0] === 'restauration' && p[1] === 'verifier') {
+      return json(200, await app.verifierSauvegarde(await req.corps(LIMITE_SAUVEGARDE)));
     }
     if (p[0] === 'restauration') {
       const zip = await req.corps(LIMITE_SAUVEGARDE);

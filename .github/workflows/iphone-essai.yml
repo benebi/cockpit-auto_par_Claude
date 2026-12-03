@@ -1,0 +1,82 @@
+# Compile l'application iPhone pour le simulateur (sans compte Apple ni signature), la lance dans un iPhone simulé
+# et joint des captures d'écran : ouverture, démonstration, barre d'état. Rien n'est publié.
+# Écrit sans Mac : jamais encore exécuté, prévoir des retouches à la première exécution.
+name: Application iPhone dans le simulateur
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [telephone]
+    paths:
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'web/src/natif/**'
+      - '.github/workflows/iphone-essai.yml'
+concurrency:
+  group: iphone-essai-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulateur:
+    name: iPhone simulé
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # App Store : envoi compilé avec le SDK d'iOS 26 au moins (Xcode 26), exigé depuis le 28/04/2026 ; Capacitor 8
+      # le demande aussi. On prend le plus récent Xcode 26 de l'image, sinon l'échec le dit clairement.
+      - name: Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then echo "::error::Aucun Xcode 26 sur cette image (passer à runs-on: macos-26)"; exit 1; fi
+          sudo xcode-select -s "$X" && xcodebuild -version
+      - name: Version téléphone copiée dans le projet iPhone
+        run: npm run build:telephone && npx cap sync ios
+      # Modules Swift (Capacitor et ses modules) : téléchargés à part, avec une seconde chance si le réseau hoquette.
+      - name: Modules Swift
+        run: |
+          for essai in 1 2 3; do
+            xcodebuild -project ios/App/App.xcodeproj -scheme App -resolvePackageDependencies -derivedDataPath build-ios && break
+            sleep 20
+          done
+      - name: Compilation pour le simulateur
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO build
+      - name: Lancement dans un iPhone simulé et captures
+        run: |
+          mkdir -p essai-iphone
+          APPAREIL=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone 1[5-9][^(]*\(([0-9A-F-]{36})\)' | grep -oE '[0-9A-F-]{36}')
+          echo "Simulateur : $APPAREIL"
+          xcrun simctl boot "$APPAREIL"
+          xcrun simctl bootstatus "$APPAREIL" -b
+          # Barre d'état comme sur les fiches des stores (9:41, réseau et batterie pleins).
+          xcrun simctl status_bar "$APPAREIL" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl install "$APPAREIL" build-ios/Build/Products/Debug-iphonesimulator/App.app
+          # Journal de l'application : en version Debug, Capacitor y recopie la console de la page (erreurs JavaScript
+          # du vrai moteur WebKit de l'iPhone, que l'essai sous Chromium ne peut pas voir).
+          xcrun simctl spawn "$APPAREIL" log stream --level debug --style compact --predicate 'process == "App"' > essai-iphone/journal.txt 2>&1 &
+          JOURNAL=$!
+          xcrun simctl launch "$APPAREIL" fr.cockpitauto.app
+          sleep 25
+          xcrun simctl io "$APPAREIL" screenshot essai-iphone/1-ouverture.png
+          xcrun simctl ui "$APPAREIL" appearance dark
+          sleep 5
+          xcrun simctl io "$APPAREIL" screenshot essai-iphone/2-ouverture-sombre.png
+          kill $JOURNAL || true
+          # Erreurs de la page (console.error, exceptions) : listées dans le résumé ; elles ne font pas échouer l'essai
+          # tant que la liste n'a pas été relue une première fois.
+          grep -iE 'error|exception|unhandled' essai-iphone/journal.txt | grep -iv 'nw_\|networkd\|CFNetwork' | head -50 > essai-iphone/erreurs.txt || true
+          echo "## Journal de l'application iPhone" >> "$GITHUB_STEP_SUMMARY"
+          echo "Lignes d'erreur : $(wc -l < essai-iphone/erreurs.txt)" >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; head -20 essai-iphone/erreurs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-iphone
+          path: essai-iphone/
+          retention-days: 14

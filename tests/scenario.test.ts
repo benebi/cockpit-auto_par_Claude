@@ -59,6 +59,18 @@ describe('documents suivants', () => {
     return { ...env, vehiculeId: r.vehiculeId! };
   }
 
+  it('une carte grise scannée après un procès-verbal défavorable n’efface ni la contre-visite ni son échéance', () => {
+    const { c, vehiculeId } = vehiculeConfirme();
+    importer(c, 'pv-ct-2025.txt');
+    const avant = calculerCockpit(c.etat(), vehiculeId, '2026-04-01');
+    const r = c.importerDocument({ nom: 'carte-grise-2.txt', typeMime: 'text/plain', pages: [`${fixture('carte-grise.txt')}\nX.1 Visite avant le 20/05/2027\n`], methode: 'texte_pdf' });
+    expect(r.vehiculeId).toBe(vehiculeId);
+    const apres = calculerCockpit(c.etat(), vehiculeId, '2026-04-01');
+    const ct = (v: typeof avant) => v.echeances.filter((e) => /contrôle technique|contre-visite/i.test(e.libelle)).map((e) => [e.libelle, e.date]);
+    expect(ct(apres)).toEqual(ct(avant));
+    expect(ct(apres).some(([, date]) => date === '2027-05-20')).toBe(false);
+  });
+
   it("s'appliquent automatiquement quand la plaque correspond exactement", () => {
     const { c, vehiculeId } = vehiculeConfirme();
     const r = importer(c, 'pv-ct-2025.txt');
@@ -193,7 +205,7 @@ describe('cockpit', () => {
     expect(vue.suivantes).toHaveLength(2);
     // Un contrôle défavorable ne donne jamais 2 ans de validité.
     expect(vue.echeances.find((e) => e.libelle === 'Prochain contrôle technique')).toBeUndefined();
-    expect(vue.echeances.find((e) => e.libelle === 'Validité du contrôle technique')?.date).toBe('2025-03-14');
+    expect(vue.echeances.find((e) => e.libelle === 'Validité du contrôle technique (contrôle complet à refaire)')?.date).toBe('2025-03-14');
     expect(vue.kilometrage.dernier?.km).toBe(88120);
     expect(vue.resume).toBe('RENAULT CLIO GH-482-KT');
   });

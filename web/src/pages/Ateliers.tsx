@@ -12,10 +12,10 @@ export function PageAteliers({ importer }: { importer: () => void }) {
   const [ateliers, setAteliers] = useState<Atelier[] | null>(null);
   const [filtre, setFiltre] = useState<string>('');
   useEffect(() => { api.ateliers().then(setAteliers).catch(() => setAteliers([])); }, [version]);
-  if (!ateliers) return <div className="vide">Chargement…</div>;
+  if (!ateliers) return <div className="vide chargement" role="status">Chargement…</div>;
   if (!ateliers.length) {
     return (
-      <Vide icone={<Wrench size={28} />} titre="Aucun atelier pour l'instant" texte="Les garages et centres de contrôle apparaissent ici dès qu'une facture, un devis ou un procès-verbal les nomme.">
+      <Vide icone={<Wrench size={28} />} titre="Aucun atelier pour l’instant" texte="Les garages et centres de contrôle apparaissent ici dès qu’une facture, un devis ou un procès-verbal les nomme.">
         <button className="bouton primaire" onClick={importer}>Ajouter des documents</button>
       </Vide>
     );
@@ -89,7 +89,7 @@ export function PageAteliers({ importer }: { importer: () => void }) {
           </section>
         );
       })}
-      <p className="petit muet" style={{ margin: '4px 0 0' }}>Un montant facturé n'indique pas que la facture a été payée. Un devis n'est pas compté dans le total.</p>
+      <p className="petit muet" style={{ margin: '4px 0 0' }}>Un montant facturé n’indique pas que la facture a été payée. Un devis n’est pas compté dans le total.</p>
     </div>
   );
 }

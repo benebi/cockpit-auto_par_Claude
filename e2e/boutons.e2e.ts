@@ -1,4 +1,4 @@
-import { test, expect, entrerDemo } from './outils.js';
+import { test, expect, entrerDemo, ouvrir as ouvrirAppli, choisirFichier, texte, selecteurOuChoix } from './outils.js';
 import type { Locator, Page } from '@playwright/test';
 
 /**
@@ -58,13 +58,25 @@ async function toucher(page: Page, b: Locator, nom: string) {
   // Comme un doigt : on fait défiler jusqu'à avoir le bouton au milieu de l'écran, puis on touche.
   // Une feuille qui monte encore du bas (animation de 0,2 s) n'est pas encore sous le doigt : on attend qu'elle soit posée.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))).catch(() => undefined);
-  await b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' })).catch(() => undefined);
+  // Défilement immédiat (pas l'animation douce de la page), refait si la fenêtre bougeait encore : on mesure l'écran posé.
+  const centrer = () => b.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })).catch(() => undefined);
+  await centrer();
   // Ce qu'un doigt toucherait réellement au centre du bouton : le bouton lui-même, ou autre chose posé dessus.
-  const dessus = await b.evaluate((el) => {
+  const sonder = () => b.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return t === el || el.contains(t) ? null : `${Math.round(r.top)}/${innerHeight} ${t?.outerHTML.slice(0, 90) ?? 'hors écran'}`;
+    if (t === el || el.contains(t)) return null;
+    return `${t?.closest('.toasts') ? 'notification ' : ''}${Math.round(r.top)}/${innerHeight} ${t?.outerHTML.slice(0, 90) ?? 'hors écran'}`;
   }).catch(() => 'bouton disparu');
+  let dessus = await sonder();
+  // Encore hors de l'écran (fenêtre qui se positionnait pendant le défilement) : une image plus tard, on recentre et on regarde de nouveau.
+  if (dessus?.endsWith('hors écran')) { await page.waitForTimeout(250); await centrer(); dessus = await sonder(); }
+  // Une notification passagère posée sur un bouton du bas de page n'est pas un bouton mort : comme l'utilisateur, on la ferme (sa croix doit marcher) et on regarde de nouveau.
+  if (dessus?.startsWith('notification ')) {
+    for (const croix of await page.locator('.toasts .fermer-toast').all()) await croix.click({ timeout: 2_000 }).catch(() => undefined);
+    await page.waitForTimeout(200);
+    dessus = await sonder();
+  }
   if (dessus) defaut = `« ${nom} » : impossible à toucher (au doigt : ${dessus})`;
   // Le doigt n'attend pas que la page soit « stable » au pixel près (Safari émulé ne l'est jamais tout à fait) :
   // une fois vérifié que rien ne recouvre le bouton, on le touche directement.
@@ -78,11 +90,8 @@ async function toucher(page: Page, b: Locator, nom: string) {
   return { defaut, ouvreFenetre };
 }
 
-for (const cle of PAGES) {
-  test(`page ${cle} : aucun bouton mort, fenêtres comprises`, async ({ page, context }) => {
-    test.setTimeout(600_000);
-    context.on('page', (p) => void p.close().catch(() => undefined));
-    await entrerDemo(page);
+/** Touche chaque bouton de la page, puis chaque bouton des fenêtres qu'ils ouvrent ; renvoie les boutons morts. */
+async function boutonsMorts(page: Page, cle: string): Promise<string[]> {
     await page.goto(`/#/${cle}`);
     await page.waitForTimeout(500);
     const zone = page.locator('#contenu-principal .contenu');
@@ -127,6 +136,35 @@ for (const cle of PAGES) {
         await revenir(page, cle);
       }
     }
-    expect(defauts, `boutons sans effet sur la page ${cle}`).toEqual([]);
+    return defauts;
+}
+
+for (const cle of PAGES) {
+  test(`page ${cle} : aucun bouton mort, fenêtres comprises`, async ({ page, context }) => {
+    test.setTimeout(600_000);
+    context.on('page', (p) => void p.close().catch(() => undefined));
+    await entrerDemo(page);
+    expect(await boutonsMorts(page, cle), `boutons sans effet sur la page ${cle}`).toEqual([]);
+  });
+}
+
+/**
+ * Nouvel utilisateur en mode simple, juste après sa carte grise : la carte « L'essentiel » pose ses quatre questions,
+ * l'agenda et le garage sont presque vides. Ce sont d'autres boutons que ceux de la démo, à toucher de même.
+ */
+for (const cle of ['cockpit', 'garage', 'agenda']) {
+  test(`nouvel utilisateur, page ${cle} : aucun bouton mort, fenêtres comprises`, async ({ page, context }) => {
+    test.setTimeout(600_000);
+    context.on('page', (p) => void p.close().catch(() => undefined));
+    await ouvrirAppli(page);
+    const fenetre = page.getByRole('dialog');
+    const selecteur = await selecteurOuChoix(page, page.getByRole('button', { name: /Charger un document/ }));
+    if (selecteur) await selecteur.setFiles(texte('carte-grise.txt'));
+    else await choisirFichier(page, fenetre.getByRole('button', { name: /PDF|fichier/i }).first(), texte('carte-grise.txt'));
+    await fenetre.getByRole('button', { name: /Oui, enregistrer|Créer (mon véhicule|ma voiture)/ }).click({ timeout: 60_000 });
+    await expect(fenetre.getByRole('heading', { name: 'C’est prêt !' })).toBeVisible();
+    await fenetre.getByRole('button', { name: 'Aller à l’accueil' }).click();
+    await expect(fenetre).toHaveCount(0);
+    expect(await boutonsMorts(page, cle), `boutons sans effet sur la page ${cle} d’un nouvel utilisateur`).toEqual([]);
   });
 }

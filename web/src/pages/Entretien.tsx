@@ -64,7 +64,7 @@ function RappelComposant({ c, vehiculeId }: { c: Composant; vehiculeId: string }
           {c.repere?.personnel && <button className="bouton petit" type="button" onClick={() => void envoyer('', '', 'Repère général rétabli')}>Revenir au repère général</button>}
           <button className="bouton discret petit" type="button" onClick={() => setOuvert(false)}>Annuler</button>
         </div>
-        <div className="petit muet" style={{ marginTop: 6 }}>Reprenez l'intervalle de votre carnet constructeur : c'est lui qui fait foi.</div>
+        <div className="petit muet" style={{ marginTop: 6 }}>Reprenez l’intervalle de votre carnet constructeur : c’est lui qui fait foi.</div>
       </form>
     );
   }
@@ -148,7 +148,7 @@ export function PageEntretien({ vehiculeId }: { vehiculeId: string }) {
   useEffect(() => {
     api.entretien(vehiculeId).then(setE).catch(() => setE(null));
   }, [vehiculeId, version]);
-  if (!e) return <div className="vide">Chargement…</div>;
+  if (!e) return <div className="vide chargement" role="status">Chargement…</div>;
 
   const ordreFamille = Object.keys(FAMILLES);
   const trier = (l: Composant[]) => [...l].sort((a, b) => ordreFamille.indexOf(a.famille) - ordreFamille.indexOf(b.famille));

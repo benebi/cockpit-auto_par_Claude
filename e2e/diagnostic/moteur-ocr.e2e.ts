@@ -25,7 +25,7 @@ test('moteur de lecture : chargement, première et seconde photo', async ({ page
     if (selecteur) await selecteur.setFiles(photo(fichier));
     else await choisirFichier(page, page.getByRole('dialog').getByRole('button', { name: /galerie|photo|Choisir/i }).first(), photo(fichier)).catch((e) => log(`choix : ${(e as Error).message.split('\n')[0]}`));
     const d = page.getByRole('dialog');
-    await d.getByRole('heading', { name: /Votre véhicule est trouvé|Ajoutons votre véhicule|reconnais|Contrôle technique|Carte grise/i }).first().waitFor({ timeout: 240_000 }).catch((e) => log(`attente : ${(e as Error).message.split('\n')[0]}`));
+    await d.getByRole('heading', { name: /C’est bien votre voiture|Ajoutons votre voiture|reconnais|Contrôle technique|Carte grise/i }).first().waitFor({ timeout: 240_000 }).catch((e) => log(`attente : ${(e as Error).message.split('\n')[0]}`));
     log(`${n} photo lue en ${((Date.now() - t0) / 1000).toFixed(1)} s (ralenti ×${ralenti}) : ${(await d.first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)}`);
     if (n === 'première') { await d.getByRole('button', { name: /Retirer ce document/ }).click().catch(() => undefined); await page.waitForTimeout(500); }
   }

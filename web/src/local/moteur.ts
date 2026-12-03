@@ -1,6 +1,6 @@
 import { ApplicationCommune } from '../../../src/app/application.js';
 import { traiterApi } from '../../../src/app/routeur.js';
-import { lecteurNavigateur } from './lecteur';
+import type { Lecteur } from '../../../src/extraction/lecture.js';
 import { imageReduite } from '../photo';
 import { demarrerOnglet, etatOnglet, surEtatOnglet } from './onglet';
 import { StockageLocal } from './stockage';
@@ -50,8 +50,20 @@ let persistanceDemandee = false;
 function demanderPersistance() {
   if (persistanceDemandee) return;
   persistanceDemandee = true;
+  // Repère lu à l'ouverture suivante (protection.ts) : il y a désormais des données à protéger sur ce téléphone.
+  try { localStorage.setItem('cockpit.donnees', '1'); } catch { /* stockage indisponible */ }
   void import('../protection').then((p) => p.demanderProtection()).catch(() => undefined);
 }
+
+/**
+ * Lecteur de documents chargé au premier document seulement : son code (lecture optique, PDF, compteur, environ 100 ko
+ * compressés) n'est plus sur le chemin de l'ouverture de l'appli, ce qui compte sur un téléphone lent en 3G.
+ */
+const chargerLecteur = () => import('./lecteur').then((m) => m.lecteurNavigateur);
+const lecteurDiffere: Lecteur = {
+  pdf: async (octets) => (await chargerLecteur()).pdf(octets),
+  ocr: async (image, options) => (await chargerLecteur()).ocr(image, options),
+};
 
 export function moteurLocal(): Promise<Moteur> {
   if (moteur) return moteur;
@@ -69,7 +81,7 @@ export function moteurLocal(): Promise<Moteur> {
         coffre: stockage.depot('coffre'),
         donnees: stockage.depot('donnees'),
         instantanes,
-        lecteur: lecteurNavigateur,
+        lecteur: lecteurDiffere,
         horloge,
         differer,
         decoderImage: imageReduite,

@@ -44,10 +44,10 @@ export function EcranSecours({ raison }: { raison: string | null }) {
     setEnCours('restaurer');
     try {
       const r = await api.remplacerParSauvegarde(f);
-      notifier({ type: 'ok', titre: 'Sauvegarde restaurée', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });
+      notifier({ type: 'ok', titre: 'Tout est revenu', texte: `Sauvegarde du ${dateFr(r.creeLe)} : ${r.nbEntrees} entrées et ${r.nbFichiers} originaux, toutes empreintes vérifiées.` });
       recharger();
     } catch (err) {
-      notifier({ type: 'danger', titre: 'Restauration refusée', texte: `${(err as Error).message} Rien n'a été effacé.` });
+      notifier({ type: 'danger', titre: 'Restauration refusée', texte: (err as { apresEffacement?: boolean }).apresEffacement ? (err as Error).message : `${(err as Error).message} Rien n'a été effacé.` });
       setEnCours(null);
     }
   };
@@ -66,7 +66,7 @@ export function EcranSecours({ raison }: { raison: string | null }) {
   return (
     <div className="accueil" role="alert" aria-labelledby="titre-secours">
       <div className="carte" style={{ maxWidth: 560, margin: '24px auto', textAlign: 'left' }}>
-        <h1 id="titre-secours" className="ligne" style={{ gap: 8, fontSize: 22 }}><AlertTriangle size={22} aria-hidden="true" /> Données illisibles</h1>
+        <h1 id="titre-secours" className="ligne" style={{ gap: 8, fontSize: '1.375rem' }}><AlertTriangle size={22} aria-hidden="true" /> Données illisibles</h1>
         <p className="second">
           Les données enregistrées sur cet appareil ne se relisent plus correctement, peut-être après la restauration d’une sauvegarde abîmée
           ou une écriture interrompue. Rien n’est modifié tant que vous ne choisissez pas.

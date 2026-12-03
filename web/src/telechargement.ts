@@ -1,5 +1,7 @@
 import { IOS } from './protection';
+import { estNatif, plateformeNative, remettreNatif } from './natif/pont';
 import { estTelechargement, nomDuFichier } from './formats';
+import { phraseVerifiee, PHRASE_ILLISIBLE, relireSauvegarde, type SauvegardeVerifiee } from './relireSauvegarde';
 
 export { estTelechargement, nomDuFichier } from './formats';
 
@@ -46,6 +48,8 @@ async function partager(fichier: File): Promise<boolean> {
 
 /** Remet un fichier déjà prêt : feuille de partage du système sur iPhone et iPad, sinon téléchargement par lien local. */
 export async function remettre(fichier: File): Promise<void> {
+  // Application installée : la vue web ne sait pas télécharger, le fichier passe par le partage du système.
+  if (estNatif()) return remettreNatif(fichier);
   if (!(await partager(fichier))) parLien(fichier);
 }
 
@@ -53,6 +57,13 @@ export async function remettre(fichier: File): Promise<void> {
 export async function livrer(href: string): Promise<void> {
   const url = new URL(href, location.origin);
   try {
+    // Application installée : « Me prévenir » programme les notifications du téléphone, sans passer par le calendrier.
+    if (estNatif() && url.pathname.endsWith('.ics')) {
+      const { activerNotifications } = await import('./notifications');
+      if (await activerNotifications()) notifier({ type: 'ok', titre: 'Rappels activés', texte: 'Ce téléphone vous préviendra un mois puis une semaine avant chaque échéance.' });
+      else { const { cheminReglagesTelephone } = await import('./composants/EtatNotifications'); notifier({ type: 'info', titre: 'Notifications non autorisées', texte: `Pour être prévenu, autorisez-les : ${cheminReglagesTelephone()}.` }); }
+      return;
+    }
     const { reponseLocale } = await import('./local/moteur');
     const r = await reponseLocale(url.pathname + url.search);
     if (!r.ok) {
@@ -63,14 +74,21 @@ export async function livrer(href: string): Promise<void> {
     }
     const fichier = new File([await r.blob()], nomDuFichier(r.headers.get('content-disposition'), url.pathname), { type: r.headers.get('content-type') ?? 'application/octet-stream' });
     await remettre(fichier);
+    // Sauvegarde : relue aussitôt, comme pour une restauration, pour dire ce qu'elle contient (ou qu'elle est à refaire).
+    let verification: SauvegardeVerifiee | undefined;
+    let illisible = false;
+    if (url.pathname === '/api/sauvegarde') {
+      try { verification = await relireSauvegarde(new Uint8Array(await fichier.arrayBuffer())); } catch { illisible = true; }
+      notifier(verification ? { type: 'ok', titre: phraseVerifiee(verification), texte: 'Relue en entier : elle se restaurera.' } : { type: 'danger', titre: 'Sauvegarde à refaire', texte: PHRASE_ILLISIBLE });
+    }
     // Le fichier existe vraiment : la page peut le noter (date de la dernière sauvegarde…).
-    window.dispatchEvent(new CustomEvent(EVENEMENT_FICHIER_PRODUIT, { detail: { chemin: url.pathname, nom: fichier.name } }));
+    window.dispatchEvent(new CustomEvent(EVENEMENT_FICHIER_PRODUIT, { detail: { chemin: url.pathname, nom: fichier.name, verification, illisible } }));
   } catch (e) {
     notifier({ type: 'danger', titre: 'Fichier non préparé', texte: (e as Error).message });
   }
 }
 
-/** Émis une fois un fichier réellement produit et remis à l'utilisateur ; detail : { chemin, nom }. */
+/** Émis une fois un fichier réellement produit et remis à l'utilisateur ; detail : { chemin, nom, verification?, illisible? } (sauvegarde relue). */
 export const EVENEMENT_FICHIER_PRODUIT = 'cockpit:fichier-produit';
 
 let installe = false;
@@ -83,7 +101,11 @@ export function intercepterTelechargements() {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
     if (!a) return;
     const url = new URL(a.href, location.origin);
-    if (url.origin !== location.origin || !estTelechargement(url.pathname, a.hasAttribute('download'))) return;
+    if (url.origin !== location.origin) return;
+    // Application iPhone : pas de service worker dans la vue web embarquée, donc tout lien /api/… (original d'un
+    // document, page imprimable) est préparé ici et remis par la feuille de partage (Imprimer, Enregistrer…).
+    const sansRelais = plateformeNative() === 'ios' && url.pathname.startsWith('/api/');
+    if (!sansRelais && !estTelechargement(url.pathname, a.hasAttribute('download'))) return;
     e.preventDefault();
     void livrer(url.href);
   });

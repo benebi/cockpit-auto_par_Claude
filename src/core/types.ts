@@ -168,7 +168,7 @@ export type EntreeJournal =
   | { seq: number; le: string; type: 'vehicule_cree'; vehiculeId: string; confirme: boolean; lotId: string }
   | { seq: number; le: string; type: 'vehicule_confirme'; vehiculeId: string }
   | { seq: number; le: string; type: 'lot'; lot: Lot }
-  | { seq: number; le: string; type: 'lot_etat'; lotId: string; etat: EtatLot; vehiculeId?: string; motif: string }
+  | { seq: number; le: string; type: 'lot_etat'; lotId: string; etat: EtatLot; vehiculeId?: string; /** Les informations du lot suivent le lot vers ce véhicule (proposition fondue dans une voiture existante). */ deplacer?: boolean; motif: string }
   | { seq: number; le: string; type: 'assertion'; assertion: Assertion }
   | { seq: number; le: string; type: 'assertion_statut'; assertionId: string; statut: Statut; motif: string }
   /** Trace d'un effacement définitif : seule entrée qui atteste qu'un contenu a été réécrit. */

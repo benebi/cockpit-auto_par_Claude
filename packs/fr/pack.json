@@ -11,7 +11,7 @@
       "periodiciteAns": 2,
       "rappelJoursAvant": 90,
       "nature": "regle_officielle",
-      "source": "service-public.gouv.fr, fiche « Contrôle technique d'une voiture (catégorie M1) » (F2878) : 1er contrôle dans les 6 mois avant le 4e anniversaire de la 1re mise en circulation (au plus tard la veille), résultat favorable valable 2 ans (jusqu'à la veille de la date anniversaire) ; Code de la route, art. R323-22. Utilitaire léger (N1) : même rythme (F33353).",
+      "source": "service-public.gouv.fr, fiche « Contrôle technique d'une voiture (catégorie M1) » (F2878, relue le 15/11/2026) : 1er contrôle dans les 6 mois avant le 4e anniversaire de la 1re mise en circulation (au plus tard la veille), résultat favorable valable 2 ans (jusqu'à la veille de la date anniversaire) ; Code de la route, art. R323-22. Utilitaire léger (N1) : même rythme (F33353).",
       "aVerifier": false,
       "lien": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2878",
       "verifieLe": "2026-11-12",
@@ -112,18 +112,19 @@
         "fin": "03-31",
         "source": "Code de la route, art. D314-8 (période hivernale du 1er novembre au 31 mars, dans les massifs désignés par le préfet)",
         "lien": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000042436965",
-        "equipement": "Pneus hiver portant le symbole alpin (3PMSF) sur au moins 2 roues de chaque essieu, le marquage M+S seul ne suffit plus depuis le 1er novembre 2024 ; sinon chaînes ou chaussettes sur au moins 2 roues motrices. Un pneu « toutes saisons » n'est conforme que s'il porte le symbole alpin. Concerne les voitures et les utilitaires légers (M1, N1)."
+        "equipement": "Pneus hiver portant le symbole alpin (3PMSF) sur au moins 2 roues de chaque essieu, soit les 4 roues d'une voiture, le marquage M+S seul ne suffit plus depuis le 1er novembre 2024 ; sinon chaînes ou chaussettes sur au moins 2 roues motrices. Un pneu « toutes saisons » n'est conforme que s'il porte le symbole alpin. Concerne les voitures et les utilitaires légers (M1, N1)."
       },
       "nature": "regle_officielle",
       "aVerifier": true,
-      "noteVerification": "Période hivernale relue le 2026-11-12 (art. D314-8). Le seuil de 1,6 mm vient de l'arrêté du 24/10/1994 (art. 5) et ne vise pas les deux-roues : pour eux, seul le témoin d'usure sert de repère.",
+      "noteVerification": "Période hivernale relue le 2026-11-12 (art. D314-8). Équipement relu le 2026-11-23 sur le décret n° 2020-1264 : « sur au moins deux roues de chaque essieu » (M1, N1), chaînes sur « au moins deux roues motrices », symbole alpin exigé avec M+S depuis le 1er novembre 2024 ; liste des communes fixée par arrêté de chaque préfet ; le décret ne prévoit aucune amende, n'en annoncer aucune. Le seuil de 1,6 mm vient de l'arrêté du 24/10/1994 (art. 5) et ne vise pas les deux-roues : pour eux, seul le témoin d'usure sert de repère.",
       "deuxRoues": "Aucune profondeur minimale n'est chiffrée par l'arrêté du 24/10/1994 pour un deux-roues : fiez-vous au témoin d'usure du pneu."
     },
     "freins": {
       "plaquettesConseilMm": 3,
       "liquideEauMaxPourcent": 3,
       "nature": "conseil_preventif",
-      "source": "Repères préventifs courants : garniture de plaquette sous 3 mm, liquide de frein à 3 % d'eau ou plus. L'épaisseur minimale d'un disque est celle gravée par le fabricant.",
+      "noteVerification": "Seuil des plaquettes relu le 2026-11-15 sur cinq guides d'entretien français (AD, BYmyCAR, idGarages, GoodMecano) : tous donnent le remplacement à 3 mm de garniture (2 mm toléré à l'arrière selon deux d'entre eux), pour une garniture neuve de 12 à 18 mm ; témoin sonore vers 2 mm. Aucun ne donne de seuil de surveillance distinct : la marge de 1 mm au-dessus (essentiel.plaquettes.margeMm) est une prudence de l'appli, qui conseille seulement un contrôle au prochain passage. Ce ne sont pas des textes officiels : le carnet du constructeur fait foi.",
+      "source": "Repères préventifs courants : garniture de plaquette à 3 mm ou moins, liquide de frein à 3 % d'eau ou plus. L'épaisseur minimale d'un disque est celle gravée par le fabricant.",
       "aVerifier": true
     },
     "critair": {
@@ -330,17 +331,20 @@
     "essentiel": {
       "nature": "conseil_preventif",
       "aVerifier": true,
-      "source": "Repères courants pour rappeler un contrôle : l'usure dépend de la conduite, seule une mesure la donne. Le carnet du constructeur fait toujours foi.",
-      "bientotJours": 45,
+      "source": "L’usure dépend de votre conduite : seule une mesure la donne.",
+      "bientotJours": 60,
       "bientotKm": 1500,
       "plaquettes": {
         "controleKm": 20000,
         "controleMois": 24,
-        "minimumMm": 2
+        "minimumMm": 2,
+        "margeMm": 1,
+        "surveillance": { "mm": 6, "mois": 6, "km": 10000 }
       },
       "pneus": {
         "controleKm": 20000,
-        "controleMois": 12
+        "controleMois": 12,
+        "surveillance": { "mm": 4.5, "mois": 6, "km": 5000 }
       }
     }
   }

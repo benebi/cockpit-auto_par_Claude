@@ -44,6 +44,9 @@ export function projeter(entrees: readonly EntreeJournal[]): Etat {
         if (l) {
           l.etat = e.etat;
           if (e.vehiculeId) l.vehiculeId = e.vehiculeId;
+          if (e.vehiculeId && e.deplacer) {
+            for (const a of etat.assertions.values()) if (a.lotId === e.lotId) a.vehiculeId = e.vehiculeId;
+          }
           l.explication = e.motif;
         }
         break;
@@ -129,6 +132,9 @@ const SAISONS: Record<string, string> = { ete: 'été', hiver: 'hiver', toutes_s
 
 const RESULTATS_CT: Record<string, string> = {
   favorable: 'Favorable',
+  favorable_declare: 'non indiqué (date donnée par vous)',
+  favorable_declare_cv: 'passée (d’après vous)',
+  contre_visite_passee: 'contre-visite demandée, passée ensuite (d’après vous)',
   defavorable_majeure: 'Défavorable (contre-visite)',
   defavorable_critique: 'Défavorable, défaillance critique',
 };
@@ -141,11 +147,12 @@ export const texteValeur = (a: Assertion): string => {
   if (a.predicat === 'ct.defaut_clos' && v.type === 'texte') return `Défaillance ${v.texte.split(':').at(-1)} réparée`;
   if (a.predicat === 'contravention.suite' && v.type === 'texte') return ({ payee: 'Amende payée', contestee: 'Avis contesté', conducteur_designe: 'Conducteur désigné' } as Record<string, string>)[v.texte.split(':')[0] ?? ''] ?? 'Suite indiquée';
   if (a.predicat === 'contravention.numero' && v.type === 'texte') return `Avis n° ••• ${v.texte.slice(-3)}`;
-  if (a.predicat === 'ct.date_limite_contre_visite' && v.type === 'date') return `Contre-visite avant le ${v.date.split('-').reverse().join('/')}`;
+  if (a.predicat === 'ct.date_limite_contre_visite' && v.type === 'date') return `Contre-visite au plus tard le ${v.date.split('-').reverse().join('/')}`;
   switch (v.type) {
     case 'texte':
       return v.texte;
     case 'nombre':
+      if (v.unite === 'points') return `${v.nombre} point${v.nombre > 1 ? 's' : ''}`;
       return v.unite === 'euro' ? `Euro ${v.nombre}` : `${v.nombre.toLocaleString('fr-FR')} ${v.unite}`;
     case 'montant':
       return `${v.categorie && a.predicat === 'cout.depense' ? `${LIBELLES_CATEGORIES[v.categorie]} · ` : ''}${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} ${v.devise === 'EUR' ? '€' : v.devise}`;
@@ -156,7 +163,7 @@ export const texteValeur = (a: Assertion): string => {
     case 'operation':
       return v.libelle;
     case 'plein': {
-      const q = `${v.quantite.toLocaleString('fr-FR')} ${v.unite} ${v.vecteur === 'electricite' ? "d'électricité" : v.vecteur}`;
+      const q = `${v.quantite.toLocaleString('fr-FR')} ${v.unite} ${v.vecteur === 'electricite' ? "d’électricité" : v.vecteur}`;
       const prix = v.centimes !== null ? ` · ${(v.centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €` : '';
       return `${v.unite === 'kWh' ? 'Recharge' : v.complet ? 'Plein' : 'Appoint'} ${q}${prix}`;
     }

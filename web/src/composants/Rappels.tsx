@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, BellRing, CalendarPlus } from 'lucide-react';
-import { api, dateFr, type Rappel } from '../api';
+import { jourLocal } from '../jour';
+import { BellRing, CalendarPlus } from 'lucide-react';
+import { api, type Rappel } from '../api';
 import { useApp } from '../contexte';
 import { Delai } from './communs';
+import { dateEcheance, delaiFr, nomEcheance } from '../delai';
 
 const CLE_ACTIF = 'cockpit.rappels.actifs';
 const CLE_DERNIER = 'cockpit.rappels.dernier';
@@ -20,13 +22,13 @@ export function useNotificationsRappels() {
   const { version } = useApp();
   useEffect(() => {
     if (!notificationsPossibles() || Notification.permission !== 'granted' || lire(CLE_ACTIF) !== '1') return;
-    const jour = new Date().toISOString().slice(0, 10);
+    const jour = jourLocal();
     if (lire(CLE_DERNIER) === jour) return;
     api.rappels().then((r) => {
       const proches = r.filter((x) => x.joursRestants <= HORIZON_NOTIFICATION);
       if (!proches.length) return;
       ecrire(CLE_DERNIER, jour);
-      const corps = proches.slice(0, 4).map((x) => `${x.libelle} · ${x.vehicule} : ${x.joursRestants < 0 ? `dépassée de ${-x.joursRestants} j` : x.joursRestants === 0 ? "aujourd'hui" : `dans ${x.joursRestants} j`}`).join('\n');
+      const corps = proches.slice(0, 4).map((x) => `${nomEcheance(x.libelle)} · ${x.vehicule} : ${delaiFr(x)}`).join('\n');
       // Chrome Android refuse « new Notification() » : on passe par le service worker quand il existe.
       void (async () => {
         const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
@@ -38,35 +40,16 @@ export function useNotificationsRappels() {
   }, [version]);
 }
 
+/** Les notifications se règlent sur la page Agenda (une seule commande, natif compris) ; ici, la liste et le fichier agenda. */
 export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
-  const { version, notifier } = useApp();
+  const { version } = useApp();
   const [rappels, setRappels] = useState<Rappel[] | null>(null);
   const [tout, setTout] = useState(false);
-  const [actif, setActif] = useState(() => notificationsPossibles() && Notification.permission === 'granted' && lire(CLE_ACTIF) === '1');
   useEffect(() => {
-    api.rappels().then(setRappels).catch(() => setRappels([]));
+    // Un avis de contravention a plusieurs paliers (minorée, forfaitaire, majorée) : seul le prochain compte ici, le détail est sur le cockpit.
+    const premierPalier = (r: Rappel[]) => r.filter((x, i) => !/^Amende /.test(x.libelle) || r.findIndex((y) => y.vehiculeId === x.vehiculeId && /^Amende /.test(y.libelle)) === i);
+    api.rappels().then((r) => setRappels(premierPalier(r))).catch(() => setRappels([]));
   }, [version]);
-
-  const basculer = async () => {
-    if (actif) {
-      ecrire(CLE_ACTIF, null);
-      setActif(false);
-      return;
-    }
-    if (!notificationsPossibles()) {
-      notifier({ type: 'danger', titre: 'Notifications indisponibles', texte: 'Ce navigateur ne les prend pas en charge. Utilisez le fichier agenda.' });
-      return;
-    }
-    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-    if (p !== 'granted') {
-      notifier({ type: 'danger', titre: 'Notifications refusées', texte: 'Autorisez-les dans les réglages du navigateur, ou utilisez le fichier agenda.' });
-      return;
-    }
-    ecrire(CLE_ACTIF, '1');
-    ecrire(CLE_DERNIER, null);
-    setActif(true);
-    notifier({ type: 'ok', titre: 'Rappels activés', texte: `Une notification locale à l'ouverture, au plus une fois par jour, pour les échéances à moins de ${HORIZON_NOTIFICATION} jours.` });
-  };
 
   if (!rappels) return null;
   return (
@@ -74,8 +57,7 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
       <div className="carte-titre">
         <h2><BellRing size={16} /> Échéances à venir</h2>
         <div className="ligne" style={{ gap: 6 }}>
-          <button className="bouton discret petit" onClick={basculer} title="Notification locale du navigateur, rien n'est envoyé">{actif ? <><BellOff size={13} /> Désactiver les notifications</> : <><Bell size={13} /> Me prévenir</>}</button>
-          <a className="bouton discret petit" href="/api/agenda.ics" title="Toutes les échéances du garage, au format .ics"><CalendarPlus size={13} /> Agenda</a>
+          <a className="bouton discret petit" href="/api/agenda.ics" title="Toutes les échéances du garage, au format .ics"><CalendarPlus size={13} /> Ajouter à mon agenda</a>
         </div>
       </div>
       {rappels.length ? (
@@ -83,15 +65,16 @@ export function CarteRappels({ choisir }: { choisir: (id: string) => void }) {
           {(tout ? rappels : rappels.slice(0, 4)).map((r) => (
             <li key={`${r.vehiculeId}-${r.libelle}-${r.date}`}>
               <button className="rappel bouton-nu" onClick={() => choisir(r.vehiculeId)}>
-                <span style={{ minWidth: 0, textAlign: 'left' }}>{r.libelle}<div className="vehicule-rappel">{r.vehicule}</div></span>
-                <Delai jours={r.joursRestants} />
-                <span className="muet petit">{dateFr(r.date)}</span>
+                <span style={{ minWidth: 0, textAlign: 'left' }}>{nomEcheance(r.libelle)}<div className="vehicule-rappel">{r.vehicule}</div></span>
+                {/* Repère passé, sans date : « dès que possible », pas « aujourd’hui » chaque jour pendant des semaines. */}
+                {r.desQuePossible ? <span className="badge attention">dès que possible</span> : <Delai jours={r.joursRestants} estimee={r.estimee} auMois={r.auMois} retardKm={r.retardKm} environ={r.retardKmEnviron} />}
+                {!r.desQuePossible && <span className="muet petit">{dateEcheance(r)}</span>}
               </button>
             </li>
           ))}
           {rappels.length > 4 && <li><button className="bouton discret petit" aria-expanded={tout} onClick={() => setTout((x) => !x)}>{tout ? 'Réduire' : `Voir les ${rappels.length} échéances`}</button></li>}
         </ul>
-      ) : <div className="muet petit">Aucune échéance dans les 6 prochains mois d'après vos documents.</div>}
+      ) : <div className="muet petit">Aucune date à retenir dans les 6 prochains mois. Ce qui se compte en kilomètres est sur la page de chaque voiture.</div>}
     </div>
   );
 }

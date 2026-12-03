@@ -1,0 +1,229 @@
+/*
+ * Zones du système (heure, encoche, barre de gestes). Sur téléphone, la barre du haut porte elle-même la marge
+ * du système : rien ne défile sous l'heure, et les écrans plein cadre (menu, fiche d'un document) gardent
+ * leurs commandes en dehors. Vérifié par e2e/zones-systeme.e2e.ts, barres du téléphone dessinées.
+ */
+@media (max-width: 820px) {
+  .entete { padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-left: calc(12px + env(safe-area-inset-left, 0px)); padding-right: calc(12px + env(safe-area-inset-right, 0px)); }
+  .fermer-menu { top: calc(12px + env(safe-area-inset-top, 0px)); }
+  .barre-laterale.ouverte { padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .panneau-entete { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+  .panneau-fermer { top: calc(6px + env(safe-area-inset-top, 0px)); }
+  .panneau-corps { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  /* Feuilles : jamais sous l'heure ni l'encoche, même clavier ouvert quand la page n'a plus que la moitié de sa hauteur. */
+  .feuille { max-height: min(calc(100dvh - 32px - var(--clavier, 0px)), calc(var(--vv-hauteur, 100dvh) - 8px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+  /* Une feuille qui défile s'arrête au-dessus de la barre de gestes : son dernier bouton n'est jamais à moitié dessous.
+     Le fond de la feuille se prolonge jusqu'en bas de l'écran (ombre portée de la même couleur). */
+  .voile-feuille .feuille, .voile:has(> .feuille) > .feuille { margin-bottom: env(safe-area-inset-bottom, 0px); padding-bottom: 18px; box-shadow: 0 env(safe-area-inset-bottom, 0px) 0 0 var(--surface), var(--ombre-haute); }
+  /* Recherche : pas de touches de clavier sur un téléphone. */
+  .palette kbd { display: none; }
+}
+@media (display-mode: standalone) and (max-width: 820px) { body { padding-top: 0; } }
+/* Écran étroit ou texte agrandi : « Démo » et « Quitter la démo » tiennent sur une ligne. */
+@media (max-width: 380px) { .bandeau-demo .demo-precision { display: none; } }
+/* Choix du véhicule en tête : quand le nom ne tient pas, il finit par « … » au lieu d'être coupé net (Chrome, Firefox). */
+.entete select.champ { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+/* Téléphone : l'icône de voiture devant le choix laisse sa place au nom (« RENAULT TWINGO » coupé à 130 %, essai à froid 61). */
+@media (max-width: 480px) { .entete > .ligne:first-child > svg { display: none; } }
+/* Échéance du cockpit : quand le nom n'a plus la place à côté du délai (texte agrandi), le délai passe dessous au lieu de couper les mots. */
+.echeance { display: flex; flex-wrap: wrap; }
+.echeance > :first-child { flex: 1 1 9em; min-width: 0; }
+.echeance > :nth-child(3) { flex-basis: 100%; }
+/* Titre de l'action principale : sur un écran étroit, il ne grandit plus au point de couper « recommandations ». */
+/* Petit écran : le titre rétrécit pour ne pas couper « kilométrage », mais jamais sous le corps du texte (texte agrandi). */
+@media (max-width: 380px) { .action-principale h2.titre-action { font-size: max(1rem, min(1.3125rem, 6.4vw)); } }
+.sans-coupure { white-space: nowrap; }
+/* Accueil (premier lancement) : l'illustration commence sous l'heure et l'encoche ; les deux grandes tuiles s'empilent
+   quand le texte agrandi ne tient plus sur deux colonnes. */
+.accueil { padding-top: calc(max(20px, 4vh) + env(safe-area-inset-top, 0px)); padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.accueil-tuiles { grid-template-columns: repeat(auto-fit, minmax(min(9em, 100%), 1fr)); }
+@media (max-height: 600px) { .accueil-illustration { display: none; } }
+/* Chiffres de la carte voiture : à 150 % sur un petit écran, les deux tuiles s'empilent au lieu de couper « Plaquettes ». */
+main .carte-voiture-chiffres, main .carte-voiture-chiffres.deux { grid-template-columns: repeat(auto-fit, minmax(min(6.3em, 100%), 1fr)); }
+/* « Écrire une note » : sur téléphone, le champ prend toute la ligne et le micro et « Noter » passent dessous ; entre les
+   deux boutons, il ne restait au texte agrandi que la fin de la phrase (essai à froid 61, 130 % sur 375 px). */
+.saisie-feuille { flex-wrap: wrap; }
+.saisie-feuille .champ { flex: 1 1 15em; width: auto; }
+@media (max-width: 600px) { .saisie-feuille .champ { flex-basis: 100%; } }
+.saisie-feuille button[type="submit"] { flex: 1 1 auto; justify-content: center; }
+
+/* Agenda : initiales des jours sur téléphone (« LU / N. » se coupait au texte agrandi), pastille du jour qui suit la taille du texte. */
+.cal-entete .court { display: none; }
+@media (max-width: 600px) { .cal-entete .long { display: none; } .cal-entete .court { display: inline; } }
+.cal-jour.aujourdhui .cal-num { white-space: nowrap; width: auto; min-width: 1.6em; height: 1.6em; padding: 0 .2em; border-radius: .8em; }
+
+/* Mode avancé au texte agrandi : rien ne se coupe en plein mot (« Compt / eur », « Énergi / e », « Consomm / ation »).
+   Les rangées « nom … valeur » passent sur deux lignes, les grilles de chiffres sur une colonne, quand la place manque. */
+main .ligne-espacee { flex-wrap: wrap; }
+main .ligne-liste { flex-wrap: wrap; }
+main .ligne-liste-corps { flex: 1 1 8em; }
+main .ligne-liste-valeur { margin-left: auto; }
+@media (max-width: 820px) { main .grille.g4, main .grille.g3 { grid-template-columns: repeat(auto-fit, minmax(min(8.5em, 100%), 1fr)); } }
+
+/* Mois de la vignette (question du contrôle technique) : six par ligne tant qu'ils tiennent, sinon quatre,
+   pour que « sept. » ou « janv. » ne se coupent pas en texte agrandi. */
+:has(> .essentiel-mois) { container-type: inline-size; }
+@container (max-width: 18em) {
+  .essentiel-mois { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Mise en page large sur un téléphone tenu en paysage (915 px de large, 412 de haut) : la barre latérale et la barre
+   du haut gardent aussi leurs commandes hors de l'heure, de l'encoche (sur le côté en paysage) et de la barre de gestes.
+   La barre latérale défile quand la hauteur manque, au lieu de cacher le choix du thème sous la barre de gestes. */
+@media (min-width: 821px) {
+  .barre-laterale { height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding-top: calc(18px + env(safe-area-inset-top, 0px)); padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); padding-left: calc(12px + env(safe-area-inset-left, 0px)); }
+  .entete { padding-top: calc(14px + env(safe-area-inset-top, 0px)); padding-right: calc(28px + env(safe-area-inset-right, 0px)); }
+  .contenu { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding-right: calc(28px + env(safe-area-inset-right, 0px)); }
+}
+/* Écran très bas (paysage) : la barre du haut défile avec la page ; une bande de la couleur de l'appli reste sous l'heure,
+   pour que le contenu qui défile ne passe jamais sous l'heure et les icônes du téléphone. Elle prend aussi les touchers
+   de cette zone : un doigt posé sur l'heure ne déclenche rien dessous. */
+@media (max-height: 420px) {
+  body::after { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--surface); z-index: 25; }
+}
+@media (min-width: 821px) and (max-height: 420px) {
+  .voile-feuille { box-sizing: border-box; padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  .voile-feuille > .feuille { max-height: 100%; }
+}
+
+/* Taille du texte (menu) : trois « A » de taille croissante, puis le mot. */
+.bascule-texte-a { font-weight: 700; line-height: 1; }
+.bascule-texte-a.a0 { font-size: 0.8125rem; }
+.bascule-texte-a.a1 { font-size: 1rem; }
+.bascule-texte-a.a2 { font-size: 1.1875rem; }
+/* Menu plein écran qui défile (texte agrandi) : son contenu ne passe pas sous l'heure, une bande de sa couleur la garde. */
+@media (max-width: 820px) {
+  body:has(.barre-laterale.ouverte)::after { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--surface); z-index: 1000; }
+}
+/* « Vos prochains rendez-vous », lisible d'un coup d'œil sur tout téléphone, texte agrandi compris.
+   Les seuils sont en rem : ils suivent la taille du texte choisie sur le téléphone ou dans l'appli.
+   - Liste large (tablette) : une ligne par rendez-vous, délai et « Fait » à droite.
+   - Téléphone : ce qu'il faut faire prend toute la ligne du haut ; le délai et « Fait » passent dessous, côte à côte
+     (à côté de « Fait », « Jusqu’au 2 avr. 2027 » se lisait sur trois lignes et « dans environ » se coupait).
+   - Texte très agrandi : l'icône, décorative, laisse sa place au texte. */
+.essentiel-lignes { container-type: inline-size; }
+@container (max-width: 30rem) {
+  .essentiel-ligne { grid-template-columns: 2.5rem minmax(0, 1fr) auto; row-gap: 6px; }
+  .essentiel-icone { grid-row: 1 / span 2; align-self: start; width: 2.5rem; height: 2.5rem; }
+  .essentiel-texte { grid-column: 2 / -1; grid-row: 1; }
+  .essentiel-ligne .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; text-align: left; word-break: keep-all; overflow-wrap: normal; }
+  .essentiel-fait, .essentiel-fleche { grid-column: 3; grid-row: 2; justify-self: end; }
+  /* Sans délai (« À renseigner ») : la flèche ou « Fait » reste à droite du texte, sans ligne vide dessous. */
+  .essentiel-ligne:not(:has(.badge)) .essentiel-texte { grid-column: 2; }
+  .essentiel-ligne:not(:has(.badge)) :is(.essentiel-fait, .essentiel-fleche) { grid-row: 1; align-self: center; }
+  .essentiel-ligne:not(:has(.badge)) .essentiel-icone { grid-row: 1; }
+}
+@container (max-width: 14rem) {
+  .essentiel-ligne { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .essentiel-icone { display: none; }
+  .essentiel-texte { grid-column: 1 / -1; }
+  .essentiel-ligne .badge { grid-column: 1; }
+  .essentiel-fait, .essentiel-fleche { grid-column: 2; }
+  .essentiel-ligne:not(:has(.badge)) .essentiel-texte { grid-column: 1; }
+}
+
+/* Texte très agrandi (200 %) : la confirmation d'une réponse de l'essentiel prenait la moitié de l'écran et recouvrait le
+   bouton Fermer de la question suivante (titre écrasé sur trois lignes à côté de « Annuler »). Feuille ouverte : le titre
+   prend la largeur et « Annuler » passe dessous s'il le faut, le détail tient en une ligne. */
+body:has(.voile-feuille) .toast-ligne { flex-wrap: wrap; }
+body:has(.voile-feuille) .toast-titre { flex: 1 1 8em; }
+body:has(.voile-feuille) .toast .second { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Écran de pliable fermé (moins de 300 px de large) : les tuiles de chiffres passent sur une colonne (« Consommation »
+   ne tenait pas sur deux), et la voiture vue de dessus laisse aux roues la place de « Arrière gauche ». */
+@media (max-width: 300px) {
+  main .grille.g4, main .grille.g3, main .grille.g2, main .carte-voiture-chiffres, main .carte-voiture-chiffres.deux { grid-template-columns: minmax(0, 1fr); }
+  .vue-dessus { grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 1fr); }
+  .vue-dessus .roue { padding-left: 2px; padding-right: 2px; }
+  .vue-dessus .roue-nom { overflow-wrap: normal; word-break: normal; hyphens: none; }
+}
+
+/* Fenêtre centrée (bilan d'un document) : jamais sous l'heure ni sous la barre de gestes, même à 200 %. */
+.voile.modale-centre { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.voile.modale-centre > .modale { max-height: calc(var(--vv-hauteur, 100dvh) - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+/* Boutons collés en bas d'une fenêtre qui défile : la fenêtre n'a plus de marge du bas (le contenu la porte), les boutons
+   collent au bord et rien ne passe dessous ; ce qui les suit (« Retirer ce document ») n'est jamais recouvert. */
+.modale:has(.suite-doc-actions) { padding-bottom: 0; }
+.modale .suite-doc { padding-bottom: 22px; }
+/* Lien d'évitement : entièrement caché hors focus, quelle que soit la taille du texte ; sous l'heure quand il apparaît. */
+.lien-evitement:not(:focus) { top: 0; transform: translateY(-120%); }
+.lien-evitement:focus { top: calc(env(safe-area-inset-top, 0px) + 12px); }
+/* « À valider » : un en-tête par document, son bouton « Tout confirmer » passe dessous quand la place manque. */
+.validation-groupe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 4px; border-top: 1px solid var(--bord); }
+.validation-groupe:first-child { border-top: 0; padding-top: 4px; }
+.validation-groupe h3 { margin: 0; flex: 1 1 10em; font-weight: 700; }
+
+/* Zoom du navigateur à 200 % sur un téléphone (moins de 260 px utiles) : une ligne de l'essentiel perd son icône et met
+   sa pastille dessous, la carte de la voiture perd son pictogramme, la barre du bas garde ses icônes (noms lus par le
+   lecteur d'écran). Sans cela, « Vidange » s'écrivait « Vid / ang / e ». */
+@media (max-width: 259px) {
+  .essentiel-ligne { grid-template-columns: minmax(0, 1fr) 18px; column-gap: 8px; }
+  .essentiel-ligne .essentiel-icone, .carte-voiture-icone, .ligne-liste-icone { display: none; }
+  .ligne-composant > summary { gap: 6px; }
+  .cal-jour { padding: 2px 0; text-align: center; }
+  .cal-num { white-space: nowrap; font-size: 0.6875rem; letter-spacing: -0.03em; }
+  main .carte, main .action-principale { padding-left: 8px; padding-right: 8px; }
+  main .action-principale h2.titre-action { font-size: 0.9375rem; }
+  .essentiel-ligne .essentiel-texte { grid-column: 1; grid-row: 1; }
+  .essentiel-ligne .badge { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 4px; }
+  .essentiel-ligne .essentiel-fleche { grid-column: 2; grid-row: 1 / span 2; }
+  #contenu-principal { overflow-wrap: break-word; }
+}
+/* Une confirmation affichée en bas ne cache jamais la dernière ligne : la page réserve sa hauteur, on peut faire défiler dessous. */
+#contenu-principal::after { content: ''; display: block; height: var(--toasts-haut, 0px); }
+
+/* Barre du bas du parcours simplifié : trois gestes (Accueil, Scanner, Réglages), de larges cibles même à 200 %. */
+nav.barre-mobile { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+nav.barre-mobile button > span:not(.rond) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Réglages : des lignes à toucher, un titre discret par groupe. */
+.reglages-titre { margin: 0 0 4px; font-size: 0.8125rem; font-weight: 650; color: var(--texte-3); }
+.reglages .carte { padding-top: 14px; padding-bottom: 6px; }
+.reglages-valeur, .reglages .ligne-liste-valeur { color: var(--accent-texte); }
+.reglages-apparence { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 0 10px; }
+a.ligne-liste { color: inherit; text-decoration: none; }
+a.ligne-liste:active { background: var(--surface-2); }
+/* Réglages, « Affichage » : thème et taille du texte sur toute la largeur, trois choix égaux, libellés jamais coupés. */
+.reglages-apparence { flex-direction: column; }
+.reglages-apparence .bascule-theme { margin: 0; width: 100%; box-sizing: border-box; }
+.reglages-apparence .bascule-theme button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+.reglages-apparence .bascule-libelle { display: inline; font-size: 0.8125rem; }
+.reglages-cases { margin: 0 0 4px; padding: 0; border: 0; }
+label.reglages-case { flex-direction: row; text-align: left; color: var(--texte); display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--bord); font-size: 1rem; cursor: pointer; }
+.reglages-case input { width: 22px; height: 22px; margin: 0 4px; accent-color: var(--accent); flex: none; }
+.reglages-etat { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 4px; padding: 10px 12px; border-radius: 12px; font-size: 0.9375rem; line-height: 1.4; }
+.reglages-etat svg { flex: none; margin-top: 2px; }
+.reglages-etat.ok { background: var(--ok-doux); color: var(--texte); }
+.reglages-etat.attention { background: var(--attention-doux); color: var(--texte); }
+.reglages-repli > summary { gap: 12px; min-height: 56px; }
+.reglages-repli[open] > summary svg:last-child { transform: rotate(180deg); }
+.reglages-repli .reglage-vidange { padding: 4px 0 12px; }
+.reglages-repli > summary .ligne-liste-sous, .reglages-repli > summary .ligne-liste-titre { font-weight: 400; } .reglages-repli > summary .ligne-liste-titre { font-weight: 550; }
+
+/* Une seule voiture, sur l'accueil du téléphone : le sélecteur du haut s'efface (App.tsx), la loupe reste, discrète. */
+@media (max-width: 820px) {
+  .entete-une-voiture { justify-content: flex-end; border-bottom: 0; background: var(--fond); }
+  .entete-une-voiture .bouton-recherche { border-color: transparent; background: transparent; box-shadow: none; color: var(--texte-2); }
+}
+
+/* « Avant d'accepter ce devis » : chaque travail proposé, puis ce que disent les documents, en phrases courtes. */
+.avant-devis { box-sizing: border-box; width: 100%; min-width: 0; margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); }
+.avant-devis h3 { margin: 0 0 10px; font-size: 1.0625rem; }
+.avant-devis-lignes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.avant-devis-lignes li { display: flex; flex-direction: column; gap: 4px; }
+.avant-devis-lignes li + li { padding-top: 12px; border-top: 1px solid var(--bord); }
+.avant-devis-travail { font-size: 1rem; }
+.avant-devis-constat { font-size: 0.9375rem; line-height: 1.45; color: var(--texte-2); overflow-wrap: break-word; }
+.avant-devis-rappel { margin: 12px 0 0; font-size: 0.875rem; color: var(--texte-2); font-style: italic; }
+
+/* Verrou facultatif (écran au lancement, réglage) */
+.ecran-verrou { gap: 12px; }
+.verrou-formulaire { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; max-width: 20rem; }
+.verrou-formulaire > label, .verrou-champ > span { font-size: 1rem; color: var(--texte); }
+.verrou-code { box-sizing: border-box; width: 100%; min-height: 52px; font-size: 1.5rem; letter-spacing: 0.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.verrou-message { min-height: 1.4em; margin: 0; font-size: 0.9375rem; color: var(--texte-2); }
+.verrou-aide { max-width: 22rem; }
+.verrou-reglage { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 12px; }
+.verrou-reglage form { display: flex; flex-direction: column; gap: 10px; }
+.verrou-champ { display: flex; flex-direction: column; gap: 6px; }
+.verrou-reglage .verrou-code { max-width: 12rem; }
+.verrou-avertissement { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--attention-doux); color: var(--texte); font-size: 0.9375rem; line-height: 1.4; }

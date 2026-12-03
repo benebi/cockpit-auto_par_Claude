@@ -104,14 +104,14 @@ export function ouvrirArchive(zip: Uint8Array): Record<string, Uint8Array> {
     contenu[f.name] = new Uint8Array(); // réservé (doublons)
     f.ondata = (err, morceau, fin) => {
       if (refus) return;
-      if (err) { refus = "Ce fichier n'est pas une archive ZIP lisible."; return; }
+      if (err) { refus = "Ce fichier n’est pas une archive ZIP lisible."; return; }
       n += morceau.length;
       produit += morceau.length;
       if (n > limite || produit > max) { refus = 'Sauvegarde anormale : trop volumineuse une fois décompressée.'; f.terminate(); return; }
       morceaux.push(morceau);
       if (fin) contenu[f.name] = concatener(morceaux, n);
     };
-    try { f.start(); } catch { refus = "Ce fichier n'est pas une archive ZIP lisible."; }
+    try { f.start(); } catch { refus = "Ce fichier n’est pas une archive ZIP lisible."; }
   });
   unzip.register(UnzipInflate);
   unzip.register(UnzipPassThrough);
@@ -121,13 +121,13 @@ export function ouvrirArchive(zip: Uint8Array): Record<string, Uint8Array> {
     for (let i = 0; i < zip.length && !refus; i += PAS) unzip.push(zip.subarray(i, i + PAS), i + PAS >= zip.length);
     if (!zip.length) throw new Error('vide');
   } catch {
-    refus ??= "Ce fichier n'est pas une archive ZIP lisible.";
+    refus ??= "Ce fichier n’est pas une archive ZIP lisible.";
   }
   if (refus) throw new SauvegardeInvalide(refus);
   for (const [nom, t] of annonces) {
-    if (!nom.endsWith('/') && contenu[nom]?.length !== t) throw new SauvegardeInvalide("Archive incohérente : une entrée ne correspond pas à ce qu'annonce le ZIP.");
+    if (!nom.endsWith('/') && contenu[nom]?.length !== t) throw new SauvegardeInvalide("Archive incohérente : une entrée ne correspond pas à ce qu’annonce le ZIP.");
   }
-  if (!Object.keys(contenu).length) throw new SauvegardeInvalide("Ce fichier n'est pas une archive ZIP lisible.");
+  if (!Object.keys(contenu).length) throw new SauvegardeInvalide("Ce fichier n’est pas une archive ZIP lisible.");
   return contenu;
 }
 
@@ -136,7 +136,7 @@ export function ouvrirArchive(zip: Uint8Array): Record<string, Uint8Array> {
  * (une sauvegarde de Cockpit n'en a jamais besoin : 1 Go au plus, moins de 65 535 fichiers).
  */
 function repertoireCentral(zip: Uint8Array): Map<string, number> {
-  const illisible = () => new SauvegardeInvalide("Ce fichier n'est pas une archive ZIP lisible.");
+  const illisible = () => new SauvegardeInvalide("Ce fichier n’est pas une archive ZIP lisible.");
   if (zip.length < 22) throw illisible();
   const v = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
   let fin = -1;
@@ -177,14 +177,14 @@ export interface SauvegardeLue { manifest: Manifest; entrees: EntreeJournal[]; f
 /** Contrôle le manifest, les empreintes (déjà calculées), les noms des originaux et le journal. */
 function controler(contenu: Record<string, Uint8Array>, empreinte: (chemin: string) => string): SauvegardeLue {
   const brut = contenu['manifest.json'];
-  if (!brut) throw new SauvegardeInvalide("Ce ZIP n'est pas une sauvegarde complète (manifest absent). Un export de véhicule ne se restaure pas.");
+  if (!brut) throw new SauvegardeInvalide("Ce ZIP n’est pas une sauvegarde complète (manifest absent). Un export de véhicule ne se restaure pas.");
   let manifest: Manifest;
   try {
     manifest = JSON.parse(new TextDecoder().decode(brut)) as Manifest;
   } catch {
     throw new SauvegardeInvalide('Manifest illisible.');
   }
-  if (!manifest || manifest.format !== FORMAT_SAUVEGARDE) throw new SauvegardeInvalide("Ce ZIP n'est pas une sauvegarde complète. Un export de véhicule ne se restaure pas.");
+  if (!manifest || manifest.format !== FORMAT_SAUVEGARDE) throw new SauvegardeInvalide("Ce ZIP n’est pas une sauvegarde complète. Un export de véhicule ne se restaure pas.");
   if (!Array.isArray(manifest.fichiers) || !manifest.fichiers.every((f) => f && typeof f.chemin === 'string' && typeof f.sha256 === 'string')) throw new SauvegardeInvalide('Manifest illisible.');
   const attendus = new Set(manifest.fichiers.map((f) => f.chemin));
   for (const nom of Object.keys(contenu)) {
@@ -263,4 +263,17 @@ export function ecrireSauvegarde(journal: Journal, coffre: Depot, { manifest, en
 export function restaurerSauvegarde(journal: Journal, coffre: Depot, zip: Uint8Array): { nbEntrees: number; nbFichiers: number; creeLe: string } {
   if (journal.toutes().length) throw new SauvegardeInvalide("La restauration ne se fait que dans un espace vide, pour ne rien écraser.");
   return ecrireSauvegarde(journal, coffre, lireSauvegarde(zip));
+}
+
+/**
+ * Ce que contient une sauvegarde relue, compté comme l'appli l'affiche : ses voitures, et ses documents tels que la
+ * liste des documents d'une voiture les montre (ni effacés, ni simples saisies à la main).
+ */
+export function contenuSauvegarde({ entrees }: SauvegardeLue): { voitures: number; documents: number } {
+  const etat = projeter(entrees);
+  let documents = 0;
+  for (const d of etat.documents.values()) {
+    if (!d.efface && !(d.type === 'texte_libre' && (d.nomOriginal === 'saisie' || d.nomOriginal === 'démarche'))) documents++;
+  }
+  return { voitures: etat.vehicules.size, documents };
 }

@@ -1,8 +1,12 @@
 name: Vérifications
+# Tourne seulement sur « telephone » (et ce qui la publie) et sur les PR vers « telephone » : pas sur chaque branche
+# de travail, pour limiter les exécutions et les mails de notification.
 on:
   push:
-    branches: [main, telephone]
+    branches: [telephone]
   pull_request:
+    branches: [telephone]
+  workflow_dispatch:
 concurrency:
   group: verifications-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -22,7 +26,7 @@ jobs:
   telephones:
     name: Téléphone ${{ matrix.projet }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +44,14 @@ jobs:
       - run: npm ci
       - name: Navigateur ${{ matrix.navigateur }}
         run: npx playwright install --with-deps ${{ matrix.navigateur }}
+      # Texte mesuré avec la police du téléphone simulé : Roboto pour Android, Inter (la plus proche de San Francisco)
+      # pour l'iPhone ; la police par défaut de la machine (DejaVu Sans, bien plus large) fait déborder des pages qui
+      # tiennent sur un vrai téléphone. Voir e2e/polices-*.conf.
+      - name: Police du téléphone (${{ matrix.projet }})
+        run: |
+          sudo apt-get install -y --no-install-recommends ${{ matrix.projet == 'android' && 'fonts-roboto-unhinted' || 'fonts-inter' }}
+          echo "FONTCONFIG_FILE=$GITHUB_WORKSPACE/e2e/polices-${{ matrix.projet }}.conf" >> "$GITHUB_ENV"
+          FONTCONFIG_FILE="$GITHUB_WORKSPACE/e2e/polices-${{ matrix.projet }}.conf" fc-match system-ui
       - run: npm run build:telephone
       - name: Diagnostic du rechargement (${{ matrix.projet }}, n'échoue jamais)
         continue-on-error: true

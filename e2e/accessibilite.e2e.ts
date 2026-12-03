@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { test, expect, entrerDemo, ouvrir } from './outils.js';
+import { test, expect, entrerDemo, ouvrir, ouvrirMenu } from './outils.js';
 
 /**
  * Accessibilité de la version téléphone (revue RGAA 4.1 / WCAG 2.2) :
@@ -43,8 +43,8 @@ const barre = (page: Page) => page.getByRole('navigation', { name: 'Navigation r
 
 /** Feuilles et dialogues : comment les ouvrir depuis la démo. */
 const DIALOGUES: [string, (p: Page) => Promise<void>][] = [
-  ['Ajouter', async (p) => { await barre(p).getByRole('button', { name: 'Ajouter' }).click(); }],
-  ['Écrire une note', async (p) => { await barre(p).getByRole('button', { name: 'Ajouter' }).click(); await p.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
+  ['Scanner', async (p) => { await barre(p).getByRole('button', { name: 'Scanner' }).click(); }],
+  ['Écrire une note', async (p) => { await barre(p).getByRole('button', { name: 'Scanner' }).click(); await p.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
   ['Rechercher', async (p) => { await p.getByRole('button', { name: /^Rechercher/ }).click(); }],
   ['Quitter la démo ?', async (p) => { await p.getByRole('button', { name: 'Quitter la démo' }).click(); }],
   ['Supprimer', async (p) => { await allerA(p, 'garage'); await p.getByRole('button', { name: /^Supprimer/ }).first().click(); }],
@@ -68,7 +68,7 @@ for (const schema of ['light', 'dark'] as const) {
     test(`axe : menu plein écran (${schema})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: schema });
       await entrerDemo(page);
-      await barre(page).getByRole('button', { name: /^Menu/ }).click();
+      await ouvrirMenu(page);
       await expect(page.locator('.barre-laterale.ouverte')).toBeVisible();
       expect(await violationsGraves(page, '#navigation-principale')).toEqual([]);
     });
@@ -115,7 +115,7 @@ test('recherche : bouton Fermer visible au doigt, et Échap ferme même focus su
 
 test('feuille « Noter » : le focus va sur le champ, et un toast ne recouvre ni le champ ni le bouton', async ({ page }) => {
   await entrerDemo(page);
-  await barre(page).getByRole('button', { name: 'Ajouter' }).click();
+  await barre(page).getByRole('button', { name: 'Scanner' }).click();
   await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
   const dlg = page.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
   const champ = dlg.getByRole('textbox');
@@ -146,17 +146,15 @@ test('erreurs annoncées en role=alert, notifications ordinaires en aria-live po
   await expect(page.locator('.toasts [aria-live="polite"] .toast').first()).toBeVisible();
 });
 
-test('menu plein écran : fond inerte, et toucher la page déjà affichée le referme', async ({ page }) => {
+test('menu plein écran (Réglages, « Plus de fonctions ») : fond inerte, et le fermer rend le focus au bouton qui l’a ouvert', async ({ page }) => {
   await entrerDemo(page);
-  const bouton = barre(page).getByRole('button', { name: /^Menu/ });
-  await bouton.click();
+  await ouvrirMenu(page);
   const menu = page.locator('#navigation-principale');
-  await expect(menu).toHaveClass(/ouverte/);
   expect(await page.locator('#contenu-principal').evaluate((m) => (m as HTMLElement).inert)).toBe(true);
-  await menu.getByRole('button', { name: 'Cockpit', exact: true }).click();
+  await page.getByRole('button', { name: 'Fermer le menu' }).click();
   await expect(menu).not.toHaveClass(/ouverte/);
   expect(await page.locator('#contenu-principal').evaluate((m) => (m as HTMLElement).inert)).toBe(false);
-  await expect(bouton).toBeFocused();
+  await expect(page.locator('main').getByRole('button', { name: /Plus de fonctions/ })).toBeFocused();
 });
 
 test('groupes d’onglets et de boutons radio : navigation aux flèches', async ({ page }) => {
@@ -200,16 +198,14 @@ for (const largeur of [320, 206]) test(`aucune page ne défile horizontalement �
   await entrerDemo(page);
   for (const cle of PAGES) {
     await allerA(page, cle);
-    const m = await page.evaluate(() => ({
+    // innerWidth suit la page quand elle déborde (vue mobile émulée) : on compare à la largeur demandée.
+    const m = await page.evaluate((large) => ({
       defilement: document.documentElement.scrollWidth,
       barre: [...document.querySelectorAll('.barre-mobile button')].map((b) => Math.round(b.getBoundingClientRect().right)),
-      // Les éléments qui dépassent à droite (hors parents qui rognent), pour savoir quoi corriger.
-      fautifs: [...document.querySelectorAll('body *')].filter((e) => {
-        if (e.getBoundingClientRect().right <= innerWidth + 1) return false;
-        for (let a = e.parentElement; a; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return false;
-        return true;
-      }).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} « ${(e.textContent ?? '').trim().slice(0, 30)} »`).join(' ; '),
-    }));
+      // Les plus petits éléments qui dépassent à droite, pour savoir quoi corriger.
+      fautifs: [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > large + 1).reverse()
+        .slice(0, 4).map((e) => `${e.tagName.toLowerCase()}.${String(e.getAttribute('class') ?? '').split(' ')[0]} « ${(e.textContent ?? '').trim().slice(0, 30)} »`).join(' ; '),
+    }), largeur);
     expect.soft(m.defilement, `${cle} : largeur de la page à ${largeur} px (${m.fautifs})`).toBeLessThanOrEqual(largeur + 1);
     expect.soft(Math.max(...m.barre), `${cle} : barre du bas entièrement visible`).toBeLessThanOrEqual(largeur + 1);
   }
@@ -223,4 +219,82 @@ test('accueil vierge : axe sans violation grave, en clair et en sombre', async (
     await page.waitForTimeout(1500);
     expect.soft(await violationsGraves(page), `accueil (${schema})`).toEqual([]);
   }
+});
+
+test('feuille « Noter » : une note enregistrée ne revient pas dans le champ la fois suivante', async ({ page }) => {
+  // Essai à froid du 17/11 : le texte enregistré revenait, invisible dans le champ étroit, et se collait devant la note suivante.
+  await entrerDemo(page);
+  const ouvrir = async () => {
+    await barre(page).getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    return page.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
+  };
+  let dlg = await ouvrir();
+  await dlg.getByRole('textbox').fill('bruit à l’avant en freinant');
+  await dlg.getByRole('button', { name: 'Noter', exact: true }).click();
+  // Enregistrée : la feuille se ferme d'elle-même.
+  await expect(dlg).toBeHidden({ timeout: 15_000 });
+  // La page peut encore naviguer après l'enregistrement (retour au cockpit) : on attend qu'elle se pose avant de recharger.
+  await page.waitForLoadState('networkidle');
+  await page.reload().catch(() => page.reload());
+  dlg = await ouvrir();
+  await expect(dlg.getByRole('textbox')).toHaveValue('');
+});
+
+test('double touche : la seconde touche ne déclenche pas le bouton apparu sous le doigt', async ({ page }) => {
+  // Essai à froid du 17/11 : une ligne retirée laissait remonter la suivante, un « Enregistrer » laissait place au « + » ;
+  // la seconde touche les déclenchait. Ici, le premier bouton se remplace par un autre au même endroit.
+  await entrerDemo(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { __b: number; __sansGardeDoubleTouche?: boolean };
+    delete w.__sansGardeDoubleTouche;
+    w.__b = 0;
+    const a = document.createElement('button');
+    a.textContent = 'A';
+    a.style.cssText = 'position:fixed;left:100px;top:200px;width:120px;height:48px;z-index:99999';
+    a.addEventListener('click', () => {
+      const b = document.createElement('button');
+      b.textContent = 'B';
+      b.style.cssText = a.style.cssText;
+      b.addEventListener('click', () => { w.__b += 1; });
+      a.replaceWith(b);
+    });
+    document.body.append(a);
+  });
+  await page.mouse.click(160, 224);
+  await page.waitForTimeout(100);
+  await page.mouse.click(160, 224);
+  expect(await page.evaluate(() => (window as unknown as { __b: number }).__b)).toBe(0);
+  // Une vraie touche, un peu plus tard, passe.
+  await page.waitForTimeout(500);
+  await page.mouse.click(160, 224);
+  expect(await page.evaluate(() => (window as unknown as { __b: number }).__b)).toBe(1);
+});
+
+test('retirer un ajout : le message nomme ce qui est retiré', async ({ page }) => {
+  await entrerDemo(page);
+  const ajouts = page.locator('details.derniers-ajouts');
+  if (!(await ajouts.evaluate((d) => (d as HTMLDetailsElement).open))) await ajouts.locator('summary').click();
+  const premier = ajouts.getByRole('button', { name: /^Retirer : Note/ }).first();
+  await premier.click();
+  await expect(page.locator('.toasts').getByText(/^Retiré : Note/)).toHaveCount(1);
+  await expect(page.locator('.toasts')).not.toContainText('Le document reste gardé');
+});
+
+test('feuille « Noter » : un brouillon repris se dit, et s’efface d’un toucher', async ({ page }) => {
+  // Essai à froid du 17/11 : un brouillon resté dans le champ étroit se collait devant la note suivante.
+  await entrerDemo(page);
+  const ouvrir = async () => {
+    await barre(page).getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    return page.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
+  };
+  let dlg = await ouvrir();
+  await dlg.getByRole('textbox').fill('ctrl polution');
+  await page.keyboard.press('Escape');
+  await expect(dlg).toBeHidden();
+  dlg = await ouvrir();
+  await expect(dlg.getByRole('textbox')).toHaveValue('ctrl polution');
+  await dlg.getByRole('button', { name: 'Brouillon repris : l’effacer' }).click();
+  await expect(dlg.getByRole('textbox')).toHaveValue('');
 });

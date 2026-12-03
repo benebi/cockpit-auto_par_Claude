@@ -34,7 +34,7 @@ describe('certificat provisoire d’immatriculation', () => {
 
 describe('procès-verbal de contrôle technique : autres tournures', () => {
   it('« Date de visite », défavorable avec contre-visite, rappel sur la vente', () => {
-    const pv = ['NORISKO\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate de visite : 01/09/2025   Nature : VTP\nN° immatriculation : GD-044-LS  Km compteur : 120 310\nRESULTAT : S - DEFAVORABLE POUR DEFAILLANCES MAJEURES\nContre-visite avant le : 01/11/2025\nRappel : en cas de vente, ce procès-verbal doit dater de moins de 6 mois\n'];
+    const pv = ['NORISKO\nPROCÈS-VERBAL DE CONTRÔLE TECHNIQUE\nDate de visite : 01/09/2025   Nature : VTP\nN° immatriculation : GD-044-LS  Km compteur : 120 310\nRESULTAT : S - DEFAVORABLE POUR DEFAILLANCES MAJEURES\nContre-visite jusqu’au : 01/11/2025\nRappel : en cas de vente, ce procès-verbal doit dater de moins de 6 mois\n'];
     const un = (p: string) => extraire('pv_ct', pv).find((f) => f.predicat === p)?.valeur;
     expect(un('ct.date')).toMatchObject({ date: '2025-09-01' });
     expect(un('ct.resultat')).toMatchObject({ texte: 'defavorable_majeure' });

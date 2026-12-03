@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte } from './outils.js';
+import { test, expect, ouvrir, entrerDemo, contenuBase, allerPage, texte, photo, valider, ouvrirMenu } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /**
@@ -8,7 +8,15 @@ import type { Page } from '@playwright/test';
  * fichiers HEIC ou sans extension, clavier virtuel, partage des fichiers sur iPhone.
  */
 
-/** Attend que le service worker ait fini son précache et contrôle la page. */
+/** Attend que le moteur de lecture, téléchargé en arrière-plan après l'ouverture, soit entièrement sur le téléphone. */
+async function attendreMoteurLecture(page: Page) {
+  await expect.poll(() => page.evaluate(async () => {
+    const cles = (await (await caches.open('cockpit-ocr-2')).keys()).map((r) => new URL(r.url).pathname);
+    return cles.includes('/ocr/fra.traineddata.gz') && cles.includes('/ocr/paddle/reconnaissance-latin.onnx');
+  }), { timeout: 60_000 }).toBe(true);
+}
+
+/** Attend que le service worker ait fini son précache (l'interface) et contrôle la page. */
 async function attendreServiceWorker(page: Page) {
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30_000 });
@@ -47,7 +55,9 @@ test.describe('Hors ligne et service worker', () => {
       await page.goto('/#/agenda');
       await expect(page.getByRole('heading', { name: /Agenda/ })).toBeVisible();
     }
-    // Le lecteur OCR et pdf.js sont précachés : le premier import hors ligne ne casse pas sur un fichier absent.
+    // Le lecteur OCR (téléchargé en arrière-plan) et pdf.js sont gardés : un import hors ligne ne casse pas sur un fichier absent.
+    await context.setOffline(false);
+    await attendreMoteurLecture(page);
     const ocr = await page.evaluate(async () => {
       const cles = (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname)))).flat();
       return { coeur: cles.some((c) => /tesseract-core-.*\.wasm\.js$/.test(c)), modele: cles.includes('/ocr/fra.traineddata.gz'), paddle: ['detection.onnx', 'reconnaissance-latin.onnx', 'dictionnaire-latin.txt', 'ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs'].every((f) => cles.includes(`/ocr/paddle/${f}`)), pdf: cles.some((c) => /\/assets\/pdf-.*\.js$/.test(c)) };
@@ -79,11 +89,105 @@ test.describe('Hors ligne et service worker', () => {
       return { noms, entrees };
     });
     expect(statutAbsent).toBe(404);
-    expect(rapport.noms).toHaveLength(1);
-    expect(rapport.noms[0]).toMatch(/^cockpit-local-[0-9a-f]{12}$/);
+    // Deux caches au plus : l'interface de cette version, et le moteur de lecture (commun à toutes les versions).
+    const interfaces = rapport.noms.filter((n) => n !== 'cockpit-ocr-2');
+    expect(interfaces).toHaveLength(1);
+    expect(interfaces[0]).toMatch(/^cockpit-local-[0-9a-f]{12}$/);
+    expect(rapport.entrees.filter((e) => (e.cache === 'cockpit-ocr-2') !== e.chemin.startsWith('/ocr/'))).toEqual([]);
     expect(rapport.entrees.filter((e) => e.chemin.startsWith('/api/') || e.chemin.startsWith('/partage/'))).toEqual([]);
     expect(rapport.entrees.find((e) => e.chemin === '/assets/ancien-inexistant.js')).toBeUndefined();
     expect(rapport.entrees.filter((e) => e.chemin !== '/' && e.type.includes('text/html'))).toEqual([]);
+  });
+
+  test('réseau très lent : l’application est utilisable et s’ouvre hors ligne sans attendre le moteur de lecture', async ({ page, context, browserName }) => {
+    test.skip(browserName === 'webkit', 'Le WebKit de Playwright ne laisse ni ralentir ni couper le réseau du service worker.');
+    // Le moteur de lecture (24 Mo) n'arrive jamais : chaque fichier reste en suspens, comme sur un réseau à bout de souffle.
+    await context.route('**/ocr/**', () => new Promise(() => undefined));
+    const debut = Date.now();
+    await entrerDemo(page);
+    await attendreServiceWorker(page);
+    expect(Date.now() - debut, 'prise en charge hors ligne sans attendre le moteur').toBeLessThan(20_000);
+    // Saisie à la main pendant que le moteur se télécharge : rien n'est bloqué.
+    await page.getByRole('button', { name: /^Compteur.*mettre à jour$/ }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText('Démo', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await context.setOffline(false);
+  });
+
+  test('première ouverture sur un réseau lent : un écran de démarrage tout de suite, puis l’accueil sans attendre le moteur de données', async ({ page, context, request }) => {
+    // La page seule (3 Ko) suffit à dire où l'on est : nom, phrase, et ce qui se passe si l'attente dure.
+    const html = await (await request.get('/')).text();
+    expect(html).toMatch(/<style>[^<]*\.demarrage/);
+    expect(html).toContain('Votre voiture vous prévient à temps.');
+    expect(html).toContain('Première ouverture : l’appli s’installe sur cet appareil.');
+    // Le script principal traîne : l'écran de démarrage est affiché, lisible, et annonce le chargement.
+    let lacherScript = () => {};
+    const scriptRetenu = new Promise<void>((r) => { lacherScript = r; });
+    await context.route(/\/assets\/index-[^/]+\.js$/, async (route) => { await scriptRetenu; await route.continue(); });
+    // Le moteur de données (le plus gros morceau après l'interface) n'arrive pas encore.
+    let lacherMoteur = () => {};
+    const moteurRetenu = new Promise<void>((r) => { lacherMoteur = r; });
+    await context.route(/\/assets\/moteur-[^/]+\.js$/, async (route) => { await moteurRetenu; await route.continue(); });
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect(page.locator('.demarrage-nom')).toHaveText('Cockpit auto');
+    await expect(page.locator('.demarrage').getByRole('status')).toHaveText('Chargement…');
+    await expect(page.locator('.demarrage-lent')).toHaveCSS('opacity', '1', { timeout: 10_000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    lacherScript();
+    // L'interface est là, pas encore le moteur : l'accueil s'affiche, et l'on peut déjà décrire sa voiture.
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Votre voiture', { timeout: 30_000 });
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    // La création attend le moteur sans rien perdre : le bouton patiente, puis les questions arrivent.
+    await expect(feuille.getByRole('button', { name: 'Créer ma voiture' })).toBeDisabled();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('dialog', { name: 'Vidange' })).toHaveCount(0);
+    lacherMoteur();
+    await expect(page.getByRole('dialog', { name: 'Vidange' })).toBeVisible({ timeout: 30_000 });
+    await valider(page.getByRole('dialog', { name: 'Vidange' }));
+    await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/dans 1 an|dans 12 mois/);
+  });
+
+  test('ouverture suivante sur un réseau lent : l’accueil vide n’est jamais montré à qui a déjà une voiture', async ({ page, context }) => {
+    await ouvrir(page);
+    await page.getByRole('button', { name: /Décrire ma voiture/ }).click();
+    const feuille = page.getByRole('dialog', { name: 'Décrire ma voiture' });
+    await feuille.getByRole('button', { name: 'Renault' }).click();
+    await feuille.getByRole('button', { name: 'Clio' }).click();
+    await feuille.getByRole('button', { name: 'Créer ma voiture' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+    await expect(page.locator('.carte-essentiel')).toBeVisible();
+    let lacher = () => {};
+    const retenu = new Promise<void>((r) => { lacher = r; });
+    await context.route(/\/assets\/moteur-[^/]+\.js$/, async (route) => { await retenu; await route.continue(); });
+    await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); });
+    await page.reload({ waitUntil: 'commit' });
+    await expect(page.locator('#racine .vide', { hasText: 'Chargement…' })).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(800);
+    await expect(page.getByRole('button', { name: /Décrire ma voiture/ })).toHaveCount(0);
+    lacher();
+    await expect(page.locator('.carte-essentiel')).toBeVisible({ timeout: 30_000 });
+  });
+
+  test('sans réseau et sans moteur de lecture, une photo est refusée avec une explication claire', async ({ page, context, browserName, erreurs }) => {
+    test.skip(browserName === 'webkit', 'Le WebKit de Playwright ne laisse pas couper le réseau du service worker.');
+    await context.route('**/ocr/**', (r) => r.abort());
+    await entrerDemo(page);
+    await attendreServiceWorker(page);
+    await context.setOffline(true);
+    await deposer(page, [{ nom: 'ct.jpg', type: 'image/jpeg', contenu: readFileSync(photo('controle-technique--net.jpg')) }]);
+    await expect(page.getByText(/outil de lecture n’est pas encore sur ce téléphone/).first()).toBeVisible({ timeout: 60_000 });
+    await context.setOffline(false);
+    // Les fichiers du moteur refusés par le réseau sont l'objet du test, pas un défaut.
+    await page.waitForTimeout(500);
+    erreurs.length = 0;
   });
 
   test('une adresse /api/ ouverte sans le service worker reçoit une page 404, jamais l’application', async ({ request }) => {
@@ -91,6 +195,20 @@ test.describe('Hors ligne et service worker', () => {
     expect(r.status()).toBe(404);
     expect(await r.text()).not.toContain('id="racine"');
   });
+});
+
+test('navigateur trop ancien : une explication remplace le « Chargement… » sans fin', async ({ page, erreurs }) => {
+  // Comme un iPhone resté avant iOS 16.4 : une fonction dont l'application a besoin manque.
+  await page.addInitScript(() => { (Array.prototype as { findLastIndex?: unknown }).findLastIndex = undefined; });
+  await page.goto('/');
+  await expect(page.getByRole('alert').filter({ hasText: 'Ce téléphone a besoin d’une mise à jour' })).toBeVisible();
+  await expect(page.locator('#racine')).toBeHidden();
+  erreurs.length = 0;
+});
+
+test('navigateur à jour : aucun message de mise à jour', async ({ page }) => {
+  await ouvrir(page);
+  await expect(page.locator('#navigateur-ancien')).toHaveCount(0);
 });
 
 test.describe('Bouton Retour d’Android', () => {
@@ -101,28 +219,29 @@ test.describe('Bouton Retour d’Android', () => {
     await expect(page).toHaveURL(/#\/cockpit$/);
     const barre = page.getByRole('navigation', { name: 'Navigation rapide' });
 
-    await barre.getByRole('button', { name: 'Ajouter' }).click();
-    const feuille = page.getByRole('dialog', { name: 'Ajouter' });
+    await barre.getByRole('button', { name: 'Scanner' }).click();
+    const feuille = page.getByRole('dialog', { name: 'Scanner' });
     await expect(feuille).toBeVisible();
     await page.goBack();
     await expect(feuille).toHaveCount(0);
     expect(page.url()).toMatch(/#\/cockpit$/);
 
-    await barre.getByRole('button', { name: /^Menu/ }).click();
+    await ouvrirMenu(page);
     const menu = page.getByRole('navigation', { name: 'Navigation principale' });
     await expect(menu).toHaveClass(/ouverte/);
     await page.goBack();
     await expect(page.locator('#navigation-principale')).not.toHaveClass(/ouverte/);
-    expect(page.url()).toMatch(/#\/cockpit$/);
+    // Le menu s'ouvre depuis Réglages : Retour le referme et laisse sur Réglages.
+    expect(page.url()).toMatch(/#\/reglages$/);
 
     // Fermée par le bouton ×, la feuille retire son entrée : Retour revient alors à la page d'avant.
-    await barre.getByRole('button', { name: 'Ajouter' }).click();
+    await barre.getByRole('button', { name: 'Scanner' }).click();
     await expect(feuille).toBeVisible();
     await feuille.getByRole('button', { name: 'Fermer' }).click();
     await expect(feuille).toHaveCount(0);
     await page.waitForTimeout(200);
     await page.goBack();
-    await expect(page).toHaveURL(/#\/garage$/);
+    await expect(page).toHaveURL(/#\/cockpit$/);
   });
 
   test('une page choisie dans le menu remplace l’entrée du menu : Retour ramène à la page d’avant', async ({ page }) => {
@@ -131,7 +250,7 @@ test.describe('Bouton Retour d’Android', () => {
     await allerPage(page, 'Agenda');
     await expect(page).toHaveURL(/#\/agenda$/);
     await page.goBack();
-    await expect(page).toHaveURL(/#\/cockpit$/);
+    await expect(page).toHaveURL(/#\/reglages$/);
     await expect(page.locator('#navigation-principale')).not.toHaveClass(/ouverte/);
   });
 });
@@ -149,8 +268,8 @@ test.describe('Deux fenêtres ouvertes', () => {
     await expect(page.getByRole('heading', { name: 'Déjà ouverte ailleurs' })).toBeVisible();
 
     // B écrit : l'écriture est confirmée et réellement enregistrée.
-    await b.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await b.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    await b.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+    await b.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
     const noter = b.getByRole('dialog', { name: /^(Noter|Écrire une note)$/ });
     await noter.getByRole('textbox').fill('91 300 km');
     await noter.getByRole('button', { name: 'Noter' }).click();
@@ -179,7 +298,7 @@ test.describe('Fichiers venus du téléphone', () => {
 
     // Nom sans extension (Drive, WhatsApp, galerie Android) : lu comme du texte d'après son type.
     await deposer(page, [{ nom: 'document:1000012345', type: 'text/plain', contenu: readFileSync(texte('carte-grise.txt')) }]);
-    await expect(page.getByRole('dialog').getByRole('heading', { name: /Votre véhicule est trouvé/ })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('dialog').getByRole('heading', { name: /C’est bien votre voiture/ })).toBeVisible({ timeout: 60_000 });
     const { originaux } = await contenuBase(page);
     expect(originaux.some((n) => n.endsWith('.txt'))).toBe(true);
   });
@@ -188,8 +307,8 @@ test.describe('Fichiers venus du téléphone', () => {
 test.describe('Clavier virtuel et partage', () => {
   test('la feuille « Noter » reste au-dessus du clavier (visualViewport réduit)', async ({ page }) => {
     await entrerDemo(page);
-    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Ajouter' }).click();
-    await page.getByRole('dialog', { name: 'Ajouter' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: 'Scanner' }).click();
+    await page.getByRole('dialog', { name: 'Scanner' }).getByRole('button', { name: /Noter un plein|Écrire une note/ }).click();
     const feuille = page.locator('.feuille');
     await expect(feuille).toBeVisible();
     const hauteurVisible = await page.evaluate(() => {
@@ -208,7 +327,7 @@ test.describe('Clavier virtuel et partage', () => {
   test('sauvegarde : téléchargée sur Android, date notée seulement une fois le fichier produit', async ({ page }) => {
     await entrerDemo(page);
     await page.goto('/#/journal');
-    await expect(page.getByText(/Aucune sauvegarde faite/)).toBeVisible();
+    await expect(page.getByText(/Aucune sauvegarde pour l’instant/)).toBeVisible();
     const [fichier] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Enregistrer une sauvegarde/ }).click()]);
     expect(fichier.suggestedFilename()).toMatch(/^cockpit-sauvegarde-\d{4}-\d{2}-\d{2}\.zip$/);
     await expect(page.getByText(/Dernière sauvegarde aujourd’hui/)).toBeVisible();

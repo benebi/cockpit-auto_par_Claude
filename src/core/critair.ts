@@ -45,7 +45,7 @@ export function vueCritair(etat: Etat, vehiculeId: string, regles: ReglesCritair
   const base = { source: regles.source, avertissement: `Classe déduite des documents, sans valeur officielle. ${regles.portee}` };
   const abstention = (raison: string, preuves: string[] = []): VueCritair => ({ classe: null, nonClasse: false, base: null, raison, preuves, ...base });
 
-  if (!energie) return abstention("L'énergie (champ P.3 de la carte grise) est inconnue : la classe ne peut pas être déduite.");
+  if (!energie) return abstention("L’énergie (champ P.3 de la carte grise) est inconnue : la classe ne peut pas être déduite.");
   const code = normaliser(String(energie.valeur));
   const preuves = [energie.assertion.id];
   const E = regles.energies;

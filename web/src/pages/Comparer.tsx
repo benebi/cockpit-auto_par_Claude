@@ -78,7 +78,7 @@ export function PageComparer({ vehicules, choisir }: { vehicules: Vehicule[]; ch
   }, [cle, version]);
 
   if (vehicules.length < 2) {
-    return <Vide icone={<Columns3 size={22} />} titre="Il faut au moins deux véhicules" texte="Ajoutez un deuxième véhicule (le vôtre ou un véhicule à l'étude) pour les comparer côte à côte." />;
+    return <Vide icone={<Columns3 size={22} />} titre="Il faut au moins deux véhicules" texte="Ajoutez un deuxième véhicule (le vôtre ou un véhicule à l’étude) pour les comparer côte à côte." />;
   }
 
   const basculer = (id: string) => setChoisis((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= 4 ? c : [...c, id]));
@@ -100,7 +100,7 @@ export function PageComparer({ vehicules, choisir }: { vehicules: Vehicule[]; ch
         </div>
       </div>
 
-      {choisis.length < 2 ? <div className="carte vide">Choisissez au moins deux véhicules.</div> : erreur ? <div className="carte vide">{erreur}</div> : !lignes ? <div className="vide">Chargement…</div> : (
+      {choisis.length < 2 ? <div className="carte vide">Choisissez au moins deux véhicules.</div> : erreur ? <div className="carte vide">{erreur}</div> : !lignes ? <div className="vide chargement" role="status">Chargement…</div> : (
         <div className="carte">
           <div className="tableau-defilant">
             <table className="tableau comparaison">
@@ -112,7 +112,7 @@ export function PageComparer({ vehicules, choisir }: { vehicules: Vehicule[]; ch
                       <button className="bouton-nu entete-comparaison" onClick={() => choisir(l.id)} title="Ouvrir le cockpit de ce véhicule">
                         <strong>{nom(l)}</strong>
                         <span className="plaque petite">{l.plaque ?? 'plaque inconnue'}</span>
-                        {l.usage === 'etude' && <span className="badge accent">À l'étude</span>}
+                        {l.usage === 'etude' && <span className="badge accent">À l’étude</span>}
                       </button>
                     </th>
                   ))}
@@ -144,7 +144,7 @@ export function PageComparer({ vehicules, choisir }: { vehicules: Vehicule[]; ch
           </div>
           <p className="petit muet" style={{ marginTop: 12 }}>
             Chaque case reprend le calcul de la page du véhicule ; « — » signifie que les documents ne permettent pas de la remplir.
-            {etude && " Pour un véhicule à l'étude, les montants sont ceux des factures de son dossier : ils ne sont pas comparés aux dépenses de vos véhicules."}
+            {etude && " Pour un véhicule à l’étude, les montants sont ceux des factures de son dossier : ils ne sont pas comparés aux dépenses de vos véhicules."}
             {' '}Une comparaison de documents ne dit rien de l'état réel des véhicules.
           </p>
         </div>

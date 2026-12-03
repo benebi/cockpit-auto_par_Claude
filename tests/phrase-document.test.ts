@@ -39,3 +39,22 @@ describe('fin de scan : une seule phrase à confirmer', () => {
     }
   });
 });
+
+describe('étiquette d’entretien collée par l’atelier', () => {
+  it('ce qu’elle annonce, puis la vidange faite qu’elle rappelle', () => {
+    expect(phraseDocument('etiquette_entretien', [v('entretien.prochain_annonce', 'Prochaine vidange à 103 120 km ou en mars 2027'), { predicat: 'operation.realisee', valeur: 'Vidange (étiquette)', dateEffet: '2026-03-20' }, v('odometre.releve', '88 120 km')]))
+      .toBe('Prochaine vidange à 103 120 km ou en mars 2027. Vidange faite le 20/03/2026 à 88 120 km.');
+  });
+  it('sans échéance lue : pas de phrase', () => {
+    expect(phraseDocument('etiquette_entretien', [v('odometre.releve', '88 120 km')])).toBeNull();
+  });
+});
+
+describe('délais du moteur dits en clair', () => {
+  it('« il y a 242 jours » devient « il y a 8 mois », un court délai reste en jours', async () => {
+    const { joursEnClair } = await import('../web/src/delai.js');
+    expect(joursEnClair('Dernier relevé : 88 120 km il y a 242 jours.')).toBe('Dernier relevé : 88 120 km il y a 8 mois.');
+    expect(joursEnClair('il y a 12 jours')).toBe('il y a 12 jours');
+    expect(joursEnClair('il y a 800 jours')).toBe('il y a 2 ans');
+  });
+});

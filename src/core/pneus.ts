@@ -20,8 +20,15 @@ export interface ReglesPneus {
  * Une ligne de facture ne vaut remplacement de pneus que si elle le dit (remplacement, pneus neufs, montage, pose, fourniture).
  * Un contrôle, une vérification de pression, une permutation ou une réparation de crevaison ne changent pas la profondeur mesurée.
  */
+/** Ligne de facture qui vend des pneus : une quantité devant le mot (« 4 pneus Michelin 205/55 R16 », « 2 x pneu été »). */
+const QUANTITE_PNEUS = /(^|[^\d])[1-4]\s*(x\s*)?pneus?\b/i;
+
+const POSE_PNEUS = /remplac|neuf|montage|mont[ée]s?\b|pose|fourniture|changement/i;
+/** « Équilibrage 2 pneus » n'est pas un achat : il faut que la ligne dise aussi la pose, ou une dimension de pneu. */
+const EQUILIBRAGE_SEUL = (l: string) => /[ée]quilibrage/i.test(l) && !POSE_PNEUS.test(l) && !/\d{3}\s?\/\s?\d{2}/.test(l);
+
 export const estRemplacementPneus = (libelle: string) =>
-  /pneu/i.test(libelle) && /remplac|neuf|montage|mont[ée]s?\b|pose|fourniture|changement/i.test(libelle) && !/contr[ôo]le|v[ée]rif|pression|permutation|r[ée]paration|crevaison|gonflage/i.test(libelle) &&
+  /pneu/i.test(libelle) && (POSE_PNEUS.test(libelle) || QUANTITE_PNEUS.test(libelle)) && !EQUILIBRAGE_SEUL(libelle) && !/contr[ôo]le|v[ée]rif|pression|permutation|r[ée]paration|crevaison|gonflage|[ée]quilibrage seul|valve|hivernage|stockage/i.test(libelle) &&
   // Les pneus du client remontés à la saison (« changement de monte saisonnière, vos pneus hiver », gardiennage) ne sont pas
   // neufs, sauf si la ligne le dit (« neufs », une dimension 205/55).
   (/\bneu(?:f|ve)s?\b|\d{3}\/\d{2}/i.test(libelle) || !/gardiennage|monte\s+saisonni|vos\s+pneus/i.test(libelle));
@@ -75,7 +82,7 @@ export function vuePneus(etat: Etat, vehiculeId: string, aujourdhui: string, reg
       roue,
       profondeur: p && mm !== null ? { mm, date: p.dateEffet, assertionId: p.id, documentId: p.preuve?.documentId ?? null } : null,
       pression: pr && pr.valeur.type === 'pneu' && pr.valeur.valeur !== null ? { bar: pr.valeur.valeur, date: pr.dateEffet } : null,
-      statut: mm === null ? 'inconnu' : mm < regles.minimumLegalMm ? 'sous_minimum' : mm < regles.conseilMm ? 'a_surveiller' : 'ok',
+      statut: mm === null ? 'inconnu' : mm < regles.minimumLegalMm ? 'sous_minimum' : mm <= regles.conseilMm ? 'a_surveiller' : 'ok',
     };
   });
 
@@ -99,7 +106,7 @@ export function vuePneus(etat: Etat, vehiculeId: string, aujourdhui: string, reg
     loiMontagne: {
       periode,
       texte: periode
-        ? `Du ${debut.split('-').reverse().join('/')} au ${fin.split('-').reverse().join('/')}, dans les communes de montagne désignées par arrêté préfectoral, un équipement hiver est obligatoire. ${regles.loiMontagne.equipement ?? 'Pneus hiver portant le symbole alpin (3PMSF), ou chaînes ou chaussettes sur au moins 2 roues motrices.'}${saison?.saison === 'ete' ? ' Vos derniers pneus montés connus sont des pneus été.' : saison?.saison === 'toutes_saisons' ? ' Vos pneus « toutes saisons » ne conviennent que s’ils portent le symbole alpin.' : ''}`
+        ? `Du ${debut.split('-').reverse().join('/')} au ${fin.split('-').reverse().join('/')}, dans les communes de montagne dont la liste est fixée par la préfecture de chaque département, un équipement hiver est obligatoire. ${regles.loiMontagne.equipement ?? 'Pneus hiver portant le symbole alpin (3PMSF), ou chaînes ou chaussettes sur au moins 2 roues motrices.'}${saison?.saison === 'ete' ? ' Vos derniers pneus montés connus sont des pneus été.' : saison?.saison === 'toutes_saisons' ? ' Vos pneus « toutes saisons » ne conviennent que s’ils portent le symbole alpin.' : ''}`
         : 'Hors période hivernale.',
       source,
     },
