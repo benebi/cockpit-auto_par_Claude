@@ -1,4 +1,4 @@
-import { test, expect, ouvrir, valider, enregistrerPuis } from './outils.js';
+import { test, expect, ouvrir, valider, enregistrerPuis, deplier } from './outils.js';
 
 /** Ce que voit l'utilisateur à l'ouverture quand quelque chose est en retard, et après « C'est fait ». */
 test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l’ordre après « C’est fait »', async ({ page }) => {
@@ -15,13 +15,13 @@ test('en retard : la sécurité d’abord sur la tuile, puis tout rentre dans l�
   await expect(page.getByText('Voiture créée')).toHaveCount(0);
   // Contrôle technique : date limite dans dix jours.
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique' })).toBeVisible();
-  await feuille.locator('input[type=date]').fill(new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10));
+  await deplier(feuille); await feuille.locator('input[type=date]').fill(new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10));
   await enregistrerPuis(feuille, 'Plaquettes de frein');
   await feuille.getByRole('button', { name: 'Je ne sais pas' }).click();
   // Pneus mesurés sous le minimum légal.
   await expect(feuille.getByRole('heading', { name: 'Pneus' })).toBeVisible();
-  await feuille.getByRole('radio', { name: 'Mesurés' }).click();
-  await feuille.locator('input[inputmode=decimal]').fill('1,5');
+  await deplier(feuille); await feuille.getByRole('radio', { name: 'Mesurés' }).click();
+  await deplier(feuille); await feuille.locator('input[inputmode=decimal]').fill('1,5');
   await feuille.getByRole('button', { name: 'Aujourd’hui' }).click();
   await feuille.locator('button[type=submit]').click();
   await expect(feuille).toHaveCount(0);
@@ -62,11 +62,11 @@ test('retour après six mois puis un an : le compteur dit son âge, la date dép
   // Vidange il y a six mois à 90 000 km, contrôle technique valable encore quarante jours, compteur du jour 97 000 km.
   // Le compteur d'abord : la puce de date enregistre la réponse d'un toucher.
   // Replié sur une ligne au-dessus des réponses : il se déplie d'un toucher.
-  await feuille.getByRole('button', { name: /Le compteur ce jour-là/ }).click();
-  await feuille.getByLabel(/Compteur/).fill('90000');
+  await deplier(feuille); // Essai du 4/12 : le compteur est derrière « Plus précis ».
+  await deplier(feuille); await feuille.getByLabel(/Compteur/).fill('90000');
   await feuille.getByRole('button', { name: 'Il y a 6 mois' }).click();
   await expect(feuille.getByRole('heading', { name: 'Contrôle technique', level: 2 })).toBeVisible();
-  await feuille.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
+  await deplier(feuille); await feuille.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
   await enregistrerPuis(feuille, 'Plaquettes de frein');
   await page.keyboard.press('Escape');
   await expect(feuille).toHaveCount(0);
@@ -108,7 +108,7 @@ test('double toucher sur une réponse : la question suivante ne reçoit pas le s
   await feuille.getByRole('button', { name: /Créer/ }).first().click();
   await expect(feuille.getByRole('heading', { name: 'Vidange', level: 2 })).toBeVisible();
   // Deux touchers coup sur coup au même endroit : le second tombe sur la feuille suivante, qui ne doit rien enregistrer.
-  const puce = feuille.getByRole('button', { name: 'Il y a 3 mois' });
+  const puce = feuille.getByRole('button', { name: 'Il y a 6 mois' });
   await puce.scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
   const boite = (await puce.boundingBox())!;

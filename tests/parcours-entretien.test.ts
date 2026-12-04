@@ -31,15 +31,17 @@ describe('parcours d’entretien : profils types', () => {
     ]);
     for (const l of lignes) {
       expect(l.sansReponse, l.cle).toBe(true);
-      expect(`${l.quand} ${l.restant ?? ''} ${l.detail}`, l.cle).not.toMatch(/\d/);
+      // Aucun chiffre inventé sur la voiture ; seule une date de vérification par défaut, dite comme telle (essai du 4/12).
+      expect(`${l.quand} ${l.detail}`, l.cle).not.toMatch(/\d/);
+      expect(l.precision, l.cle).toMatch(/par défaut/);
     }
     expect(v.t().echeances).toEqual([]);
   });
 
   it('occasion de 2015 sans historique : le contrôle technique reste « à vérifier », sans date ni retard affirmé', () => {
     const v = voiture({ km: '142 000', miseEnCirculation: '12/05/2015' }, [{ type: 'vidange-inconnu' }, { type: 'ct-inconnu' }]);
-    expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Date à vérifier', restant: null });
-    expect(v.ligne('vidange')).toMatchObject({ statut: 'bientot', quand: 'Au prochain passage au garage', restant: null });
+    expect(v.ligne('ct')).toMatchObject({ statut: 'bientot', quand: 'Date à vérifier', restant: 'dans 14 jours' });
+    expect(v.ligne('vidange')).toMatchObject({ statut: 'bientot', quand: 'Au prochain passage au garage', restant: 'dans 14 jours' });
     expect(v.t().essentiel!.lignes.some((l) => l.statut === 'depasse')).toBe(false);
   });
 

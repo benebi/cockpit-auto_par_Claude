@@ -3695,7 +3695,8 @@ describe('soixantième essai : occasion achetée avec un CT à défaillances min
     app.noter('CT du 25/09/2026 favorable avec défaillances mineures : usure pneus avant, jeu rotule', vehiculeId);
     const lignes = app.tableauDeBord(vehiculeId).essentiel!.lignes;
     expect(lignes.find((l) => l.cle === 'pneus')).toMatchObject({ statut: 'bientot', quand: 'À faire contrôler', restant: 'usure signalée à l’avant' });
-    expect(lignes.find((l) => l.cle === 'plaquettes')!.restant).toBe('à votre prochaine vidange');
+    // Essai du 4/12 : la vérification tombe à la vidange prévue, et la ligne le dit avec sa date.
+    expect(lignes.find((l) => l.cle === 'plaquettes')!.affiche).toMatch(/^Faire vérifier à la vidange, vers le /);
   });
 });
 

@@ -487,7 +487,8 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; c
 /* Comparaison côte à côte */
 .choix-comparaison { display: flex; flex-wrap: wrap; gap: 8px; }
 .puce-choix { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--bord); background: var(--surface); color: var(--texte); font: inherit; font-size: 0.8438rem; cursor: pointer; }
-.puce-choix:hover:not(:disabled) { border-color: var(--accent); }
+/* Essai du 4/12 : sur un écran tactile, le survol reste collé après un toucher (le choix de la question suivante, sous le doigt, paraissait déjà entouré). */
+@media (hover: hover) { .puce-choix:hover:not(:disabled) { border-color: var(--accent); } }
 .puce-choix.actif { border-color: var(--accent); background: var(--accent-doux, var(--surface-2)); color: var(--accent); font-weight: 550; }
 .puce-choix:disabled { opacity: .5; cursor: not-allowed; }
 .tableau.comparaison { min-width: 560px; }
@@ -627,7 +628,7 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; c
 .choix-grand { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--surface-2); border: 1px solid var(--bord); border-radius: 16px; padding: 14px; cursor: pointer; min-height: 72px; }
 .choix-grand > span:last-child { display: flex; flex-direction: column; gap: 2px; }
 .choix-grand .petit { color: var(--texte-2); }
-.choix-grand:hover { border-color: var(--accent); }
+@media (hover: hover) { .choix-grand:hover { border-color: var(--accent); } }
 .choix-icone { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--accent-doux); color: var(--accent-texte); }
 .choix-grand.primaire { border-color: var(--accent); background: var(--accent-doux); }
 .choix-grand.primaire .choix-icone { background: var(--accent); color: var(--sur-accent); }

@@ -40,6 +40,8 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   // Une voiture déjà au garage (même marque et même modèle, sans plaque pour les distinguer) : on le dit avant d'en créer une seconde.
   const [garage, setGarage] = useState<Vehicule[]>([]);
   const [doublonAccepte, setDoublonAccepte] = useState(false);
+  /** Essai du 4/12 : « Il manque le modèle » ne se dit qu'après un appui sur « Créer ma voiture », jamais avant toute erreur. */
+  const [essaye, setEssaye] = useState(false);
   useEffect(() => { api.vehicules().then((r) => setGarage(r.vehicules.filter((v) => !v.demo))).catch(() => undefined); }, []);
 
   // « Toyotta » : à une lettre près d’une seule marque connue, c’est elle (la proposition n’a pas besoin d’être touchée).
@@ -67,7 +69,8 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
   const deuxRoues = deuxRouesTouche ?? deuxRouesProbable(marque, modele) === 'oui';
   const creer = async (e: FormEvent) => {
     e.preventDefault();
-    if (!marque.trim() || !modele.trim() || enCours || doublon) return;
+    if (!marque.trim() || !modele.trim()) { setEssaye(true); return; }
+    if (enCours || doublon) return;
     setEnCours(true);
     setErreur('');
     try {
@@ -159,8 +162,8 @@ export function FeuilleNouvelleVoiture({ fermer, creee }: { fermer: () => void; 
             <button type="button" className="bouton" onClick={() => setDoublonAccepte(true)}>C’est une autre voiture</button>
           </div>
         )}
-        {marque.trim() && !modele.trim() && <p className="petit muet" style={{ margin: 0 }}>Il manque le modèle : touchez une proposition ou écrivez-le.</p>}
-        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !marque.trim() || !modele.trim() || !!doublon}>
+        {essaye && (!marque.trim() || !modele.trim()) && <p className="erreur-champ" role="alert" style={{ margin: 0 }}>{!marque.trim() ? 'Il manque la marque : touchez une proposition ou écrivez-la.' : 'Il manque le modèle : touchez une proposition ou écrivez-le.'}</p>}
+        <button className="bouton primaire feuille-bouton" type="submit" disabled={enCours || !!doublon}>
           {enCours ? <Loader2 size={18} className="tourne" /> : <Check size={18} />} Créer ma voiture
         </button>
       </form>

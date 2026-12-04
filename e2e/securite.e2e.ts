@@ -133,10 +133,9 @@ test.describe('Mode secours', () => {
 });
 
 test.describe('Quitter la démo', () => {
-  test('démo seule : tout est effacé et l’on revient à l’accueil', async ({ page }) => {
+  test('démo seule : un seul appui, tout est effacé et l’on revient à l’accueil (essai du 4/12)', async ({ page }) => {
     await entrerDemo(page);
     await page.getByRole('button', { name: /Quitter la démo/ }).click();
-    await page.getByRole('dialog').getByRole('button', { name: /Quitter la démo et commencer/ }).click();
     await expect(page.getByRole('heading', { name: /sans la paperasse/ })).toBeVisible({ timeout: 30_000 });
   });
 
@@ -155,11 +154,9 @@ test.describe('Quitter la démo', () => {
     await page.getByRole('button', { name: /Quitter la démo/ }).click();
     const feuille = page.getByRole('dialog', { name: /Retirer les voitures de démo/ });
     await expect(feuille).toBeVisible();
-    await expect(feuille.getByRole('link', { name: /sauvegarde complète/ })).toBeVisible();
-    const retirer = feuille.getByRole('button', { name: /Retirer les voitures de démo/ });
-    await expect(retirer).toBeDisabled();
-    await feuille.getByRole('checkbox').check();
-    await retirer.click();
+    // Essai du 4/12 : une phrase dit exactement ce qui part et ce qui reste ; pas de case à cocher.
+    await expect(feuille).toContainText('Les 3 voitures de démo partent, avec ce que vous y avez noté. Votre véhicule et votre document ou note restent.');
+    await feuille.getByRole('button', { name: /Retirer les voitures de démo/ }).click();
     await expect(page.getByText('Voitures de démo retirées')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('Démo', { exact: true })).toHaveCount(0);
     const options = await page.getByRole('combobox', { name: 'Véhicule' }).locator('option').allTextContents();

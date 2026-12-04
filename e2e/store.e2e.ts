@@ -133,10 +133,9 @@ test.describe('application installée : notifications du téléphone', () => {
     // Le lien dit ce qu'il fait ici : une notification du téléphone, pas un fichier de calendrier.
     await expect(page.locator('.essentiel-prevenir')).toContainText('Une notification sur ce téléphone');
     await expect(page.locator('.essentiel-prevenir')).not.toContainText('calendrier');
-    // Sur la feuille d'une échéance aussi (déplacé d'essentiel.e2e : un faux Capacitor ne survit pas au chargement du module).
+    // Essai du 4/12 : la feuille « Fait » ne porte plus « Me prévenir » (il reste sur l'accueil).
     await page.locator('.essentiel-ligne', { hasText: 'Contrôle technique' }).click();
-    await expect(page.getByRole('dialog').getByRole('link', { name: 'Me prévenir sur ce téléphone' })).toBeVisible();
-    await expect(page.getByRole('dialog').getByRole('link', { name: /dans mon calendrier/ })).toHaveCount(0);
+    await expect(page.getByRole('dialog').getByRole('link', { name: /Me prévenir/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.locator('.essentiel-prevenir').click();
     await expect(page.locator('.toast', { hasText: /Rappels activés|Notifications activées/ })).toBeVisible();

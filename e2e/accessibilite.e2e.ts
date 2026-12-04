@@ -46,7 +46,7 @@ const DIALOGUES: [string, (p: Page) => Promise<void>][] = [
   ['Scanner', async (p) => { await barre(p).getByRole('button', { name: 'Scanner' }).click(); }],
   ['Écrire une note', async (p) => { await barre(p).getByRole('button', { name: 'Scanner' }).click(); await p.getByRole('button', { name: /Noter un plein|Écrire une note/ }).click(); }],
   ['Rechercher', async (p) => { await p.getByRole('button', { name: /^Rechercher/ }).click(); }],
-  ['Quitter la démo ?', async (p) => { await p.getByRole('button', { name: 'Quitter la démo' }).click(); }],
+  // Essai du 4/12 : « Quitter la démo » sans rien à vous se fait d'un appui, sans fenêtre (vérifié dans securite.e2e.ts).
   ['Supprimer', async (p) => { await allerA(p, 'garage'); await p.getByRole('button', { name: /^Supprimer/ }).first().click(); }],
   ['Document et preuves', async (p) => { await allerA(p, 'ateliers'); await p.locator('.ligne-visite').first().click(); }],
 ];

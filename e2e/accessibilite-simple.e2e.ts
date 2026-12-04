@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, ouvrir, entrerDemo, choisirFichier, texte, selecteurOuChoix, valider, ouvrirMenu } from './outils.js';
+import { test, expect, ouvrir, entrerDemo, choisirFichier, texte, selecteurOuChoix, valider, ouvrirMenu, deplier } from './outils.js';
 import { controleAccessibilite as controleComplet, controleOrdre } from './outils.js';
 
 /**
@@ -136,12 +136,12 @@ for (const schema of ['light', 'dark'] as const) {
     const vidange = page.getByRole('dialog', { name: 'Vidange' });
     await vidange.getByRole('button', { name: 'Il y a 6 mois' }).click();
     await expect(page.getByRole('dialog', { name: 'Contrôle technique' })).toBeVisible();
-    await fenetre.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
+    await deplier(fenetre); await fenetre.locator('input[type=date]').fill(new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10));
     await controle('contrôle technique, date saisie');
     await fenetre.getByRole('button', { name: 'Enregistrer' }).click();
     const plaquettes = page.getByRole('dialog', { name: 'Plaquettes de frein' });
-    await plaquettes.getByRole('radio', { name: 'Mesurées' }).click();
-    await plaquettes.getByLabel(/Épaisseur/).fill('2,5');
+    await deplier(plaquettes); await plaquettes.getByRole('radio', { name: 'Mesurées' }).click();
+    await deplier(plaquettes); await plaquettes.getByLabel(/Épaisseur/).fill('2,5');
     await plaquettes.getByRole('button', { name: 'Aujourd’hui' }).click();
     await controle('plaquettes, mesure');
     await plaquettes.getByRole('button', { name: 'Enregistrer la mesure' }).click();
@@ -151,11 +151,12 @@ for (const schema of ['light', 'dark'] as const) {
     // Ce que lit un lecteur d'écran sur chaque ligne : le sujet, l'échéance, puis le délai ou l'état.
     await expect(ligne('Vidange')).toHaveAccessibleName(/^Vidange En \S+ \d{4} dans environ 6 mois$/);
     await expect(ligne('Contrôle technique')).toHaveAccessibleName(/^Contrôle technique .+ dans \d+ jours$/);
-    await expect(ligne('Plaquettes')).toHaveAccessibleName(/^Plaquettes de frein À changer À prévoir$/);
-    await ligne('Vidange').click();
-    await vidange.locator('.essentiel-rappel summary').click();
+    await expect(ligne('Plaquettes')).toHaveAccessibleName(/^Plaquettes de frein À changer vers le .+ mm mesurés\. dans \d+ jours$/);
+    // Essai du 4/12 : le rythme du rappel de vidange se règle dans Réglages.
+    await page.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Réglages/ }).click();
+    await page.locator('summary', { hasText: /Tous les .*\skm/ }).click();
     await controle('vidange, réglage du rappel ouvert');
-    await page.keyboard.press('Escape');
+    await page.goto('/');
 
     // Un an plus tard : retards, compteur ancien.
     await page.clock.install({ time: new Date(Date.now() + 366 * 86_400_000) });

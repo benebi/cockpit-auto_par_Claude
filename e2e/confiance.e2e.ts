@@ -1,4 +1,4 @@
-import { test, expect, ouvrir, choisirFichier, texte, valider } from './outils.js';
+import { test, expect, ouvrir, choisirFichier, texte, valider, deplier } from './outils.js';
 import type { Page, TestInfo } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -126,13 +126,16 @@ test('changement de téléphone, parcours complet : deux voitures, réglage de v
   await creerMaVoiture(page);
   const ligne = (p: Page, nom: string) => p.locator('.essentiel-ligne', { hasText: new RegExp(`^\\s*${nom}`) });
   // Le rappel de vidange réglé à la main, une mesure de plaquettes, un « Je ne sais pas » pour les pneus.
-  await ligne(page, 'Vidange').click();
-  const vidange = page.getByRole('dialog', { name: 'Vidange' });
-  await vidange.locator('.essentiel-rappel summary').click();
-  await vidange.getByRole('radio', { name: /30.000 km/ }).click();
-  await vidange.getByRole('button', { name: 'Fermer' }).click();
+  // Essai du 4/12 : le rythme du rappel se règle dans Réglages (il n'est plus sur la feuille « Fait »).
+  const nav = page.getByRole('navigation', { name: 'Navigation rapide' });
+  await nav.getByRole('button', { name: /^Réglages/ }).click();
+  await page.locator('summary', { hasText: /Tous les .*\skm/ }).click();
+  await page.getByRole('radio', { name: /30.000 km/ }).click();
+  await expect(page.locator('summary', { hasText: /Tous les 30.000\skm/ })).toBeVisible();
+  await nav.getByRole('button', { name: /^Accueil/ }).click();
   await ligne(page, 'Plaquettes').click();
   const plaquettes = page.getByRole('dialog', { name: 'Plaquettes de frein' });
+  await deplier(plaquettes);
   await plaquettes.getByRole('radio', { name: 'Mesurées' }).click();
   await plaquettes.getByLabel(/Épaisseur/).fill('2,5');
   await plaquettes.getByRole('button', { name: 'Aujourd’hui' }).click();
@@ -216,9 +219,8 @@ test('changement de téléphone, parcours complet : deux voitures, réglage de v
   // Le réglage de vidange est revenu, dit comme « Votre réglage ».
   await p2.goto('/#/cockpit');
   await choix(p2).selectOption({ label: Object.keys(avant).find((n) => n.includes('GH-482-KT'))! });
-  await ligne(p2, 'Vidange').click();
-  await expect(p2.getByRole('dialog', { name: 'Vidange' }).locator('.essentiel-rappel summary')).toContainText(/30.000 km/);
-  await expect(p2.getByRole('dialog', { name: 'Vidange' }).locator('.essentiel-rappel summary')).toContainText('Votre réglage');
+  await p2.getByRole('navigation', { name: 'Navigation rapide' }).getByRole('button', { name: /^Réglages/ }).click();
+  await expect(p2.locator('summary', { hasText: /Tous les 30.000\skm/ })).toContainText('Votre réglage');
   await p2.screenshot({ path: info.outputPath('apres-restauration.png') });
   await nouveau.close();
 });

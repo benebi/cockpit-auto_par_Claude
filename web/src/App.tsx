@@ -829,7 +829,8 @@ export function App() {
               {demo?.presente && (
                 <div className="bandeau-demo" role="status">
                   <span><strong>Démo</strong><span className="demo-precision"> · données fictives</span></span>
-                  <button className="lien-demo" onClick={() => setQuitterDemo(true)}><LogOut size={15} /> Quitter la démo</button>
+                  {/* Essai du 4/12 : sans rien à vous, un seul appui (tout est fictif, rien à perdre). Sinon, une feuille dit ce qui part et ce qui reste. */}
+                  <button className="lien-demo" onClick={() => { if (!demo.seule) { setQuitterDemo(true); return; } void api.quitterDemo().then(() => { window.location.hash = ''; window.location.reload(); }).catch(() => setQuitterDemo(true)); }}><LogOut size={15} /> Quitter la démo</button>
                 </div>
               )}
               {page === 'cockpit' && !demo?.seule && actif('decouvrir') && <BandeauDecouvrir aller={aller} />}

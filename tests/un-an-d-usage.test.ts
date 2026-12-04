@@ -46,7 +46,7 @@ describe('un an d’usage, deux voitures', () => {
     app.declarerEntretien(b, { type: 'ct-validite', date: '2026-04-01' });
     expect(ligne(a, 'vidange')).toEqual({ statut: 'ok', quand: 'Vers 70 000 km ou juillet 2026', restant: 'dans 6 mois' });
     expect(ligne(a, 'ct')).toEqual({ statut: 'ok', quand: 'Jusqu’au 28 févr. 2027', restant: 'dans 14 mois' });
-    expect(ligne(b, 'vidange')).toEqual({ statut: 'bientot', quand: 'Au prochain passage au garage', restant: '' });
+    expect(ligne(b, 'vidange')).toEqual({ statut: 'bientot', quand: 'Au prochain passage au garage', restant: 'dans 14 jours' });
     expect(ligne(b, 'ct').quand).toBe('En avril 2026 au plus tard');
     // Les alertes : un mois puis une semaine avant, sans jargon dans le titre.
     expect(alertes()).toEqual(expect.arrayContaining([

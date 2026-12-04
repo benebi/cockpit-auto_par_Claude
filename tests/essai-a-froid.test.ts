@@ -22,7 +22,9 @@ describe('essai à froid : corrections', () => {
     expect(ligne(app, id, 'ct').statut).toBe('inconnu');
     app.declarerEntretien(id, { type: 'ct-inconnu' });
     const l = ligne(app, id, 'ct');
-    expect(l).toMatchObject({ statut: 'bientot', quand: 'Date à vérifier', restant: null });
+    // Essai du 4/12 : une date de vérification par défaut, affichée comme telle (deux semaines après la réponse).
+    expect(l).toMatchObject({ statut: 'bientot', quand: 'Date à vérifier', restant: 'dans 14 jours' });
+    expect(l.precision).toMatch(/par défaut/);
     expect(l.detail).toContain('vignette');
     expect(app.tableauDeBord(id).echeances.filter((e) => /contrôle technique/i.test(e.libelle))).toEqual([]);
     // La date donnée ensuite reprend la main.

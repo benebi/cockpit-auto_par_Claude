@@ -151,6 +151,7 @@ export async function partager(page: Page, fichiers: { nom: string; type: string
  */
 export async function valider(feuille: Locator) {
   await expect(feuille).toBeVisible();
+  await deplier(feuille);
   const date = feuille.locator('input[type=date]');
   if (await date.count() && !(await date.first().inputValue())) {
     const jour = await feuille.page().evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
@@ -172,6 +173,17 @@ export async function valider(feuille: Locator) {
 }
 
 /**
+ * Essai du 4/12 : date exacte, compteur, position et mesure sont repliés derrière « Plus précis » (question) ou
+ * « Autre date » (feuille « Fait »). Déplie si besoin, comme le ferait l'utilisateur qui veut une date exacte.
+ */
+export async function deplier(feuille: Locator) {
+  await expect(feuille).toBeVisible();
+  await feuille.page().waitForTimeout(150);
+  const bouton = feuille.getByRole('button', { name: /^(Plus précis|Autre date)$/ });
+  if (await bouton.count() && await bouton.first().isVisible()) await bouton.first().click();
+}
+
+/**
  * « Enregistrer » sur une question du questionnaire, puis la question suivante.
  * La fiche ignore un toucher arrivé moins d'une demi-seconde après l'ouverture de la question (le doigt de la réponse
  * précédente) : sous charge, le test va plus vite que cela et son clic est ignoré. On retouche tant que la question
@@ -180,7 +192,7 @@ export async function valider(feuille: Locator) {
 export async function enregistrerPuis(feuille: Locator, titre: string) {
   const suivante = feuille.getByRole('heading', { name: titre, level: 2 });
   await expect(async () => {
-    if (!(await suivante.isVisible())) await feuille.getByRole('button', { name: 'Enregistrer' }).click({ timeout: 2_000 });
+    if (!(await suivante.isVisible())) { await deplier(feuille); await feuille.getByRole('button', { name: 'Enregistrer' }).click({ timeout: 2_000 }); }
     await expect(suivante).toBeVisible({ timeout: 1_500 });
   }).toPass({ timeout: 20_000 });
 }

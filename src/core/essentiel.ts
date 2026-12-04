@@ -60,6 +60,14 @@ export interface LigneEssentiel {
   dernierControle?: string;
   /** Le dernier contrôle n'a été donné qu'au mois (« en mars 2025 ») : redit au mois, jamais comme un jour. */
   dernierAuMois?: boolean;
+  /** Ce que l’écran affiche à la place de `quand` (date de vérification, date du changement) ; `quand` garde la forme que lisent les règles. */
+  affiche?: string;
+  /** Une précision sous la ligne : la mesure qui fonde « à changer », ou « date par défaut ». */
+  precision?: string;
+  /** « Je ne sais pas » : le jour où faire vérifier (date par défaut). Le même jour part en rappel. */
+  dateVerification?: string;
+  /** Jours avant ce qui presse sur cette ligne (négatif : en retard). Sert au tri de l’accueil. */
+  urgenceJours?: number | null;
 }
 
 export interface VueEssentiel {
@@ -732,6 +740,8 @@ export function vueEssentiel(
   if (carnet) for (const l of lignes) {
     if ((l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && /^repère dépassé/.test(l.restant ?? '') && !/\bmm\b/.test(l.detail)) l.restant = 'à faire regarder à la prochaine révision';
   }
+  // Essai du 4/12 : chaque ligne débouche sur une date, et l'accueil est trié du plus urgent au moins urgent.
+  daterEtTrier(etat, vehiculeId, lignes, aujourdhui);
   // Ce qui vient en premier parmi les lignes à jour : seulement si l’échéance se compte (date, ou kilomètres avec un rythme connu).
   const suivante = lignes.filter((l) => l.statut === 'ok' && l.restant && typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0];
   const prochain = suivante && !lignes.some((l) => l.statut === 'bientot' || l.statut === 'depasse') ? { cle: suivante.cle, libelle: suivante.libelle, restant: suivante.restant! } : null;
@@ -753,4 +763,59 @@ export function vueEssentiel(
     if (pn && !/plus lourde/.test(pn.detail)) pn.detail = `${pn.detail} Sur une électrique, plus lourde, ils s’usent souvent plus vite.`;
   }
   return { lignes, prochain, ...(electrique ? { electrique } : {}), kmPropose: d.km.dernier && d.km.dernier.ageJours <= 7 ? d.km.dernier.km : kmActuel, kmSur: !!d.km.dernier && d.km.dernier.ageJours <= 7, ...(d.km.dernier && d.km.dernier.ageJours <= 60 ? { kmRecent: true } : {}), source: R.source };
+}
+
+const RANG_STATUT: Record<StatutEssentiel, number> = { depasse: 0, bientot: 1, ok: 2, inconnu: 3 };
+const jourCourt = (iso: string) => `${Number(iso.slice(8, 10)) === 1 ? '1er' : Number(iso.slice(8, 10))} ${COURTS[Number(iso.slice(5, 7)) - 1]}`;
+const ajouterJours = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Délai de la date de vérification par défaut après un « Je ne sais pas » (le même que le rappel envoyé). */
+export const JOURS_VERIFICATION_PAR_DEFAUT = 14;
+
+/**
+ * Essai du 4 décembre 2026 :
+ * - « Je ne sais pas » fixe une date de vérification par défaut (deux semaines après la réponse, ou la vidange prévue si elle est connue),
+ *   affichée comme telle : chaque ligne débouche sur une date, donc sur un rappel ;
+ * - une usure « à changer » porte sa date et sa mesure sur la même ligne (plus de seconde ligne dans les autres échéances) ;
+ * - les lignes sont triées du plus urgent au moins urgent : en retard, puis à prévoir, puis à jour, puis sans réponse ; à statut égal, la date la plus proche.
+ */
+function daterEtTrier(etat: Etat, vehiculeId: string, lignes: LigneEssentiel[], aujourdhui: string) {
+  const repondu = assertionsDe(etat, vehiculeId, 'entretien.historique_inconnu').map((a) => a.dateEffet ?? aujourdhui).sort().at(-1) ?? aujourdhui;
+  const parDefaut = ajouterJours(repondu, JOURS_VERIFICATION_PAR_DEFAUT);
+  const vid = lignes.find((l) => l.cle === 'vidange');
+  const dateVidange = vid && !vid.sansReponse && vid.statut !== 'inconnu' && typeof vid.joursEstimes === 'number' && vid.joursEstimes > 0 ? ajouterJours(aujourdhui, vid.joursEstimes) : null;
+  for (const l of lignes) {
+    if (l.sansReponse && (l.cle !== 'ct' || l.quand === 'Date à vérifier')) {
+      // Plaquettes et pneus d'historique inconnu, vidange prévue plus tard : on les fait regarder à la vidange, pas deux semaines après.
+      const aLaVidange = (l.cle === 'plaquettes' || l.cle === 'pneus') && !!dateVidange && dateVidange > parDefaut;
+      const date = aLaVidange ? dateVidange! : parDefaut;
+      const j = joursEntre(aujourdhui, date);
+      l.dateVerification = date;
+      const quoi = l.cle === 'vidange' ? 'Faire vérifier' : l.cle === 'ct' ? 'Vérifier la date' : (l.restant && /usure inconnue/.test(l.restant) ? `Faire vérifier ${l.restant.replace(/ : usure inconnue$/, '')}` : 'Faire vérifier');
+      l.affiche = j > 0 ? `${quoi} ${aLaVidange ? 'à la vidange, ' : ''}vers le ${jourCourt(date)}` : `${quoi} dès que possible`;
+      l.restant = j > 0 ? dureeFr(j) : 'maintenant';
+      l.precision = aLaVidange ? 'Date de la vidange prévue, faute de mieux.' : l.cle === 'ct' ? 'Date par défaut. La vraie est sur la vignette du pare-brise.' : 'Date par défaut, la dernière étant inconnue.';
+    }
+    if (l.dateChangement && (l.cle === 'plaquettes' || l.cle === 'pneus')) {
+      const j = joursEntre(aujourdhui, l.dateChangement);
+      if (l.statut !== 'depasse' && j > 0) {
+        l.affiche = `À changer vers le ${jourCourt(l.dateChangement)}`;
+        if (!l.restant) l.restant = dureeFr(j);
+      }
+      if (l.aChangerDit) l.precision = l.aChangerDit.charAt(0).toUpperCase() + l.aChangerDit.slice(1).replace(/^Arriere/, 'Arrière') + '.';
+    }
+    const candidats = [
+      l.dateChangement ? joursEntre(aujourdhui, l.dateChangement) : null,
+      l.dateVerification ? joursEntre(aujourdhui, l.dateVerification) : null,
+      typeof l.joursEstimes === 'number' ? l.joursEstimes : null,
+      l.dateControle ? joursEntre(aujourdhui, l.dateControle) : null,
+    ].filter((x): x is number => x !== null);
+    l.urgenceJours = candidats.length ? Math.min(...candidats) : null;
+  }
+  const ordre = new Map(lignes.map((l, i) => [l, i]));
+  // Sans date à statut égal : après les lignes datées (ce qui est daté se compte, ce qui ne l'est pas attend sa réponse).
+  const cle = (l: LigneEssentiel) => (l.urgenceJours ?? (l.statut === 'depasse' ? -1e6 : 1e6));
+  // Tout ce qui est en retard est à faire maintenant : la sécurité d'abord (pneus, freins), puis l'obligation (contrôle technique), puis la vidange.
+  const SECURITE: CleEssentiel[] = ['pneus', 'plaquettes', 'ct', 'vidange'];
+  const retard = (a: LigneEssentiel, b: LigneEssentiel) => (a.statut === 'depasse' && b.statut === 'depasse' ? SECURITE.indexOf(a.cle) - SECURITE.indexOf(b.cle) : 0);
+  lignes.sort((a, b) => RANG_STATUT[a.statut] - RANG_STATUT[b.statut] || retard(a, b) || cle(a) - cle(b) || ordre.get(a)! - ordre.get(b)!);
 }

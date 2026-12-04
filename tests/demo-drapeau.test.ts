@@ -34,12 +34,12 @@ describe('drapeau démo déduit des données', () => {
     expect(r.demo.vehicules.length).toBe(3);
   });
 
-  it("une note ajoutée pendant la démo n'est pas « de la démo » : l'espace n'est plus jetable d'un geste", () => {
+  it("essai du 4/12 : une note ajoutée dans une voiture de démo part avec elle ; l'espace reste jetable d'un geste", () => {
     const { app, avancer } = appMemoire();
     chargerDemo(app);
     avancer(5);
     app.cockpit.noter('87 452 km', app.vehicules()[0]!.id);
-    expect(app.etatDemo()).toMatchObject({ presente: true, seule: false, documentsPerso: 1 });
+    expect(app.etatDemo()).toMatchObject({ presente: true, seule: true, documentsPerso: 0 });
   });
 
   it('scénario de la revue : voitures de démo supprimées puis vraie voiture ajoutée → plus de démo du tout', async () => {

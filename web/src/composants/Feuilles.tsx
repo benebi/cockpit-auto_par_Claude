@@ -123,7 +123,6 @@ export function FeuilleSuppression({ vehicule, fermer, apres }: { vehicule: { id
 export function FeuilleQuitterDemo({ fermer, demo }: { fermer: () => void; demo: EtatDemo | null }) {
   const { notifier, rafraichir } = useApp();
   const [enCours, setEnCours] = useState(false);
-  const [compris, setCompris] = useState(false);
   const seule = demo?.seule === true;
   const quitter = async () => {
     setEnCours(true);
@@ -154,23 +153,17 @@ export function FeuilleQuitterDemo({ fermer, demo }: { fermer: () => void; demo:
       </Feuille>
     );
   }
-  const perso = [
-    demo?.vehiculesPerso ? `${demo.vehiculesPerso} véhicule${demo.vehiculesPerso > 1 ? 's' : ''}` : '',
-    demo?.documentsPerso ? `${demo.documentsPerso} document${demo.documentsPerso > 1 ? 's' : ''} ou note${demo.documentsPerso > 1 ? 's' : ''}` : '',
-  ].filter(Boolean).join(' et ');
+  // Essai du 4/12 : une phrase qui dit exactement ce qui part et ce qui reste. Rien de vous ne part : pas de case à cocher.
+  const nb = demo?.vehicules.length ?? 0;
+  const vp = demo?.vehiculesPerso ?? 0, dp = demo?.documentsPerso ?? 0;
+  const reste = [vp ? `${vp > 1 ? `vos ${vp} véhicules` : 'votre véhicule'}` : '', dp ? `${dp > 1 ? `vos ${dp} documents ou notes` : 'votre document ou note'}` : ''].filter(Boolean).join(' et ');
   return (
     <Feuille titre="Retirer les voitures de démo ?" fermer={fermer}>
       <p className="second feuille-aide">
-        Vous avez aussi ajouté des données à vous{perso ? ` (${perso})` : ''} : elles ne sont pas effacées. Seules les {demo?.vehicules.length ?? 0} voitures de démo
-        sont supprimées, avec ce qui leur est rattaché (y compris ce que vous y avez noté).
+        {`Les ${nb} voitures de démo partent, avec ce que vous y avez noté. ${reste ? `${reste.charAt(0).toUpperCase()}${reste.slice(1)} ${vp + dp > 1 ? 'restent' : 'reste'}.` : ''}`}
       </p>
-      <a className="bouton feuille-bouton" href="/api/sauvegarde" download><Download size={16} /> Enregistrer d’abord une sauvegarde complète</a>
-      <label className="suite-doc-option petit" style={{ margin: '4px 0 8px' }}>
-        <input type="checkbox" checked={compris} onChange={(e) => setCompris(e.target.checked)} />
-        J’ai compris : les voitures de démo sont supprimées, mes autres véhicules et documents sont gardés.
-      </label>
-      <button className="bouton danger-plein feuille-bouton" onClick={() => void quitter()} disabled={enCours || !compris || !demo?.vehicules.length}>
-        {enCours ? <Loader2 size={16} className="tourne" /> : <Trash2 size={16} />} Retirer les voitures de démo
+      <button className="bouton primaire feuille-bouton" onClick={() => void quitter()} disabled={enCours || !nb}>
+        {enCours ? <Loader2 size={16} className="tourne" /> : <LogOut size={16} />} Retirer les voitures de démo
       </button>
       <button className="bouton feuille-bouton" onClick={fermer}>Annuler</button>
     </Feuille>

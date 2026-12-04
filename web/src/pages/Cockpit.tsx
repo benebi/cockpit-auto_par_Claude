@@ -48,28 +48,10 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   // Ce que la carte « L'essentiel » dit déjà n'est pas répété en carte d'action ni dans les échéances,
   // sauf ce qui touche à la sécurité ou dont la date est dépassée : cela mérite d'être dit deux fois.
   const essentielAffiche = d.confirme && !!d.essentiel && d.usage !== 'etude';
-  // Un entretien essentiel en retard passe avant la prochaine date à venir : la tuile ne doit pas rassurer à tort.
-  // S'il y en a plusieurs, la sécurité d'abord (pneus, freins), puis l'obligation (contrôle technique), puis la vidange : le même ordre que « À faire en premier ».
-  const ordreRetard = ['pneus', 'plaquettes', 'ct', 'vidange'];
-  // Quand « À faire en premier » désigne déjà l'un d'eux (un contrôle technique périmé, obligation légale), la tuile dit le même : deux urgences différentes l'une sous l'autre se contrediraient.
-  const clePremier = ([[/^ct-/, 'ct'], [/^pneus-/, 'pneus'], [/^freins-plaquettes/, 'plaquettes'], [/^entretien-vidange/, 'vidange']] as const).find(([r]) => r.test(d.prioritaire?.id ?? ''))?.[1];
-  const rang = (cle: string) => (cle === clePremier ? -1 : ordreRetard.indexOf(cle));
-  const enRetard = essentielAffiche ? d.essentiel!.lignes.filter((l) => l.statut === 'depasse').sort((a, b) => rang(a.cle) - rang(b.cle))[0] : undefined;
-  // Gros rouleur : une échéance proche au kilométrage (« dans 800 km ») arrive avant la prochaine date ; la tuile la montre.
-  // Une usure mesurée « à changer », un contrôle conseillé déjà passé ou ce qui tombe dans le mois passent aussi avant une échéance datée lointaine : c'est l'urgence.
-  // Le contrôle technique d'abord (obligation légale) : un premier contrôle dont la date est passée (« déjà passé ? ») passe avant un contrôle conseillé.
-  const bientotKmSeul = essentielAffiche && !enRetard ? d.essentiel!.lignes.filter((l) => l.statut === 'bientot' && !l.sansReponse && (/ km$/.test(l.restant ?? '') || /^À changer/.test(l.quand) || /^repère dépassé de/.test(l.restant ?? '') || (l.cle === 'ct' && l.restant === 'déjà passé ?') || (typeof l.joursEstimes === 'number' && l.joursEstimes <= 31))).sort((a, b) => Number(b.cle === 'ct') - Number(a.cle === 'ct'))[0] : undefined;
-  // Une autre ligne « bientôt » qui arrive avant (vidange due ce mois-ci, pneus dans 30 jours) : c'est elle que la tuile met en avant.
-  const avant = bientotKmSeul && typeof bientotKmSeul.joursEstimes === 'number'
-    ? d.essentiel!.lignes.filter((l) => l !== bientotKmSeul && l.statut === 'bientot' && !l.sansReponse && typeof l.joursEstimes === 'number' && l.joursEstimes < bientotKmSeul.joursEstimes!).sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0]
-    : undefined;
-  // « À faire en premier » désigne déjà l'un des quatre (contre-visite à passer, obligation légale) : la tuile dit le même, pas une autre urgence.
-  const premierBientot = bientotKmSeul && clePremier ? d.essentiel!.lignes.find((l) => l.cle === clePremier && l.statut === 'bientot' && !l.sansReponse) : undefined;
-  // …sauf si une autre ligne arrive nettement avant (vidange « maintenant, d'après votre rythme » face à un contrôle dans 55 jours).
-  const autreAvant = avant ?? bientotKmSeul;
-  // Un simple contrôle conseillé (repère dépassé) ne passe jamais devant une contre-visite ou un contrôle technique.
-  const plusTot = !!premierBientot && !!autreAvant && autreAvant !== premierBientot && !(premierBientot.cle === 'ct' && /^repère dépassé|prochaine révision/.test(autreAvant.restant ?? '')) && typeof autreAvant.joursEstimes === 'number' && typeof premierBientot.joursEstimes === 'number' && autreAvant.joursEstimes + 14 < premierBientot.joursEstimes;
-  const bientotKm = (plusTot ? undefined : premierBientot) ?? avant ?? bientotKmSeul;
+  // Essai du 4/12 : la tuile du haut reprend toujours la première ligne des rendez-vous, triés du plus urgent au moins urgent (src/core/essentiel.ts).
+  const tete = essentielAffiche ? d.essentiel!.lignes[0] : undefined;
+  const enRetard = tete?.statut === 'depasse' ? tete : undefined;
+  const bientotKm = tete && (tete.statut === 'bientot' || tete.statut === 'ok') ? tete : undefined;
   // Un contrôle technique en retard (ou une contre-visite) que la tuile du haut dit déjà : une seule fois sur l'accueil, pas en plus dans « À faire en premier ».
   const tuileCt = (enRetard ?? bientotKm)?.cle === 'ct';
   const dejaDit = (a: Action) => essentielAffiche && ((/^(pneus-surveiller|entretien-vidange|freins-plaquettes-|ct-periodique$|ct-premier$|ajouter-pv-ct$)/.test(a.id) && a.gravite !== 'securite' && !(a.joursRestants !== undefined && a.joursRestants < 0)) || (tuileCt && /^ct-/.test(a.id)));
@@ -81,7 +63,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
   const utile = (a: Action) => a.id !== 'confirmer-vehicule' && !(entretienPresse && a.id === 'kilometrage') && !dejaDit(a) && !(amendes && a.id.startsWith('contravention-'));
   // De même, la carte « Contraventions », juste au-dessus, donne déjà chaque montant avec sa date limite.
   const echeances = d.echeances
-    .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange|Faire contrôler les (pneus|plaquettes))/.test(e.libelle))
+    .filter((e) => !essentielAffiche || !/^(Validité du contrôle technique|Contre-visite|Prochain contrôle technique|Premier contrôle technique|Vidange|Faire contrôler les (pneus|plaquettes)|Changer les (pneus|plaquettes))/.test(e.libelle))
     .filter((e) => !/^Amende /.test(e.libelle))
     // Un rappel noté (« liquide de refroidissement en mars ») est déjà dans « Autres rappels », avec son bouton « Fait ».
     .filter((e) => !/^Note : /.test(e.libelle));
@@ -116,7 +98,7 @@ export function PageCockpit({ vehiculeId, aller, vehicule, plusieurs = false }: 
             {enRetard
               ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">En retard</span><strong className="chiffre-texte">{enRetard.libelle}</strong>{enRetard.restant && <span className="petit deux-lignes">{enRetard.restant}</span>}</div>
               : bientotKm
-              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">{/^repère dépassé d/.test(bientotKm.restant ?? '') ? 'À contrôler' : 'Bientôt'}</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.quand}</span></div>
+              ? <div className={actif('couts') ? undefined : 'tuile-large'}><span className="petit">{bientotKm.statut === 'ok' ? 'Prochain' : /^repère dépassé d/.test(bientotKm.restant ?? '') ? 'À contrôler' : 'Bientôt'}</span><strong className="chiffre-texte">{bientotKm.libelle}</strong><span className="petit deux-lignes">{bientotKm.restant ?? bientotKm.affiche ?? bientotKm.quand}</span></div>
               : (prochaine || actif('couts')) && <div><span className="petit">{prochaine?.estimee && !prochaine.auMois ? 'Échéance estimée' : 'Échéance'}</span><strong>{prochaine ? new Date(`${prochaine.date}T00:00:00`).toLocaleDateString('fr-FR', prochaine.auMois ? { month: 'short', year: 'numeric' } : prochaine.joursRestants <= 90 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' }) : '—'}</strong>{prochaine && <span className="petit deux-lignes">{prochaine.libelle.replace(/ \((?:conseil habituel|votre rappel)\)$/, '')}</span>}</div>}
             {actif('couts') && <div><span className="petit">Dépenses</span><strong>{euros(d.couts.paiementsConfirmesCentimes, 0)}</strong><span className="petit">payées</span></div>}
           </div>

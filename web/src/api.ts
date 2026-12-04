@@ -62,6 +62,15 @@ export interface LigneEssentiel {
   /** Contrôle technique : date du dernier contrôle périodique connu. */
   dernierControle?: string;
   dernierAuMois?: true;
+  /** Ce que l’écran affiche à la place de `quand` (date de vérification, date du changement). */
+  affiche?: string;
+  /** Précision sous la ligne : la mesure, ou « date par défaut ». */
+  precision?: string;
+  /** « Je ne sais pas » : jour de vérification par défaut. */
+  dateVerification?: string;
+  dateChangement?: string;
+  aChangerDit?: string;
+  urgenceJours?: number | null;
 }
 export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; kmRecent?: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; electrique?: { id: string; libelle: string; texte: string }[]; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; deuxRoues?: boolean; genreModifiable?: boolean; energie?: string | null; vin?: string } }
 

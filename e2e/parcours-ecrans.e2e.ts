@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix, valider, zonesSysteme, chevauchements, TELEPHONES } from './outils.js';
+import { test, expect, ouvrir, choisirFichier, texte, selecteurOuChoix, valider, zonesSysteme, chevauchements, TELEPHONES, deplier } from './outils.js';
 
 /**
  * Les parcours du mode simple de bout en bout, l'appli affichée bord à bord (heure et barre de gestes simulées) :
@@ -140,7 +140,7 @@ for (const format of FORMATS) {
         await ligneCt.click();
         await expect(page.getByRole('dialog', { name: 'Contrôle technique' })).toBeVisible();
         await controle('question contrôle technique');
-        await fenetre.locator('input[type=date]').first().fill(new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10));
+        await deplier(fenetre); await fenetre.locator('input[type=date]').first().fill(new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10));
         await page.setViewportSize({ width: format.largeur, height: Math.round(format.hauteur * (format.largeur > format.hauteur ? 0.45 : 0.58)) });
         await controle('contrôle technique, clavier ouvert');
         await page.setViewportSize({ width: format.largeur, height: format.hauteur });

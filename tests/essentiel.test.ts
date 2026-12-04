@@ -28,7 +28,8 @@ describe("l’essentiel de l’entretien", () => {
 
   it('répond aux quatre questions, dans l’ordre, sur la voiture de démo', () => {
     const e = app.tableauDeBord(id).essentiel!;
-    expect(e.lignes.map((l) => l.cle)).toEqual(['vidange', 'ct', 'plaquettes', 'pneus']);
+    // Essai du 4/12 : du plus urgent au moins urgent (plaquettes et pneus à changer dans le mois, puis vidange et contrôle technique).
+    expect(e.lignes.map((l) => l.cle)).toEqual(['plaquettes', 'pneus', 'vidange', 'ct']);
     // Vidange facturée le 20/05/2026 à 86 120 km, repère courant 15 000 km ou 1 an.
     expect(ligne('vidange')).toMatchObject({ statut: 'ok', quand: 'Vers 101 100 km' });
     expect(ligne('vidange')!.detail).toMatch(/86 120 km.*Conseil habituel : tous les 15 000 km ou 1 an/);
@@ -91,7 +92,10 @@ describe("l’essentiel de l’entretien", () => {
       const l = ligne(cle, v)!;
       expect(l.statut).toBe('bientot');
       expect(l.quand).toBe(cle === 'vidange' ? 'Au prochain passage au garage' : 'À faire contrôler');
-      expect([null, 'à votre prochaine vidange']).toContain(l.restant); // vidange connue : le rappel de vérifier tombe à la vidange
+      // Essai du 4/12 : une date de vérification par défaut (deux semaines), ou la vidange prévue quand elle est connue.
+      expect(l.dateVerification).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(l.restant).toMatch(/^dans /);
+      expect(l.precision).toMatch(/par défaut|vidange prévue/);
       expect(l.detail).toMatch(/inconnu/);
       app.cockpit.annulerLot(lotId);
       expect(ligne(cle, v)!.statut).toBe('inconnu');

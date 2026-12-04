@@ -232,7 +232,9 @@ export class ApplicationCommune {
     const vivants = [...etat.vehicules.keys()];
     const vehicules = vivants.filter((v) => demo.has(v));
     const vehiculesPerso = vivants.length - vehicules.length;
-    const documentsPerso = this.journal.toutes().slice(fin).filter((e) => e.type === 'document' && !etat.documents.get(e.document.id)?.efface).length;
+    // Essai du 4/12 : ce qui a été noté dans une voiture de démo part avec elle ; ce n'est pas « à vous ». Seul compte ce qui reste après.
+    const surDemo = new Set([...etat.lots.values()].filter((l) => l.vehiculeId && demo.has(l.vehiculeId)).map((l) => l.documentId));
+    const documentsPerso = this.journal.toutes().slice(fin).filter((e) => e.type === 'document' && !etat.documents.get(e.document.id)?.efface && !surDemo.has(e.document.id)).length;
     return { presente: vehicules.length > 0, seule: vehicules.length > 0 && vehiculesPerso === 0 && documentsPerso === 0, vehicules, vehiculesPerso, documentsPerso };
   }
 
@@ -2102,14 +2104,17 @@ export class ApplicationCommune {
     const jours = (d: string) => Math.max(0, Math.round((Date.parse(d) - Date.parse(aujourdhui)) / 86_400_000));
     const joursRestants = jours(date);
     // Un seul essieu inconnu (l'avant changé, l'arrière jamais dit) : le rappel le nomme, au lieu de tout dire « historique inconnu ».
-    const noms = inconnus.map((l) => `${l.libelle.toLowerCase()}${/^l’arrière/.test(l.restant ?? '') ? ' arrière' : /^l’avant/.test(l.restant ?? '') ? ' avant' : ''}`);
+    const noms = inconnus.map((l) => `${l.libelle.toLowerCase()}${/^l’arrière|vérifier l’arrière/.test(`${l.restant ?? ''}|${l.affiche ?? ''}`) ? ' arrière' : /^l’avant|vérifier l’avant/.test(`${l.restant ?? ''}|${l.affiche ?? ''}`) ? ' avant' : ''}`);
     // Vidange connue : « au prochain passage au garage », c'est la vidange prévue. Le rappel tombe ce jour-là, pas deux semaines après la réponse,
     // où il sonnerait sans rendez-vous derrière (plaquettes et pneus d'historique inconnu ne pressent pas).
     const vidange = inconnus.some((l) => l.cle === 'vidange') ? undefined
       : (vue.echeances ?? []).filter((e) => /vidange|r[ée]vision/i.test(e.libelle) && e.date > date).map((e) => e.date).sort()[0];
+    // La date affichée sur la ligne (date de vérification par défaut) est celle du rappel : l'écran et la notification disent le même jour.
+    const dateInconnus = inconnus.map((l) => l.dateVerification).filter((x): x is string => !!x).sort()[0] ?? vidange ?? date;
+    const dateCt = lignes.find((l) => l.cle === 'ct')?.dateVerification ?? date;
     return [
-      ...(inconnus.length ? [{ libelle: `Faire vérifier au garage : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} (historique inconnu)`, date: vidange ?? date, joursRestants: vidange ? jours(vidange) : joursRestants }] : []),
-      ...(ctInconnu ? [{ libelle: 'Vérifier la date du dernier contrôle technique (vignette du pare-brise)', date, joursRestants }] : []),
+      ...(inconnus.length ? [{ libelle: `Faire vérifier au garage : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]} (historique inconnu)`, date: dateInconnus, joursRestants: jours(dateInconnus) }] : []),
+      ...(ctInconnu ? [{ libelle: 'Vérifier la date du dernier contrôle technique (vignette du pare-brise)', date: dateCt, joursRestants: jours(dateCt) }] : []),
     ];
   }
 

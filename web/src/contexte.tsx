@@ -38,7 +38,8 @@ export const datesEnClair = (t: string) =>
  */
 // Une question (« Oui ») attend sa réponse une minute : elle ne s'efface pas pendant qu'on la lit.
 // Une confirmation sans texte se lit d'un coup d'œil : elle part plus vite et ne reste pas sur la ligne qu'elle confirme.
-const duree = (t: Toast) => (t.action?.libelle === 'Oui' || t.action?.libelle === 'Rétablir' ? 60000 : t.action ? 15000 : t.type === 'danger' ? 8000 : t.texte ? 6000 : 4000);
+// Essai du 4/12 : une confirmation part d'elle-même après quelques secondes, même avec « Annuler » ou « Rétablir » (8 s pour agir).
+const duree = (t: Toast) => (t.action?.libelle === 'Oui' ? 60000 : t.action ? 8000 : t.type === 'danger' ? 8000 : t.texte ? 6000 : 4000);
 
 function ToastVue({ t, retirer }: { t: Toast; retirer: (id: number) => void }) {
   const minuteur = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -75,14 +76,15 @@ export function FournisseurApp({ children }: { children: ReactNode }) {
     const simple = (x: Omit<Toast, 'id'>) => !x.action && x.type !== 'danger';
     setToasts((l) => [...l.filter((x) => !(t.serie && x.serie === t.serie) && !(simple(t) && simple(x)) && !(t.action && x.action)).slice(-1), { ...t, id }]);
   }, []);
-  // Changer d'écran retire les simples confirmations de l'écran quitté ; « Rétablir », « Annuler » et les erreurs restent.
+  // Changer d'écran retire les confirmations de l'écran quitté ; les erreurs restent.
   useEffect(() => {
     const ecran = () => window.location.hash.replace(/^#\/?/, '').split('/')[0] ?? '';
     let avant = ecran();
     const surHash = () => {
       const apres = ecran();
       // Une confirmation née avec ce changement d'écran (« Tout est revenu », puis retour au cockpit) le suit.
-      if (apres !== avant) { const seuil = Date.now() - 2000; setToasts((l) => l.filter((x) => x.action || x.type === 'danger' || x.id > seuil)); }
+      // Essai du 4/12 : toutes les confirmations partent au changement d'onglet (« Annuler » compris) ; seules les erreurs et les questions restent.
+      if (apres !== avant) { const seuil = Date.now() - 2000; setToasts((l) => l.filter((x) => x.action?.libelle === 'Oui' || x.type === 'danger' || x.id > seuil)); }
       avant = apres;
     };
     window.addEventListener('hashchange', surHash);

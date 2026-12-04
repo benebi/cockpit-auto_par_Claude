@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte, selecteurOuChoix, valider } from './outils.js';
+import { test, expect, ouvrir, choisirFichier, contenuBase, photo, texte, selecteurOuChoix, valider, deplier } from './outils.js';
 import type { Page } from '@playwright/test';
 
 /** Donne un fichier à la tuile « Charger un document », qu'elle ouvre le sélecteur directement ou via un choix. */
@@ -270,7 +270,7 @@ test.describe('Sans aucun document', () => {
     await expect(vidange.getByText('Question 1 sur 4')).toBeVisible();
     await expect(vidange.getByRole('heading', { name: 'À quand remonte la dernière vidange ?' })).toBeVisible();
     // Un doigt pressé sur le bouton principal n'enregistre rien : aucune date n'est choisie d'avance.
-    await expect(vidange.locator('input[type=date]')).toHaveValue('');
+    await deplier(vidange); await expect(vidange.locator('input[type=date]')).toHaveValue('');
     await vidange.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(vidange).toBeVisible();
     await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(0);
@@ -281,8 +281,8 @@ test.describe('Sans aucun document', () => {
     await expect(page.getByRole('dialog', { name: 'Plaquettes de frein' })).toBeVisible();
     await page.keyboard.press('Escape');
     const carte = page.locator('.carte-essentiel');
-    await expect(carte.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText('Au prochain passage au garage');
-    await expect(carte.locator('.essentiel-ligne', { hasText: 'Contrôle technique' })).toContainText('Date à vérifier');
+    await expect(carte.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/Faire vérifier vers le .*Date par défaut/s);
+    await expect(carte.locator('.essentiel-ligne', { hasText: 'Contrôle technique' })).toContainText(/Vérifier la date vers le /);
     // Aucune date inventée ; le calendrier reçoit seulement « Faire vérifier au garage » deux semaines plus tard, et le lien le propose.
     await expect(page.locator('.essentiel-prevenir')).toHaveCount(1);
   });
@@ -319,7 +319,8 @@ test.describe('Sans aucun document', () => {
     await voiture.getByRole('button', { name: 'Diesel' }).click();
     await expect(voiture.getByRole('button', { name: 'Diesel' })).toHaveAttribute('aria-pressed', 'true');
     // Fait le, avec une date future : l'appli dit pourquoi elle refuse, pas seulement la bulle du navigateur.
-    await ct.getByRole('radio', { name: 'Fait le' }).click();
+    
+    await deplier(ct); await ct.getByRole('radio', { name: 'Fait le' }).click();
     await ct.locator('.essentiel-champs input[type=date]').fill(demain);
     await ct.getByRole('button', { name: 'Enregistrer', exact: true }).click();
     await expect(ct.locator('form.essentiel-saisie').getByRole('alert')).toContainText('dans le futur');
@@ -352,7 +353,8 @@ test.describe('Sans aucun document', () => {
     await vidange.getByRole('button', { name: 'Il y a 1 an' }).click();
     // Contrôle technique d'une voiture neuve : une sortie claire, qui mène à la mise en circulation.
     const ct = page.getByRole('dialog', { name: 'Contrôle technique' });
-    await ct.getByRole('button', { name: 'Jamais passé : voiture de moins de 4 ans' }).click();
+    
+    await deplier(ct); await ct.getByRole('button', { name: 'Jamais passé : voiture de moins de 4 ans' }).click();
     const an = new Date().getFullYear() - 1;
     await ct.getByLabel('Date de 1re mise en circulation').fill(`${an}-04-08`);
     await ct.getByRole('button', { name: 'Enregistrer cette date' }).click();
@@ -364,11 +366,13 @@ test.describe('Sans aucun document', () => {
     // « Il y a 1 an » reste une réponse à peu près : pas de jour, et on peut revenir à « je ne sais pas ».
     await carte.locator('.essentiel-ligne', { hasText: 'Vidange' }).click();
     await expect(vidange).toContainText(/Dernière : vers \S+ \d{4}\./);
+    await deplier(vidange);
     await vidange.getByRole('button', { name: 'Finalement, je ne sais pas' }).click();
-    await expect(carte.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText('Au prochain passage au garage');
+    await expect(carte.locator('.essentiel-ligne', { hasText: 'Vidange' })).toContainText(/Faire vérifier vers le .*Date par défaut/s);
     // Pneus jamais changés : « D’origine », sans inventer un remplacement.
     await carte.locator('.essentiel-ligne', { hasText: 'Pneus' }).click();
     const pneus = page.getByRole('dialog', { name: 'Pneus' });
+    await deplier(pneus);
     await pneus.getByRole('button', { name: 'D’origine' }).click();
     await carte.locator('.essentiel-ligne', { hasText: 'Pneus' }).click();
     await expect(pneus).toContainText('D’origine, depuis le 8 avr.');
@@ -385,7 +389,8 @@ test.describe('Sans aucun document', () => {
       const question = page.getByRole('dialog', { name: nom });
       await expect(question).toBeVisible();
       if (nom === 'Contrôle technique') { await question.getByRole('button', { name: /^Passer/ }).click(); continue; }
-      await question.getByRole('button', { name: 'Il y a 6 mois' }).click();
+      // Essai du 4/12 : quatre choix visibles par question (vidange et pneus : 6 mois, 1 an… ; plaquettes : 1 an, 3 ans…).
+      await question.getByRole('button', { name: nom === 'Plaquettes de frein' ? 'Il y a 1 an' : 'Il y a 6 mois' }).click();
     }
     // Trois confirmations à la suite : une seule reste à l'écran, le cockpit n'est pas recouvert.
     await expect(page.locator('.toast', { hasText: 'c’est noté' })).toHaveCount(1);
@@ -407,7 +412,10 @@ test.describe('Sans aucun document', () => {
     await expect(feuille).toBeVisible();
     // Deux touchers suffisent : une marque proposée, un de ses modèles.
     const creer = feuille.getByRole('button', { name: 'Créer ma voiture' });
-    await expect(creer).toBeDisabled();
+    // Essai du 4/12 : « Il manque… » ne se dit qu'après un appui sur « Créer ma voiture ».
+    await expect(feuille.getByRole('alert')).toHaveCount(0);
+    await creer.click();
+    await expect(feuille.getByRole('alert')).toContainText('Il manque la marque');
     await feuille.getByRole('group', { name: 'Marques proposées' }).getByRole('button', { name: 'Renault' }).click();
     await feuille.getByRole('group', { name: 'Modèles proposés' }).getByRole('button', { name: 'Clio' }).click();
     await expect(creer).toBeEnabled();
