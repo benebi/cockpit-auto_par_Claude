@@ -1,6 +1,6 @@
 import { estNatif } from '../natif/pont';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, Loader2, LifeBuoy } from 'lucide-react';
+import { CalendarPlus, Camera, Check, ChevronRight, CircleDashed, ClipboardCheck, Disc3, Droplets, ExternalLink, Loader2, LifeBuoy, Phone, Search } from 'lucide-react';
 import { api, LOCAL, type Essentiel, type LigneEssentiel } from '../api';
 import { IOS } from '../protection';
 import { EVENEMENT_FICHIER_PRODUIT } from '../telechargement';
@@ -122,6 +122,8 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
   };
   const suivante = file ? () => { setSerie((x) => x && { ...x, n: x.n + 1 }); setOuverte(file[0] ?? null); setFile(file.length > 1 ? file.slice(1) : null); } : undefined;
   const enRetard = essentiel.lignes.filter((l) => l.statut === 'depasse').length;
+  // Un même garage pour deux lignes qui approchent : ses coordonnées ne sont dites qu'une fois, sous la première.
+  const lieuxDits = (l: LigneEssentiel) => essentiel.lignes.slice(0, essentiel.lignes.indexOf(l)).some((x) => x.lieu?.nom === l.lieu?.nom && (x.statut === 'bientot' || x.statut === 'depasse'));
   const aFaire = essentiel.lignes.filter((l) => l.statut === 'depasse' || l.statut === 'bientot').length;
   return (
     <section className="carte carte-essentiel" aria-labelledby="titre-essentiel">
@@ -152,6 +154,8 @@ export function CarteEssentiel({ vehiculeId, essentiel, echeances = [], voiture 
               {/* Planche du 17/11 : « Fait » d'un geste ; la feuille s'ouvre sur la date et le kilométrage. */}
               {l.statut === 'inconnu' ? <ChevronRight size={18} className="essentiel-fleche" aria-hidden="true" /> : <span className="essentiel-fait" aria-hidden="true">Fait</span>}
             </button>
+            {/* Essai du 5/12 : quand l'échéance approche, où reprendre rendez-vous, d'après le dernier procès-verbal ou la dernière facture. */}
+            {l.lieu && (l.statut === 'bientot' || l.statut === 'depasse') && <LieuRendezVous lieu={l.lieu} dejaDit={lieuxDits(l)} />}
           </li>
         ))}
       </ul>
@@ -251,6 +255,27 @@ function MaVoiture({ vehiculeId, voiture, ouvrir = 0 }: { vehiculeId: string; vo
         {erreur && <p className="erreur-champ" role="alert">{erreur}</p>}
       </form>}
     </details>
+  );
+}
+
+/**
+ * Le centre ou l'atelier de la dernière fois : nom, adresse, téléphone et site tels qu'imprimés sur le document.
+ * Sans site imprimé, un lien lance la recherche « nom + ville » dans le navigateur ; l'appli elle-même n'appelle aucun service.
+ */
+function LieuRendezVous({ lieu, dejaDit }: { lieu: NonNullable<LigneEssentiel['lieu']>; dejaDit: boolean }) {
+  if (dejaDit) return <div className="essentiel-lieu"><p><span className="muet">{lieu.chez} : </span><strong>{lieu.nom}</strong>, ci-dessus.</p></div>;
+  const site = lieu.site ? `https://${lieu.site.replace(/^https?:\/\//, '')}` : null;
+  const recherche = `https://www.google.com/search?q=${encodeURIComponent([lieu.nom, lieu.ville].filter(Boolean).join(' '))}`;
+  return (
+    <div className="essentiel-lieu">
+      <p><span className="muet">{lieu.chez} : </span><strong>{lieu.nom}</strong>{lieu.adresse && <span className="essentiel-lieu-adresse">{lieu.adresse}</span>}</p>
+      <div className="essentiel-lieu-actions">
+        {lieu.telephone && <a className="bouton petit" href={`tel:${lieu.telephone.replace(/\s/g, '')}`}><Phone size={14} aria-hidden="true" /> {lieu.telephone}</a>}
+        {site
+          ? <a className="bouton petit" href={site} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> {lieu.site!.replace(/^www\./, '')}</a>
+          : <a className="bouton petit" href={recherche} target="_blank" rel="noopener noreferrer"><Search size={14} aria-hidden="true" /> Site web</a>}
+      </div>
+    </div>
   );
 }
 

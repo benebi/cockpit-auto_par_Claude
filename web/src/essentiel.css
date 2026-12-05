@@ -150,3 +150,10 @@
 .essentiel-plus-precis { align-self: flex-start; }
 .essentiel-plus { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; border-top: 1px solid var(--bord); }
 .essentiel-vignette-dit { display: block; min-height: 2.6em; margin: 6px 0 0; }
+
+/* Où reprendre rendez-vous (essai du 5/12) : sous la ligne, aligné sur son texte. */
+.essentiel-lieu { margin: -4px 0 8px 52px; font-size: 0.875rem; }
+.essentiel-lieu p { margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.essentiel-lieu-adresse { display: block; color: var(--texte-2); }
+.essentiel-lieu-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.essentiel-lieu-actions .bouton { min-height: 44px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; white-space: nowrap; }

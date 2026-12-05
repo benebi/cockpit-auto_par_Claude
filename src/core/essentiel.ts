@@ -68,6 +68,11 @@ export interface LigneEssentiel {
   dateVerification?: string;
   /** Jours avant ce qui presse sur cette ligne (négatif : en retard). Sert au tri de l’accueil. */
   urgenceJours?: number | null;
+  /**
+   * Où cela a été fait la dernière fois, d'après le dernier document lu (procès-verbal, facture) : pour reprendre rendez-vous.
+   * Seulement ce qui est imprimé ; `chez` dit d'où vient le nom (« Dernier contrôle », « Dernière vidange », « Votre garage »).
+   */
+  lieu?: { chez: string; nom: string; adresse?: string; ville?: string; telephone?: string; site?: string };
 }
 
 export interface VueEssentiel {
@@ -741,6 +746,7 @@ export function vueEssentiel(
     if ((l.cle === 'plaquettes' || l.cle === 'pneus') && l.quand === 'À faire contrôler' && /^repère dépassé/.test(l.restant ?? '') && !/\bmm\b/.test(l.detail)) l.restant = 'à faire regarder à la prochaine révision';
   }
   // Essai du 4/12 : chaque ligne débouche sur une date, et l'accueil est trié du plus urgent au moins urgent.
+  for (const l of lignes) { const lieu = lieuDe(etat, vehiculeId, l.cle); if (lieu) l.lieu = lieu; }
   daterEtTrier(etat, vehiculeId, lignes, aujourdhui);
   // Ce qui vient en premier parmi les lignes à jour : seulement si l’échéance se compte (date, ou kilomètres avec un rythme connu).
   const suivante = lignes.filter((l) => l.statut === 'ok' && l.restant && typeof l.joursEstimes === 'number').sort((a, b) => a.joursEstimes! - b.joursEstimes!)[0];
@@ -818,4 +824,38 @@ function daterEtTrier(etat: Etat, vehiculeId: string, lignes: LigneEssentiel[], 
   const SECURITE: CleEssentiel[] = ['pneus', 'plaquettes', 'ct', 'vidange'];
   const retard = (a: LigneEssentiel, b: LigneEssentiel) => (a.statut === 'depasse' && b.statut === 'depasse' ? SECURITE.indexOf(a.cle) - SECURITE.indexOf(b.cle) : 0);
   lignes.sort((a, b) => RANG_STATUT[a.statut] - RANG_STATUT[b.statut] || retard(a, b) || cle(a) - cle(b) || ordre.get(a)! - ordre.get(b)!);
+}
+
+const SUJET_ATELIER: Partial<Record<CleEssentiel, { motif: RegExp | ((t: string) => boolean); chez: string }>> = {
+  vidange: { motif: /vidange|huile moteur|filtre [àa] huile/i, chez: 'Dernière vidange' },
+  plaquettes: { motif: /plaquette/i, chez: 'Dernières plaquettes' },
+  pneus: { motif: estRemplacementPneus, chez: 'Derniers pneus' },
+};
+
+/** Le centre du dernier contrôle, ou l'atelier de la dernière facture du sujet (à défaut, le dernier atelier connu), avec ses coordonnées imprimées. */
+function lieuDe(etat: Etat, vehiculeId: string, cle: CleEssentiel): LigneEssentiel['lieu'] | undefined {
+  const recentes = <T extends { dateEffet: string | null }>(xs: T[]) => [...xs].sort((a, b) => (b.dateEffet ?? '').localeCompare(a.dateEffet ?? ''));
+  const coordonnees = (lotId: string, prefixe: 'ct.centre' | 'atelier') => {
+    const du = (p: string) => { const a = assertionsDe(etat, vehiculeId, `${prefixe}.${p}`).find((x) => x.lotId === lotId); return a ? texteValeur(a) : undefined; };
+    const adresse = du('adresse');
+    const ville = adresse?.match(/\b\d{5}\s+(.+)$/)?.[1];
+    return { ...(adresse ? { adresse } : {}), ...(ville ? { ville } : {}), ...(du('telephone') ? { telephone: du('telephone') } : {}), ...(du('site') ? { site: du('site') } : {}) };
+  };
+  if (cle === 'ct') {
+    const c = recentes(assertionsDe(etat, vehiculeId, 'ct.centre'))[0];
+    return c ? { chez: 'Dernier contrôle', nom: texteValeur(c), ...coordonnees(c.lotId, 'ct.centre') } : undefined;
+  }
+  const sujet = SUJET_ATELIER[cle];
+  if (!sujet) return undefined;
+  const concerne = typeof sujet.motif === 'function' ? sujet.motif : (t: string) => (sujet.motif as RegExp).test(t);
+  const noms = assertionsDe(etat, vehiculeId, 'atelier.nom');
+  const ops = recentes(assertionsDe(etat, vehiculeId, 'operation.realisee').filter((a) => concerne(texteValeur(a))));
+  for (const op of ops) {
+    const n = noms.find((x) => x.lotId === op.lotId);
+    if (n) return { chez: sujet.chez, nom: texteValeur(n), ...coordonnees(n.lotId, 'atelier') };
+  }
+  // À défaut, le dernier garage connu ; un spécialiste du pneu n'est pas proposé pour une vidange ou des plaquettes.
+  const pneusSeuls = (lotId: string) => { const o = assertionsDe(etat, vehiculeId, 'operation.realisee').filter((a) => a.lotId === lotId); return o.length > 0 && o.every((a) => estRemplacementPneus(texteValeur(a)) || /montage|[ée]quilibrage|valve|g[ée]om[ée]trie|parall[ée]lisme/i.test(texteValeur(a))); };
+  const dernier = recentes(noms).find((n) => cle === 'pneus' || !pneusSeuls(n.lotId));
+  return dernier ? { chez: 'Votre garage', nom: texteValeur(dernier), ...coordonnees(dernier.lotId, 'atelier') } : undefined;
 }

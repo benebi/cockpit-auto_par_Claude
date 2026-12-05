@@ -2,6 +2,7 @@ import type { MotOcr, TypeDocument, Valeur } from '../core/types.js';
 import { AUTRE_DEVISE, EN_MILES, langueDe, traduire } from './langues.js';
 import { extraireCsvEnergie, extraireLangageNaturel, mesuresConstatees } from './langage.js';
 import { detecterVehicule, MARQUES } from './reperage.js';
+import { faitsCoordonnees, nomEnTete } from './coordonnees.js';
 import {
   chercher,
   chercherTout,
@@ -1433,6 +1434,28 @@ export function chiffresRepares(page: string): string {
 const ATELIER_ETRANGER = /^(?:[^\n]*\n){0,2}[ \t]*((?:\p{Lu}[\p{L}'&.-]*[ \t]){1,5}(?:GmbH|AG|KG|Ltd\.?|Limited|S\.?r\.?l\.?|S\.?p\.?A\.?|B\.?V\.?))(?![\p{L}])/u;
 
 export function extraire(type: TypeDocument, pagesLues: string[], aujourdhui?: string): FaitExtrait[] {
+  const faits = extraireSansCoordonnees(type, pagesLues, aujourdhui);
+  if (type !== 'facture' && type !== 'devis' && type !== 'pv_ct') return faits;
+  // Centre de contrôle sans libellé « Centre : » : son nom est imprimé en tête du procès-verbal.
+  if (type === 'pv_ct' && faits.some((f) => f.predicat === 'ct.date') && !faits.some((f) => f.predicat === 'ct.centre')) {
+    const t = nomEnTete(pagesLues);
+    const date = faits.find((f) => f.predicat === 'ct.date');
+    if (t) faits.push(fait('ct.centre', { type: 'texte', texte: t.extrait }, t, 0.75, date?.valeur.type === 'date' ? date.valeur.date : null));
+  }
+  // Atelier sans mot du métier dans son nom (« MIDI AUTO RAPIDE », « PNEUS OUEST ») : son nom ouvre la facture, en capitales.
+  if (type !== 'pv_ct' && !faits.some((f) => f.predicat === 'atelier.nom')) {
+    const t = nomEnTete(pagesLues);
+    const date = faits.find((f) => f.predicat === 'document.date');
+    if (t) faits.push(fait('atelier.nom', { type: 'texte', texte: t.extrait }, t, 0.7, date?.valeur.type === 'date' ? date.valeur.date : null));
+  }
+  // Adresse, téléphone et site de l'atelier ou du centre, imprimés sous son nom.
+  const nom = faits.find((f) => f.predicat === (type === 'pv_ct' ? 'ct.centre' : 'atelier.nom'));
+  if (nom) faits.push(...faitsCoordonnees(pagesLues, nom, type === 'pv_ct' ? 'ct.centre' : 'atelier', preuveDe));
+  // Papier étranger : tout ce qui en est lu reste proposé.
+  return langueDe(pagesLues.join('\n')) ? faits.map((f) => ({ ...f, confiance: Math.min(f.confiance, CONFIANCE_REPAREE) })) : faits;
+}
+
+function extraireSansCoordonnees(type: TypeDocument, pagesLues: string[], aujourdhui?: string): FaitExtrait[] {
   const langue = langueDe(pagesLues.join('\n'));
   if (!langue) return extraireEnFrancais(type, pagesLues, aujourdhui);
   const traduites = pagesLues.map((p) => traduire(p, langue));

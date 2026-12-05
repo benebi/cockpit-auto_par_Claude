@@ -34,6 +34,10 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'odometre.releve': { libelle: 'Kilométrage', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
   'document.date': { libelle: 'Date du document', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
   'atelier.nom': { libelle: 'Atelier', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  // Coordonnées imprimées sous le nom de l'atelier ou du centre : rapportées telles quelles, pour le prochain rendez-vous.
+  'atelier.adresse': { libelle: 'Adresse de l’atelier', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'atelier.telephone': { libelle: 'Téléphone de l’atelier', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'atelier.site': { libelle: 'Site de l’atelier', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
   'cout.facture': { libelle: 'Montant facturé', sensibilite: 'financier', seuilAuto: 0.9, cardinalite: 'multiple' },
   'cout.devis': { libelle: 'Montant du devis', sensibilite: 'financier', seuilAuto: 0.9, cardinalite: 'multiple' },
   // « Acquittée » sur une facture reste une déclaration du vendeur, jamais un paiement.
@@ -45,6 +49,9 @@ export const CATALOGUE: Record<string, DefinitionPredicat> = {
   'ct.resultat': { libelle: 'Résultat du contrôle technique', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   'ct.nature': { libelle: 'Nature du contrôle', sensibilite: 'technique', seuilAuto: 0.9, cardinalite: 'multiple' },
   'ct.centre': { libelle: 'Centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'ct.centre.adresse': { libelle: 'Adresse du centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'ct.centre.telephone': { libelle: 'Téléphone du centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
+  'ct.centre.site': { libelle: 'Site du centre de contrôle', sensibilite: 'technique', seuilAuto: 0.7, cardinalite: 'multiple' },
   'ct.defaut': { libelle: 'Défaillance constatée', sensibilite: 'technique', seuilAuto: 0.85, cardinalite: 'multiple' },
   // Depuis 2026, le contrôle consulte les rappels graves des constructeurs (airbags Takata) : « arret_immediat » pour un
   // rappel « stop drive » non réparé (défaillance critique), « rappel_grave » pour une simple mention sur le procès-verbal.

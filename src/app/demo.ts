@@ -38,12 +38,15 @@ V.9 715/2007*2018/1832EURO6`);
 
   importer('pv-ct-2023.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
 Centre : Contrôle Auto Exemple
+12 rue de l'Exemple - 49000 ANGERS
+Tél. 01 99 00 12 34
 Date du contrôle : ${fr('2023-04-02')}
 Immatriculation : FN-318-QR
 Kilométrage relevé : 52 310 km
 Résultat : Favorable`);
 
   const vidange = importer('facture-vidange-2024.txt', `Garage Exemple Mécanique
+8 avenue du Modèle - 49000 ANGERS - 01 99 00 56 78
 FACTURE n° 24-0311 du ${fr('2024-03-15')}
 Immatriculation : FN-318-QR
 Kilométrage : 61 870 km
@@ -63,6 +66,7 @@ Géométrie parallélisme                             22,00 €
 Total TTC : 312,00 €`);
 
   importer('devis-distribution-2025.txt', `Garage Exemple Mécanique
+8 avenue du Modèle - 49000 ANGERS - 01 99 00 56 78
 DEVIS n° D-25-019 du ${fr('2025-03-01')}
 Immatriculation : FN-318-QR
 Remplacement kit de distribution et pompe à eau   612,00 €
@@ -72,6 +76,8 @@ Total TTC : 650,00 €`);
 
   importer('pv-ct-2025.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
 Centre : Contrôle Auto Exemple
+12 rue de l'Exemple - 49000 ANGERS
+Tél. 01 99 00 12 34
 Date du contrôle : ${fr('2025-03-28')}
 Immatriculation : FN-318-QR
 Kilométrage relevé : 76 940 km
@@ -83,6 +89,7 @@ Défaillances mineures
 Date limite de contre-visite : ${fr('2025-05-28')}`);
 
   importer('facture-freins-2025.txt', `Garage Exemple Mécanique
+8 avenue du Modèle - 49000 ANGERS - 01 99 00 56 78
 FACTURE n° 25-0412 du ${fr('2025-04-12')}
 Immatriculation : FN-318-QR
 Kilométrage : 77 210 km
@@ -93,12 +100,15 @@ Facture acquittée`);
 
   importer('pv-contre-visite-2025.txt', `PROCÈS-VERBAL DE CONTRE-VISITE
 Centre : Contrôle Auto Exemple
+12 rue de l'Exemple - 49000 ANGERS
+Tél. 01 99 00 12 34
 Date du contrôle : ${fr('2025-04-16')}
 Immatriculation : FN-318-QR
 Kilométrage relevé : 77 290 km
 Résultat : Favorable`);
 
   importer('facture-revision-2026.txt', `Garage Exemple Mécanique
+8 avenue du Modèle - 49000 ANGERS - 01 99 00 56 78
 FACTURE n° 26-0520 du ${fr('2026-05-20')}
 Immatriculation : FN-318-QR
 Kilométrage : 86 120 km
@@ -162,6 +172,8 @@ P.3 EL`);
 
   importer('pv-ct-zoe-2025.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
 Centre : Contrôle Auto Exemple
+12 rue de l'Exemple - 49000 ANGERS
+Tél. 01 99 00 12 34
 Date du contrôle : ${fr('2025-06-10')}
 Immatriculation : GK-552-ZE
 Kilométrage relevé : 41 200 km
@@ -218,12 +230,16 @@ Vidange huile moteur et filtre à huile             98,00 €
 Total TTC : 98,00 €`);
   importer('pv-ct-c3-2022.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
 Centre : Contrôle Auto Exemple
+12 rue de l'Exemple - 49000 ANGERS
+Tél. 01 99 00 12 34
 Date du contrôle : ${fr('2022-05-10')}
 Immatriculation : EX-904-TB
 Kilométrage relevé : 55 100 km
 Résultat : Favorable`);
   importer('pv-ct-c3-2024.txt', `PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
 Centre : Contrôle Auto Exemple
+12 rue de l'Exemple - 49000 ANGERS
+Tél. 01 99 00 12 34
 Date du contrôle : ${fr('2024-05-06')}
 Immatriculation : EX-904-TB
 Kilométrage relevé : 81 900 km

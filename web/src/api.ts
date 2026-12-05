@@ -71,6 +71,8 @@ export interface LigneEssentiel {
   dateChangement?: string;
   aChangerDit?: string;
   urgenceJours?: number | null;
+  /** Où cela a été fait la dernière fois (procès-verbal, facture) : coordonnées imprimées. */
+  lieu?: { chez: string; nom: string; adresse?: string; ville?: string; telephone?: string; site?: string };
 }
 export interface Essentiel { lignes: LigneEssentiel[]; kmPropose: number | null; kmSur: boolean; kmRecent?: boolean; prochain?: { cle: LigneEssentiel['cle']; libelle: string; restant: string } | null; source: string; electrique?: { id: string; libelle: string; texte: string }[]; voiture?: { miseEnCirculation: string | null; utilitaire: boolean; utilitaireModifiable: boolean; deuxRoues?: boolean; genreModifiable?: boolean; energie?: string | null; vin?: string } }
 
